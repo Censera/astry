@@ -13,10 +13,6 @@ readme = "README.md"
 keywords = ["compiler", "language"]
 categories = ["command-line-utilities", "development-tools::compilers"]
 
-[[bin]]
-name = "astry"
-path = "src/entry/main.rs"
-
 [dependencies]
 
 [profile.release]
