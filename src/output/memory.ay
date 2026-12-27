@@ -1,4 +1,4 @@
-use check/types { NOTHING, Type, USIZE }
+use check/types { NOTHING, STRING, Type, U8, USIZE }
 use common/map { Maybe }
 use output/writer { LOCATION, VECTOR_TYPE, Writer, empty_code }
 
@@ -184,7 +184,9 @@ fn helper(w ^Writer, work Work, ty usize) str {
             if not is_copy { start_drop(w, item, name) }
             each_variant(w, work, item)
         },
-        _ -> {
+        _ -> if ty == STRING {
+            vector_work(w, work, U8)
+        } else {
             let function = if is_copy { "@astry_rt_copy_text" } else { "@astry_rt_free_text" }
             w.declare(function, "void " .. function .. "(ptr)")
             w.emit("call void " .. function .. "(ptr %value)")

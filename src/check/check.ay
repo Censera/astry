@@ -11,7 +11,7 @@ use check/typed {
     StatementKind
 }
 use check/types {
-    BOOL, CHAR, F64, FAILED, I32, ISIZE, NEVER, NOTHING, STR, Type, U32, U8, USIZE, bits,
+    BOOL, CHAR, F64, FAILED, I32, ISIZE, NEVER, NOTHING, STR, STRING, Type, U32, U8, USIZE, bits,
     builtin_name, is_builtin, is_integer, is_signed
 }
 use common/diagnostics { Position }
@@ -76,6 +76,11 @@ struct LoopBody {
     id usize,
     body usize,
     has_break bool
+}
+
+struct Parts {
+    is_fine bool,
+    found usize<>
 }
 
 struct Patterns {
@@ -334,6 +339,7 @@ fn path_value(c ^Checker, path Path) usize {
             let kind = ExprKind::variant { variant = variant, fields = <> }
             c.add(c^.types.enumeration(owner), position, kind)
         },
+        Entity::missing(at) -> c.fail(position, c^.names.missing.<at>.copy()),
         _ -> c.fail(position, "`" .. path.text() .. "` is a function, call it with `( )`")
     }
 }
@@ -406,8 +412,9 @@ fn vector_index(c ^Checker, position Position, written_base usize, written_index
         value(c, written_index, USIZE)
     }
     if index == FAILED or not is_index(c, index) { return FAILED }
-    if c.ty_of(base) == STR {
-        return builtin(c, position, Builtin::text_byte, U8, <c.known_value(base), index>)
+    if c.ty_of(base) == STR or c.ty_of(base) == STRING {
+        let text = c.viewed(c.known_value(base))
+        return builtin(c, position, Builtin::text_byte, U8, <text, index>)
     }
     match c.type_of(base) {
         Type::vector(element) ->
@@ -512,7 +519,8 @@ fn binary(
     } else if family == ARITHMETIC or family == BITS {
         operands(c, written_left, written_right, expected)
     } else {
-        operands(c, written_left, written_right, FAILED)
+        let pair = operands(c, written_left, written_right, FAILED)
+        Pair { pair.is_fine, c.viewed(pair.left), c.viewed(pair.right) }
     }
     if not pair.is_fine { return FAILED }
     let left = pair.left
@@ -768,6 +776,10 @@ fn call(c ^Checker, position Position, callee usize, written usize<>) usize {
             if not has_form(c, path, owner, variant, TUPLE) { return FAILED }
             return build(c, position, owner, Maybe::some(variant), written)
         },
+        Entity::new_string -> {
+            if not arguments(c, position, <>, 0, written, &all) { return FAILED }
+            return c.add(STRING, position, ExprKind::vector(<>))
+        },
         Entity::text_from_bytes -> {
             let wanted = <c^.types.vector(U8)>
             if not arguments(c, position, wanted, 0, written, &all) { return FAILED }
@@ -786,32 +798,36 @@ fn call(c ^Checker, position Position, callee usize, written usize<>) usize {
     let signature = signature(c, function)
     if signature.result == FAILED { return FAILED }
     if written.len() > 0 and c^.declarations.prints(function) {
-        let text = printed(c, written)
-        if text == FAILED { return FAILED }
-        all.push(text)
+        let parts = pieces_of(c, written, "print")
+        if not parts.is_fine { return FAILED }
+        all.push(c.join(c.written(written.<0>).position, parts.found))
     } else if not arguments(c, position, signature.parameters, 0, written, &all) {
         return FAILED
     }
     c.add(signature.result, position, ExprKind::call { function = function, arguments = all })
 }
 
-fn printed(c ^Checker, written usize<>) usize {
+fn pieces_of(c ^Checker, written usize<>, user str) Parts {
+    let failed = Parts { false, <> }
     let first = c.written(written.<0>)
     let text = match first.kind {
         ast::ExprKind::text(text) -> text,
         _ -> {
             if written.len() > 1 {
-                return c.fail(
+                _ = c.fail(
                     c.written(written.<1>).position,
                     "values can follow only a text that is written here"
                 )
+                return failed
             }
-            return check(c, written.<0>, STR)
+            let whole = check(c, written.<0>, STR)
+            return Parts { whole != FAILED, <whole> }
         }
     }
     let split = pieces(text, first.position)
     if split.problems.len() > 0 {
-        return c.fail(split.problems.<0>.position, split.problems.<0>.message.copy())
+        _ = c.fail(split.problems.<0>.position, split.problems.<0>.message.copy())
+        return failed
     }
     let parts usize<> = <>
     let next usize = 1
@@ -819,33 +835,36 @@ fn printed(c ^Checker, written usize<>) usize {
         let part = match piece {
             Piece::text(plain) -> c.constant(STR, first.position, Constant::text(plain.copy())),
             Piece::name(name) ->
-                shown(c, has_value(c, c.known_value(path_value(c, Path { <name.copy()> })))),
+                shown(c, has_value(c, c.known_value(path_value(c, Path { <name.copy()> }))), user),
             Piece::next(position) -> {
                 if next == written.len() {
-                    return c.fail(position, "this `{}` has no value after the text")
+                    _ = c.fail(position, "this `{}` has no value after the text")
+                    return failed
                 }
                 next += 1
-                shown(c, value(c, written.<next - 1>, FAILED))
+                shown(c, value(c, written.<next - 1>, FAILED), user)
             }
         }
-        if part == FAILED { return FAILED }
+        if part == FAILED { return failed }
         parts.push(part)
     }
     if next < written.len() {
-        return c.fail(
+        _ = c.fail(
             c.written(written.<next>).position, "this value has no `{}` in the text"
         )
+        return failed
     }
-    c.join(first.position, parts)
+    Parts { true, parts }
 }
 
-fn shown(c ^Checker, found usize) usize {
+fn shown(c ^Checker, given usize, user str) usize {
+    let found = c.viewed(given)
     if found == FAILED or c.ty_of(found) == STR { return found }
     let position = c.position_of(found)
     if is_builtin(c.ty_of(found)) {
         return builtin(c, position, Builtin::to_text, STR, <found>)
     }
-    c.fail(position, "`print` cannot show `" .. c.name_of_type(found) .. "`")
+    c.fail(position, "`" .. user .. "` cannot show `" .. c.name_of_type(found) .. "`")
 }
 
 fn arguments(
@@ -891,6 +910,9 @@ fn method_call(
         },
         _ -> { }
     }
+    if ty == STRING and (text == "push" or text == "pop" or text == "clear") {
+        return string_change(c, position, place, name, values)
+    }
     let owner = match c^.types.kinds.<c.target_of(ty)> {
         Type::structure(owner) -> Maybe::some(owner),
         Type::enumeration(owner) -> Maybe::some(owner),
@@ -914,6 +936,8 @@ fn method_call(
         return distance(c, position, receiver, value(c, values.<0>, ty), name)
     }
 
+    let is_text = ty == STR or ty == STRING
+    if ty == STRING and text != "copy" { receiver = c.viewed(receiver) }
     let result = ty
     let function = Builtin::copy
     if c.is_vector(ty) and text == "len" {
@@ -931,10 +955,12 @@ fn method_call(
             Maybe::none -> { }
         }
         function = Builtin::copy
-    } else if ty == STR and text == "len" {
+    } else if ty == STRING and text == "to_str" {
+        result = STR
+    } else if is_text and text == "len" {
         function = Builtin::text_length
         result = USIZE
-    } else if ty == STR and text == "bytes" {
+    } else if is_text and text == "bytes" {
         function = Builtin::text_bytes
         result = c^.types.vector(U8)
     } else if is_builtin(ty) and ty != STR and text == "to_str" {
@@ -969,6 +995,28 @@ fn method_call(
         _ -> { }
     }
     builtin(c, position, function, result, all)
+}
+
+fn string_change(
+    c ^Checker, position Position, place usize, name Name, values usize<>
+) usize {
+    if not c.require_writable(place) { return FAILED }
+    let all = <place>
+    if name.text != "push" {
+        if not arguments(c, name.position, <>, 0, values, &all) { return FAILED }
+        return if name.text == "pop" {
+            builtin(c, position, Builtin::string_pop, CHAR, all)
+        } else {
+            builtin(c, position, Builtin::string_clear, NOTHING, all)
+        }
+    }
+    if values.len() == 0 {
+        return c.fail(name.position, "expected a text to add, as in `push(\"text\")`")
+    }
+    let parts = pieces_of(c, values, "push")
+    if not parts.is_fine { return FAILED }
+    for part in parts.found { all.push(part) }
+    builtin(c, position, Builtin::string_push, NOTHING, all)
 }
 
 fn called_drop(name str) str {
@@ -1570,7 +1618,7 @@ fn match_expression(c ^Checker, at usize, usage Usage) usize {
     let position = c.written(at).position
     match c.written(at).kind {
         ast::ExprKind::choice { value, arms } -> {
-            let value = self::value(c, value, FAILED)
+            let value = c.viewed(self::value(c, value, FAILED))
             if value == FAILED { return FAILED }
             let ty = c.ty_of(value)
             let is_enum = match c^.types.kinds.<ty> {
@@ -1928,7 +1976,7 @@ pub fn owns(c ^Checker, ty usize, open usize<>) bool {
             }
             false
         },
-        _ -> ty == STR
+        _ -> ty == STR or ty == STRING
     }
 }
 
@@ -1967,6 +2015,8 @@ fn measured(c ^Checker, position Position, ty usize) Measure {
     let found = match c^.types.kinds.<ty> {
         Type::builtin -> if ty == STR {
             Measure { true, 16, 8 }
+        } else if ty == STRING {
+            Measure { true, 24, 8 }
         } else if ty == BOOL {
             Measure { true, 1, 1 }
         } else if ty == CHAR {

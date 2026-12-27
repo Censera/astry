@@ -153,6 +153,7 @@ apply Flow {
             ExprKind::vector_with_capacity(value) -> self.expr(value),
             ExprKind::field { base, _ } -> self.expr(base),
             ExprKind::dereference(value) -> self.expr(value),
+            ExprKind::viewed(value) -> self.expr(value),
             ExprKind::address_of(value) -> self.expr(value),
             ExprKind::cast(value) -> self.expr(value),
             ExprKind::allocation(value) -> self.expr(value),

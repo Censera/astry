@@ -1,5 +1,5 @@
 use check/checker { Checker }
-use check/types { BOOL, CHAR, STR, Type, bits }
+use check/types { BOOL, CHAR, STR, STRING, Type, bits }
 use common/diagnostics { Position }
 use common/map { Maybe }
 use syntax/ast { ItemKind }
@@ -133,6 +133,8 @@ fn size_of(c ^const Checker, ty usize, sizes ^const Sizes) u64 {
     match c^.types.kinds.<ty> {
         Type::builtin -> if ty == STR {
             16
+        } else if ty == STRING {
+            24
         } else if ty == CHAR {
             4
         } else if ty == BOOL {

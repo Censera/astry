@@ -1,0 +1,150 @@
+struct User { name str, age i32 }
+
+struct Page { title String, lines String<> }
+
+enum Part { text(String), number(i32) }
+
+fn expect(ok bool) require { ok } { }
+
+fn same(found str, wanted str) {
+    if found != wanted { print("wanted: {wanted}\nfound:  {found}\n") }
+    expect(found == wanted)
+}
+
+fn length_of(text str) usize { text.len() }
+
+fn add_line(out ^String, line str) { out^.push("{line}\n") }
+
+fn made(text str) String {
+    let out = String::new()
+    out.push(text)
+    out
+}
+
+fn kept(text own String) String {
+    text.push("!")
+    text
+}
+
+fn last(text String) u8 require { text.len() > 0 } { text.<text.len() - 1> }
+
+![test]
+fn text_is_added_at_the_end() {
+    let out = String::new()
+    same(out, "")
+    expect(out.len() == 0)
+    out.push("")
+    let users = <User { "Ada", 36 }, User { "Bo", 7 }>
+    for user in users { out.push("{}: {}\n", user.name, user.age) }
+    same(out, "Ada: 36\nBo: 7\n")
+    let name = "x"
+    out.push(name)
+    out.push("{name}{{}}")
+    out.push(name .. "y")
+    same(out, "Ada: 36\nBo: 7\nxx{}xy")
+}
+
+![test]
+fn values_are_shown_as_in_print() {
+    let out = String::new()
+    out.push("{} {} {} {}", i64::min, u64::max, 0.1, -2.0)
+    out.push(" {} {} {}{}{}", true, 1 as u8, 'a', 'é', '😀')
+    out.push(" {}", 1.7976931348623157e308)
+    same(
+        out,
+        "-9223372036854775808 18446744073709551615 0.1 -2.0 true 1 aé😀 1.7976931348623157e+308"
+    )
+}
+
+![test]
+fn characters_are_taken_out() {
+    let out = made("aé€😀")
+    expect(out.pop() == '😀' and out.pop() == '€')
+    same(out, "aé")
+    expect(out.pop() == 'é' and out.pop() == 'a' and out.len() == 0)
+    out.push("b")
+    out.clear()
+    same(out, "")
+    out.push("c")
+    same(out, "c")
+}
+
+![test]
+fn a_string_is_read_as_text() {
+    let out = made("héllo")
+    expect(length_of(out) == 6 and out.<0> == 104 and last(out) == 111)
+    expect(out == "héllo" and "x" != out and out == made("héllo"))
+    same(out .. "-" .. out, "héllo-héllo")
+    same(str::from(out.bytes()), "héllo")
+    expect(length_of(made("abc")) == 3)
+    let found = match out {
+        "hello" -> 1,
+        "héllo" -> 2,
+        _ -> 3
+    }
+    expect(found == 2)
+    let text = out.to_str()
+    out.push("!")
+    same(text, "héllo")
+    same(out, "héllo!")
+}
+
+![test]
+fn a_string_can_be_added_to_itself() {
+    let out = made("ab")
+    for _ in 0..6 { out.push(out) }
+    out.push("{out}{out}")
+    expect(out.len() == 384 and out.<383> == 98 and out.<382> == 97)
+}
+
+![test]
+fn strings_have_one_owner() {
+    let out = made("a")
+    add_line(&out, "b")
+    let copy = out.copy()
+    let moved = kept(out)
+    same(moved, "ab\n!")
+    same(copy, "ab\n")
+    copy = String::new()
+    same(copy, "")
+    let page = Page { title = made("t"), lines = <moved, String::new()> }
+    page.title.push("itle")
+    page.lines.<1>.push("{}", page.title.len())
+    let other = page.copy()
+    page.lines.<0>.clear()
+    same(other.title .. other.lines.<0> .. other.lines.<1>, "titleab\n!5")
+    same(page.lines.pop(), "5")
+    let parts = [Part::text(made("p")), Part::number(3)]
+    let all = String::new()
+    for part in parts {
+        match part {
+            Part::text(text) -> all.push(text),
+            Part::number(number) -> all.push("{number}")
+        }
+    }
+    same(all, "p3")
+    let many String[3, String::new()]
+    many[1].push("m")
+    same(many[0] .. many[1] .. many[2], "m")
+}
+
+![test]
+fn strings_live_in_memory() {
+    expect(String::size == 24 and String::align == 8)
+    unsafe {
+        let p = alloc String<2>
+        let p.<0> = made("raw")
+        p.<0>.push("er")
+        same(p.<0>, "rawer")
+        p.<0> = String::new()
+        same(own p.<0>, "")
+        free p
+    }
+}
+
+![test]
+fn long_text_is_built_quickly() {
+    let out = String::new()
+    for i in 0..200000 { out.push("{} ", i % 10) }
+    expect(out.len() == 400000 and out.<399998> == 57)
+}

@@ -9986,3 +9986,226 @@ E [main.ay][2][1] `mod` must be the first thing in a file
 E [main.ay][3][1] `use` lines must come before everything else
 E [main.ay][6][12] in Astry 0 an `ext fn` has no `in` and no body
 E [main.ay][7][19] expected `in`, found `of`
+===
+--- main.ay
+fn keep(s own str) { }
+fn main() { let a = String::new() keep(a) }
+--- answer
+E [main.ay][2][40] a `String` can be read as a `str`, not handed on as one
+  [2][40] handed on here
+  help: to make a `str` of it, write `.to_str()`
+===
+--- main.ay
+fn main() { let a = String::new() let b str = a }
+--- answer
+E [main.ay][1][47] a `String` can be read as a `str`, not handed on as one
+  [1][47] handed on here
+  help: to make a `str` of it, write `.to_str()`
+===
+--- main.ay
+fn main() { let a = String::new() let v str<> = <a> }
+--- answer
+E [main.ay][1][50] a `String` can be read as a `str`, not handed on as one
+  [1][50] handed on here
+  help: to make a `str` of it, write `.to_str()`
+===
+--- main.ay
+fn f() str { let a = String::new() a } fn main() { }
+--- answer
+E [main.ay][1][36] a `String` can be read as a `str`, not handed on as one
+  [1][36] handed on here
+  help: to make a `str` of it, write `.to_str()`
+===
+--- main.ay
+fn main() { let a String = "x" }
+--- answer
+E [main.ay][1][28] expected `String`, found `str`
+  help: make one with `String::new()` and add the text with `push`
+===
+--- main.ay
+fn f(s String) { } fn main() { f("x") }
+--- answer
+E [main.ay][1][34] expected `String`, found `str`
+  help: make one with `String::new()` and add the text with `push`
+===
+--- main.ay
+fn main() { let a = String::new() a = "x" }
+--- answer
+E [main.ay][1][39] expected `String`, found `str`
+  help: make one with `String::new()` and add the text with `push`
+===
+--- main.ay
+fn main() { const a = String::new() a.push("x") }
+--- answer
+E [main.ay][1][37] this is read-only and cannot change
+===
+--- main.ay
+fn f(s String) { s.push("x") } fn main() { }
+--- answer
+E [main.ay][1][18] this is only lent to this function, so it cannot change
+  help: to change it, write `own` or `^` before its type
+===
+--- main.ay
+fn f(s ^const String) { s^.push("x") } fn main() { }
+--- answer
+E [main.ay][1][25] this is read-only and cannot change
+===
+--- main.ay
+fn f(s ^String) require { s^.pop() == 'a' } { } fn main() { }
+--- answer
+E [main.ay][1][27] a condition cannot change this, it can only look
+===
+--- main.ay
+fn main() { let a = String::new() a.push() }
+--- answer
+E [main.ay][1][37] expected a text to add, as in `push("text")`
+===
+--- main.ay
+fn main() { let a = String::new() a.push(1) }
+--- answer
+E [main.ay][1][42] expected `str`, found `i32`
+===
+--- main.ay
+fn main() { let a = String::new() a.push('c') }
+--- answer
+E [main.ay][1][42] expected `str`, found `char`
+===
+--- main.ay
+fn main() { let a = String::new() a.push("{}") }
+--- answer
+E [main.ay][1][43] this `{}` has no value after the text
+===
+--- main.ay
+fn main() { let a = String::new() a.push("x", 1) }
+--- answer
+E [main.ay][1][47] this value has no `{}` in the text
+===
+--- main.ay
+fn main() { let a = String::new() a.push("{b}") }
+--- answer
+E [main.ay][1][44] `b` does not exist
+===
+--- main.ay
+fn main() { let a = String::new() a.push("{}", <1>) }
+--- answer
+E [main.ay][1][48] `push` cannot show `i32<>`
+===
+--- main.ay
+fn main() { let a = String::new() _ = a.pop(1) a.clear(1) }
+--- answer
+E [main.ay][1][41] expected 0 arguments, found 1
+E [main.ay][1][50] expected 0 arguments, found 1
+===
+--- main.ay
+fn main() { let a = String::new() let b = a a.push("x") }
+--- answer
+E [main.ay][1][45] `a` was handed on, so it is gone here
+  [1][45] used here
+  [1][43] handed on here
+  help: to keep it, hand on a `.copy()`
+===
+--- main.ay
+fn main() { let a = String::new() a.<0> = 1 }
+--- answer
+E [main.ay][1][35] this is a value, not a place that can change
+===
+--- main.ay
+fn main() { let a = String::new() _ = a < a }
+--- answer
+E [main.ay][1][39] `<` does not work on `str`
+===
+--- main.ay
+fn main() { let a = String::new() _ = a + "b" }
+--- answer
+E [main.ay][1][39] `+` cannot take `String` and `str`
+===
+--- main.ay
+fn main() { let a = String::from("x") }
+--- answer
+E [main.ay][1][29] this type has no `from`
+===
+--- main.ay
+fn main() { let a = String::new(1) }
+--- answer
+E [main.ay][1][21] expected 0 arguments, found 1
+===
+--- main.ay
+fn main() { String::new() }
+--- answer
+E [main.ay][1][13] this value is not used, write `_ =` to ignore it
+===
+--- main.ay
+let LOG = String::new() fn main() { }
+--- answer
+E [main.ay][1][11] a value outside functions must be known while compiling
+===
+--- main.ay
+struct String { a i32 } fn main() { }
+--- answer
+E [main.ay][1][8] `String` is a built-in type
+===
+--- main.ay
+ext fn f(s String) fn main() { }
+--- answer
+E [main.ay][1][12] `String` cannot cross to C, only integers, `bool`, `f64`, and pointers to those can
+===
+--- main.ay
+fn main() { let a = String::new() for c in a { } }
+--- answer
+E [main.ay][1][44] `for` goes over a range, an array, or a vector, not `String`
+===
+--- main.ay
+fn main() { let a = String::new() let p ^str = &a }
+--- answer
+E [main.ay][1][48] expected `^str`, found `^String`
+===
+--- main.ay
+fn look(s str) { }
+fn main() { let a = String::new() const p = &a a.push("x") look(p^) }
+--- answer
+E [main.ay][2][48] `a` cannot change here, `p` still uses it
+  [2][48] changed here
+  [2][65] `p` uses it here
+  help: change it after the last use of `p`
+===
+--- main.ay
+fn change(s ^String) str { s^.clear() "x" } fn main() { let a = String::new() a.push("{a}{}", change(&a)) }
+--- answer
+E [main.ay][1][102] `a` cannot change here, the same expression still uses it
+  [1][102] changed here
+  [1][88] the same expression uses it here
+  help: change it on a line of its own
+===
+--- main.ay
+fn look(s str) { }
+fn main() { let a = String::new() look(if true { a } else { "b" }) }
+--- answer
+E [main.ay][2][50] a `String` can be read as a `str`, not handed on as one
+  [2][50] handed on here
+  help: to make a `str` of it, write `.to_str()`
+===
+--- main.ay
+fn main() { let a = String::new() a.foo() a.push }
+--- answer
+E [main.ay][1][37] `String` has no `foo`
+E [main.ay][1][45] `String` has no field `push`
+===
+--- main.ay
+fn main() { let a = "x" a.push("y") }
+--- answer
+E [main.ay][1][27] `str` has no `push`
+===
+--- main.ay
+fn main() { let a = String::new() let b = a as str }
+--- answer
+E [main.ay][1][43] `as` cannot convert `String` to `str`
+===
+--- main.ay
+fn main() { let a String a.push("x") }
+--- answer
+E [main.ay][1][26] `a` may not have a value yet
+===
+--- main.ay
+fn make() String { String::new() } fn main() { make().push("x") }
+--- answer
+E [main.ay][1][48] this is a value, not a place that can change

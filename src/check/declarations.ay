@@ -1,4 +1,4 @@
-use check/types { STR, builtin_named, is_integer }
+use check/types { STR, STRING, builtin_named, is_integer }
 use common/diagnostics { FileProblem, Place, Position, Problem }
 use common/map { Map, Maybe }
 use common/text { comes_before, joined }
@@ -16,7 +16,9 @@ pub enum Entity {
     largest(usize),
     smallest(usize),
     measure { is_align bool, is_builtin bool, at usize },
-    text_from_bytes
+    text_from_bytes,
+    new_string,
+    missing(usize)
 }
 
 pub enum Lookup {
@@ -588,6 +590,8 @@ apply Declarations {
                     })
                 } else if ty == STR and text == "from" {
                     Lookup::found(Entity::text_from_bytes)
+                } else if ty == STRING and text == "new" {
+                    Lookup::found(Entity::new_string)
                 } else {
                     missing
                 }

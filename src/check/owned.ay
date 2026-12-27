@@ -8,7 +8,7 @@ use check/typed {
     Arm, BoundField, Builtin, ExprKind, FieldValue, Function, Mark, Pattern, Program,
     Statement, StatementKind, ValueUse
 }
-use check/types { STR, Type }
+use check/types { STR, STRING, Type }
 use common/diagnostics { Position, Problem }
 use common/map { Maybe }
 use common/text { starts_with }
@@ -443,6 +443,7 @@ apply Owners {
             ExprKind::local(local) -> local,
             ExprKind::field { base, _ } -> self.base_of(base),
             ExprKind::dereference(base) -> self.base_of(base),
+            ExprKind::viewed(base) -> self.base_of(base),
             ExprKind::array_index { base, _ } -> self.base_of(base),
             ExprKind::vector_index { base, _ } -> self.base_of(base),
             _ -> self.first_expr() + at
@@ -512,7 +513,7 @@ apply Owners {
             Type::structure(item) -> self^.program.owning.<item>,
             Type::enumeration(item) -> self^.program.owning.<item>,
             Type::array { element, _ } -> self.owns(element),
-            _ -> ty == STR
+            _ -> ty == STR or ty == STRING
         }
     }
 
@@ -874,6 +875,18 @@ apply Owners {
         if not self.is_place(at) { return }
         let place = self.place(at)
         let position = self^.program.exprs.<at>.position
+        match self^.program.exprs.<at>.kind {
+            ExprKind::viewed(_) -> {
+                self.report_problem(
+                    Problem::new(
+                        position, "a `String` can be read as a `str`, not handed on as one"
+                    ).with_label("handed on here")
+                        .with_help("to make a `str` of it, write `.to_str()`")
+                )
+                return
+            },
+            _ -> { }
+        }
         match self.drop_owner(at) {
             Maybe::some(item) -> {
                 let owner = self^.declarations.type_name(item)
@@ -964,7 +977,7 @@ apply Owners {
     pri fn is_place(self ^const Owners, at usize) bool {
         match self^.program.exprs.<at>.kind {
             ExprKind::local(_) | ExprKind::global(_) | ExprKind::dereference(_) |
-            ExprKind::field { _, _ } | ExprKind::array_index { _, _ } |
+            ExprKind::viewed(_) | ExprKind::field { _, _ } | ExprKind::array_index { _, _ } |
             ExprKind::vector_index { _, _ } | ExprKind::raw_index { _, _ } -> true,
             _ -> false
         }
@@ -981,6 +994,7 @@ apply Owners {
                 let place = self.place(base)
                 Place { place.root, place.path .. "." .. field.to_str() .. ".", place.reach }
             },
+            ExprKind::viewed(base) -> self.place(base),
             ExprKind::dereference(pointer) -> {
                 let place = self.place(pointer)
                 let reach = match self^.program.types.kinds.<self.ty_of(pointer)> {
@@ -1154,7 +1168,18 @@ apply Owners {
                     self.release(arguments.<0>)
                     self.change(arguments.<0>)
                 },
-                Builtin::vector_pop -> {
+                Builtin::string_push -> {
+                    self.visit(arguments.<0>)
+                    self.hold_place(arguments.<0>)
+                    for i in 1..arguments.len() {
+                        self.look(arguments.<i>)
+                        self.hold_value(arguments.<i>)
+                    }
+                    for i in 1..arguments.len() { self.release(arguments.<i>) }
+                    self.release(arguments.<0>)
+                    self.change(arguments.<0>)
+                },
+                Builtin::vector_pop | Builtin::string_pop | Builtin::string_clear -> {
                     self.visit(arguments.<0>)
                     self.change(arguments.<0>)
                 },
@@ -1327,6 +1352,7 @@ apply Owners {
         match self^.program.exprs.<at>.kind {
             ExprKind::field { base, _ } -> self.inner_base(base),
             ExprKind::dereference(base) -> self.inner_base(base),
+            ExprKind::viewed(base) -> self.inner_base(base),
             ExprKind::array_index { base, index } -> {
                 self.inner_base(base)
                 self.look(index)

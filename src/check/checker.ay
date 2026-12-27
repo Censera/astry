@@ -1,7 +1,7 @@
 use check/declarations { Declarations, Entity, Errors, name_of }
 use check/names { LocalKind, Names }
 use check/typed { Constant, ExprKind, Global, Measure, Overflow, Part, Signature }
-use check/types { FAILED, NEVER, NOTHING, Type, Types, builtin_name }
+use check/types { FAILED, NEVER, NOTHING, STR, STRING, Type, Types, builtin_name }
 use common/diagnostics { Place, Position, Problem }
 use common/map { Maybe }
 use syntax/ast { ItemKind, MaybeName, Name, OverflowMode, Path }
@@ -201,6 +201,7 @@ apply Checker {
         if at == FAILED { return FAILED }
         let found = self.ty_of(at)
         if found == ty and ty != NEVER { return at }
+        if found == STRING and ty == STR { return self.viewed(at) }
         match self^.types.kinds.<found> {
             Type::pointer { read_only, target } ->
                 if not read_only and ty == self^.types.pointer(true, target) {
@@ -221,12 +222,25 @@ apply Checker {
                 position, "expected `" .. self.type_name(ty) .. "`, but this gives no value"
             )
         }
+        if found == STR and ty == STRING {
+            let problem = Problem::new(position, "expected `String`, found `str`")
+            self^.errors.add_problem(
+                self^.context.unit,
+                problem.with_help("make one with `String::new()` and add the text with `push`")
+            )
+            return FAILED
+        }
         let is_full = self.type_name(ty) == self.type_name(found)
         self.fail(
             position,
             "expected `" .. self.describe(ty, is_full) .. "`, found `" ..
             self.describe(found, is_full) .. "`"
         )
+    }
+
+    fn viewed(self ^Checker, at usize) usize {
+        if at == FAILED or self.ty_of(at) != STRING { return at }
+        self.add(STR, self.value_position(at), ExprKind::viewed(at))
     }
 
     fn type_name(self ^const Checker, ty usize) str { self.describe(ty, false) }
@@ -295,7 +309,8 @@ apply Checker {
             _ -> { }
         }
         if not self^.context.in_condition { return access }
-        if self.is_vector(self.ty_of(at)) { return Access::read_only }
+        let ty = self.ty_of(at)
+        if self.is_vector(ty) or ty == STRING { return Access::read_only }
         match self^.exprs.<at>.kind {
             ExprKind::vector_index { _, _ } | ExprKind::dereference(_) |
             ExprKind::raw_index { _, _ } -> Access::read_only,
@@ -420,7 +435,7 @@ apply Checker {
         } else {
             ExprKind::join(joined)
         }
-        self.add(types::STR, position, kind)
+        self.add(STR, position, kind)
     }
 
     pri fn join_one(self ^Checker, joined ^usize<>, part usize) {
@@ -432,7 +447,7 @@ apply Checker {
                         let position = self.position_of(last)
                         let both = Constant::text(text_in(before) .. text_in(after))
                         joined^.<joined^.len() - 1> =
-                            self.constant(types::STR, position, both)
+                            self.constant(STR, position, both)
                         return
                     },
                     _ -> { }

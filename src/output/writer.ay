@@ -1,8 +1,8 @@
 use check/declarations { Declarations }
 use check/typed { Constant, FieldValue, Program }
 use check/types {
-    BOOL, CHAR, F64, I16, I32, I8, NEVER, NOTHING, STR, Type, U16, U32, U8, bits, is_integer,
-    is_signed
+    BOOL, CHAR, F64, I16, I32, I8, NEVER, NOTHING, STR, STRING, Type, U16, U32, U8, bits,
+    is_integer, is_signed
 }
 use common/diagnostics { Position }
 use common/map { Map, Maybe }
@@ -369,6 +369,7 @@ apply Writer {
         match self^.program.types.kinds.<ty> {
             Type::builtin -> {
                 if ty == STR { return known_layout(16, 8) }
+                if ty == STRING { return known_layout(24, 8) }
                 if ty == BOOL { return known_layout(1, 1) }
                 if ty == CHAR { return known_layout(4, 4) }
                 let size = (bits(ty) / 8) as u64
@@ -420,7 +421,7 @@ apply Writer {
             Type::array { element, _ } -> self.owns(element),
             Type::structure(item) -> self^.program.owning.<item>,
             Type::enumeration(item) -> self^.program.owning.<item>,
-            _ -> ty == STR
+            _ -> ty == STR or ty == STRING
         }
     }
 
@@ -580,6 +581,8 @@ pub fn builtin_text(ty usize) str {
         "i1"
     } else if ty == STR {
         TEXT_TYPE
+    } else if ty == STRING {
+        VECTOR_TYPE
     } else {
         "i64"
     }

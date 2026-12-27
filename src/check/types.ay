@@ -17,10 +17,11 @@ pub const F64 usize = 13
 pub const BOOL usize = 14
 pub const CHAR usize = 15
 pub const STR usize = 16
+pub const STRING usize = 17
 
-const BUILTINS str[14] = [
+const BUILTINS str[15] = [
     "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f64", "bool",
-    "char", "str"
+    "char", "str", "String"
 ]
 
 pub enum Type {
@@ -89,7 +90,7 @@ apply Types {
 }
 
 pub fn builtin_named(name str) Maybe {
-    for i in 0..14 {
+    for i in 0..15 {
         if BUILTINS[i] == name { return Maybe::some(I8 + i as usize) }
     }
     Maybe::none

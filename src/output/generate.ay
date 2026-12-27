@@ -28,6 +28,8 @@ use output/writer {
 }
 use syntax/ast { BinaryOperator, Compound, ConditionKind, ItemKind }
 
+const SHORT_TEXT u64 = 40
+
 const RESULT = "%result"
 
 struct Place {
@@ -715,19 +717,24 @@ fn assign(
 fn join_texts(w ^Writer, parts usize<>) str {
     let values str<> = <>
     for part in parts { values.push(expr(w, part)) }
+    let texts = texts_in_memory(w, values)
+    let out = w.reserve(STR)
+    w.declare("@astry_rt_join", "void @astry_rt_join(ptr, ptr, i64)")
+    w.emit(
+        "call void @astry_rt_join(ptr " .. out .. ", ptr " .. texts .. ", i64 " ..
+        values.len().to_str() .. ")"
+    )
+    load(w, STR, out)
+}
+
+fn texts_in_memory(w ^Writer, values str<>) str {
     let count = values.len()
     let texts = w.reserve(w^.program.types.array(STR, count as u64))
     for i in 0..count {
         let place = item_address(w, STR, texts, i.to_str())
         store(w, STR, values.<i>, place)
     }
-    let out = w.reserve(STR)
-    w.declare("@astry_rt_join", "void @astry_rt_join(ptr, ptr, i64)")
-    w.emit(
-        "call void @astry_rt_join(ptr " .. out .. ", ptr " .. texts .. ", i64 " ..
-        count.to_str() .. ")"
-    )
-    load(w, STR, out)
+    texts
 }
 
 fn at_root(root own str) Place { Place { root, <> } }
@@ -737,6 +744,7 @@ fn place(w ^Writer, at usize) Place {
         ExprKind::local(local) -> at_root(local_name(local)),
         ExprKind::global(item) -> at_root(w.global_name(item)),
         ExprKind::dereference(pointer) -> at_root(expr(w, pointer)),
+        ExprKind::viewed(base) -> place(w, base),
         ExprKind::field { base, field } -> {
             let place = place(w, base)
             place.steps.push(Step::field { owner = w.type_text(ty_of(w, base)), field = field })
@@ -1001,6 +1009,21 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
             let item = pop(w, position, receiver)
             load(w, w.element_of(ty_of(w, receiver)), item)
         },
+        Builtin::string_push -> {
+            add_texts(w, arguments)
+            ""
+        },
+        Builtin::string_pop -> {
+            let address = address(w, place(w, receiver))
+            let has_text = w.result("icmp ne i64 " .. vector_at(w, address).length .. ", 0")
+            w.demand(has_text, position, "this text is empty")
+            w.declare("@astry_rt_pop_char", "i32 @astry_rt_pop_char(ptr)")
+            w.result("call i32 @astry_rt_pop_char(ptr " .. address .. ")")
+        },
+        Builtin::string_clear -> {
+            set_length(w, address(w, place(w, receiver)), "0")
+            ""
+        },
         Builtin::distance -> {
             let from = expr(w, receiver)
             let to = expr(w, arguments.<1>)
@@ -1065,7 +1088,35 @@ fn copy_into(w ^Writer, at usize, memory str) {
     w.emit("call void " .. name .. "(ptr " .. memory .. ", " .. location .. ")")
 }
 
-fn text_of(w ^Writer, at usize) str {
+fn add_texts(w ^Writer, arguments usize<>) {
+    let place = place(w, arguments.<0>)
+    let values str<> = <>
+    for i in 1..arguments.len() { values.push(short_text(w, arguments.<i>)) }
+    let texts = texts_in_memory(w, values)
+    w.declare("@astry_rt_add_texts", "void @astry_rt_add_texts(ptr, ptr, i64)")
+    w.emit(
+        "call void @astry_rt_add_texts(ptr " .. address(w, place) .. ", ptr " .. texts ..
+        ", i64 " .. values.len().to_str() .. ")"
+    )
+}
+
+fn short_text(w ^Writer, at usize) str {
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::builtin { function, arguments } -> match function {
+            Builtin::to_text -> {
+                let buffer = w.reserve(w^.program.types.array(U8, SHORT_TEXT))
+                return written_text(w, arguments.<0>, "ptr " .. buffer .. ", ", "write")
+            },
+            _ -> { }
+        },
+        _ -> { }
+    }
+    expr(w, at)
+}
+
+fn text_of(w ^Writer, at usize) str { written_text(w, at, "", "to_str") }
+
+fn written_text(w ^Writer, at usize, buffer str, work str) str {
     let from = ty_of(w, at)
     let ty = w.type_text(from)
     let value = expr(w, at)
@@ -1091,10 +1142,13 @@ fn text_of(w ^Writer, at usize) str {
         let widen = if is_signed(from) { "sext " } else { "zext " }
         value = w.result(widen .. ty .. " " .. value .. " to " .. wanted)
     }
-    let name = "@astry_rt_" .. kind .. "_to_str"
-    w.declare(name, "void " .. name .. "(ptr, " .. wanted .. ")")
+    let name = "@astry_rt_" .. kind .. "_" .. work
+    let start = if buffer == "" { "(ptr, " } else { "(ptr, ptr, " }
+    w.declare(name, "void " .. name .. start .. wanted .. ")")
     let out = w.reserve(STR)
-    w.emit("call void " .. name .. "(ptr " .. out .. ", " .. wanted .. " " .. value .. ")")
+    w.emit(
+        "call void " .. name .. "(ptr " .. out .. ", " .. buffer .. wanted .. " " .. value .. ")"
+    )
     load(w, STR, out)
 }
 
