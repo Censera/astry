@@ -1,0 +1,12 @@
+id = "astry"
+name = "Astry"
+version = "0.2.0"
+schema_version = 1
+authors = ["Censera"]
+description = "Syntax highlighting for Astry."
+repository = "https://github.com/Censera/astry"
+languages = ["languages/astry"]
+
+[grammars.astry]
+repository = "https://github.com/Censera/tree-sitter-astry"
+rev = "REPLACE_WITH_GRAMMAR_COMMIT"

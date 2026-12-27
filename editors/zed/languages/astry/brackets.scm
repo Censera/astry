@@ -1,0 +1,5 @@
+("{" @open "}" @close)
+("(" @open ")" @close)
+("[" @open "]" @close)
+(angles "<" @open ">" @close)
+(index "<" @open ">" @close)
