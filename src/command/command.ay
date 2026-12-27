@@ -9,15 +9,15 @@ pub fn fire(args str<>) i32 {
     let is_split = false
     for word in args {
         if is_split {
-            for_program.push(word)
+            for_program.push(word.copy())
         } else if word == "--" {
             is_split = true
         } else {
-            words.push(word)
+            words.push(word.copy())
         }
     }
     if words.len() < 2 { return stop(USAGE) }
-    let command = words.<0>
+    let command = words.<0>.copy()
     if is_split and command != "run" {
         return stop("only `run` accepts words after `--`")
     }

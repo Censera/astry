@@ -75,7 +75,7 @@ apply Types {
             Maybe::none -> {
                 let ty = self^.kinds.len()
                 self^.kinds.push(kind)
-                self^.known.set(key, ty)
+                self^.known.set(key.copy(), ty)
                 ty
             }
         }

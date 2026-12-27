@@ -38,24 +38,26 @@ struct Flow {
 }
 
 pub fn check_values(
-    program Program, declarations Declarations, names Names, errors ^Errors
+    program ^Program, declarations ^const Declarations, names ^Names, errors ^Errors
 ) {
     let flow = Flow {
-        unit = 0, program = program, names = names, errors = errors^,
+        unit = 0, program = program^, names = names^, errors = errors^,
         state = State { true, <> }, exits = <>
     }
-    for at in 0..program.functions.len() {
-        let function = program.functions.<at>
+    for at in 0..flow.program.functions.len() {
+        let function = flow.program.functions.<at>.copy()
         match function.body {
             Maybe::none -> { },
             Maybe::some(body) -> {
-                flow.unit = declarations.unit_of(declarations.functions.<at>.item)
+                flow.unit = declarations.unit_of(declarations^.functions.<at>.item)
                 flow.state = State { true, <> }
                 for condition in function.conditions { flow.expr(condition.value) }
                 flow.expr(body)
             }
         }
     }
+    program^ = flow.program
+    names^ = flow.names
     errors^ = flow.errors
 }
 
@@ -93,7 +95,8 @@ apply Flow {
             StatementKind::stop(id) -> {
                 for i in 0..self^.exits.len() {
                     if self^.exits.<i>.id == id {
-                        self^.exits.<i>.state = joined(self^.exits.<i>.state, self^.state)
+                        let earlier = self^.exits.<i>.state.copy()
+                        self^.exits.<i>.state = joined(earlier, self^.state.copy())
                     }
                 }
                 self^.state = nowhere()
@@ -109,7 +112,7 @@ apply Flow {
     }
 
     pri fn repeated(self ^Flow, id usize, body usize) {
-        let skipped = self^.state
+        let skipped = self^.state.copy()
         self^.state = joined(skipped, self.exit_of(id, body))
     }
 
@@ -162,7 +165,7 @@ apply Flow {
             },
             ExprKind::condition { condition, then, otherwise } -> {
                 self.expr(condition)
-                let before = self^.state
+                let before = self^.state.copy()
                 self.expr(then)
                 let after_then = self^.state
                 self^.state = before
@@ -174,7 +177,7 @@ apply Flow {
                 let before = self^.state
                 let after = nowhere()
                 for arm in arms {
-                    self^.state = before
+                    self^.state = before.copy()
                     self.expr(arm.value)
                     after = joined(after, self^.state)
                 }
@@ -183,7 +186,7 @@ apply Flow {
             ExprKind::binary { operator, _, left, right } -> {
                 self.expr(left)
                 let skipped = match operator {
-                    BinaryOperator::logic_and | BinaryOperator::logic_or -> self^.state,
+                    BinaryOperator::logic_and | BinaryOperator::logic_or -> self^.state.copy(),
                     _ -> nowhere()
                 }
                 self.expr(right)
@@ -242,7 +245,7 @@ apply Flow {
             Maybe::none -> { return },
             Maybe::some(at) -> at
         }
-        let name = self^.names.locals.<local>.name
+        let name = self^.names.locals.<local>.name.copy()
         let message = if self^.state.missing.<at>.elements.len() == 0 {
             "`" .. name .. "` may not have a value yet"
         } else {
@@ -259,11 +262,11 @@ apply Flow {
 
     pri fn complete(self ^Flow, local usize) {
         let missing Incomplete<> = <>
-        for next in self^.state.missing { if next.local != local { missing.push(next) } }
+        for next in self^.state.missing { if next.local != local { missing.push(next.copy()) } }
         self^.state = State { self^.state.is_reached, missing }
     }
 
-    pri fn keep(self ^Flow, local usize, elements u64<>) {
+    pri fn keep(self ^Flow, local usize, elements own u64<>) {
         self.complete(local)
         if self^.state.is_reached { self^.state.missing.push(Incomplete { local, elements }) }
     }
@@ -279,7 +282,7 @@ apply Flow {
         let unknown = Element { is_known = false, local = 0, element = 0, length = 0 }
         match self^.program.exprs.<at>.kind {
             ExprKind::array_index { base, index } -> {
-                let found = self^.program.exprs.<base>
+                let found = self^.program.exprs.<base>.copy()
                 let local = match found.kind {
                     ExprKind::local(local) -> local,
                     _ -> { return unknown }
@@ -318,13 +321,13 @@ fn find(missing Incomplete<>, local usize) Maybe {
     Maybe::none
 }
 
-fn joined(first State, second State) State {
+fn joined(first own State, second own State) State {
     if not first.is_reached { return second }
     if not second.is_reached { return first }
     let missing Incomplete<> = <>
     for next in first.missing {
         match find(second.missing, next.local) {
-            Maybe::none -> missing.push(next),
+            Maybe::none -> missing.push(next.copy()),
             Maybe::some(at) -> {
                 let elements u64<> = <>
                 for element in next.elements {
@@ -336,7 +339,7 @@ fn joined(first State, second State) State {
     }
     for next in second.missing {
         match find(first.missing, next.local) {
-            Maybe::none -> missing.push(next),
+            Maybe::none -> missing.push(next.copy()),
             Maybe::some(_) -> { }
         }
     }

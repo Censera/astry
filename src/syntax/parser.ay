@@ -52,7 +52,7 @@ struct Ending {
 }
 
 apply Parser {
-    fn new(tokens Token<>, start usize, types VisibleTypes) Parser {
+    fn new(tokens own Token<>, start usize, types own VisibleTypes) Parser {
         Parser {
             tokens = tokens, at = start, types = types, tree = Tree { exprs = <>, types = <> }, locals = <>,
             context = PLAIN, depth = 0, height = 0, failed = false, failed_at = 0,
@@ -61,13 +61,13 @@ apply Parser {
     }
 
     fn kind(self ^const Parser) Kind {
-        self^.tokens.<self^.at>.kind
+        self^.tokens.<self^.at>.kind.copy()
     }
 
     fn kind_after(self ^const Parser, distance usize) Kind {
         let last = self^.tokens.len() - 1
         let at = self^.at + distance
-        self^.tokens.<if at < last { at } else { last }>.kind
+        self^.tokens.<if at < last { at } else { last }>.kind.copy()
     }
 
     fn position(self ^const Parser) Position {
@@ -105,7 +105,7 @@ apply Parser {
         }
     }
 
-    fn fail_at(self ^Parser, position Position, message str) {
+    fn fail_at(self ^Parser, position Position, message own str) {
         if self^.failed { return }
         self^.failed = true
         self^.failed_at = self^.at
@@ -113,7 +113,7 @@ apply Parser {
         self^.at = self^.tokens.len() - 1
     }
 
-    fn fail(self ^Parser, message str) {
+    fn fail(self ^Parser, message own str) {
         self.fail_at(self.position(), message)
     }
 
@@ -196,12 +196,12 @@ apply Parser {
         self^.height += 1
     }
 
-    fn add(self ^Parser, position Position, kind ExprKind) usize {
+    fn add(self ^Parser, position Position, kind own ExprKind) usize {
         self^.tree.exprs.push(Expr { position, kind })
         self^.tree.exprs.len() - 1
     }
 
-    fn add_type(self ^Parser, position Position, kind TypeKind) usize {
+    fn add_type(self ^Parser, position Position, kind own TypeKind) usize {
         self^.tree.types.push(Type { position, kind })
         self^.tree.types.len() - 1
     }
@@ -606,7 +606,7 @@ apply Parser {
                     let message = "patterns joined with `|` cannot give names, use `_`"
                     self.fail_at(name.position, message)
                 }
-                self^.locals.push(name.text)
+                self^.locals.push(name.text.copy())
             }
         }
         let value = self.expression()
@@ -787,7 +787,7 @@ apply Parser {
             Maybe::none
         }
 
-        self^.locals.push(variable.text)
+        self^.locals.push(variable.text.copy())
         let body = self.block()
         self^.locals.pop()
         match end {
@@ -811,7 +811,7 @@ apply Parser {
             self.fail_expected("`=`, because a `const` needs a value")
         }
         if not has_value and not has_type { self.fail_expected("a type or `=`") }
-        self^.locals.push(name.text)
+        self^.locals.push(name.text.copy())
         Binding { mutable, name, ty, value }
     }
 

@@ -18,17 +18,17 @@ apply Map {
         Map { keys = <>, values = <>, slots = empty_slots(FIRST_SIZE) }
     }
 
-    fn find(self ^const Map, key str) Maybe {
-        let slot = self^.slots.<self.slot(key)>
-        if slot == 0 { Maybe::none } else { Maybe::some(self^.values.<slot - 1>) }
+    fn find(self Map, key str) Maybe {
+        let slot = self.slots.<self.slot(key)>
+        if slot == 0 { Maybe::none } else { Maybe::some(self.values.<slot - 1>) }
     }
 
-    fn has(self ^const Map, key str) bool {
-        self^.slots.<self.slot(key)> != 0
+    fn has(self Map, key str) bool {
+        self.slots.<self.slot(key)> != 0
     }
 
-    fn set(self ^Map, key str, value usize) {
-        let at = self.slot(key)
+    fn set(self ^Map, key own str, value usize) {
+        let at = self^.slot(key)
         let slot = self^.slots.<at>
         if slot != 0 {
             self^.values.<slot - 1> = value
@@ -40,12 +40,12 @@ apply Map {
         if self^.keys.len() * 2 > self^.slots.len() { self.grow() }
     }
 
-    pri fn slot(self ^const Map, key str) usize {
-        let size = self^.slots.len()
+    pri fn slot(self Map, key str) usize {
+        let size = self.slots.len()
         let at = hash(key) % size
         loop {
-            let slot = self^.slots.<at>
-            if slot == 0 or self^.keys.<slot - 1> == key { return at }
+            let slot = self.slots.<at>
+            if slot == 0 or self.keys.<slot - 1> == key { return at }
             at = (at + 1) % size
         }
     }
@@ -53,7 +53,7 @@ apply Map {
     pri fn grow(self ^Map) {
         self^.slots = empty_slots(self^.slots.len() * 2)
         for i in 0..self^.keys.len() {
-            let at = self.slot(self^.keys.<i>)
+            let at = self^.slot(self^.keys.<i>)
             self^.slots.<at> = i + 1
         }
     }
@@ -84,13 +84,13 @@ apply PlaceMap {
         PlaceMap { keys = <>, values = <>, slots = empty_slots(FIRST_SIZE) }
     }
 
-    fn find(self ^const PlaceMap, key Place) Maybe {
-        let slot = self^.slots.<self.slot(key)>
-        if slot == 0 { Maybe::none } else { Maybe::some(self^.values.<slot - 1>) }
+    fn find(self PlaceMap, key Place) Maybe {
+        let slot = self.slots.<self.slot(key)>
+        if slot == 0 { Maybe::none } else { Maybe::some(self.values.<slot - 1>) }
     }
 
     fn set(self ^PlaceMap, key Place, value usize) {
-        let at = self.slot(key)
+        let at = self^.slot(key)
         let slot = self^.slots.<at>
         if slot != 0 {
             self^.values.<slot - 1> = value
@@ -102,12 +102,12 @@ apply PlaceMap {
         if self^.keys.len() * 2 > self^.slots.len() { self.grow() }
     }
 
-    pri fn slot(self ^const PlaceMap, key Place) usize {
-        let size = self^.slots.len()
+    pri fn slot(self PlaceMap, key Place) usize {
+        let size = self.slots.len()
         let at = hash_place(key) % size
         loop {
-            let slot = self^.slots.<at>
-            if slot == 0 or is_same_place(self^.keys.<slot - 1>, key) { return at }
+            let slot = self.slots.<at>
+            if slot == 0 or is_same_place(self.keys.<slot - 1>, key) { return at }
             at = (at + 1) % size
         }
     }
@@ -115,7 +115,7 @@ apply PlaceMap {
     pri fn grow(self ^PlaceMap) {
         self^.slots = empty_slots(self^.slots.len() * 2)
         for i in 0..self^.keys.len() {
-            let at = self.slot(self^.keys.<i>)
+            let at = self^.slot(self^.keys.<i>)
             self^.slots.<at> = i + 1
         }
     }

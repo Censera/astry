@@ -23,7 +23,7 @@ fn stops(w ^const Writer, overflow Overflow) bool {
 pub fn unary(
     w ^Writer, position Position, operator UnaryOperator, overflow Overflow, operand Operand
 ) str {
-    let value = operand.value
+    let value = operand.value.copy()
     match operator {
         UnaryOperator::logic_not -> w.result("xor i1 " .. value .. ", true"),
         UnaryOperator::bit_not ->
@@ -41,8 +41,8 @@ pub fn binary(
     right Operand
 ) str {
     let ty = left.ty
-    let a = left.value
-    let b = right.value
+    let a = left.value.copy()
+    let b = right.value.copy()
     let start = " " .. w.type_text(ty) .. " " .. a .. ", " .. b
     match operator {
         BinaryOperator::equal | BinaryOperator::not_equal | BinaryOperator::less |
@@ -169,7 +169,7 @@ fn shift(w ^Writer, operation str, kind usize, a str, count Operand) str {
     } else if bits(count.ty) > bits(kind) {
         w.result("trunc " .. from .. " " .. count.value .. " to " .. ty)
     } else {
-        count.value
+        count.value.copy()
     }
     let kept = w.result(
         "and " .. ty .. " " .. resized .. ", " .. (bits(kind) - 1).to_str()
@@ -212,7 +212,7 @@ pub fn rounded(w ^Writer, function str, value str) str {
 
 pub fn cast(w ^Writer, position Position, value str, from usize, to usize) str {
     if from == to {
-        value
+        value.copy()
     } else if from == F64 {
         float_to_integer(w, position, value, to)
     } else if to == F64 {
@@ -247,7 +247,7 @@ fn integer_to_integer(w ^Writer, position Position, value str, from usize, to us
 
     let change = from_type .. " " .. value .. " to " .. to_type
     let converted = if width(from) == width(to) {
-        value
+        value.copy()
     } else if width(from) > width(to) {
         w.result("trunc " .. change)
     } else {
@@ -279,7 +279,7 @@ fn float_to_integer(w ^Writer, position Position, value str, to usize) str {
 
 fn integer_to_float(w ^Writer, position Position, value str, from usize) str {
     if width(from) == 64 {
-        let size = value
+        let size = value.copy()
         if is_signed(from) {
             let negated = w.result("sub i64 0, " .. value)
             let is_negative = w.result("icmp slt i64 " .. value .. ", 0")
@@ -303,7 +303,7 @@ fn unused_bits(w ^Writer, name str, size str) str {
 }
 
 pub fn wide_index(w ^Writer, ty usize, value str) str {
-    if bits(ty) == 64 { return value }
+    if bits(ty) == 64 { return value.copy() }
     let widen = if is_signed(ty) { "sext" } else { "zext" }
     w.result(widen .. " " .. builtin_text(ty) .. " " .. value .. " to i64")
 }

@@ -78,7 +78,7 @@ pub fn comes_before(a str, b str) bool {
 pub fn joined(texts str<>, between str) str {
     let all = ""
     for i in 0..texts.len() {
-        all = if i == 0 { texts.<0> } else { all .. between .. texts.<i> }
+        all = if i == 0 { texts.<0>.copy() } else { all .. between .. texts.<i> }
     }
     all
 }

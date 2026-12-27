@@ -4,7 +4,7 @@ use syntax/ast
 use syntax/load { Unit }
 
 pub fn show_unit(unit Unit) {
-    let tree = unit.tree
+    let tree = &unit.tree
     print("(Unit ")
     text(unit.file)
     text(unit.module)
@@ -24,7 +24,7 @@ pub fn show_unit(unit Unit) {
         print(")\n")
     }
     print("][")
-    for item in unit.items { show_item(&tree, item) }
+    for item in unit.items { show_item(tree, item) }
     print("])\n")
 }
 
@@ -141,6 +141,7 @@ fn show_signature(tree ^const Tree, signature Signature) {
     for parameter in signature.parameters {
         print("(Parameter ")
         name(parameter.name)
+        if parameter.is_kept { print("own ") }
         ty(tree, parameter.ty)
         print(")")
     }
@@ -197,7 +198,7 @@ fn maybe_type(tree ^const Tree, shown Maybe) {
 }
 
 fn ty(tree ^const Tree, at usize) {
-    let shown = tree^.types.<at>
+    let shown = tree^.types.<at>.copy()
     print("(Type ")
     position(shown.position)
     match shown.kind {
@@ -294,7 +295,7 @@ fn exprs(tree ^const Tree, shown usize<>) {
 }
 
 fn expr(tree ^const Tree, at usize) {
-    let shown = tree^.exprs.<at>
+    let shown = tree^.exprs.<at>.copy()
     print("(Expr ")
     position(shown.position)
     match shown.kind {

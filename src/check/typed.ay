@@ -31,6 +31,7 @@ pub struct Program {
 pub struct Signature {
     is_known bool,
     parameters usize<>,
+    kept bool<>,
     result usize
 }
 
@@ -117,7 +118,7 @@ pub enum Builtin {
     text_bytes,
     to_text,
     vector_length,
-    vector_copy,
+    copy,
     vector_push,
     vector_pop,
     truncate,

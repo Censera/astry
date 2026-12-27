@@ -27,7 +27,7 @@ pub fn parse_options(words str<>) Parsed {
     }
     let i usize = 1
     while i < words.len() {
-        let word = words.<i>
+        let word = words.<i>.copy()
         i += 1
         match word {
             "--release" -> { options.is_release = true },
@@ -37,7 +37,7 @@ pub fn parse_options(words str<>) Parsed {
                 if i == words.len() or words.<i> == "" {
                     return Parsed::failed("`-o` needs a name after it")
                 }
-                options.output = words.<i>
+                options.output = words.<i>.copy()
                 i += 1
             },
             _ -> if starts_with(word, "-") {

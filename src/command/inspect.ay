@@ -33,14 +33,16 @@ pub fn tokens(file str) i32 {
     match read_source(file) {
         Source::failed(why) -> {
             let problem = Problem { Position { 1, 1 }, "cannot read this file: " .. why }
-            problems.push(FileProblem { file, problem })
+            problems.push(FileProblem { file.copy(), problem })
         },
         Source::text(source) -> {
             let output = lexer::lex(source)
             for token in output.tokens {
                 print("{}:{} {}\n", token.position.line, token.position.column, shown(token.kind))
             }
-            for problem in output.problems { problems.push(FileProblem { file, problem }) }
+            for problem in output.problems {
+                problems.push(FileProblem { file.copy(), problem.copy() })
+            }
         }
     }
     report(problems)

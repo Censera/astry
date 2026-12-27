@@ -166,8 +166,8 @@ fn has_value(c ^Checker, found usize) usize {
 
 fn calculated(c ^Checker, position Position, ty usize, result Calculated) usize {
     match result {
-        Calculated::value(value) -> c.constant(ty, position, value),
-        Calculated::failed(message) -> c.fail(position, message),
+        Calculated::value(value) -> c.constant(ty, position, value.copy()),
+        Calculated::failed(message) -> c.fail(position, message.copy()),
         Calculated::unknown -> FAILED
     }
 }
@@ -585,7 +585,7 @@ fn assign(
     let value = match operator {
         Compound::plain -> {
             let value = check(c, written, ty)
-            if value == FAILED or not c.reject_shared_vector(value) { return FAILED }
+            if value == FAILED { return FAILED }
             value
         },
         Compound::with(operator) -> {
@@ -637,7 +637,7 @@ fn family(operator BinaryOperator) i32 {
 }
 
 fn builtin(
-    c ^Checker, position Position, function Builtin, ty usize, arguments usize<>
+    c ^Checker, position Position, function Builtin, ty usize, arguments own usize<>
 ) usize {
     c.add(ty, position, ExprKind::builtin { function, arguments })
 }
@@ -698,15 +698,15 @@ fn printed(c ^Checker, written usize<>) usize {
     }
     let split = pieces(text, first.position)
     if split.problems.len() > 0 {
-        return c.fail(split.problems.<0>.position, split.problems.<0>.message)
+        return c.fail(split.problems.<0>.position, split.problems.<0>.message.copy())
     }
     let parts usize<> = <>
     let next usize = 1
     for piece in split.found {
         let part = match piece {
-            Piece::text(plain) -> c.constant(STR, first.position, Constant::text(plain)),
+            Piece::text(plain) -> c.constant(STR, first.position, Constant::text(plain.copy())),
             Piece::name(name) ->
-                shown(c, has_value(c, c.known_value(path_value(c, Path { <name> })))),
+                shown(c, has_value(c, c.known_value(path_value(c, Path { <name.copy()> })))),
             Piece::next(position) -> {
                 if next == written.len() {
                     return c.fail(position, "this `{}` has no value after the text")
@@ -762,7 +762,7 @@ fn method_call(
     let place = place(c, written)
     if place == FAILED { return FAILED }
     let ty = c.ty_of(place)
-    let text = name.text
+    let text = name.text.copy()
     match c^.types.kinds.<ty> {
         Type::vector(element) -> if text == "push" or text == "pop" {
             if not c.require_writable(place) { return FAILED }
@@ -778,25 +778,27 @@ fn method_call(
         },
         _ -> { }
     }
-    match c^.types.kinds.<c.target_of(ty)> {
-        Type::structure(owner) -> {
+    let owner = match c^.types.kinds.<c.target_of(ty)> {
+        Type::structure(owner) -> Maybe::some(owner),
+        Type::enumeration(owner) -> Maybe::some(owner),
+        _ -> Maybe::none
+    }
+    match owner {
+        Maybe::some(owner) -> if text != "copy" or c^.declarations.has_member(owner, name) {
             return own_method(c, position, owner, place, name, values)
         },
-        Type::enumeration(owner) -> {
-            return own_method(c, position, owner, place, name, values)
-        },
-        _ -> { }
+        Maybe::none -> { }
     }
     let receiver = c.known_value(place)
     if c.is_pointer(ty) { return c.fail(name.position, needs_dereference(name)) }
 
     let result = ty
-    let function = Builtin::vector_copy
+    let function = Builtin::copy
     if c.is_vector(ty) and text == "len" {
         function = Builtin::vector_length
         result = USIZE
-    } else if c.is_vector(ty) and text == "copy" {
-        function = Builtin::vector_copy
+    } else if text == "copy" and ty >= STR {
+        function = Builtin::copy
     } else if ty == STR and text == "len" {
         function = Builtin::text_length
         result = USIZE
@@ -990,7 +992,7 @@ fn build(
 }
 
 fn built(
-    c ^Checker, position Position, owner usize, variant Maybe, fields typed::FieldValue<>
+    c ^Checker, position Position, owner usize, variant Maybe, fields own typed::FieldValue<>
 ) usize {
     match variant {
         Maybe::none -> c.add(c^.types.structure(owner), position, ExprKind::structure(fields)),
@@ -1245,7 +1247,7 @@ fn is_named(label ast::MaybeName, wanted str) bool {
 fn loop_body(c ^Checker, label ast::MaybeName, body ast::Block) LoopBody {
     let id = c^.context.loop_count
     c^.context.loop_count += 1
-    c^.context.loops.push(OpenLoop { id = id, label = label, has_break = false })
+    c^.context.loops.push(OpenLoop { id = id, label = label.copy(), has_break = false })
     let body = block(c, body, IGNORED)
     LoopBody { id = id, body = body, has_break = c^.context.loops.pop().has_break }
 }
@@ -1253,10 +1255,6 @@ fn loop_body(c ^Checker, label ast::MaybeName, body ast::Block) LoopBody {
 fn local(c ^Checker, written ast::Binding) Checked {
     let bound = binding(c, written)
     if bound.ty == FAILED { return not_fine() }
-    match bound.value {
-        Maybe::some(value) -> if not c.reject_shared_vector(value) { return not_fine() },
-        Maybe::none -> { }
-    }
     let local = match c.declare(written.name, bound.ty) {
         Maybe::some(local) -> local,
         Maybe::none -> { return not_fine() }
@@ -1462,8 +1460,8 @@ fn patterns(
     for next in written {
         let done = pattern(c, next, ty, covered^)
         if not done.is_fine { return done }
-        covered^.push(done.found.<0>)
-        found.push(done.found.<0>)
+        covered^.push(done.found.<0>.copy())
+        found.push(done.found.<0>.copy())
     }
     Patterns { true, found }
 }
@@ -1491,7 +1489,7 @@ fn pattern(c ^Checker, written ast::Pattern, ty usize, earlier Pattern<>) Patter
         },
         ast::PatternKind::text(value) -> {
             if ty != STR { return no_match(c, position, ty) }
-            Pattern::constant(Constant::text(value))
+            Pattern::constant(Constant::text(value.copy()))
         },
         ast::PatternKind::boolean(value) -> {
             if ty != BOOL { return no_match(c, position, ty) }
@@ -1501,7 +1499,7 @@ fn pattern(c ^Checker, written ast::Pattern, ty usize, earlier Pattern<>) Patter
             Type::enumeration(owner) -> {
                 let found = variant_pattern(c, path, fields, owner)
                 if not found.is_fine { return failed }
-                found.found.<0>
+                found.found.<0>.copy()
             },
             _ -> { return no_match(c, position, ty) }
         }
@@ -1583,7 +1581,7 @@ fn bind_fields(
     }
     let bound BoundField<> = <>
     for i in 0..names.len() {
-        let name = names.<i>
+        let name = names.<i>.copy()
         if name.text == "_" { continue }
         let field = i
         if form == RECORD {
@@ -1661,12 +1659,12 @@ fn close(c ^Checker) {
 }
 
 pub fn signature(c ^Checker, function usize) Signature {
-    if c^.signatures.<function>.is_known { return c^.signatures.<function> }
+    if c^.signatures.<function>.is_known { return c^.signatures.<function>.copy() }
     let written = c^.declarations.signature(function)
     let item = c^.declarations.functions.<function>.item
     let outer = c^.context
     c^.context = checker::empty_context(c^.declarations.unit_of(item))
-    let found = Signature { true, <>, FAILED }
+    let found = Signature { true, <>, <>, FAILED }
     if open(c, function * 3, written.name.position) {
         found = resolve_signature(c, written)
         if found.result != FAILED and written.has_receiver {
@@ -1683,12 +1681,12 @@ pub fn signature(c ^Checker, function usize) Signature {
         close(c)
     }
     c^.context = outer
-    c^.signatures.<function> = found
+    c^.signatures.<function> = found.copy()
     found
 }
 
 fn owner_type(c ^Checker, item usize) usize {
-    let target = declarations::name_of(c^.declarations.kind(item)).text
+    let target = c^.declarations.name(item).text
     match c^.declarations.type_in_file(c^.declarations.unit_of(item), target) {
         Maybe::none -> FAILED,
         Maybe::some(owner) -> match c^.declarations.kind(owner) {
@@ -1699,10 +1697,12 @@ fn owner_type(c ^Checker, item usize) usize {
 }
 
 fn resolve_signature(c ^Checker, written ast::Signature) Signature {
-    let failed = Signature { true, <>, FAILED }
+    let failed = Signature { true, <>, <>, FAILED }
     let parameters usize<> = <>
+    let kept bool<> = <>
     let is_fine = true
     for parameter in written.parameters {
+        kept.push(parameter.is_kept)
         let ty = resolve_type(c, parameter.ty)
         if ty == FAILED { is_fine = false }
         parameters.push(ty)
@@ -1719,7 +1719,39 @@ fn resolve_signature(c ^Checker, written ast::Signature) Signature {
         }
     }
     if result == FAILED or not is_fine { return failed }
-    Signature { true, parameters, result }
+    Signature { true, parameters, kept, result }
+}
+
+pub fn owns(c ^Checker, ty usize, open usize<>) bool {
+    match c^.types.kinds.<ty> {
+        Type::vector(_) -> true,
+        Type::array { element, _ } -> owns(c, element, open),
+        Type::structure(owner) -> not is_open_type(open, owner) and {
+            let inner = open.copy()
+            inner.push(owner)
+            part_owns(c, fields(c, owner, Maybe::none), inner)
+        },
+        Type::enumeration(owner) -> {
+            if is_open_type(open, owner) { return false }
+            let inner = open.copy()
+            inner.push(owner)
+            for variant in 0..c^.declarations.variants(owner).len() {
+                if part_owns(c, fields(c, owner, Maybe::some(variant)), inner) { return true }
+            }
+            false
+        },
+        _ -> ty == STR
+    }
+}
+
+fn is_open_type(open usize<>, owner usize) bool {
+    for next in open { if next == owner { return true } }
+    false
+}
+
+fn part_owns(c ^Checker, part Part, open usize<>) bool {
+    for field in part.fields { if owns(c, field.ty, open) { return true } }
+    false
 }
 
 pub fn fields(c ^Checker, owner usize, variant Maybe) Part {
@@ -1727,21 +1759,21 @@ pub fn fields(c ^Checker, owner usize, variant Maybe) Part {
         Maybe::some(variant) -> variant,
         Maybe::none -> 0
     }
-    if c^.parts.<at>.is_known { return c^.parts.<at> }
+    if c^.parts.<at>.is_known { return c^.parts.<at>.copy() }
     let outer = c^.context
     c^.context = checker::empty_context(c^.declarations.unit_of(owner))
     let part = Part { is_known = true, is_failed = true, fields = <> }
-    if open(c, at * 3 + 1, c^.declarations.item(owner).position) {
+    if open(c, at * 3 + 1, c^.declarations.position(owner)) {
         part = resolve_part(c, owner, variant)
         close(c)
     }
     c^.context = outer
-    c^.parts.<at> = part
+    c^.parts.<at> = part.copy()
     part
 }
 
 fn resolve_part(c ^Checker, owner usize, variant Maybe) Part {
-    let visibility = c^.declarations.item(owner).visibility
+    let visibility = c^.declarations.visibility(owner)
     match variant {
         Maybe::none -> match c^.declarations.kind(owner) {
             ast::ItemKind::structure { _, fields } -> resolve_fields(c, fields, visibility),
@@ -1780,7 +1812,7 @@ fn resolve_fields(c ^Checker, written ast::Field<>, visibility ast::Visibility) 
         let ty = stored_type(c, next.ty)
         if ty == FAILED { is_failed = true }
         found.push(FieldInfo {
-            name = next.name.text, position = next.name.position, ty = ty,
+            name = next.name.text.copy(), position = next.name.position, ty = ty,
             public = is_open(inherited(next.visibility, visibility))
         })
     }

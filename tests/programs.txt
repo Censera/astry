@@ -3027,7 +3027,7 @@ fn main() {
     _ = n.kids.copy()
 }
 --- answer
-accepted
+E [main.ay][5][5] `n` was handed on at [5][18], write `.copy()` there to keep it
 ===
 --- main.ay
 struct P { x i32 } apply P { fn new() P { P { 1 } }
@@ -3626,7 +3626,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 struct Q { v i32<> } fn g(v i32<>) i32<> { let q = Q { v } q.v }
 fn main() { }
 --- answer
-accepted
+E [main.ay][2][56] `v` is only lent to this function, write `.copy()`, or `own` before its type
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3686,7 +3686,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn pass(v i32<>) i32<> { v } fn g(v i32<>) { let w = pass(v) w = <1> _ = v }
 fn main() { }
 --- answer
-accepted
+E [main.ay][2][26] `v` is only lent to this function, write `.copy()`, or `own` before its type
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3868,7 +3868,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w = v }
 fn main() { }
 --- answer
-E [main.ay][2][136] both names would share the items of this vector, write `.copy()`
+E [main.ay][2][136] `v` is only lent to this function, write `.copy()`, or `own` before its type
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3980,7 +3980,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { const w = v }
 fn main() { }
 --- answer
-E [main.ay][2][138] both names would share the items of this vector, write `.copy()`
+E [main.ay][2][138] `v` is only lent to this function, write `.copy()`, or `own` before its type
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -4022,14 +4022,14 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = a.copy() }
 fn main() { }
 --- answer
-E [main.ay][2][134] `i32[3]` has no `copy`
+accepted
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = p.copy() }
 fn main() { }
 --- answer
-E [main.ay][2][134] this type has no `copy`
+accepted
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -4050,7 +4050,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w = { v } }
 fn main() { }
 --- answer
-E [main.ay][2][138] both names would share the items of this vector, write `.copy()`
+E [main.ay][2][138] `v` is only lent to this function, write `.copy()`, or `own` before its type
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -4218,14 +4218,14 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w i32<> = v }
 fn main() { }
 --- answer
-E [main.ay][2][142] both names would share the items of this vector, write `.copy()`
+E [main.ay][2][142] `v` is only lent to this function, write `.copy()`, or `own` before its type
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w i32<2> = v }
 fn main() { }
 --- answer
-E [main.ay][2][143] both names would share the items of this vector, write `.copy()`
+E [main.ay][2][143] `v` is only lent to this function, write `.copy()`, or `own` before its type
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -4351,7 +4351,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w i32<> w = v }
 fn main() { }
 --- answer
-E [main.ay][2][144] both names would share the items of this vector, write `.copy()`
+E [main.ay][2][144] `v` is only lent to this function, write `.copy()`, or `own` before its type
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -4505,7 +4505,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let p = &v let w = p^ }
 fn main() { }
 --- answer
-E [main.ay][2][147] both names would share the items of this vector, write `.copy()`
+E [main.ay][2][147] `p^` can only be read through this pointer, write `.copy()`
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -4688,7 +4688,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let rows i32<><> rows.<0> = v }
 fn main() { }
 --- answer
-E [main.ay][2][156] both names would share the items of this vector, write `.copy()`
+E [main.ay][2][156] `v` is only lent to this function, write `.copy()`, or `own` before its type
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -4780,7 +4780,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w = if ok { <1> } else { v } }
 fn main() { }
 --- answer
-E [main.ay][2][157] both names would share the items of this vector, write `.copy()`
+E [main.ay][2][157] `v` is only lent to this function, write `.copy()`, or `own` before its type
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -4850,7 +4850,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let rows i32<><> let row = rows.<0> }
 fn main() { }
 --- answer
-E [main.ay][2][155] both names would share the items of this vector, write `.copy()`
+E [main.ay][2][155] this belongs to the vector or array it is in, write `.copy()`
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -4927,14 +4927,15 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { number(); n = 1; _ = n _ = v.pop() v.pop() }
 fn main() { }
 --- answer
-accepted
+E [main.ay][2][155] this is only lent to this function, to change it write `own` or `^` before its type
+E [main.ay][2][163] this is only lent to this function, to change it write `own` or `^` before its type
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w = match ok { true -> v, false -> <1> } }
 fn main() { }
 --- answer
-E [main.ay][2][155] both names would share the items of this vector, write `.copy()`
+E [main.ay][2][155] `v` is only lent to this function, write `.copy()`, or `own` before its type
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -5102,7 +5103,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let rows i32<><> rows.push(v) let row = rows.pop() rows.<0> = row.copy() }
 fn main() { }
 --- answer
-accepted
+E [main.ay][2][155] `v` is only lent to this function, write `.copy()`, or `own` before its type
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -5144,7 +5145,9 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { n = 1 p.x = 2 a[0] = 3 v.<0> = 4 to^ = 5 n += 1 b SHL= 1 v.push(1) _ = v.pop() }
 fn main() { }
 --- answer
-accepted
+E [main.ay][2][151] this is only lent to this function, to change it write `own` or `^` before its type
+E [main.ay][2][185] this is only lent to this function, to change it write `own` or `^` before its type
+E [main.ay][2][199] this is only lent to this function, to change it write `own` or `^` before its type
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -5450,7 +5453,7 @@ fn main() {
 }
 
 --- answer
-accepted
+E [main.ay][5][19] `t` is only lent to this function, write `.copy()`, or `own` before its type
 ===
 --- main.ay
 
@@ -5481,7 +5484,8 @@ fn main() {
 }
 
 --- answer
-accepted
+E [main.ay][12][54] `s` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][17][100] `s` is only lent to this function, write `.copy()`, or `own` before its type
 ===
 --- main.ay
 
@@ -5690,7 +5694,7 @@ fn main() {
 }
 
 --- answer
-accepted
+E [main.ay][5][19] this is only lent to this function, to change it write `own` or `^` before its type
 ===
 --- main.ay
 
@@ -5728,7 +5732,7 @@ fn main() {
 }
 
 --- answer
-accepted
+E [main.ay][10][39] this is only lent to this function, to change it write `own` or `^` before its type
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -6093,3 +6097,1287 @@ use a/b { x } fn main() { }
 
 --- answer
 E [main.ay][1][11] `a/b` has no `x`
+===
+--- main.ay
+struct Node { kids Node<> }
+fn main() {
+    let n = Node { <> }
+    n.kids.push(Node { <> })
+    n.kids.<0> = n.copy()
+    print(n.kids.<0>.kids.<0>.kids.len().to_str())
+    _ = n.kids.copy()
+}
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+struct Q { v i32<> } fn g(v own i32<>) i32<> { let q = Q { v } q.v }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn pass(v own i32<>) i32<> { v } fn g(v i32<>) { let w = pass(v.copy()) w = <1> _ = v }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v own i32<>, a i32[3], to ^i32, from ^const i32) { number(); n = 1; _ = n _ = v.pop() v.pop() }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let rows i32<><> rows.push(v.copy()) let row = rows.pop() rows.<0> = row.copy() }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v own i32<>, a i32[3], to ^i32, from ^const i32) { n = 1 p.x = 2 a[0] = 3 v.<0> = 4 to^ = 5 n += 1 b SHL= 1 v.push(1) _ = v.pop() }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+fn i(n i32) i32 { n }
+fn u(n u8) u8 { n }
+fn f(x f64) f64 { x }
+fn s(t own str) str { t }
+fn show(n i32) { print(n.to_str()) print(" ") }
+fn main() {
+    show(i(-7) / 2) show(i(-7) % 2) show(i(-8) SHR 1) show(i(1) SHL 4)
+    show((u(200) SHR 3) as i32) show((NOT u(1)) as i32) show(i(6) AND 3) show(i(6) XOR 3) show(i(6) OR 1)
+    show(i(1) SHL (u(33) - 0)) show(wrap { i32::max + i(1) }) show(wrap { i32::min / i(-1) })
+    show(wrap { i32::min % i(-1) }) show(wrap { u(0) - u(200) } as i32) show(-i(5))
+    print("\n")
+    print((u(200) > u(100)).to_str()) print((i(-1) < i(1)).to_str()) print((f(1.5) >= 1.5).to_str())
+    print((s("ab") == s("ab")).to_str()) print((s("ab") != s("ac")).to_str())
+    print((s("") == s("")).to_str()) print(s("é").len().to_str())
+    print("\n")
+    print((f(7.5) % 2.0).to_str()) print(f(-1.5).trunc().to_str()) print(f(-1.5).floor().to_str())
+    print(f(1.2).ceil().to_str()) print((-f(2.0) * 3.0).to_str())
+}
+--- answer
+accepted
+===
+--- main.ay
+struct Pair { a i32, b f64 }
+enum Shape { point, circle(f64), rect { w i32, h i32 }, tagged(u8, Pair, str) }
+const first = Shape::rect { w = 2, h = 5 }
+const list Shape[3] = [Shape::point, Shape::circle(2.5), Shape::tagged(9, Pair { 1, 2.0 }, "hi")]
+fn show(s Shape) str {
+    match s {
+        Shape::point -> "point ",
+        Shape::circle(r) -> { print(r.to_str()) " circle " },
+        Shape::rect { h, w } -> { print((w * h).to_str()) " rect " },
+        Shape::tagged(n, pair, text) -> {
+            print(n.to_str()) print(pair.b.to_str()) text.copy()
+        }
+    }
+}
+fn grow(s own Shape) Shape {
+    match s { Shape::circle(r) -> Shape::circle(r * 2.0), Shape::point -> Shape::circle(1.0), _ -> s }
+}
+fn main() {
+    print(show(first)) for i in 0..3 { print(show(list[i])) }
+    let s = Shape::point
+    for _ in 0..3 { s = grow(s) }
+    print(show(s)) print(show(grow(first)))
+    s = match s { Shape::circle(r) -> Shape::rect { w = r as i32, h = 3 }, _ -> Shape::point }
+    print(show(s))
+}
+--- answer
+accepted
+===
+--- main.ay
+struct Bag { items i32<>, name str }
+enum Tree { leaf(i32), node(i32<>) }
+fn show(v i32<>) { for i in 0..v.len() { print(v.<i>.to_str()) print(" ") } print("| ") }
+fn set(v own i32<>) i32<> { v.<0> = 70 v }
+fn add(v ^i32<>, n i32) { v^.push(n) }
+fn main() {
+    let v i32<> = <>
+    for i in 0..10 { v.push(i * i) }
+    show(v)
+    let last = v.pop()
+    print(last.to_str()) print(v.len().to_str()) print("\n")
+
+    let copy = v.copy()
+    copy.<0> = 100
+    show(<v.<0>, copy.<0>>)
+    add(&copy, 5)
+    print(copy.len().to_str()) print(v.len().to_str())
+
+    let rows = <<1, 2>, <3>>
+    let deep = rows.copy()
+    deep.<0>.<1> = 9
+    deep.<1>.push(4)
+    show(rows.<0>) show(rows.<1>) show(deep.<0>) show(deep.<1>)
+    print("\n")
+
+    let bags = <Bag { items = <1>, name = "a" }>
+    let other = bags.copy()
+    other.<0>.items.<0> = 2
+    show(bags.<0>.items) show(other.<0>.items) print(other.pop().name)
+    let trees = <Tree::leaf(1), Tree::node(<7, 8>)>
+    let grown = trees.copy()
+    grown.<1> = Tree::node(set(<7, 8>))
+    match trees.<1> { Tree::node(items) -> show(items), _ -> { } }
+    match grown.<1> { Tree::node(items) -> show(items), _ -> { } }
+
+    let w = <1, 2, 3>
+    w.<0> = { for i in 0..100 { w.push(i) } 42 }
+    print(w.<0>.to_str()) print(w.len().to_str())
+    let texts = <"x", "yz">
+    texts.push("w")
+    print(texts.<1>) print(texts.<2>)
+}
+--- answer
+accepted
+===
+--- main.ay
+struct Counter { count i32, steps i32<> }
+struct Pair { left Counter, right Counter }
+enum Light { on, off }
+let lamp = Light::off
+apply Counter {
+    fn add(self ^Counter, n i32) i32 { self^.steps.push(n) self^.count += n self.total() }
+    fn twice(self ^Counter, n i32) { _ = self.add(n) _ = self^.add(n) }
+    fn total(self ^const Counter) i32 { self^.count }
+    fn copy_total(self own Counter) i32 { self.count += 1000 self.count }
+}
+apply Light {
+    fn text(self Light) str { match self { Light::on -> "on", Light::off -> "off" } }
+    fn flip(self ^Light) { self^ = match self^ { Light::on -> Light::off, _ -> Light::on } }
+}
+fn through(p ^Counter) i32 { p.twice(5) p^.copy().copy_total() + p.total() }
+fn main() {
+    let c = Counter { 0, <> }
+    print(c.add(3).to_str()) print(" ")
+    c.twice(2) print(c.total().to_str()) print(" ") print(c.steps.len().to_str()) print(" ")
+    print(c.copy().copy_total().to_str()) print(" ") print(through(&c).to_str()) print(" ")
+    let pair = Pair { Counter { 1, <> }, Counter { 2, <> } }
+    _ = pair.right.add(40) print(pair.right.count.to_str()) print(pair.left.count.to_str()) print(" ")
+    lamp.flip() print(lamp.text()) print(" ")
+    let row = [pair.left, pair.right]
+    let i = 1
+    _ = row[i].add(7) print(row[1].count.to_str()) print(" ")
+    const fixed = Counter { 9, <> }
+    print(fixed.total().to_str())
+    let light = Light::on
+    light.flip()
+    print(light.text())
+}
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> let b = a _ = b.len() _ = a.len() }
+--- answer
+E [main.ay][8][51] `a` was handed on at [8][33], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> _ = keep(a) _ = look(a) }
+--- answer
+E [main.ay][8][46] `a` was handed on at [8][34], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> _ = look(a) _ = look(a) change(&a) _ = keep(a) }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> _ = keep(a.copy()) _ = keep(a) }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { _ = keep(<1>) _ = keep(make()) }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> if a.len() > 0 { _ = keep(a) } _ = look(a) }
+--- answer
+E [main.ay][8][65] `a` was handed on at [8][51], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> if true { _ = keep(a) } else { _ = keep(a) } }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> if a.len() > 4 { _ = keep(a) return } _ = look(a) }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> for _ in 0..3 { _ = keep(a) } }
+--- answer
+E [main.ay][8][50] the loop hands `a` on more than once, write `.copy()`
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> loop { _ = keep(a) break } }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> loop { _ = keep(a) break } _ = look(a) }
+--- answer
+E [main.ay][8][61] `a` was handed on at [8][41], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> while true { if a.len() > 0 { _ = keep(a) continue } } }
+--- answer
+E [main.ay][8][41] `a` was handed on at [8][64], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> for _ in 0..3 { _ = keep(a) a = <2> } _ = look(a) }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { for _ in 0..3 { let a = <1> _ = keep(a) } }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> for _ in 0..2 { for _ in 0..2 { _ = keep(a) } } }
+--- answer
+E [main.ay][8][66] the loop hands `a` on more than once, write `.copy()`
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> _ = keep(a) a = <2> _ = look(a) }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a i32<> _ = keep(a) }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let p = P { "a" .. "b", <1> } _ = keep(p.v) print("{}\n", p.name) }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn whole(p P) usize { p.v.len() } fn main() { let p = P { "a", <1> } _ = keep(p.v) _ = whole(p) }
+--- answer
+E [main.ay][8][94] a part of `p` was handed on at [8][79], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let p = P { "a", <1> } let q = p _ = q.v.len() _ = p.v.len() }
+--- answer
+E [main.ay][8][64] `p` was handed on at [8][44], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn whole(p P) usize { p.v.len() } fn main() { let p = P { "a", <1> } _ = keep(p.v) p.v = <2> _ = whole(p) }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let p = P { "a", <1> } let q = p _ = q.v.len() p.v = <2> }
+--- answer
+E [main.ay][8][60] `p` was handed on at [8][44], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+struct N { n i32, v i32<> } fn main() { let p = N { 1, <1> } let q = p _ = q.v.len() _ = p.n }
+--- answer
+E [main.ay][8][90] `p` was handed on at [8][70], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(v i32<>) i32<> { v } fn main() { _ = f(<1>) }
+--- answer
+E [main.ay][8][23] `v` is only lent to this function, write `.copy()`, or `own` before its type
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(s str) P { P { s, <> } } fn main() { _ = f("a") }
+--- answer
+E [main.ay][8][21] `s` is only lent to this function, write `.copy()`, or `own` before its type
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(p P) str { p.name } fn main() { _ = f(P { "a", <> }) }
+--- answer
+E [main.ay][8][17] `p` is only lent to this function, write `.copy()`, or `own` before its type
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(p P) str { p.name.copy() } fn main() { _ = f(P { "a", <> }) }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(v i32<>) { v.push(1) } fn main() { f(<1>) }
+--- answer
+E [main.ay][8][17] this is only lent to this function, to change it write `own` or `^` before its type
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(p P) { p.name = "x" } fn main() { f(P { "a", <> }) }
+--- answer
+E [main.ay][8][13] this is only lent to this function, to change it write `own` or `^` before its type
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(v i32<>) { change(&v) } fn main() { f(<1>) }
+--- answer
+E [main.ay][8][24] expected `^i32<>`, found `^const i32<>`
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn g(v ^const i32<>) usize { v^.len() } fn f(v i32<>) usize { g(&v) } fn main() { _ = f(<1>) }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(v own i32<>) i32<> { v.push(1) v } fn main() { _ = f(<1>) }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(n i32) i32 { n += 1 n } fn main() { _ = f(1) }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(n own i32) i32 { n } fn main() { _ = f(1) }
+--- answer
+E [main.ay][8][6] `i32` owns no memory, so it needs no `own`
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(n own ^i32<>) { n^.push(1) } fn main() { }
+--- answer
+E [main.ay][8][6] `^i32<>` owns no memory, so it needs no `own`
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <<1>, <2>> let b = a.<0> _ = b.len() }
+--- answer
+E [main.ay][8][40] this belongs to the vector or array it is in, write `.copy()`
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <<1>, <2>> let b = a.<0>.copy() _ = b.len() }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1, 2> let b = a.<0> print("{b}\n") _ = look(a) }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = [<1>, <2>] let b = a[0] _ = b.len() }
+--- answer
+E [main.ay][8][40] this belongs to the vector or array it is in, write `.copy()`
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <<1>, <2>> let b = a.pop() _ = keep(b) _ = a.len() }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a i32<><> = <> let b = <1> a.push(b) _ = b.len() }
+--- answer
+E [main.ay][8][58] `b` was handed on at [8][51], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <<1>, <2>> for x in a { _ = keep(x) } }
+--- answer
+E [main.ay][8][54] the loop only lends `x`, write `.copy()`
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <<1>, <2>> for x in a { _ = keep(x.copy()) _ = look(x) } _ = a.len() }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let k = K::a(<1>, 2) match k { K::a(v, _) -> { _ = keep(v) }, _ -> { } } match k { K::b -> { }, _ -> { } } }
+--- answer
+E [main.ay][8][92] a part of `k` was handed on at [8][69], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let k = K::a(<1>, 2) match k { K::a(v, _) -> { _ = look(v) }, _ -> { } } match k { K::a(v, n) -> { _ = keep(v) print("{n}\n") }, _ -> { } } }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { match K::a(<1>, 2) { K::a(v, _) -> { _ = keep(v) }, _ -> { } } }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(k K) i32<> { match k { K::a(v, _) -> v, _ -> <> } } fn main() { _ = f(K::b) }
+--- answer
+E [main.ay][8][43] `k` is only lent to this function, write `.copy()`, or `own` before its type
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn done(k own K) { match k { K::a(v, _) -> { _ = keep(v) }, _ -> { } } } fn main() { let k = K::a(<1>, 2) match k { K::a(v, _) -> { done(k) _ = look(v) }, _ -> { } } }
+--- answer
+E [main.ay][8][150] `k` was handed on at [8][138], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn done(k own K) { match k { K::a(v, _) -> { _ = keep(v) }, _ -> { } } } fn main() { let k = K::a(<1>, 2) match k { K::a(_, n) -> { done(k) print("{n}\n") }, _ -> { } } }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f() i32<> { let a = <1> return a } fn main() { _ = f() }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = { let b = <1> b } _ = a.len() }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> let b = <2> let c = if true { a } else { b } _ = c.len() _ = a.len() }
+--- answer
+E [main.ay][8][86] `a` was handed on at [8][55], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(p ^P) i32<> { p^.v } fn main() { let p = P { "a", <> } _ = f(&p) }
+--- answer
+E [main.ay][8][20] this was handed on, so `p^` needs a new value there before the function ends, or write `.copy()`
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(p ^P) i32<> { let old = p^.v p^.v = <> old } fn main() { let p = P { "a", <1> } _ = f(&p) _ = p.v.len() }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(p ^P, b bool) { let old = p^.v if b { return } p^.v = old } fn main() { let p = P { "a", <1> } f(&p, true) }
+--- answer
+E [main.ay][8][32] this was handed on, so `p^` needs a new value there before the function ends, or write `.copy()`
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn g(p ^P) { p^.v = <> } fn f(p ^P) { let old = p^.v g(p) p^.v = old } fn main() { let p = P { "a", <1> } f(&p) }
+--- answer
+E [main.ay][8][56] a part of `p` was handed on at [8][49], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(p ^const P) i32<> { p^.v } fn main() { let p = P { "a", <> } _ = f(&p) }
+--- answer
+E [main.ay][8][26] `p^` can only be read through this pointer, write `.copy()`
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> let p = &a let b = p^ _ = b.len() }
+--- answer
+E [main.ay][8][44] only a pointer that is a parameter can hand on what it points to, write `.copy()`
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+const T = "a" const L str[2] = ["a", "b"] fn main() { let a = T let b = T let c = L[1] _ = text(a) _ = text(b) _ = text(c) _ = text(T) }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+let g i32<> = <> fn main() { let a = g _ = a.len() }
+--- answer
+E [main.ay][8][15] a value outside functions must be known while compiling
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+apply P { fn into(self own P) str { self.name } fn size(self P) usize { self.v.len() } } fn main() { let p = P { "a", <> } _ = p.size() _ = p.into() _ = p.size() }
+--- answer
+E [main.ay][8][154] `p` was handed on at [8][141], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+apply P { fn into(self P) str { self.name } } fn main() { _ = P { "a", <> }.into() }
+--- answer
+E [main.ay][8][33] `self` is only lent to this function, write `.copy()`, or `own` before its type
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(v own i32<>) usize ensure { v.len() > 0 } { keep(v) } fn main() { _ = f(<1>) }
+--- answer
+E [main.ay][8][34] `v` belongs to the function, so it can be gone when `ensure` is checked
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(v own i32<>) usize require { v.len() > 0 } { keep(v) } fn main() { _ = f(<1>) }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+ext fn f(n own i32) fn main() { }
+--- answer
+E [main.ay][8][10] `i32` owns no memory, so it needs no `own`
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+struct Node { kids Node<> } fn main() { let n = Node { <> } n.kids.push(n) }
+--- answer
+E [main.ay][8][61] `n` was handed on at [8][73], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn two(a own i32<>, b own i32<>) usize { a.len() + b.len() } fn main() { let a = <1> _ = two(a, a) }
+--- answer
+E [main.ay][8][97] `a` was handed on at [8][94], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = "x" .. "y" let b = a .. a print("{a}{b}\n") }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = "x" .. "y" if a == a { print("{a}\n") } }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> a = a _ = a.len() }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> let b i32<>[3, a] _ = b[0].len() }
+--- answer
+E [main.ay][8][40] all items would share this value, give each one its own in a loop
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a str<3, "x"> _ = a.len() }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> let b i32<><3, a> _ = b.len() }
+--- answer
+E [main.ay][8][40] all items would share this value, give each one its own in a loop
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let b i32<>[3, <>] b[0].push(1) _ = b[1].len() }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let b i32<>[3, <1>] b[0].push(1) _ = b[1].len() }
+--- answer
+E [main.ay][8][28] all items would share this value, give each one its own in a loop
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> _ = keep(a) return _ = look(a) }
+--- answer
+E [main.ay][8][44] expected a value, found `_`
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> if a.len() > 9 and keep(a) > 0 { return } _ = look(a) }
+--- answer
+E [main.ay][8][76] `a` was handed on at [8][49], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let own = 1 }
+--- answer
+E [main.ay][8][17] expected a name, found `own`
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { const a = <1> let b = a _ = b.len() _ = a.len() }
+--- answer
+E [main.ay][8][53] `a` was handed on at [8][35], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn g(a i32<>, b own i32<>) usize { a.len() + b.len() } fn main() { let a = <1> _ = g(a, a) }
+--- answer
+E [main.ay][8][86] `a` was handed on at [8][89], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn g(a ^i32<>, b own i32<>) { a^ = b } fn main() { let a = <1> g(&a, a) }
+--- answer
+E [main.ay][8][67] `a` was handed on at [8][70], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn g(n usize, b own i32<>) usize { n + b.len() } fn main() { let a = <1> _ = g(a.len(), a) }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn g(s own str) str { s } fn main() { let a = "x" .. "y" print("{}\n", a .. g(a)) }
+--- answer
+E [main.ay][8][72] `a` was handed on at [8][79], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let a = <1> let b = <2> let c = (a = <3>) _ = c.len() a = b _ = a.len() }
+--- answer
+E [main.ay][8][46] this value already belongs to the name before `=`, write `.copy()`
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let b P[2, P { "a", <> }] b[0].v.push(1) _ = b[1].v.len() }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let b P[2, P { "a", <1> }] _ = b[1].v.len() }
+--- answer
+E [main.ay][8][24] all items would share this value, give each one its own in a loop
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+let g = "a" fn main() { let a = g _ = a.len() g = "b" .. "c" }
+--- answer
+E [main.ay][8][33] this belongs to the whole program, write `.copy()`
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(p ^P) str { p^.name } fn main() { }
+--- answer
+E [main.ay][8][18] this was handed on, so `p^` needs a new value there before the function ends, or write `.copy()`
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn f(a ^i32<>, b ^i32<>) { let c = a^ a^ = b^ b^ = c } fn main() { let a = <1> let b = <2, 3> f(&a, &b) print("{} {}\n", a.len(), b.len()) }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let k = K::a(<1>, 2) match k { K::a(v, _) -> { _ = keep(v) _ = keep(v) }, _ -> { } } }
+--- answer
+E [main.ay][8][81] `k` was handed on at [8][69], write `.copy()` there to keep it
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn main() { let k = K::a(<1>, 2) let j = K::b let v = match k { K::a(v, _) -> v, K::b -> <> } _ = v.len() match j { K::b -> { }, _ -> { } } }
+--- answer
+accepted
+===
+--- main.ay
+struct P { name str, v i32<> }
+enum K { a(i32<>, i32), b }
+fn make() i32<> { <1, 2> }
+fn look(v i32<>) usize { v.len() }
+fn keep(v own i32<>) usize { v.len() }
+fn change(v ^i32<>) { v^.push(1) }
+fn text(s own str) P { P { s, <> } }
+fn n() { } fn main() { _ = n().copy() }
+--- answer
+E [main.ay][8][28] this gives no value

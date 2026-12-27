@@ -19,23 +19,23 @@ apply TypeIndex {
         TypeIndex { names = Map::new(), entries = <> }
     }
 
-    fn add(self ^TypeIndex, entry TypeEntry) {
+    fn add(self ^TypeIndex, entry own TypeEntry) {
         match self^.names.find(entry.name) {
             Maybe::some(at) -> { self^.entries.<at> = entry },
             Maybe::none -> {
-                self^.names.set(entry.name, self^.entries.len())
+                self^.names.set(entry.name.copy(), self^.entries.len())
                 self^.entries.push(entry)
             }
         }
     }
 
-    pri fn takes_fields(self ^const TypeIndex, path Name<>, start usize) bool {
+    pri fn takes_fields(self TypeIndex, path Name<>, start usize) bool {
         let length = path.len() - start
         if length == 0 { return false }
-        match self^.names.find(path.<start>.text) {
+        match self.names.find(path.<start>.text) {
             Maybe::none -> false,
             Maybe::some(at) -> {
-                let entry = self^.entries.<at>
+                let entry = self.entries.<at>.copy()
                 if not entry.is_enum { return length == 1 }
                 length == 2 and holds(entry.records, path.<start + 1>.text)
             }
@@ -56,7 +56,7 @@ pub fn scan_types(tokens Token<>) TypeIndex {
                 let public = at > 0 and spelling(tokens.<at - 1>.kind) == "pub"
                 let is_enum = word == "enum"
                 let records = if is_enum { record_variants(tokens, at + 2) } else { <> }
-                index.add(TypeEntry { name, public, is_enum, records })
+                index.add(TypeEntry { name.copy(), public, is_enum, records })
             },
             _ -> { }
         }
@@ -73,7 +73,7 @@ fn record_variants(tokens Token<>, start usize) str<> {
         if depth == 0 { break }
         if depth == 1 and spelling(tokens.<at + 1>.kind) == "{" {
             match tokens.<at>.kind {
-                Kind::identifier(name) -> variants.push(name),
+                Kind::identifier(name) -> variants.push(name.copy()),
                 _ -> { }
             }
         }
@@ -92,8 +92,8 @@ fn depth_after(depth usize, kind Kind) usize {
 
 pub fn spelling(kind Kind) str {
     match kind {
-        Kind::keyword(word) -> word,
-        Kind::symbol(symbol) -> symbol,
+        Kind::keyword(word) -> word.copy(),
+        Kind::symbol(symbol) -> symbol.copy(),
         _ -> ""
     }
 }
@@ -106,16 +106,18 @@ pub fn holds(texts str<>, wanted str) bool {
 }
 
 pub struct VisibleTypes {
-    own TypeIndex,
+    declared TypeIndex,
     imported TypeIndex,
     qualifiers Map,
     modules TypeIndex<>
 }
 
 apply VisibleTypes {
-    fn new(own TypeIndex, header Header, places ^const Map, indexes TypeIndex<>) VisibleTypes {
+    fn new(
+        declared own TypeIndex, header Header, places ^const Map, indexes TypeIndex<>
+    ) VisibleTypes {
         let visible = VisibleTypes {
-            own = own, imported = TypeIndex::new(), qualifiers = Map::new(), modules = <>
+            declared = declared, imported = TypeIndex::new(), qualifiers = Map::new(), modules = <>
         }
         for line in header.uses {
             let place = match places^.find(line.module.module()) {
@@ -127,28 +129,25 @@ apply VisibleTypes {
                     Import::selected(names) -> has_name(names, entry.name),
                     _ -> entry.public
                 }
-                if is_imported { visible.imported.add(entry) }
+                if is_imported { visible.imported.add(entry.copy()) }
             }
             visible.qualifiers.set(line.qualifier().text, visible.modules.len())
-            visible.modules.push(indexes.<place>)
+            visible.modules.push(indexes.<place>.copy())
         }
         visible
     }
 
     fn takes_fields(self ^const VisibleTypes, path Name<>) bool {
-        let first = path.<0>.text
-        if first == "self" { return self^.own.takes_fields(path, 1) }
+        let first = path.<0>.text.copy()
+        if first == "self" { return self^.declared.takes_fields(path, 1) }
         if path.len() > 1 {
             match self^.qualifiers.find(first) {
-                Maybe::some(at) -> {
-                    let module = self^.modules.<at>
-                    return module.takes_fields(path, 1)
-                },
+                Maybe::some(at) -> { return self^.modules.<at>.takes_fields(path, 1) },
                 Maybe::none -> { }
             }
         }
-        if self^.own.names.has(first) {
-            self^.own.takes_fields(path, 0)
+        if self^.declared.names.has(first) {
+            self^.declared.takes_fields(path, 0)
         } else {
             self^.imported.takes_fields(path, 0)
         }

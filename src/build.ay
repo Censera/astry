@@ -45,7 +45,7 @@ pub fn link(lines str<>, is_debug bool, folder str, output str) str {
     let optimize = if is_debug { "-O0" } else { "-O2" }
     let code = run(<
         "clang", optimize, "-w", "-Wno-override-module", "-pthread", program, runtime, "-o",
-        output, "-lm"
+        output.copy(), "-lm"
     >)
     match code {
         0 -> "",

@@ -70,7 +70,7 @@ fn measure(c ^Checker, at usize, sizes ^Sizes) bool {
         _ -> { return true }
     }
     let unit = c^.declarations.unit_of(at)
-    let position = c^.declarations.item(at).position
+    let position = c^.declarations.position(at)
     if sizes^.open.len() == MAX_NESTED_TYPES {
         _ = c.fail_in(unit, position, "types are nested too deeply here")
         return false

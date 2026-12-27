@@ -17,7 +17,7 @@ pub struct ParsedItems {
     problems Problem<>
 }
 
-pub fn parse_header(tokens Token<>, types VisibleTypes) ParsedHeader {
+pub fn parse_header(tokens own Token<>, types own VisibleTypes) ParsedHeader {
     let p = Parser::new(tokens, 0, types)
     let module = if p.eat("mod") { Module::named(module_path(&p)) } else { Module::unnamed }
     let uses Use<> = <>
@@ -28,7 +28,9 @@ pub fn parse_header(tokens Token<>, types VisibleTypes) ParsedHeader {
     }
 }
 
-pub fn parse_items(tokens Token<>, start usize, types VisibleTypes) ParsedItems {
+pub fn parse_items(
+    tokens own Token<>, start usize, types own VisibleTypes
+) ParsedItems {
     let p = Parser::new(tokens, start, types)
     let items Item<> = <>
     let problems Problem<> = <>
@@ -38,7 +40,7 @@ pub fn parse_items(tokens Token<>, start usize, types VisibleTypes) ParsedItems 
         p.failed = false
         let next = item(&p)
         if p.failed {
-            problems.push(p.problem)
+            problems.push(p.problem.copy())
             p.skip_item(begin)
         } else {
             items.push(next)
@@ -106,7 +108,7 @@ fn is_test(p ^Parser) bool {
 fn check_test(p ^Parser, kind ItemKind, position Position) {
     match kind {
         ItemKind::function(function) -> {
-            let signature = function.signature
+            let signature = function.signature.copy()
             if signature.name.text == "main" {
                 p.fail_at(signature.name.position, "`main` cannot be a test")
             }
@@ -166,7 +168,7 @@ fn item(p ^Parser) Item {
 }
 
 fn refused(p ^Parser, message str) ItemKind {
-    p.fail(message)
+    p.fail(message.copy())
     ItemKind::structure { name = Name { "", p.position() }, fields = <> }
 }
 
@@ -210,7 +212,7 @@ fn methods(p ^Parser) ItemKind {
 fn function(p ^Parser, in_apply bool) Function {
     let signature = signature(p, in_apply)
     let outer = p^.locals.len()
-    for parameter in signature.parameters { p^.locals.push(parameter.name.text) }
+    for parameter in signature.parameters { p^.locals.push(parameter.name.text.copy()) }
     let conditions = conditions(p)
     let body = p.block()
     p.drop_locals(outer)
@@ -253,7 +255,8 @@ fn signature(p ^Parser, in_apply bool) Signature {
         } else {
             p.name("a parameter name")
         }
-        parameters.push(Parameter { name = name, ty = p.ty() })
+        let is_kept = p.eat("own")
+        parameters.push(Parameter { name = name, is_kept = is_kept, ty = p.ty() })
         if not p.eat(",") { break }
     }
     p.end_list(")")

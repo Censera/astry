@@ -73,21 +73,21 @@ pub fn empty_code(unit usize) Code {
 }
 
 apply Writer {
-    fn new(program Program, declarations Declarations, profile Profile) Writer {
+    fn new(program own Program, declarations own Declarations, profile Profile) Writer {
         let w = Writer {
             program = program, declarations = declarations, profile = profile, head = <>,
             functions = <>, helpers = <>, texts = Map::new(), declared = Map::new(),
             copiers = <>, type_texts = <>, layouts = <>, modules = <>, function_names = <>,
             code = empty_code(0)
         }
-        for unit in declarations.units { w.modules.push(escaped_name(unit.module)) }
-        for _ in declarations.items {
+        for unit in w.declarations.units { w.modules.push(escaped_name(unit.module)) }
+        for _ in w.declarations.items {
             w.layouts.push(Layout { is_known = false, size = 0, align = 1 })
         }
-        for at in 0..declarations.functions.len() {
-            let name = declarations.signature(at).name.text
-            let item = declarations.functions.<at>.item
-            w.function_names.push(match declarations.kind(item) {
+        for at in 0..w.declarations.functions.len() {
+            let name = w.declarations.signature(at).name.text
+            let item = w.declarations.functions.<at>.item
+            w.function_names.push(match w.declarations.kind(item) {
                 ItemKind::external(_) -> "@" .. name,
                 ItemKind::methods { target, _ } ->
                     "@" .. w.item_name(item, target.text .. "." .. name),
@@ -118,7 +118,7 @@ apply Writer {
 
     fn declare(self ^Writer, name str, declaration str) {
         if self^.declared.has(name) { return }
-        self^.declared.set(name, 0)
+        self^.declared.set(name.copy(), 0)
         self.head_line("declare " .. declaration)
     }
 
@@ -128,7 +128,7 @@ apply Writer {
             Maybe::none -> { }
         }
         let name = "@.text" .. self^.texts.keys.len().to_str()
-        self^.texts.set(text, self^.texts.keys.len())
+        self^.texts.set(text.copy(), self^.texts.keys.len())
         self.head_line(
             name .. " = private unnamed_addr constant [" .. text.len().to_str() ..
             " x i8] c\"" .. escaped_text(text) .. "\""
@@ -143,7 +143,7 @@ apply Writer {
     }
 
     fn location(self ^Writer, position Position) str {
-        let file = self^.declarations.units.<self^.code.unit>.file
+        let file = self^.declarations.units.<self^.code.unit>.file.copy()
         let text = self.text(file)
         "ptr " .. text .. ", i64 " .. file.len().to_str() .. ", i32 " ..
         position.line.to_str() .. ", i32 " .. position.column.to_str()
@@ -183,7 +183,7 @@ apply Writer {
 
     fn begin(self ^Writer, block str) {
         self^.code.body.push(block .. ":\n")
-        self^.code.block = block
+        self^.code.block = block.copy()
     }
 
     fn new_block(self ^Writer) str { "b" .. self.number() }
@@ -211,8 +211,8 @@ apply Writer {
 
     fn finish(self ^Writer, header str) str<> {
         let lines = <header .. " {\nstart:\n">
-        for line in self^.code.storage { lines.push(line) }
-        for line in self^.code.body { lines.push(line) }
+        for line in self^.code.storage { lines.push(line.copy()) }
+        for line in self^.code.body { lines.push(line.copy()) }
         lines.push("}\n\n")
         lines
     }
@@ -291,7 +291,7 @@ apply Writer {
             }
             self^.type_texts.<ty> = text
         }
-        self^.type_texts.<ty>
+        self^.type_texts.<ty>.copy()
     }
 
     fn passed_type(self ^Writer, ty usize) str {
@@ -449,7 +449,7 @@ apply Writer {
                     _ -> 0
                 }
                 let element = self.known_value(value)
-                for _ in 0..length { parts.push(element) }
+                for _ in 0..length { parts.push(element.copy()) }
                 self.known_array(ty, parts)
             },
             _ -> KnownValue { "", "" }
@@ -465,7 +465,7 @@ apply Writer {
 
     pri fn known_array(self ^Writer, ty usize, parts KnownValue<>) KnownValue {
         if parts.len() == 0 { return KnownValue { self.type_text(ty), "zeroinitializer" } }
-        let first = parts.<0>.ty
+        let first = parts.<0>.ty.copy()
         for part in parts { if part.ty != first { return known_struct(parts) } }
         KnownValue {
             "[" .. parts.len().to_str() .. " x " .. first .. "]",
@@ -492,7 +492,7 @@ fn round_up(size u64, step u64) u64 { (size + step - 1) / step * step }
 
 fn known_struct(parts KnownValue<>) KnownValue {
     let types str<> = <>
-    for part in parts { types.push(part.ty) }
+    for part in parts { types.push(part.ty.copy()) }
     KnownValue {
         "{ " .. text::joined(types, ", ") .. " }", "{ " .. joined_values(parts) .. " }"
     }

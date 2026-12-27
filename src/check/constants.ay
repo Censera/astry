@@ -26,7 +26,7 @@ pub fn cast(value Constant, target usize) Calculated {
         Constant::character(value) -> whole(value as u64),
         Constant::boolean(value) -> whole(value as u64),
         Constant::float(float) -> {
-            if not is_integer(target) { return Calculated::value(value) }
+            if not is_integer(target) { return Calculated::value(value.copy()) }
             if float.trunc() != float {
                 return failed(
                     "`" .. plain_fraction(float) ..
@@ -42,7 +42,7 @@ pub fn cast(value Constant, target usize) Calculated {
             }
             Number { float < 0.0, size as u64 }
         },
-        Constant::text(_) -> { return Calculated::value(value) }
+        Constant::text(_) -> { return Calculated::value(value.copy()) }
     }
     if target == F64 {
         return if is_exact_float(number) {
@@ -130,7 +130,7 @@ pub fn binary(
     }
 }
 
-fn failed(message str) Calculated { Calculated::failed(message) }
+fn failed(message own str) Calculated { Calculated::failed(message) }
 
 fn truth(value bool) Calculated { Calculated::value(Constant::boolean(value)) }
 

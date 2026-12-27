@@ -34,7 +34,7 @@ struct Scope {
 }
 
 struct FileScope {
-    own Scope,
+    declared Scope,
     selected Scope,
     open usize<>,
     qualifiers Map,
@@ -75,15 +75,15 @@ pub struct Declarations {
 }
 
 apply Errors {
-    fn add(self ^Errors, unit usize, position Position, message str) {
+    fn add(self ^Errors, unit usize, position Position, message own str) {
         let added = Located { place = Place { unit, position }, message = message }
         let at = self^.found.len()
         while at > 0 and is_earlier(added, self^.found.<at - 1>) { at -= 1 }
         if at > 0 and not is_earlier(self^.found.<at - 1>, added) { return }
-        self^.found.push(added)
+        self^.found.push(added.copy())
         let last = self^.found.len() - 1
         while last > at {
-            self^.found.<last> = self^.found.<last - 1>
+            self^.found.<last> = self^.found.<last - 1>.copy()
             last -= 1
         }
         self^.found.<at> = added
@@ -92,8 +92,8 @@ apply Errors {
     fn problems(self ^const Errors, units Unit<>) FileProblem<> {
         let problems FileProblem<> = <>
         for found in self^.found {
-            let problem = Problem { found.place.position, found.message }
-            problems.push(FileProblem { units.<found.place.unit>.file, problem })
+            let problem = Problem { found.place.position, found.message.copy() }
+            problems.push(FileProblem { units.<found.place.unit>.file.copy(), problem })
         }
         problems
     }
@@ -111,9 +111,9 @@ fn is_earlier(a Located, b Located) bool {
 apply Scope {
     fn new() Scope { Scope { Map::new(), <> } }
 
-    fn find(self ^const Scope, name str) Known {
-        match self^.names.find(name) {
-            Maybe::some(at) -> Known::entity(self^.entities.<at>),
+    fn find(self Scope, name str) Known {
+        match self.names.find(name) {
+            Maybe::some(at) -> Known::entity(self.entities.<at>),
             Maybe::none -> Known::none
         }
     }
@@ -123,49 +123,49 @@ apply Scope {
             errors.add(unit, name.position, declared_twice(name))
             return
         }
-        self^.names.set(name.text, self^.entities.len())
+        self^.names.set(name.text.copy(), self^.entities.len())
         self^.entities.push(entity)
     }
 }
 
 pub fn insert_once(names ^Map, name Name, unit usize, errors ^Errors) {
-    if names.has(name.text) {
+    if names^.has(name.text) {
         errors.add(unit, name.position, declared_twice(name))
     } else {
-        names.set(name.text, 0)
+        names.set(name.text.copy(), 0)
     }
 }
 
 fn declared_twice(name Name) str { "`" .. name.text .. "` is already declared" }
 
 apply Declarations {
-    fn collect(units Unit<>, errors ^Errors) Declarations {
+    fn collect(units own Unit<>, errors ^Errors) Declarations {
         let d = Declarations {
             units = units, items = <>, functions = <>, scopes = <>, members = <>
         }
         d.number_items()
         let modules = Map::new()
-        for i in 0..units.len() - 1 { modules.set(units.<i>.module, i) }
+        for i in 0..d.units.len() - 1 { modules.set(d.units.<i>.module.copy(), i) }
 
         let first usize = 0
-        for unit in 0..units.len() {
-            let own = d.own_names(unit, first, errors)
+        for unit in 0..d.units.len() {
+            let declared = d.own_names(unit, first, errors)
             let imports Imported<> = <>
-            for line in units.<unit>.header.uses {
+            for line in d.units.<unit>.header.uses {
                 match modules.find(line.module.module()) {
-                    Maybe::some(target) -> imports.push(Imported { target, line }),
+                    Maybe::some(target) -> imports.push(Imported { target, line.copy() }),
                     Maybe::none -> { }
                 }
             }
             d.scopes.push(FileScope {
-                own = own, selected = Scope::new(), open = <>, qualifiers = Map::new(),
+                declared = declared, selected = Scope::new(), open = <>, qualifiers = Map::new(),
                 imports = imports
             })
-            first += units.<unit>.items.len()
+            first += d.units.<unit>.items.len()
         }
         for at in 0..d.items.len() { d.collect_members(at, errors) }
         for at in 0..d.items.len() { d.collect_methods(at, errors) }
-        for unit in 0..units.len() { d.import(unit, errors) }
+        for unit in 0..d.units.len() { d.import(unit, errors) }
         d.reject_cycles(errors)
         d
     }
@@ -197,7 +197,7 @@ apply Declarations {
 
     fn item(self ^const Declarations, at usize) ast::Item {
         let place = self^.items.<at>
-        self^.units.<place.unit>.items.<place.item>
+        self^.units.<place.unit>.items.<place.item>.copy()
     }
 
     fn kind(self ^const Declarations, at usize) ItemKind { self.item(at).kind }
@@ -206,9 +206,10 @@ apply Declarations {
 
     fn signature(self ^const Declarations, function usize) ast::Signature {
         let place = self^.functions.<function>
-        match self.kind(place.item) {
-            ItemKind::function(found) -> found.signature,
-            ItemKind::external(signature) -> signature,
+        let item = self^.items.<place.item>
+        match self^.units.<item.unit>.items.<item.item>.kind {
+            ItemKind::function(found) -> found.signature.copy(),
+            ItemKind::external(signature) -> signature.copy(),
             _ -> self.method(function).function.signature
         }
     }
@@ -219,27 +220,42 @@ apply Declarations {
             Maybe::some(at) -> at,
             Maybe::none -> 0
         }
-        self.methods(place.item).<at>
-    }
-
-    pri fn methods(self ^const Declarations, item usize) ast::Method<> {
-        match self.kind(item) {
-            ItemKind::methods { _, functions } -> functions,
+        let item = self^.items.<place.item>
+        let found ast::Method<> = match self^.units.<item.unit>.items.<item.item>.kind {
+            ItemKind::methods { _, functions } -> <functions.<at>.copy()>,
             _ -> <>
         }
+        found.pop()
     }
 
     fn variants(self ^const Declarations, item usize) ast::Variant<> {
-        match self.kind(item) {
-            ItemKind::enumeration { _, variants } -> variants,
+        let place = self^.items.<item>
+        match self^.units.<place.unit>.items.<place.item>.kind {
+            ItemKind::enumeration { _, variants } -> variants.copy(),
             _ -> <>
         }
     }
 
-    fn type_name(self ^const Declarations, item usize) str { name_of(self.kind(item)).text }
+    fn name(self ^const Declarations, item usize) Name {
+        let place = self^.items.<item>
+        name_of(self^.units.<place.unit>.items.<place.item>.kind)
+    }
+
+    fn position(self ^const Declarations, item usize) Position {
+        let place = self^.items.<item>
+        self^.units.<place.unit>.items.<place.item>.position
+    }
+
+    fn visibility(self ^const Declarations, item usize) Visibility {
+        let place = self^.items.<item>
+        self^.units.<place.unit>.items.<place.item>.visibility
+    }
+
+    fn type_name(self ^const Declarations, item usize) str { self.name(item).text }
 
     fn is_test(self ^const Declarations, function usize) bool {
-        self.item(self^.functions.<function>.item).is_test
+        let place = self^.items.<self^.functions.<function>.item>
+        self^.units.<place.unit>.items.<place.item>.is_test
     }
 
     fn tests(self ^const Declarations) usize<> {
@@ -256,7 +272,7 @@ apply Declarations {
     }
 
     pri fn own_names(self ^const Declarations, unit usize, first usize, errors ^Errors) Scope {
-        let own = Scope::new()
+        let declared = Scope::new()
         for i in 0..self^.units.<unit>.items.len() {
             let at = first + i
             let entity = match self.kind(at) {
@@ -267,7 +283,7 @@ apply Declarations {
                 ItemKind::binding(_) -> Entity::global(at),
                 ItemKind::methods { _, _ } -> { continue }
             }
-            let name = name_of(self.kind(at))
+            let name = self.name(at)
             match builtin_named(name.text) {
                 Maybe::some(_) -> {
                     let message = "`" .. name.text .. "` is a built-in type"
@@ -275,9 +291,9 @@ apply Declarations {
                 },
                 Maybe::none -> { }
             }
-            own.insert_once(name, entity, unit, errors)
+            declared.insert_once(name, entity, unit, errors)
         }
-        own
+        declared
     }
 
     pri fn collect_members(self ^Declarations, at usize, errors ^Errors) {
@@ -289,7 +305,7 @@ apply Declarations {
                 check_fields(fields, item.visibility, unit, errors),
             ItemKind::enumeration { _, variants } -> {
                 for i in 0..variants.len() {
-                    let variant = variants.<i>
+                    let variant = variants.<i>.copy()
                     let entity = Entity::variant { owner = at, variant = i }
                     members.insert_once(variant.name, entity, unit, errors)
                     check_visibility(
@@ -319,10 +335,10 @@ apply Declarations {
                         return
                     }
                 }
-                let parent = self.item(owner).visibility
-                let members = self^.members.<owner>
+                let parent = self.visibility(owner)
+                let members = self^.members.<owner>.copy()
                 for i in 0..functions.len() {
-                    let name = functions.<i>.function.signature.name
+                    let name = functions.<i>.function.signature.name.copy()
                     let entity = Entity::function(self^.items.<at>.first_function + i)
                     members.insert_once(name, entity, unit, errors)
                     check_visibility(functions.<i>.visibility, parent, name, unit, errors)
@@ -334,7 +350,7 @@ apply Declarations {
     }
 
     pri fn import(self ^Declarations, unit usize, errors ^Errors) {
-        let scope = self^.scopes.<unit>
+        let scope = self^.scopes.<unit>.copy()
         for imported in scope.imports {
             let qualifier = imported.line.qualifier()
             match self.type_in_file(unit, qualifier.text) {
@@ -354,7 +370,7 @@ apply Declarations {
                 match self.exported(unit, imported.target, name) {
                     Lookup::failed(problem) ->
                         errors.add(unit, problem.position, problem.message),
-                    Lookup::found(entity) -> if scope.own.names.has(name.text) {
+                    Lookup::found(entity) -> if scope.declared.names.has(name.text) {
                         errors.add(unit, name.position, declared_twice(name))
                     } else {
                         scope.selected.insert_once(name, entity, unit, errors)
@@ -386,7 +402,7 @@ apply Declarations {
                     next.pop()
                     continue
                 }
-                let imported = self^.scopes.<unit>.imports.<next.<top>>
+                let imported = self^.scopes.<unit>.imports.<next.<top>>.copy()
                 next.<top> += 1
                 if not is_seen.<imported.target> {
                     is_seen.<imported.target> = true
@@ -396,10 +412,10 @@ apply Declarations {
                     let names str<> = <>
                     for open in stack {
                         if names.len() > 0 or open == imported.target {
-                            names.push(self^.units.<open>.module)
+                            names.push(self^.units.<open>.module.copy())
                         }
                     }
-                    names.push(self^.units.<imported.target>.module)
+                    names.push(self^.units.<imported.target>.module.copy())
                     let message = "modules import each other: " .. joined(names, " -> ")
                     errors.add(unit, imported.line.module.position(), message)
                 }
@@ -408,8 +424,7 @@ apply Declarations {
     }
 
     fn type_in_file(self ^const Declarations, unit usize, name str) Maybe {
-        let scope = self^.scopes.<unit>.own
-        match scope.find(name) {
+        match self^.scopes.<unit>.declared.find(name) {
             Known::entity(entity) -> match entity {
                 Entity::structure(at) -> Maybe::some(at),
                 Entity::enumeration(at) -> Maybe::some(at),
@@ -421,19 +436,18 @@ apply Declarations {
 
     fn find(self ^const Declarations, unit usize, path Path) Lookup {
         let segments = path.segments.copy()
-        let first = segments.<0>
-        let scope = self^.scopes.<unit>
+        let first = segments.<0>.copy()
         let used usize = 1
         let found = if segments.len() > 1 and first.text == "self" {
             used = 2
-            let name = segments.<1>
-            match scope.own.find(name.text) {
+            let name = segments.<1>.copy()
+            match self^.scopes.<unit>.declared.find(name.text) {
                 Known::entity(entity) -> Lookup::found(entity),
                 Known::none -> failed(name, "`" .. name.text .. "` is not in this file")
             }
-        } else if segments.len() > 1 and scope.qualifiers.has(first.text) {
+        } else if segments.len() > 1 and self^.scopes.<unit>.qualifiers.has(first.text) {
             used = 2
-            match scope.qualifiers.find(first.text) {
+            match self^.scopes.<unit>.qualifiers.find(first.text) {
                 Maybe::some(target) -> self.exported(unit, target, segments.<1>),
                 Maybe::none -> self.unqualified(unit, first)
             }
@@ -446,14 +460,13 @@ apply Declarations {
         }
         if segments.len() == used { return found }
         if segments.len() == used + 1 { return self.member(unit, entity, segments.<used>) }
-        let extra = segments.<used + 1>
+        let extra = segments.<used + 1>.copy()
         failed(extra, "nothing here contains `" .. extra.text .. "`")
     }
 
     pri fn exported(self ^const Declarations, from usize, target usize, name Name) Lookup {
-        let module = self^.units.<target>.module
-        let scope = self^.scopes.<target>.own
-        match scope.find(name.text) {
+        let module = self^.units.<target>.module.copy()
+        match self^.scopes.<target>.declared.find(name.text) {
             Known::none -> failed(name, "`" .. module .. "` has no `" .. name.text .. "`"),
             Known::entity(entity) -> if from != target and not self.is_public(entity) {
                 failed(name, "`" .. name.text .. "` is private in `" .. module .. "`")
@@ -464,24 +477,22 @@ apply Declarations {
     }
 
     pri fn unqualified(self ^const Declarations, unit usize, name Name) Lookup {
-        let scope = self^.scopes.<unit>
-        let text = name.text
-        match scope.own.find(text) {
+        let text = name.text.copy()
+        match self^.scopes.<unit>.declared.find(text) {
             Known::entity(entity) -> { return Lookup::found(entity) },
             Known::none -> { }
         }
-        match scope.selected.find(text) {
+        match self^.scopes.<unit>.selected.find(text) {
             Known::entity(entity) -> { return Lookup::found(entity) },
             Known::none -> { }
         }
 
         let found = Lookup::failed(Problem { name.position, "" })
         let first = ""
-        for target in scope.open {
-            let own = self^.scopes.<target>.own
-            match own.find(text) {
+        for target in self^.scopes.<unit>.open {
+            match self^.scopes.<target>.declared.find(text) {
                 Known::entity(entity) -> if self.is_public(entity) {
-                    let module = self^.units.<target>.module
+                    let module = self^.units.<target>.module.copy()
                     if first != "" {
                         return failed(
                             name,
@@ -497,8 +508,8 @@ apply Declarations {
         }
         if first != "" { return found }
 
-        let prelude = self^.scopes.<self^.scopes.len() - 1>.own
-        match prelude.find(text) {
+        let prelude = self^.scopes.len() - 1
+        match self^.scopes.<prelude>.declared.find(text) {
             Known::entity(entity) -> { return Lookup::found(entity) },
             Known::none -> { }
         }
@@ -508,7 +519,7 @@ apply Declarations {
         }
         failed(name, if text == "f32" or text == "typeid" or text == "anytype" {
             "`" .. text .. "` is not part of Astry 0"
-        } else if scope.qualifiers.has(text) {
+        } else if self^.scopes.<unit>.qualifiers.has(text) {
             "`" .. text .. "` is a module, write `" .. text .. "::` and a name"
         } else {
             "`" .. text .. "` does not exist"
@@ -519,8 +530,12 @@ apply Declarations {
         self.member(unit, Entity::structure(owner), name)
     }
 
+    fn has_member(self ^const Declarations, owner usize, name Name) bool {
+        self^.members.<owner>.names.has(name.text)
+    }
+
     pri fn member(self ^const Declarations, unit usize, owner Entity, name Name) Lookup {
-        let text = name.text
+        let text = name.text.copy()
         let missing = failed(name, "this type has no `" .. text .. "`")
         let at = match owner {
             Entity::builtin(ty) -> {
@@ -538,8 +553,7 @@ apply Declarations {
             Entity::enumeration(at) -> at,
             _ -> { return failed(name, "only a module or a type can stand before `::`") }
         }
-        let members = self^.members.<at>
-        match members.find(text) {
+        match self^.members.<at>.find(text) {
             Known::none -> missing,
             Known::entity(entity) ->
                 if self.unit_of(at) != unit and not self.is_public(entity) {
@@ -552,12 +566,12 @@ apply Declarations {
 
     fn is_public(self ^const Declarations, entity Entity) bool {
         match entity {
-            Entity::global(at) -> is_open(self.item(at).visibility),
-            Entity::structure(at) -> is_open(self.item(at).visibility),
-            Entity::enumeration(at) -> is_open(self.item(at).visibility),
+            Entity::global(at) -> is_open(self.visibility(at)),
+            Entity::structure(at) -> is_open(self.visibility(at)),
+            Entity::enumeration(at) -> is_open(self.visibility(at)),
             Entity::variant { owner, variant } -> {
-                let own = self.variants(owner).<variant>.visibility
-                is_open(inherited(own, self.item(owner).visibility))
+                let declared = self.variants(owner).<variant>.visibility
+                is_open(inherited(declared, self.visibility(owner)))
             },
             Entity::function(function) -> {
                 let place = self^.functions.<function>
@@ -566,12 +580,12 @@ apply Declarations {
                         let parent = match self.type_in_file(
                             self.unit_of(place.item), target.text
                         ) {
-                            Maybe::some(owner) -> self.item(owner).visibility,
+                            Maybe::some(owner) -> self.visibility(owner),
                             Maybe::none -> Visibility::unwritten
                         }
                         is_open(inherited(self.method(function).visibility, parent))
                     },
-                    _ -> is_open(self.item(place.item).visibility)
+                    _ -> is_open(self.visibility(place.item))
                 }
             },
             _ -> true
@@ -581,23 +595,23 @@ apply Declarations {
 
 pub fn name_of(kind ItemKind) Name {
     match kind {
-        ItemKind::function(function) -> function.signature.name,
-        ItemKind::external(signature) -> signature.name,
-        ItemKind::structure { name, _ } -> name,
-        ItemKind::enumeration { name, _ } -> name,
-        ItemKind::binding(binding) -> binding.name,
-        ItemKind::methods { target, _ } -> target
+        ItemKind::function(function) -> function.signature.name.copy(),
+        ItemKind::external(signature) -> signature.name.copy(),
+        ItemKind::structure { name, _ } -> name.copy(),
+        ItemKind::enumeration { name, _ } -> name.copy(),
+        ItemKind::binding(binding) -> binding.name.copy(),
+        ItemKind::methods { target, _ } -> target.copy()
     }
 }
 
-fn failed(name Name, message str) Lookup {
+fn failed(name Name, message own str) Lookup {
     Lookup::failed(Problem { name.position, message })
 }
 
-pub fn inherited(own Visibility, parent Visibility) Visibility {
-    match own {
+pub fn inherited(declared Visibility, parent Visibility) Visibility {
+    match declared {
         Visibility::unwritten -> parent,
-        _ -> own
+        _ -> declared
     }
 }
 
@@ -610,7 +624,7 @@ pub fn is_open(visibility Visibility) bool {
 
 fn selected_names(import Import) Name<> {
     match import {
-        Import::selected(names) -> names,
+        Import::selected(names) -> names.copy(),
         _ -> <>
     }
 }
@@ -624,9 +638,9 @@ fn check_fields(fields Field<>, parent Visibility, unit usize, errors ^Errors) {
 }
 
 fn check_visibility(
-    own Visibility, parent Visibility, name Name, unit usize, errors ^Errors
+    declared Visibility, parent Visibility, name Name, unit usize, errors ^Errors
 ) {
-    if is_open(own) and not is_open(parent) {
+    if is_open(declared) and not is_open(parent) {
         let message = "`" .. name.text .. "` cannot be `pub`, because its type is private"
         errors.add(unit, name.position, message)
     }

@@ -53,35 +53,35 @@ struct Counting {
     body usize
 }
 
-pub fn generate(program Program, declarations Declarations, profile Profile) str<> {
+pub fn generate(program own Program, declarations own Declarations, profile Profile) str<> {
     let w = Writer::new(program, declarations, profile)
     w.define_types()
     if profile.checks_stack { w.head_line("@astry_rt_stack_limit = external global i64") }
-    for item in 0..declarations.items.len() {
-        match declarations.kind(item) {
+    for item in 0..w.declarations.items.len() {
+        match w.declarations.kind(item) {
             ItemKind::binding(_) -> w.define_global(item),
             _ -> { }
         }
     }
-    for at in 0..program.functions.len() {
-        if declarations.is_test(at) and not profile.is_testing { continue }
-        match program.functions.<at>.body {
-            Maybe::some(body) -> function(&w, at, program.functions.<at>, body),
+    for at in 0..w.program.functions.len() {
+        if w.declarations.is_test(at) and not profile.is_testing { continue }
+        match w.program.functions.<at>.body {
+            Maybe::some(body) -> function(&w, at, w.program.functions.<at>.copy(), body),
             Maybe::none -> { }
         }
     }
     if profile.is_testing { test_entry(&w) } else { entry(&w) }
 
     let lines str<> = <>
-    for line in w.head { lines.push(line) }
+    for line in w.head { lines.push(line.copy()) }
     lines.push("\n")
-    for line in w.functions { lines.push(line) }
-    for line in w.helpers { lines.push(line) }
+    for line in w.functions { lines.push(line.copy()) }
+    for line in w.helpers { lines.push(line.copy()) }
     lines
 }
 
 fn function(w ^Writer, at usize, function Function, body usize) {
-    let name = w^.function_names.<at>
+    let name = w^.function_names.<at>.copy()
     let unit = w^.declarations.unit_of(w^.declarations.functions.<at>.item)
     let before Condition<> = <>
     let after Condition<> = <>
@@ -107,7 +107,7 @@ fn function(w ^Writer, at usize, function Function, body usize) {
 }
 
 fn finish(w ^Writer, header str) {
-    for line in w.finish(header) { w^.functions.push(line) }
+    for line in w.finish(header) { w^.functions.push(line.copy()) }
 }
 
 fn write_body(w ^Writer, function Function, body usize, name str) {
@@ -174,7 +174,8 @@ fn write_conditions(
         match condition.result {
             Maybe::some(local) -> {
                 w.reserve_local(local)
-                store(w, result, if is_memory { RESULT } else { returned }, local_name(local))
+                let value = if is_memory { RESULT } else { returned.copy() }
+                store(w, result, value, local_name(local))
             },
             Maybe::none -> { }
         }
@@ -223,7 +224,7 @@ fn header(w ^Writer, function Function, name str, parameters str<>) str {
     let result = function.signature.result
     let all str<> = <>
     if w.is_in_memory(result) { all.push("ptr " .. RESULT) }
-    for parameter in parameters { all.push(parameter) }
+    for parameter in parameters { all.push(parameter.copy()) }
     "define internal " .. w.returned_type(result) .. " " .. name .. "(" ..
     joined(all, ", ") .. ")"
 }
@@ -234,12 +235,12 @@ fn entry(w ^Writer) {
         w^.declarations.signature(at).name.text != "main" {
         at += 1
     }
-    let main = w^.program.functions.<at>
+    let main = w^.program.functions.<at>.copy()
     let position = match main.body {
         Maybe::some(body) -> w^.program.exprs.<body>.position,
         Maybe::none -> Position { 0, 0 }
     }
-    let name = w^.function_names.<at>
+    let name = w^.function_names.<at>.copy()
     w^.code = empty_code(0)
     w.require_stack(name, position)
     let arguments str<> = <>
@@ -278,9 +279,9 @@ fn test_entry(w ^Writer) {
         "switch i64 " .. chosen .. ", label %" .. unknown .. " [" .. joined(cases, "") .. " ]"
     )
     for i in 0..tests.len() {
-        let function = w^.program.functions.<tests.<i>>
+        let function = w^.program.functions.<tests.<i>>.copy()
         let position = w^.declarations.signature(tests.<i>).name.position
-        let name = w^.function_names.<tests.<i>>
+        let name = w^.function_names.<tests.<i>>.copy()
         w^.code.unit = w^.declarations.unit_of(w^.declarations.functions.<tests.<i>>.item)
         w.begin(blocks.<i>)
         w.require_stack(name, position)
@@ -407,9 +408,12 @@ fn expr_into(w ^Writer, at usize, memory str) {
         ExprKind::call { function, arguments } -> {
             _ = call(w, position_of(w, at), function, arguments, memory)
         },
-        ExprKind::builtin { _, arguments } -> {
-            let item = pop(w, position_of(w, at), arguments.<0>)
-            store(w, ty, item, memory)
+        ExprKind::builtin { function, arguments } -> match function {
+            Builtin::copy -> copy_into(w, arguments.<0>, memory),
+            _ -> {
+                let item = pop(w, position_of(w, at), arguments.<0>)
+                store(w, ty, item, memory)
+            }
         },
         ExprKind::assign { operator, overflow, place, value } -> {
             let value = assign(w, position_of(w, at), operator, overflow, place, value)
@@ -469,7 +473,7 @@ fn two_sided(
 
 fn short_circuit(w ^Writer, is_and bool, left usize, right usize) str {
     let left = expr(w, left)
-    let before = w^.code.block
+    let before = w^.code.block.copy()
     if before == "" { return left }
     let more = w.new_block()
     let after = w.new_block()
@@ -477,7 +481,7 @@ fn short_circuit(w ^Writer, is_and bool, left usize, right usize) str {
     w.begin(more)
     let right = expr(w, right)
     let incoming = <Incoming { if is_and { "false" } else { "true" }, before }>
-    if w^.code.block != "" { incoming.push(Incoming { right, w^.code.block }) }
+    if w^.code.block != "" { incoming.push(Incoming { right, w^.code.block.copy() }) }
     w.jump(after)
     w.begin(after)
     phi(w, "i1", incoming)
@@ -526,7 +530,7 @@ fn join_texts(w ^Writer, parts usize<>) str {
     load(w, STR, out)
 }
 
-fn at_root(root str) Place { Place { root, <> } }
+fn at_root(root own str) Place { Place { root, <> } }
 
 fn place(w ^Writer, at usize) Place {
     match w^.program.exprs.<at>.kind {
@@ -573,7 +577,7 @@ fn item_step(w ^Writer, base usize, at usize) Step {
 }
 
 fn address(w ^Writer, place Place) str {
-    let address = place.root
+    let address = place.root.copy()
     for step in place.steps {
         address = match step {
             Step::field { owner, field } -> field_address(w, owner, address, field),
@@ -614,9 +618,9 @@ fn call(
     if w^.declarations.unit_of(item) + 1 == w^.declarations.units.len() {
         return runtime_call(w, position, function, arguments, memory)
     }
-    let called_function = w^.program.functions.<function>
+    let called_function = w^.program.functions.<function>.copy()
     let result = called_function.signature.result
-    let name = w^.function_names.<function>
+    let name = w^.function_names.<function>.copy()
     let is_external = match called_function.body {
         Maybe::some(_) -> false,
         Maybe::none -> true
@@ -641,7 +645,7 @@ fn call(
     called(w, result_type, words)
 }
 
-fn space_first(extension str) str { if extension == "" { " " } else { extension } }
+fn space_first(extension str) str { if extension == "" { " " } else { extension.copy() } }
 
 fn declare_external(w ^Writer, name str, function Function) {
     let parameters str<> = <>
@@ -711,7 +715,7 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
         Builtin::text_bytes -> text_bytes(w, receiver),
         Builtin::text_from_bytes -> text_from_bytes(w, position, receiver),
         Builtin::vector_length -> vector_parts(w, expr(w, receiver)).length,
-        Builtin::vector_copy -> copy_vector(w, receiver),
+        Builtin::copy -> copied(w, receiver),
         Builtin::vector_push -> {
             let place = place(w, receiver)
             let value = expr(w, arguments.<1>)
@@ -764,14 +768,21 @@ fn text_from_bytes(w ^Writer, position Position, receiver usize) str {
     load(w, STR, out)
 }
 
-fn copy_vector(w ^Writer, vector usize) str {
-    let ty = ty_of(w, vector)
+fn copied(w ^Writer, at usize) str {
+    let ty = ty_of(w, at)
+    if not w.holds_vector(ty) { return expr(w, at) }
     let copy = w.reserve(ty)
-    expr_into(w, vector, copy)
-    let name = copier(w, ty)
-    let location = w.location(position_of(w, vector))
-    w.emit("call void " .. name .. "(ptr " .. copy .. ", " .. location .. ")")
+    copy_into(w, at, copy)
     load(w, ty, copy)
+}
+
+fn copy_into(w ^Writer, at usize, memory str) {
+    let ty = ty_of(w, at)
+    expr_into(w, at, memory)
+    if not w.holds_vector(ty) { return }
+    let name = copier(w, ty)
+    let location = w.location(position_of(w, at))
+    w.emit("call void " .. name .. "(ptr " .. memory .. ", " .. location .. ")")
 }
 
 fn text_of(w ^Writer, at usize) str {
@@ -855,11 +866,11 @@ fn statement(w ^Writer, statement Statement) {
 fn blocks_of(w ^const Writer, id usize) LoopBlocks {
     let at = w^.code.loops.len() - 1
     while w^.code.loops.<at>.id != id { at -= 1 }
-    w^.code.loops.<at>
+    w^.code.loops.<at>.copy()
 }
 
 fn loop_body(w ^Writer, id usize, next str, exit str, body usize) {
-    w^.code.loops.push(LoopBlocks { id, next, exit })
+    w^.code.loops.push(LoopBlocks { id, next.copy(), exit.copy() })
     _ = expr(w, body)
     _ = w^.code.loops.pop()
     w.jump(next)
@@ -896,7 +907,7 @@ fn count(w ^Writer, counting Counting) {
     w.begin(next)
     let now = w.result("load " .. ty .. ", ptr " .. counter)
     let added = w.result("add " .. ty .. " " .. now .. ", 1")
-    let reached = if counting.inclusive { now } else { added }
+    let reached = if counting.inclusive { now } else { added.copy() }
     let is_last = w.result("icmp eq " .. ty .. " " .. reached .. ", " .. last)
     w.branch(is_last, exit, step)
     w.begin(step)
@@ -958,7 +969,7 @@ fn if_expression(
     let condition = expr(w, condition)
     let yes = w.new_block()
     let no = w.new_block()
-    let join = Join { after = w.new_block(), memory = memory, incoming = <> }
+    let join = Join { after = w.new_block(), memory = memory.copy(), incoming = <> }
     w.branch(condition, yes, no)
     w.begin(yes)
     arm(w, then, &join)
@@ -985,7 +996,7 @@ fn match_expression(w ^Writer, ty usize, value usize, arms Arm<>, memory str) st
         expr(w, value)
     }
 
-    let join = Join { after = w.new_block(), memory = memory, incoming = <> }
+    let join = Join { after = w.new_block(), memory = memory.copy(), incoming = <> }
     let blocks str<> = <>
     for _ in arms { blocks.push(w.new_block()) }
     switch(w, if is_enum { "i64" } else { w.type_text(from) }, from, switched, arms, blocks)
@@ -1008,11 +1019,11 @@ fn switch(
     let cases str<> = <>
     let default = ""
     for i in 0..arms.len() {
-        let block = blocks.<i>
+        let block = blocks.<i>.copy()
         for pattern in arms.<i>.patterns {
             let case = match pattern {
                 Pattern::wildcard -> {
-                    default = block
+                    default = block.copy()
                     continue
                 },
                 Pattern::constant(constant) -> w.constant(constant),
@@ -1029,7 +1040,7 @@ fn switch(
         }
     }
     let missing = w.new_block()
-    let target = if default == "" { missing } else { default }
+    let target = if default == "" { missing.copy() } else { default.copy() }
     if from == STR {
         w.jump(target)
     } else {
@@ -1065,7 +1076,7 @@ fn arm(w ^Writer, at usize, join ^Join) {
     if is_never {
         w.end("unreachable")
     } else if w^.code.block != "" {
-        join^.incoming.push(Incoming { value, w^.code.block })
+        join^.incoming.push(Incoming { value, w^.code.block.copy() })
         w.jump(join^.after)
     }
 }

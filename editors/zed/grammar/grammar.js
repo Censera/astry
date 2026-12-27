@@ -46,7 +46,7 @@ module.exports = grammar({
 
     parameters: $ => seq('(', list($.parameter), ')'),
 
-    parameter: $ => seq(field('name', choice($.identifier, 'self')), $.type),
+    parameter: $ => seq(field('name', choice($.identifier, 'self')), optional('own'), $.type),
 
     condition: $ => seq(choice('require', 'ensure', 'promise'), $.block),
 

@@ -46,10 +46,10 @@ fn lines_of(text str) str<> {
     lines
 }
 
-fn program(source str) SourceFile<> { <SourceFile { "main.ay", source }> }
+fn program(source str) SourceFile<> { <SourceFile { "main.ay", source.copy() }> }
 
 fn answer_to(files SourceFile<>) str {
-    let loaded = load_from(Files::memory(files), "main.ay")
+    let loaded = load_from(Files::memory(files.copy()), "main.ay")
     if loaded.problems.len() > 0 { return shown(loaded.problems) }
     match analyze(loaded.units, true) {
         Analysis::failed(problems) -> if problems.len() == 0 {
@@ -126,7 +126,7 @@ fn section(lines str<>, start usize) str<> {
     let at = start
     while at < lines.len() and not starts_with(lines.<at>, "===") and
         not starts_with(lines.<at>, "--- ") {
-        found.push(lines.<at>)
+        found.push(lines.<at>.copy())
         at += 1
     }
     found
@@ -142,7 +142,7 @@ fn damaged_programs_get_the_saved_answers() {
     let report = Report::new()
     let at usize = 0
     for seed in 1..=4 {
-        let pieces = pieces_of(if seed == 4 { shading } else { sample })
+        let pieces = pieces_of(if seed == 4 { shading.copy() } else { sample.copy() })
         let random = seed as u64
         for number in 1..=1000 {
             let title = "=== " .. seed.to_str() .. " " .. number.to_str()
@@ -191,15 +191,15 @@ fn damaged(original str<>, random ^u64) str {
     for _ in 0..=below(random, 3) {
         let at = below(random, pieces.len())
         let other = below(random, pieces.len())
-        let first = pieces.<at>
+        let first = pieces.<at>.copy()
         match below(random, 4) {
             0 -> { pieces = replaced(pieces, at, <>) },
             1 -> {
-                pieces.<at> = pieces.<other>
+                pieces.<at> = pieces.<other>.copy()
                 pieces.<other> = first
             },
-            2 -> { pieces.<at> = pieces.<other> },
-            _ -> { pieces = replaced(pieces, at, <pieces.<other>, first>) }
+            2 -> { pieces.<at> = pieces.<other>.copy() },
+            _ -> { pieces = replaced(pieces, at, <pieces.<other>.copy(), first>) }
         }
     }
     str::from(bytes_of(pieces))
@@ -208,14 +208,18 @@ fn damaged(original str<>, random ^u64) str {
 fn replaced(pieces str<>, at usize, new str<>) str<> {
     let all str<> = <>
     for i in 0..pieces.len() {
-        if i != at { all.push(pieces.<i>) } else { for piece in new { all.push(piece) } }
+        if i != at {
+            all.push(pieces.<i>.copy())
+        } else {
+            for piece in new { all.push(piece.copy()) }
+        }
     }
     all
 }
 
 fn repeated(text str, count usize) str {
     let all str<> = <>
-    for _ in 0..count { all.push(text) }
+    for _ in 0..count { all.push(text.copy()) }
     str::from(bytes_of(all))
 }
 

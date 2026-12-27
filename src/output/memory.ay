@@ -162,7 +162,7 @@ pub fn copier(w ^Writer, ty usize) str {
     }
     w.end("ret void")
     let lines = w.finish("define internal void " .. name .. "(ptr %value, " .. LOCATION .. ")")
-    for line in lines { w^.helpers.push(line) }
+    for line in lines { w^.helpers.push(line.copy()) }
     if w^.profile.checks_stack { w.record_frame(name, w^.code.frame) }
     w^.code = outer
     name

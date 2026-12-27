@@ -19,7 +19,7 @@ pub fn build(options Options) i32 {
         Compiled::program { lines, _ } -> lines.copy(),
         Compiled::failed -> { return 1 }
     }
-    let output = if options.output == "" { stem_of(options.main) } else { options.output }
+    let output = if options.output == "" { stem_of(options.main) } else { options.output.copy() }
     if ends_with(output, ".ay") {
         return stop("the program would replace a source file, choose another name with `-o`")
     }
@@ -49,7 +49,7 @@ pub fn start(options Options, words str<>) i32 {
     let code i32 = 1
     if message == "" {
         let command = <program>
-        for word in words { command.push(word) }
+        for word in words { command.push(word.copy()) }
         code = run(command)
         if code == -1 { code = stop("cannot start the program") }
     } else {
@@ -94,10 +94,8 @@ fn compile(options Options, is_testing bool) Compiled {
         Analysis::fine { program, declarations } -> {
             let is_debug = not options.is_release
             let profile = Profile { is_debug, is_debug and options.checks_stack, is_testing }
-            Compiled::program {
-                lines = generate(program, declarations, profile),
-                tests = if is_testing { test_names(declarations) } else { <> }
-            }
+            let tests = if is_testing { test_names(declarations) } else { <> }
+            Compiled::program { lines = generate(program, declarations, profile), tests = tests }
         }
     }
 }
@@ -115,7 +113,7 @@ fn test_names(declarations Declarations) str<> {
 fn run_tests(program str, tests str<>) i32 {
     let failed usize = 0
     for i in 0..tests.len() {
-        let code = run(<program, i.to_str()>)
+        let code = run(<program.copy(), i.to_str()>)
         match code {
             0 -> print("ok      {}\n", tests.<i>),
             101 -> print("FAILED  {}\n", tests.<i>),
@@ -130,7 +128,7 @@ fn run_tests(program str, tests str<>) i32 {
 fn stem_of(file str) str {
     let name = match last_of(file, '/' as u8) {
         Maybe::some(at) -> part(file, at + 1, file.len()),
-        Maybe::none -> file
+        Maybe::none -> file.copy()
     }
     match last_of(name, '.' as u8) {
         Maybe::some(at) -> if at > 0 { part(name, 0, at) } else { name },

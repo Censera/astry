@@ -47,7 +47,7 @@ enum Escape {
 
 pub fn lex(source str) Output {
     let s = Scanner {
-        source = source, at = 0, position = Position { 1, 1 }, problems = <>
+        source = source.copy(), at = 0, position = Position { 1, 1 }, problems = <>
     }
     let tokens Token<> = <>
     loop {
@@ -58,7 +58,7 @@ pub fn lex(source str) Output {
             Kind::bad -> { continue },
             _ -> { }
         }
-        tokens.push(Token { position, kind })
+        tokens.push(Token { position, kind.copy() })
         match kind {
             Kind::end -> { break },
             _ -> { }
@@ -133,7 +133,7 @@ apply Scanner {
         while is_digit(self.byte(0)) or self.byte(0) == '_' as u8 { self.advance() }
     }
 
-    fn fail(self ^Scanner, position Position, message str) Kind {
+    fn fail(self ^Scanner, position Position, message own str) Kind {
         self^.problems.push(Problem { position, message })
         Kind::bad
     }
@@ -273,7 +273,7 @@ apply Scanner {
             }
         }
         if bad.len() > 0 {
-            self^.problems.push(bad.<0>)
+            self^.problems.push(bad.<0>.copy())
             return Kind::bad
         }
         Kind::text(str::from(bytes))
@@ -373,7 +373,7 @@ apply Scanner {
         for symbol in SYMBOLS {
             if self.starts_with(symbol) {
                 for _ in 0..symbol.len() { self.advance() }
-                return Kind::symbol(symbol)
+                return Kind::symbol(symbol.copy())
             }
         }
         let start = self^.at
@@ -459,7 +459,7 @@ pub fn is_keyword(word str) bool {
         "loop" | "while" | "for" | "in" | "break" | "continue" | "match" | "enum" |
         "struct" | "apply" | "pub" | "pri" | "as" | "and" | "or" | "xor" | "not" |
         "AND" | "OR" | "XOR" | "NOT" | "SHL" | "SHR" | "wrap" | "checked" |
-        "require" | "ensure" | "promise" | "true" | "false" | "self" | "_" -> true,
+        "require" | "ensure" | "promise" | "own" | "true" | "false" | "self" | "_" -> true,
         _ -> false
     }
 }

@@ -40,6 +40,7 @@ pub struct Checker {
     types Types,
     exprs typed::Expr<>,
     locals usize<>,
+    lent bool<>,
     constants usize<>,
     globals Global<>,
     signatures Signature<>,
@@ -58,30 +59,32 @@ pub fn empty_context(unit usize) Context {
 }
 
 apply Checker {
-    fn new(declarations Declarations, names Names, errors Errors) Checker {
+    fn new(declarations own Declarations, names own Names, errors own Errors) Checker {
         let failed = typed::Expr {
             ty = FAILED, position = Position { 0, 0 }, kind = ExprKind::failed
         }
         let c = Checker {
-            declarations = declarations, names = names, errors = errors, types = Types::new(),
-            exprs = <failed>, locals = <>, constants = <>, globals = <>, signatures = <>,
-            parts = <>, first_parts = <>, open = <>, depth = 0, context = empty_context(0)
+            declarations = declarations, names = names, errors = errors,
+            types = Types::new(), exprs = <failed>, locals = <>, lent = <>, constants = <>,
+            globals = <>, signatures = <>, parts = <>, first_parts = <>, open = <>, depth = 0,
+            context = empty_context(0)
         }
-        for _ in 0..names.locals.len() {
+        for _ in 0..c.names.locals.len() {
             c.locals.push(FAILED)
+            c.lent.push(false)
             c.constants.push(FAILED)
         }
-        for _ in 0..declarations.functions.len() {
+        for _ in 0..c.declarations.functions.len() {
             c.signatures.push(
-                Signature { is_known = false, parameters = <>, result = FAILED }
+                Signature { is_known = false, parameters = <>, kept = <>, result = FAILED }
             )
         }
-        for at in 0..declarations.items.len() {
+        for at in 0..c.declarations.items.len() {
             c.globals.push(
                 Global { is_known = false, mutable = false, ty = FAILED, value = FAILED }
             )
             c.first_parts.push(c.parts.len())
-            let count usize = match declarations.kind(at) {
+            let count usize = match c.declarations.kind(at) {
                 ItemKind::structure { _, _ } -> 1,
                 ItemKind::enumeration { _, variants } -> variants.len(),
                 _ -> 0
@@ -94,19 +97,19 @@ apply Checker {
     }
 
     fn written(self ^const Checker, at usize) ast::Expr {
-        self^.declarations.units.<self^.context.unit>.tree.exprs.<at>
+        self^.declarations.units.<self^.context.unit>.tree.exprs.<at>.copy()
     }
 
     fn written_type(self ^const Checker, at usize) ast::Type {
-        self^.declarations.units.<self^.context.unit>.tree.types.<at>
+        self^.declarations.units.<self^.context.unit>.tree.types.<at>.copy()
     }
 
-    fn add(self ^Checker, ty usize, position Position, kind ExprKind) usize {
+    fn add(self ^Checker, ty usize, position Position, kind own ExprKind) usize {
         self^.exprs.push(typed::Expr { ty, position, kind })
         self^.exprs.len() - 1
     }
 
-    fn constant(self ^Checker, ty usize, position Position, value Constant) usize {
+    fn constant(self ^Checker, ty usize, position Position, value own Constant) usize {
         self.add(ty, position, ExprKind::constant(value))
     }
 
@@ -137,11 +140,11 @@ apply Checker {
         }
     }
 
-    fn fail(self ^Checker, position Position, message str) usize {
+    fn fail(self ^Checker, position Position, message own str) usize {
         self.fail_in(self^.context.unit, position, message)
     }
 
-    fn fail_in(self ^Checker, unit usize, position Position, message str) usize {
+    fn fail_in(self ^Checker, unit usize, position Position, message own str) usize {
         self^.errors.add(unit, position, message)
         FAILED
     }
@@ -226,7 +229,7 @@ apply Checker {
     }
 
     pri fn item_name(self ^const Checker, item usize, full bool) str {
-        let name = name_of(self^.declarations.kind(item)).text
+        let name = self^.declarations.name(item).text
         if not full { return name }
         self^.declarations.units.<self^.declarations.unit_of(item)>.module .. "::" .. name
     }
@@ -247,7 +250,7 @@ apply Checker {
             _ -> FAILED
         }
         match self^.exprs.<known>.kind {
-            ExprKind::constant(_) -> { self^.exprs.<at>.kind = self^.exprs.<known>.kind },
+            ExprKind::constant(_) -> { self^.exprs.<at>.kind = self^.exprs.<known>.kind.copy() },
             _ -> { }
         }
         at
@@ -281,7 +284,7 @@ apply Checker {
         match self^.exprs.<at>.kind {
             ExprKind::local(local) -> match self^.names.locals.<local>.kind {
                 LocalKind::changing -> Access::write,
-                LocalKind::parameter -> access_if(not in_condition),
+                LocalKind::parameter -> access_if(not in_condition and not self^.lent.<local>),
                 _ -> Access::read_only
             },
             ExprKind::global(item) -> {
@@ -304,6 +307,9 @@ apply Checker {
             Access::write -> { return true },
             Access::read_only -> if self^.context.in_condition {
                 "a condition cannot change this, it can only look"
+            } else if self.is_in_lent(at) {
+                "this is only lent to this function, to change it write `own` or `^` before " ..
+                "its type"
             } else {
                 "this is read-only and cannot change"
             },
@@ -313,40 +319,13 @@ apply Checker {
         false
     }
 
-    fn reject_shared_vector(self ^Checker, at usize) bool {
-        if not self.is_vector(self.ty_of(at)) { return true }
+    pri fn is_in_lent(self ^const Checker, at usize) bool {
         match self^.exprs.<at>.kind {
-            ExprKind::block { _, value } -> match value {
-                Maybe::some(value) -> { return self.reject_shared_vector(value) },
-                Maybe::none -> { }
-            },
-            ExprKind::checked_length { vector, _ } -> {
-                return self.reject_shared_vector(vector)
-            },
-            ExprKind::condition { _, then, otherwise } -> {
-                if not self.reject_shared_vector(then) { return false }
-                return match otherwise {
-                    Maybe::some(otherwise) -> self.reject_shared_vector(otherwise),
-                    Maybe::none -> true
-                }
-            },
-            ExprKind::choice { _, arms } -> {
-                for arm in arms {
-                    if not self.reject_shared_vector(arm.value) { return false }
-                }
-                return true
-            },
-            _ -> { }
-        }
-        match self.access(at) {
-            Access::none -> true,
-            _ -> {
-                _ = self.fail(
-                    self.position_of(at),
-                    "both names would share the items of this vector, write `.copy()`"
-                )
-                false
-            }
+            ExprKind::local(local) -> self^.lent.<local>,
+            ExprKind::field { base, _ } -> self.is_in_lent(base),
+            ExprKind::array_index { base, _ } -> self.is_in_lent(base),
+            ExprKind::vector_index { base, _ } -> self.is_in_lent(base),
+            _ -> false
         }
     }
 
@@ -395,7 +374,7 @@ apply Checker {
         let kind = if joined.len() == 0 {
             ExprKind::constant(Constant::text(""))
         } else if joined.len() == 1 {
-            self^.exprs.<joined.<0>>.kind
+            self^.exprs.<joined.<0>>.kind.copy()
         } else {
             ExprKind::join(joined)
         }
@@ -425,7 +404,7 @@ apply Checker {
 
 fn text_in(value Constant) str {
     match value {
-        Constant::text(text) -> text,
+        Constant::text(text) -> text.copy(),
         _ -> ""
     }
 }

@@ -73,7 +73,7 @@ pub fn pieces(text str, position Position) Pieces {
     Pieces { found = found, problems = <> }
 }
 
-fn failed(position Position, message str) Pieces {
+fn failed(position Position, message own str) Pieces {
     Pieces { found = <>, problems = <Problem { position, message }> }
 }
 
