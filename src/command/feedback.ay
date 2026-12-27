@@ -1,0 +1,65 @@
+use common/display { GREEN, painted }
+
+ext fn isatty(file i32) i32
+ext fn clock_gettime(clock i32, seconds_and_nanoseconds ^i64) i32
+
+const STEADY_CLOCK i32 = 1
+
+pub struct Feedback {
+    is_live bool,
+    has_color bool,
+    start i64
+}
+
+pub fn accepts_color(file i32) bool {
+    isatty(file) == 1 and run(<"sh", "-c", "test -z \"$NO_COLOR\" && test \"$TERM\" != dumb">) == 0
+}
+
+pub fn milliseconds() i64 {
+    let now i64[2, 0]
+    _ = clock_gettime(STEADY_CLOCK, &now[0])
+    now[0] * 1000 + now[1] / 1000000
+}
+
+pub fn seconds_since(start i64) str { seconds(milliseconds() - start) }
+
+fn seconds(time i64) str {
+    if time < 100 { return time.to_str() .. " ms" }
+    let tenths = (time + 50) / 100
+    let whole = tenths / 10
+    let rest = tenths % 10
+    whole.to_str() .. "." .. rest.to_str() .. " s"
+}
+
+apply Feedback {
+    fn new() Feedback {
+        let is_live = isatty(2) == 1 and run(<"sh", "-c", "test \"$TERM\" != dumb">) == 0
+        Feedback { is_live = is_live, has_color = accepts_color(2), start = milliseconds() }
+    }
+
+    fn step(self ^const Feedback, word str, what str) {
+        if not self^.is_live { return }
+        let escape = str::from(<27>)
+        let shown = painted(word, GREEN, self^.has_color)
+        eprint("\r{escape}[K{escape}[?7l{shown} {what}{escape}[?7h")
+    }
+
+    fn clear(self ^const Feedback) {
+        if self^.is_live { eprint("\r{}[K", str::from(<27>)) }
+    }
+
+    fn finish(self ^const Feedback, word str, what str) {
+        self.clear()
+        let time = seconds_since(self^.start)
+        eprint("{} {what} in {time}\n", painted(word, GREEN, self^.has_color))
+    }
+}
+
+![test]
+fn times_are_short() {
+    let times = <"0 ms", "99 ms", "0.1 s", "0.2 s", "1.0 s", "10.9 s", "75.3 s">
+    let given i64<> = <0, 99, 100, 150, 999, 10949, 75349>
+    for i in 0..given.len() { require_same(seconds(given.<i>), times.<i>) }
+}
+
+fn require_same(found str, wanted str) require { found == wanted } { }

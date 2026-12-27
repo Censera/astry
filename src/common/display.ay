@@ -2,9 +2,9 @@ use common/diagnostics { FileProblem }
 use common/text { character_end, filled, is_word_byte, joined, part }
 
 const WIDEST usize = 100
-const RED = "1;31"
+pub const RED = "1;31"
 const BLUE = "1;34"
-const GREEN = "1;32"
+pub const GREEN = "1;32"
 const BOLD = "1"
 
 struct Mark {
@@ -64,7 +64,7 @@ pub fn drawn(found FileProblem, source str, has_color bool) str {
     joined(lines, "\n") .. "\n"
 }
 
-fn painted(text str, color str, has_color bool) str {
+pub fn painted(text str, color str, has_color bool) str {
     if not has_color { return text.copy() }
     let escape = str::from(<27>)
     escape .. "[" .. color .. "m" .. text .. escape .. "[0m"

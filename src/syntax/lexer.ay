@@ -171,7 +171,7 @@ apply Scanner {
         }
         match word {
             "comptime" | "typeof" | "model" | "construct" | "saturate" | "unchecked" |
-            "hid" | "None" -> self.fail(position, "`" .. word .. "` is not part of Astry 0"),
+            "hid" -> self.fail(position, "`" .. word .. "` is not part of Astry 0"),
 
             _ -> if is_keyword(word) { Kind::keyword(word) } else { Kind::identifier(word) }
         }
@@ -455,11 +455,11 @@ fn float(digits u8<>) f64 {
 
 pub fn is_keyword(word str) bool {
     match word {
-        "mod" | "use" | "let" | "const" | "fn" | "ext" | "return" | "if" | "else" |
-        "loop" | "while" | "for" | "in" | "break" | "continue" | "match" | "enum" |
-        "struct" | "apply" | "pub" | "pri" | "as" | "and" | "or" | "xor" | "not" |
-        "AND" | "OR" | "XOR" | "NOT" | "SHL" | "SHR" | "wrap" | "checked" |
-        "require" | "ensure" | "promise" | "own" | "true" | "false" | "self" | "_" -> true,
+        "let" | "const" | "fn" | "return" | "if" | "else" | "loop" | "while" | "for" |
+        "break" | "continue" | "match" | "enum" | "struct" | "pub" | "pri" | "as" | "and" |
+        "or" | "xor" | "not" | "AND" | "OR" | "XOR" | "NOT" | "SHL" | "SHR" | "wrap" |
+        "checked" | "own" | "true" | "false" | "self" | "_" | "unsafe" | "alloc" |
+        "None" -> true,
         _ -> false
     }
 }

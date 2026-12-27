@@ -1,0 +1,139 @@
+use common/diagnostics { FileProblem, Position, Problem }
+use common/files { LONGEST_PATH, c_path, make_folder }
+use common/map { Maybe }
+use common/text { is_utf8, last_of, part }
+use project/settings { DEFAULT_MAIN, name_mistake, read_settings }
+use syntax/load { Source, read_source }
+
+ext fn access(path ^const u8, mode i32) i32
+ext fn getcwd(path ^u8, size usize) raw ^u8
+
+const SETTINGS_FILE = "astry.toml"
+const FIRST_PROGRAM = "fn main() {\n    print(\"Hello, world!\\n\")\n}\n"
+
+pub struct Project {
+    folder str,
+    name str,
+    main str
+}
+
+pub enum Found {
+    project(Project),
+    wrong(FileProblem<>),
+    nothing
+}
+
+pub fn find_project() Found {
+    let folder = ""
+    let here = current_folder()
+    let above usize = 0
+    for i in 0..here.len() { if here.<i> == '/' as u8 { above += 1 } }
+    for _ in 0..=above {
+        if exists(folder .. SETTINGS_FILE) { return project_in(folder) }
+        folder = "../" .. folder
+    }
+    Found::nothing
+}
+
+fn project_in(folder str) Found {
+    let file = folder .. SETTINGS_FILE
+    let source = match read_source(file) {
+        Source::text(source) -> source,
+        Source::failed(why) -> {
+            let problem = Problem::new(Position { 1, 1 }, "cannot read this file: " .. why)
+            return Found::wrong(<FileProblem { file, problem }>)
+        }
+    }
+    let settings = read_settings(source)
+    let problems FileProblem<> = <>
+    for problem in settings.problems { problems.push(FileProblem { file.copy(), problem.copy() }) }
+    let main = folder .. settings.main
+    if problems.len() == 0 and not exists(main) {
+        let is_written = settings.main_position.line > 0
+        let position = if is_written { settings.main_position } else { Position { 1, 1 } }
+        let problem = Problem::new(position, "there is no file `" .. main .. "`")
+        let help = if is_written {
+            ""
+        } else {
+            "create it, or name another file, as in `main = \"src/other.ay\"`"
+        }
+        problems.push(FileProblem { file = file, problem = problem.with_help(help) })
+    }
+    if problems.len() > 0 { return Found::wrong(problems) }
+    Found::project(Project { folder = folder.copy(), name = settings.name, main = main })
+}
+
+pub fn output_of(project Project, is_release bool) str {
+    let target = project.folder .. "target"
+    let folder = target .. if is_release { "/release" } else { "/debug" }
+    _ = make_folder(target)
+    _ = make_folder(folder)
+    folder .. "/" .. project.name
+}
+
+pub fn create_project(name str) str {
+    let mistake = name_mistake(name)
+    if mistake != "" { return mistake }
+    if exists(name) { return "`" .. name .. "` already exists" }
+    if not make_folder(name) { return "cannot create the folder `" .. name .. "`" }
+    fill_project(name .. "/", name)
+}
+
+pub fn begin_project(written_name str) str {
+    if exists(SETTINGS_FILE) { return "this folder already has an `astry.toml`" }
+    let name = if written_name == "" { last_name(current_folder()) } else { written_name.copy() }
+    let mistake = name_mistake(name)
+    if mistake != "" {
+        let hint = if written_name == "" {
+            "\n`" .. name .. "` does not fit, write another name, as in `astry init hello`"
+        } else {
+            ""
+        }
+        return mistake .. hint
+    }
+    fill_project("", name)
+}
+
+fn fill_project(folder str, name str) str {
+    let settings = "name = \"" .. name .. "\"\n"
+    let has_main = exists(folder .. DEFAULT_MAIN)
+    if not has_main and exists(folder .. "main.ay") {
+        settings = settings .. "main = \"main.ay\"\n"
+        has_main = true
+    }
+    if not has_main {
+        _ = make_folder(folder .. "src")
+        let main = folder .. DEFAULT_MAIN
+        if not write_file(main, FIRST_PROGRAM.bytes()) { return "cannot write " .. main }
+    }
+    let ignored = folder .. ".gitignore"
+    if not exists(ignored) and not write_file(ignored, "/target/\n".bytes()) {
+        return "cannot write " .. ignored
+    }
+    let file = folder .. SETTINGS_FILE
+    if write_file(file, settings.bytes()) { "" } else { "cannot write " .. file }
+}
+
+fn exists(path str) bool {
+    if path.len() >= LONGEST_PATH { return false }
+    let bytes = c_path(path)
+    access(&bytes[0], 0) == 0
+}
+
+fn current_folder() str {
+    let bytes u8[LONGEST_PATH, 0]
+    if getcwd(&bytes[0], LONGEST_PATH) == None { return "" }
+    let found u8<> = <>
+    for byte in bytes {
+        if byte == 0 { break }
+        found.push(byte)
+    }
+    if is_utf8(found) { str::from(found) } else { "" }
+}
+
+fn last_name(path str) str {
+    match last_of(path, '/' as u8) {
+        Maybe::some(at) -> part(path, at + 1, path.len()),
+        Maybe::none -> path.copy()
+    }
+}

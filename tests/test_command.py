@@ -1,5 +1,8 @@
 """Tests what `astry test` prints. usage: python3 -I tests/test_command.py <compiler>"""
 
+import os
+import pty
+import re
 import subprocess
 import sys
 import tempfile
@@ -7,11 +10,89 @@ from pathlib import Path
 
 EXPECT = "pub fn expect(ok bool) require { ok } { }\n"
 
+MISTAKES = [
+    ("alloc i32<2> free p _ = p.<0>", 44, "this memory was already freed at main.ay:{line}:33"),
+    ("alloc i32<2> free p free p", 40, "this memory was already freed at main.ay:{line}:33"),
+    ("alloc i32<2> free p resize p<4>", 40, "this memory was already freed at main.ay:{line}:33"),
+    (
+        "alloc i32<2> let q = p resize p<4> let q.<0> = 1 free p", 59,
+        "this memory was moved by the `resize` at main.ay:{line}:43",
+    ),
+    ("alloc i32<2> let p.<2> = 1 free p", 37, "this place is outside the memory from main.ay:{line}:20"),
+    ("alloc i32<2> p.<1..3> = 1 free p", 33, "this place is outside the memory from main.ay:{line}:20"),
+    ("alloc i32<2> _ = p.<1> free p", 37, "this place is empty, put a value in it with `let` first"),
+    ("alloc i32<2> p.<1> = 1 free p", 33, "this place is empty, put a value in it with `let` first"),
+    ("alloc str<2> _ = own p.<1> free p", 41, "this place is empty, put a value in it with `let` first"),
+    (
+        'alloc str<1> let p.<0> = "a" let p.<0> = "b" free p', 53,
+        "this place still holds a value, take it out or replace it without `let`",
+    ),
+    (
+        'alloc str<1> let p.<0> = "a" free p', 49,
+        "a place in this memory still holds a value, take it out with `own` first",
+    ),
+    (
+        'alloc str<1> let p.<0> = "a" resize p<0> free p', 49,
+        "this cuts off a place that still holds a value, take it out with `own` first",
+    ),
+    ("alloc i32<2>", 20, "this memory was never freed"),
+    (
+        "alloc i32<2> p = &p.<1> free p", 44,
+        "`free` needs the pointer to the start of the memory from main.ay:{line}:20",
+    ),
+    (
+        "alloc i32<2> free p p = None _ = p.<0>", 53,
+        "this pointer is `None`, so it points to nothing",
+    ),
+]
+
 
 def run(compiler, folder, *words):
     command = [compiler, *words]
     result = subprocess.run(command, cwd=folder, capture_output=True, text=True, timeout=60)
-    return result.returncode, result.stdout, result.stderr
+    return result.returncode, without_time(result.stdout), without_time(result.stderr)
+
+
+def without_time(text):
+    return re.sub(r" in (\d+ ms|\d+\.\d s)\n", " in TIME\n", text)
+
+
+def shown_in_terminal(compiler, folder, *words, **variables):
+    terminal, end = pty.openpty()
+    environment = {**os.environ, "TERM": "xterm", **variables}
+    environment.pop("NO_COLOR", None)
+    process = subprocess.Popen(
+        [compiler, *words], cwd=folder, stdin=end, stdout=end, stderr=end, env=environment
+    )
+    os.close(end)
+    shown = b""
+    while True:
+        try:
+            piece = os.read(terminal, 4096)
+        except OSError:
+            break
+        if not piece:
+            break
+        shown += piece
+    os.close(terminal)
+    process.wait(timeout=60)
+    return without_time(shown.decode().replace("\r\n", "\n"))
+
+
+def memory_results(compiler):
+    source = ""
+    printed = ""
+    reported = ""
+    for number, (words, column, message) in enumerate(MISTAKES, 1):
+        source += f"![test] fn t{number}() {{\n  unsafe {{ let p = {words} }} }}\n"
+        printed += f"failed  t{number}\n"
+        line = number * 2
+        reported += f"error: {message.format(line=line)}\n  main.ay:{line}:{column}\n"
+    printed += f"0 passed, {len(MISTAKES)} failed in TIME\n"
+    with tempfile.TemporaryDirectory() as folder:
+        Path(folder, "main.ay").write_text(source)
+        found = run(compiler, folder, "test", "main.ay")
+    return [("mistakes with memory", (1, printed, reported), found)]
 
 
 def results_of(compiler):
@@ -22,8 +103,8 @@ def results_of(compiler):
     )
     other = "mod other\n" + EXPECT + "![test] pub fn inner() require { true } { }\n"
     printed = (
-        "ok      main::first\nhello\nFAILED  main::second\nFAILED  main::third\n"
-        "ok      other::inner\n2 passed, 2 failed\n"
+        "ok      first\nhello\nfailed  second\nfailed  third\n"
+        "ok      inner\n2 passed, 2 failed in TIME\n"
     )
     reported = (
         "error: this call breaks the `require` at other.ay:2:24\n  main.ay:3:41\n"
@@ -56,8 +137,110 @@ def results_of(compiler):
     return found
 
 
+def feedback_results(compiler):
+    found = []
+
+    def check(name, wanted, *words, use=run, **variables):
+        found.append((name, wanted, use(compiler, folder, *words, **variables)))
+
+    def live(*texts):
+        return "".join(f"\r\x1b[K\x1b[?7l{text}\x1b[?7h" for text in texts) + "\r\x1b[K"
+
+    with tempfile.TemporaryDirectory() as folder:
+        Path(folder, "a.ay").write_text('fn main() { print("hi\\n") }')
+        Path(folder, "bad.ay").write_text("fn main() { a b }")
+        Path(folder, "c.ay").write_text(
+            "use d\next fn abort()\n![test] fn same() { }\n![test] fn crash() { abort() }\n"
+        )
+        Path(folder, "d.ay").write_text('![test] fn same() { eprint("note\\n") }\n')
+        check("build", (0, "", "Built a in TIME\n"), "build", "a.ay")
+        check(
+            "build --release", (0, "", "Built x (release) in TIME\n"),
+            "build", "a.ay", "--release", "-o", "x",
+        )
+        check("check", (0, "", "Checked 1 file in TIME\n"), "check", "a.ay")
+        code, _, shown = run(compiler, folder, "build", "bad.ay")
+        found.append(("bad build", (1, True), (code, shown.endswith("2 errors, nothing was built\n"))))
+        code, _, shown = run(compiler, folder, "check", "bad.ay")
+        found.append(("bad check", (1, True), (code, shown.endswith("\n2 errors\n"))))
+        printed = (
+            "ok      c::same\nfailed  crash\nok      d::same\n2 passed, 1 failed in TIME\n"
+        )
+        shown = "note\nerror: `crash` ended with code 134\n"
+        check("crash", (1, printed, shown), "test", "c.ay")
+        steps = live("\x1b[1;32mChecking\x1b[0m a.ay", "\x1b[1;32mCompiling\x1b[0m a.ay")
+        green = "\x1b[1;32mBuilt\x1b[0m"
+        check(
+            "terminal", steps + f"\r\x1b[K{green} a in TIME\n", "build", "a.ay",
+            use=shown_in_terminal,
+        )
+        check("terminal run", steps + "hi\n", "run", "a.ay", use=shown_in_terminal)
+        check("dumb", "Built a in TIME\n", "build", "a.ay", use=shown_in_terminal, TERM="dumb")
+    return found
+
+
+def project_results(compiler):
+    found = []
+
+    def check(name, wanted, folder, *words):
+        found.append((name, wanted, run(compiler, folder, *words)))
+
+    with tempfile.TemporaryDirectory() as start:
+        top = Path(start)
+        nothing = (
+            "error: there is no `astry.toml` in this folder or above it\n"
+            "write the file, as in `astry run main.ay`, or make a project with `astry init`\n"
+        )
+        check("no project", (1, "", nothing), top, "check")
+        created = "Created hello, start it with `cd hello` and `astry run`\n"
+        check("new", (0, "", created), top, "new", "hello")
+        check("new again", (1, "", "error: `hello` already exists\n"), top, "new", "hello")
+        hello = top / "hello"
+        files = sorted(str(path.relative_to(hello)) for path in hello.rglob("*") if path.is_file())
+        found.append(("new files", [".gitignore", "astry.toml", "src/main.ay"], files))
+        found.append(("new settings", 'name = "hello"\n', (hello / "astry.toml").read_text()))
+        check("run", (0, "Hello, world!\n", ""), hello, "run")
+        check("check below", (0, "", "Checked 1 file in TIME\n"), hello / "src", "check")
+        built = "Built target/debug/hello in TIME\n"
+        check("build", (0, "", built), hello, "build")
+        built = "Built ../target/release/hello (release) in TIME\n"
+        check("build below", (0, "", built), hello / "src", "build", "--release")
+        for kind in ("debug", "release"):
+            shown = run(hello / "target" / kind / "hello", hello)
+            found.append((f"built {kind}", (0, "Hello, world!\n", ""), shown))
+        existing = "error: this folder already has an `astry.toml`\n"
+        check("init again", (1, "", existing), hello, "init")
+
+        (hello / "src/app.ay").write_text(
+            'fn main(args str<>) i32 { for a in args { print("{a}\\n") } 0 }\n'
+        )
+        (hello / "astry.toml").write_text('name = "hello"\nmain = "src/app.ay"\n')
+        check("other main", (0, "one\ntwo\n", ""), hello, "run", "--", "one", "two")
+        check("written file", (0, "Hello, world!\n", ""), hello, "run", "src/main.ay")
+        (hello / "astry.toml").write_text('name = "hello"\nmain = "src/no.ay"\n')
+        missing = (
+            "error: there is no file `src/no.ay`\n  astry.toml:2:8\n"
+            '  2 | main = "src/no.ay"\n    |        ^^^^^^^^^^^\n\n1 error\n'
+        )
+        check("missing main", (1, "", missing), hello, "run")
+
+        old = top / "my old"
+        old.mkdir()
+        (old / "main.ay").write_text('fn main() { print("old\\n") }\n')
+        (old / ".gitignore").write_text("keep\n")
+        code, _, shown = run(compiler, old, "init")
+        found.append(("init name", (1, True), (code, "`my old` does not fit" in shown)))
+        check("init", (0, "", "Created astry.toml\n"), old, "init", "old")
+        written = [(old / name).read_text() for name in ("astry.toml", ".gitignore")]
+        found.append(("init files", ['name = "old"\nmain = "main.ay"\n', "keep\n"], written))
+        check("init run", (0, "old\n", ""), old, "run")
+    return found
+
+
 def main():
-    results = results_of(str(Path(sys.argv[1]).resolve()))
+    compiler = str(Path(sys.argv[1]).resolve())
+    results = results_of(compiler) + memory_results(compiler) + feedback_results(compiler)
+    results += project_results(compiler)
     wrong = [result for result in results if result[1] != result[2]]
     for name, wanted, found in wrong:
         print(f"--- {name}\nwanted: {wanted}\nfound:  {found}")

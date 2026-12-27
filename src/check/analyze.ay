@@ -184,6 +184,7 @@ fn check_external(
 
 fn crosses_to_c(c ^Checker, written usize, ty usize) bool {
     let inner = c.target_of(ty)
+    while c.is_raw(inner) { inner = c.raw_target(inner) }
     if ty == NOTHING or is_builtin(inner) and inner != CHAR and inner != STR { return true }
     _ = c.fail(
         c.written_type(written).position,

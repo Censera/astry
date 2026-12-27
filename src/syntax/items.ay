@@ -1,7 +1,7 @@
 use common/diagnostics { Position, Problem }
 use common/map { Maybe }
 use syntax/ast
-use syntax/index { VisibleTypes, spelling }
+use syntax/index { VisibleTypes }
 use syntax/lexer { Token }
 use syntax/parser { Parser }
 
@@ -19,9 +19,9 @@ pub struct ParsedItems {
 
 pub fn parse_header(tokens own Token<>, types own VisibleTypes) ParsedHeader {
     let p = Parser::new(tokens, 0, types)
-    let module = if p.eat("mod") { Module::named(module_path(&p)) } else { Module::unnamed }
+    let module = if p.eat_word("mod") { Module::named(module_path(&p)) } else { Module::unnamed }
     let uses Use<> = <>
-    while p.eat("use") { use_line(&p, &uses) }
+    while p.eat_word("use") { use_line(&p, &uses) }
     ParsedHeader {
         header = Header { module, uses }, items_at = p.at,
         problems = if p.failed { <p.problem> } else { <> }
@@ -129,7 +129,7 @@ fn item(p ^Parser) Item {
     let is_test = is_test(p)
     let position = p.position()
     let visibility = visibility(p)
-    let kind = match spelling(p.kind()) {
+    let kind = match p.word() {
         "fn" -> ItemKind::function(function(p, false)),
         "ext" -> external(p),
         "struct" -> {
@@ -185,7 +185,7 @@ fn visibility(p ^Parser) Visibility {
 fn external(p ^Parser) ItemKind {
     p.advance()
     let signature = signature(p, false)
-    match spelling(p.kind()) {
+    match p.word() {
         "in" | "{" -> p.fail("in Astry 0 an `ext fn` has no `in` and no body"),
         "require" | "ensure" | "promise" ->
             p.fail("in Astry 0 an `ext fn` cannot have conditions"),
@@ -223,7 +223,7 @@ fn conditions(p ^Parser) Condition<> {
     let conditions Condition<> = <>
     loop {
         let position = p.position()
-        let word = spelling(p.kind())
+        let word = p.word()
         let kind = match word {
             "require" -> ConditionKind::requires,
             "ensure" -> ConditionKind::ensures,
@@ -260,7 +260,7 @@ fn signature(p ^Parser, in_apply bool) Signature {
         if not p.eat(",") { break }
     }
     p.end_list(")")
-    let result = if p.begins_type() { Maybe::some(p.ty()) } else { Maybe::none }
+    let result = if p.begins_result() { Maybe::some(p.ty()) } else { Maybe::none }
     Signature { name, parameters, result, has_receiver }
 }
 

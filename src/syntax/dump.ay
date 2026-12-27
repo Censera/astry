@@ -203,8 +203,9 @@ fn ty(tree ^const Tree, at usize) {
     position(shown.position)
     match shown.kind {
         TypeKind::named(named) -> { print("(Named ") path(named) },
-        TypeKind::pointer { read_only, target } -> {
-            print("(Pointer {read_only} ")
+        TypeKind::pointer { read_only, is_raw, target } -> {
+            print(if is_raw { "(Raw " } else { "(Pointer " })
+            print("{read_only} ")
             ty(tree, target)
         },
         TypeKind::array { element, size, fill } -> {
@@ -243,6 +244,11 @@ fn statement(tree ^const Tree, shown Statement) {
         StatementKind::binding(binding) -> { print("(Binding ") show_binding(tree, binding) },
         StatementKind::discard(value) -> { print("(Discard ") expr(tree, value) },
         StatementKind::expr(value) -> { print("(Expr ") expr(tree, value) },
+        StatementKind::put { place, value } -> {
+            print("(Put ")
+            expr(tree, place)
+            expr(tree, value)
+        },
         StatementKind::endless { label, body } -> {
             print("(Loop ")
             maybe_name(label)
@@ -332,6 +338,20 @@ fn expr(tree ^const Tree, at usize) {
             }
             self::block(tree, block)
         },
+        ExprKind::unsafe_block(value) -> { print("(Unsafe ") block(tree, value) },
+        ExprKind::nowhere -> print("(None"),
+        ExprKind::allocation { element, count } -> {
+            print("(Alloc ")
+            ty(tree, element)
+            expr(tree, count)
+        },
+        ExprKind::resizing { place, count } -> {
+            print("(Resize ")
+            expr(tree, place)
+            expr(tree, count)
+        },
+        ExprKind::release(value) -> { print("(Free ") expr(tree, value) },
+        ExprKind::taking(value) -> { print("(Own ") expr(tree, value) },
         ExprKind::condition { condition, then, otherwise } -> {
             print("(If ")
             expr(tree, condition)
@@ -370,6 +390,12 @@ fn expr(tree ^const Tree, at usize) {
             print("(VectorIndex ")
             expr(tree, base)
             expr(tree, index)
+        },
+        ExprKind::range_index { base, start, end } -> {
+            print("(RangeIndex ")
+            expr(tree, base)
+            expr(tree, start)
+            expr(tree, end)
         },
         ExprKind::dereference(value) -> { print("(Dereference ") expr(tree, value) },
         ExprKind::cast { value, target } -> {

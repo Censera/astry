@@ -21,6 +21,7 @@ const ENCLOSED Context = Context { header = false, angle = false, enclosed = tru
 const HEADER Context = Context { header = true, angle = false, enclosed = true, range = false }
 const FOR_HEADER Context = Context { header = true, angle = false, enclosed = true, range = true }
 const ANGLE Context = Context { header = false, angle = true, enclosed = true, range = false }
+const INDEX Context = Context { header = false, angle = true, enclosed = true, range = true }
 
 pub struct Parser {
     tokens Token<>,
@@ -54,8 +55,9 @@ struct Ending {
 apply Parser {
     fn new(tokens own Token<>, start usize, types own VisibleTypes) Parser {
         Parser {
-            tokens = tokens, at = start, types = types, tree = Tree { exprs = <>, types = <> }, locals = <>,
-            context = PLAIN, depth = 0, height = 0, failed = false, failed_at = 0,
+            tokens = tokens, at = start, types = types,
+            tree = Tree { exprs = <>, types = <> }, locals = <>, context = PLAIN,
+            depth = 0, height = 0, failed = false, failed_at = 0,
             problem = Problem::new(Position { 0, 0 }, "")
         }
     }
@@ -94,6 +96,28 @@ apply Parser {
         let found = self.is(text)
         if found { self.advance() }
         found
+    }
+
+    fn word_after(self ^const Parser, distance usize) str {
+        match self.kind_after(distance) {
+            Kind::identifier(name) -> name,
+            _ -> spelling(self.kind_after(distance))
+        }
+    }
+
+    fn word(self ^const Parser) str { self.word_after(0) }
+
+    fn eat_word(self ^Parser, text str) bool {
+        let found = self.word() == text
+        if found { self.advance() }
+        found
+    }
+
+    fn is_name_after(self ^const Parser, distance usize) bool {
+        match self.kind_after(distance) {
+            Kind::identifier(_) -> true,
+            _ -> false
+        }
     }
 
     fn expect(self ^Parser, text str) {
@@ -247,7 +271,7 @@ apply Parser {
             "if" -> "`if`",
             "match" -> "`match`",
             "{" -> "block",
-            _ -> { return self.expression() }
+            _ -> { return self.action() }
         }
         let beside = self.enter()
         let block = self.primary()
@@ -259,6 +283,50 @@ apply Parser {
             )
         }
         block
+    }
+
+    pri fn action(self ^Parser) usize {
+        let word = self.word()
+        if self.begins_outside() { self.fail_expected("a value") }
+        if word != "free" and word != "resize" or not self.begins_value_after(1) {
+            return self.expression()
+        }
+        let position = self.position()
+        let beside = self.enter()
+        let place = self.managed()
+        let kind = if word == "free" {
+            ExprKind::release(place)
+        } else {
+            self.reject_unclear_line()
+            self.expect("<")
+            let count = self.expression_in(ANGLE)
+            self.expect(">")
+            ExprKind::resizing { place, count }
+        }
+        let expr = self.add(position, kind)
+        self.leave(beside)
+        expr
+    }
+
+    pri fn begins_outside(self ^const Parser) bool {
+        match self.word() {
+            "require" | "ensure" | "promise" ->
+                spelling(self.kind_after(1)) == "{" and
+                not self^.types.takes_fields(<Name { self.word(), self.position() }>),
+            _ -> self.begins_external() or self.begins_apply()
+        }
+    }
+
+    pri fn begins_value_after(self ^const Parser, distance usize) bool {
+        match self.kind_after(distance) {
+            Kind::symbol(symbol) -> symbol == "&",
+            Kind::keyword(word) -> match word {
+                "self" | "own" | "alloc" | "None" -> true,
+                _ -> false
+            },
+            Kind::end | Kind::label(_) | Kind::bad -> false,
+            _ -> true
+        }
     }
 
     pri fn continues_expression(self ^const Parser) bool {
@@ -439,7 +507,12 @@ apply Parser {
 
     pri fn after_dot(self ^Parser, base usize) ExprKind {
         if self.eat("<") {
-            let index = self.expression_in(ANGLE)
+            let index = self.expression_in(INDEX)
+            if self.eat("..") {
+                let end = self.expression_in(INDEX)
+                self.expect(">")
+                return ExprKind::range_index { base = base, start = index, end = end }
+            }
             self.expect(">")
             return ExprKind::vector_index { base, index }
         }
@@ -535,6 +608,16 @@ apply Parser {
                 }
                 ExprKind::mode { mode = mode, block = self.block() }
             },
+            "unsafe" -> {
+                self.advance()
+                ExprKind::unsafe_block(self.block())
+            },
+            "None" -> {
+                self.advance()
+                ExprKind::nowhere
+            },
+            "alloc" -> self.allocation(),
+            "own" -> ExprKind::taking(self.managed()),
             "if" -> { return self.if_expression() },
             "match" -> self.match_expression(),
             "return" | "break" | "continue" -> {
@@ -547,6 +630,59 @@ apply Parser {
             }
         }
         self.add(position, kind)
+    }
+
+    pri fn managed(self ^Parser) usize {
+        self.advance()
+        let beside = self.enter()
+        let place = self.postfix(self.primary())
+        self.leave(beside)
+        place
+    }
+
+    pri fn allocation(self ^Parser) ExprKind {
+        self.advance()
+        let ty = self.ty()
+        let outer = Maybe::none
+        let at = ty
+        loop {
+            match self^.tree.types.<at>.kind {
+                TypeKind::pointer { _, _, target } -> {
+                    outer = Maybe::some(at)
+                    at = target
+                },
+                _ -> { break }
+            }
+        }
+        let missing = "write how many items the memory has room for, as in `alloc i32<10>`"
+        match self^.tree.types.<at>.kind {
+            TypeKind::vector { element, size, fill } -> match fill {
+                Maybe::none -> match size {
+                    Maybe::some(count) -> {
+                        match outer {
+                            Maybe::none -> { return ExprKind::allocation { element, count } },
+                            Maybe::some(outer) -> self.point_to(outer, element)
+                        }
+                        return ExprKind::allocation { element = ty, count = count }
+                    },
+                    Maybe::none -> self.fail(missing)
+                },
+                Maybe::some(_) -> self.fail("memory from `alloc` starts empty, write only `<n>`")
+            },
+            _ -> self.fail(missing)
+        }
+        ExprKind::nowhere
+    }
+
+    pri fn point_to(self ^Parser, pointer usize, element usize) {
+        match self^.tree.types.<pointer>.kind {
+            TypeKind::pointer { read_only, is_raw, _ } -> {
+                self^.tree.types.<pointer>.kind = TypeKind::pointer {
+                    read_only = read_only, is_raw = is_raw, target = element
+                }
+            },
+            _ -> { }
+        }
     }
 
     pri fn if_expression(self ^Parser) usize {
@@ -609,7 +745,7 @@ apply Parser {
                 self^.locals.push(name.text.copy())
             }
         }
-        let value = self.expression()
+        let value = self.action()
         self.drop_locals(outer)
         Arm { patterns, value }
     }
@@ -696,7 +832,11 @@ apply Parser {
                 break
             }
             let kind = match spelling(self.kind()) {
-                "let" | "const" -> StatementKind::binding(self.binding()),
+                "let" | "const" -> if self.fills_place() {
+                    self.put()
+                } else {
+                    StatementKind::binding(self.binding())
+                },
                 "loop" -> {
                     self.advance()
                     let label = self.label()
@@ -732,6 +872,33 @@ apply Parser {
         let end = self.position()
         self.expect("}")
         Block { position, end, statements, value }
+    }
+
+    pri fn fills_place(self ^const Parser) bool {
+        let is_name = self.is_name_after(1) or spelling(self.kind_after(1)) == "self"
+        if not self.is("let") or not is_name { return false }
+        let at usize = 2
+        while spelling(self.kind_after(at)) == "^" { at += 1 }
+        while spelling(self.kind_after(at)) == "[" {
+            while spelling(self.kind_after(at)) != "]" {
+                match self.kind_after(at) {
+                    Kind::end -> { return false },
+                    _ -> { at += 1 }
+                }
+            }
+            at += 1
+        }
+        match spelling(self.kind_after(at)) {
+            "." | "::" -> true,
+            "=" -> spelling(self.kind_after(at - 1)) == "^",
+            _ -> false
+        }
+    }
+
+    pri fn put(self ^Parser) StatementKind {
+        let place = self.managed()
+        self.expect("=")
+        StatementKind::put { place = place, value = self.expression() }
     }
 
     pri fn ending(self ^Parser) Ending {
@@ -777,7 +944,7 @@ apply Parser {
     pri fn for_statement(self ^Parser) StatementKind {
         self.advance()
         let variable = self.name_or_underscore("a name for the loop variable")
-        self.expect("in")
+        if not self.eat_word("in") { self.fail_expected("`in`") }
         let start = self.expression_in(FOR_HEADER)
         let inclusive = self.is("..=")
         let end = if inclusive or self.is("..") {
@@ -816,14 +983,36 @@ apply Parser {
     }
 
     fn begins_type(self ^const Parser) bool {
-        match self.kind() {
-            Kind::identifier(_) -> true,
-            _ -> self.is("^") or self.is("self")
+        self.is_name_after(0) or self.is("^") or self.is("self")
+    }
+
+    fn begins_result(self ^const Parser) bool {
+        let next = spelling(self.kind_after(1))
+        let is_taken = match self.word() {
+            "require" | "ensure" | "promise" -> next == "{",
+            "in" -> match self.kind_after(1) {
+                Kind::text(_) -> true,
+                _ -> next == "{"
+            },
+            _ -> self.begins_external() or self.begins_apply()
         }
+        self.begins_type() and not is_taken
+    }
+
+    fn begins_external(self ^const Parser) bool {
+        self.word() == "ext" and spelling(self.kind_after(1)) == "fn"
+    }
+
+    fn begins_apply(self ^const Parser) bool {
+        self.word() == "apply" and self.is_name_after(1) and spelling(self.kind_after(2)) == "{"
+    }
+
+    fn begins_pointer(self ^const Parser) bool {
+        self.is("^") or self.word() == "raw" and spelling(self.kind_after(1)) == "^"
     }
 
     fn ty(self ^Parser) usize {
-        if self.is("^") { return self.pointer(false) }
+        if self.begins_pointer() { return self.pointer(false) }
         let beside = self^.height
         self^.height = 0
         let ty = self.named_type()
@@ -846,7 +1035,7 @@ apply Parser {
     }
 
     pri fn cast_target(self ^Parser) usize {
-        if self.is("^") { return self.pointer(true) }
+        if self.begins_pointer() { return self.pointer(true) }
         let ty = self.named_type()
         if self.is("<") and spelling(self.kind_after(1)) == ">" {
             self.fail("`as` cannot convert to a vector")
@@ -856,12 +1045,13 @@ apply Parser {
 
     pri fn pointer(self ^Parser, in_cast bool) usize {
         let position = self.position()
-        self.advance()
+        let is_raw = self.eat_word("raw")
+        self.expect("^")
         let read_only = self.eat("const")
         let beside = self.enter()
         let target = if in_cast { self.cast_target() } else { self.ty() }
         self.leave(beside)
-        self.add_type(position, TypeKind::pointer { read_only, target })
+        self.add_type(position, TypeKind::pointer { read_only, is_raw, target })
     }
 
     pri fn named_type(self ^Parser) usize {
@@ -881,19 +1071,24 @@ apply Parser {
         Size { size = Maybe::some(size), fill = fill }
     }
 
+    pri fn begins_item(self ^const Parser) bool {
+        match self.word() {
+            "fn" | "struct" | "enum" | "pub" | "pri" | "let" | "const" -> true,
+            "mod" -> self.starts_line() and self.is_name_after(1),
+            "use" -> self.starts_line() and
+                (self.is_name_after(1) or spelling(self.kind_after(1)) == "{"),
+            "!" -> spelling(self.kind_after(1)) == "[",
+            _ -> self.begins_external() or self.begins_apply()
+        }
+    }
+
     fn skip_item(self ^Parser, start usize) {
         let depth usize = 0
         self^.at = start
         self^.locals = <>
         while not self.is_end() {
-            if self^.at >= self^.failed_at and self^.at > start and depth == 0 {
-                match spelling(self.kind()) {
-                    "mod" | "use" | "fn" | "struct" | "enum" | "apply" | "ext" | "pub" | "pri" |
-                    "let" | "const" -> { return },
-                    "!" -> if spelling(self^.tokens.<self^.at + 1>.kind) == "[" { return },
-                    _ -> { }
-                }
-            }
+            let is_past = self^.at >= self^.failed_at and self^.at > start
+            if is_past and depth == 0 and self.begins_item() { return }
             match spelling(self.kind()) {
                 "{" -> { depth += 1 },
                 "}" -> if depth > 0 { depth -= 1 },

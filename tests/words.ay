@@ -1,0 +1,83 @@
+struct List { in i32, free i32, raw str }
+
+struct raw { mod i32 }
+
+enum Step { free(i32), resize { require i32 }, promise }
+
+apply List {
+    fn resize(self ^List, in i32) i32 {
+        self^.in += in
+        self^.in
+    }
+
+    fn apply(self List) i32 require { self.in > 0 } ensure { result > 0 } { self.free }
+}
+
+fn expect(ok bool) require { ok } { }
+
+fn free(use i32) i32 { use + 1 }
+
+fn require(ensure i32) i32 require { ensure > 0 } { ensure * 2 }
+
+fn promise() raw { raw { 7 } }
+
+fn mod_of(p raw ^raw) i32 { unsafe { p^.mod } }
+
+fn act(step Step) i32 {
+    unsafe {
+        let p = alloc i32<1>
+        match step {
+            Step::free(ext) -> {
+                free p
+                ext
+            },
+            Step::resize { require } -> {
+                resize p<4>
+                let p.<3> = require
+                let found = p.<3>
+                free p
+                found
+            },
+            Step::promise -> {
+                match step { _ -> free p }
+                0
+            }
+        }
+    }
+}
+
+![test]
+fn words_name_functions_and_fields() {
+    let list = List { in = 1, free = 2, raw = "text" }
+    expect(list.resize(3) == 4 and list.apply() == 2 and list.raw == "text")
+    expect(free(1) == 2 and require(3) == 6 and promise().mod == 7)
+    expect(act(Step::free(4)) == 4 and act(Step::resize { 5 }) == 5)
+    expect(act(Step::promise) == 0)
+}
+
+![test]
+fn words_name_variables() {
+    let in = <1, 2, 3>
+    let use = 0
+    for in in in { use += in }
+    let resize = use
+    resize = resize + 1
+    let ext = [resize, 2]
+    expect(use == 6 and resize == 7 and ext[0] == 7)
+}
+
+![test]
+fn memory_words_keep_their_meaning() {
+    unsafe {
+        let free = 5
+        let p raw ^i32 = alloc i32<2>
+        let x = free resize p<5>
+        let p.<4> = x
+        expect(p.<4> == 5)
+        free p
+        let kept = alloc raw<1>
+        let kept^ = raw { 9 }
+        expect(mod_of(kept) == 9)
+        free kept
+    }
+}

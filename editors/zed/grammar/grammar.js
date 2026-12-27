@@ -36,6 +36,7 @@ module.exports = grammar({
     module_path: $ => prec.right(seq($.identifier, repeat(seq('/', $.identifier)))),
 
     function: $ => prec.right(seq(
+      optional('ext'),
       'fn',
       field('name', $.identifier),
       $.parameters,
@@ -75,11 +76,13 @@ module.exports = grammar({
     _visibility: _ => choice('pub', 'pri'),
 
     type: $ => prec.right(choice(
-      seq('^', optional('const'), $.type),
+      seq(choice($.raw_pointer, '^'), optional('const'), $.type),
       seq($._type_path, repeat(choice($.brackets, $.angles))),
     )),
 
-    _type_path: $ => seq(repeat($.qualifier), field('type', $.identifier)),
+    _type_path: $ => seq(repeat($.qualifier), field('type', choice(
+      $.identifier, alias('raw', $.identifier),
+    ))),
 
     qualifier: $ => prec(1, seq(choice($.identifier, 'self'), '::')),
 
@@ -100,7 +103,7 @@ module.exports = grammar({
       $.path,
       $.call,
       $.member,
-      $.identifier,
+      $._name,
       $.block,
       $.parentheses,
       $.brackets,
@@ -111,8 +114,11 @@ module.exports = grammar({
       $.label,
       $.boolean,
       $._visibility,
-      'ext', 'return', 'if', 'else', 'loop', 'while', 'in', 'break', 'continue', 'match',
-      'wrap', 'checked', 'and', 'or', 'xor', 'not', 'AND', 'OR', 'XOR', 'NOT', 'SHL', 'SHR',
+      $.memory_action,
+      $.raw_pointer,
+      'return', 'if', 'else', 'loop', 'while', 'break', 'continue', 'match',
+      'wrap', 'checked', 'unsafe', 'alloc', 'own', 'None',
+      'and', 'or', 'xor', 'not', 'AND', 'OR', 'XOR', 'NOT', 'SHL', 'SHR',
       'self', '_',
       '..=', '..', '->', '&&', '||', '|', '~~', '=', '+=', '-=', '*=', '/=', '%=',
       'AND=', 'OR=', 'XOR=', 'SHL=', 'SHR=', '==', '!=', '<=', '^', '&', '!',
@@ -121,22 +127,36 @@ module.exports = grammar({
 
     binding: $ => prec.right(seq(
       choice('let', 'const'),
-      field('name', $.identifier),
-      optional($.type),
+      field('name', choice($.identifier, 'self')),
+      optional(choice($.type, '^')),
     )),
 
-    loop_variable: $ => seq('for', field('name', choice($.identifier, '_'))),
+    loop_variable: $ => prec.right(seq(
+      'for', field('name', choice($.identifier, '_')), optional('in'),
+    )),
 
-    cast: $ => seq('as', repeat(seq('^', optional('const'))), $._type_path),
+    memory_action: $ => prec(2, seq(
+      choice('free', 'resize'),
+      choice($.identifier, 'self', 'None'),
+    )),
+
+    raw_pointer: _ => prec(2, seq('raw', '^')),
+
+    cast: $ => seq('as', repeat(choice($.raw_pointer, '^', 'const')), $._type_path),
 
     path: $ => prec.right(seq(
       repeat1($.qualifier),
-      choice(field('name', $.identifier), $.call),
+      choice(field('name', $._name), $.call),
     )),
 
-    call: $ => prec.right(1, seq(field('name', $.identifier), $.parentheses)),
+    call: $ => prec.right(1, seq(
+      field('name', $._name),
+      $.parentheses,
+    )),
 
-    member: $ => prec.right(seq('.', choice(field('name', $.identifier), $.call))),
+    _name: $ => choice($.identifier, alias(choice('free', 'resize', 'raw'), $.identifier)),
+
+    member: $ => prec.right(seq('.', choice(field('name', $._name), $.call))),
 
     boolean: _ => choice('true', 'false'),
 

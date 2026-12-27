@@ -1,6 +1,6 @@
 use check/declarations { Declarations, Entity, Errors, name_of }
 use check/names { LocalKind, Names }
-use check/typed { Constant, ExprKind, Global, Overflow, Part, Signature }
+use check/typed { Constant, ExprKind, Global, Measure, Overflow, Part, Signature }
 use check/types { FAILED, NEVER, NOTHING, Type, Types, builtin_name }
 use common/diagnostics { Place, Position, Problem }
 use common/map { Maybe }
@@ -17,6 +17,7 @@ pub struct Context {
     overflow Overflow,
     result usize,
     in_condition bool,
+    in_unsafe bool,
     loops OpenLoop<>,
     loop_count usize
 }
@@ -45,6 +46,7 @@ pub struct Checker {
     globals Global<>,
     signatures Signature<>,
     parts Part<>,
+    measures Measure<>,
     first_parts usize<>,
     open usize<>,
     depth usize,
@@ -54,7 +56,7 @@ pub struct Checker {
 pub fn empty_context(unit usize) Context {
     Context {
         unit = unit, overflow = Overflow::none, result = FAILED, in_condition = false,
-        loops = <>, loop_count = 0
+        in_unsafe = false, loops = <>, loop_count = 0
     }
 }
 
@@ -66,8 +68,8 @@ apply Checker {
         let c = Checker {
             declarations = declarations, names = names, errors = errors,
             types = Types::new(), exprs = <failed>, locals = <>, lent = <>, constants = <>,
-            globals = <>, signatures = <>, parts = <>, first_parts = <>, open = <>, depth = 0,
-            context = empty_context(0)
+            globals = <>, signatures = <>, parts = <>, measures = <>, first_parts = <>, open = <>,
+            depth = 0, context = empty_context(0)
         }
         for _ in 0..c.names.locals.len() {
             c.locals.push(FAILED)
@@ -123,6 +125,20 @@ apply Checker {
         match self^.types.kinds.<ty> {
             Type::pointer { _, _ } -> true,
             _ -> false
+        }
+    }
+
+    fn is_raw(self ^const Checker, ty usize) bool {
+        match self^.types.kinds.<ty> {
+            Type::untracked { _, _ } -> true,
+            _ -> false
+        }
+    }
+
+    fn raw_target(self ^const Checker, ty usize) usize {
+        match self^.types.kinds.<ty> {
+            Type::untracked { _, target } -> target,
+            _ -> ty
         }
     }
 
@@ -191,6 +207,11 @@ apply Checker {
                     self^.exprs.<at>.ty = ty
                     return at
                 },
+            Type::untracked { read_only, target } ->
+                if not read_only and ty == self^.types.untracked(true, target) {
+                    self^.exprs.<at>.ty = ty
+                    return at
+                },
             _ -> { }
         }
 
@@ -222,6 +243,8 @@ apply Checker {
             Type::enumeration(item) -> self.item_name(item, full),
             Type::pointer { read_only, target } ->
                 (if read_only { "^const " } else { "^" }) .. self.describe(target, full),
+            Type::untracked { read_only, target } ->
+                (if read_only { "raw ^const " } else { "raw ^" }) .. self.describe(target, full),
             Type::array { element, length } ->
                 self.describe(element, full) .. "[" .. length.to_str() .. "]",
             Type::vector(element) -> self.describe(element, full) .. "<>"
@@ -274,7 +297,8 @@ apply Checker {
         if not self^.context.in_condition { return access }
         if self.is_vector(self.ty_of(at)) { return Access::read_only }
         match self^.exprs.<at>.kind {
-            ExprKind::vector_index { _, _ } | ExprKind::dereference(_) -> Access::read_only,
+            ExprKind::vector_index { _, _ } | ExprKind::dereference(_) |
+            ExprKind::raw_index { _, _ } -> Access::read_only,
             _ -> access
         }
     }
@@ -296,6 +320,10 @@ apply Checker {
             ExprKind::vector_index { base, _ } -> self.access(base),
             ExprKind::dereference(pointer) -> match self.type_of(pointer) {
                 Type::pointer { read_only, _ } -> access_if(not read_only),
+                _ -> Access::read_only
+            },
+            ExprKind::raw_index { base, _ } -> match self.type_of(base) {
+                Type::untracked { read_only, _ } -> access_if(not read_only),
                 _ -> Access::read_only
             },
             _ -> Access::none
@@ -346,8 +374,33 @@ apply Checker {
         if self.is_pointer(self.ty_of(place)) {
             return self.fail(position, NO_POINTER_TO_POINTER)
         }
-        let ty = self^.types.pointer(read_only, self.ty_of(place))
+        let ty = if self.is_behind_raw(place) {
+            self^.types.untracked(read_only, self.ty_of(place))
+        } else {
+            self^.types.pointer(read_only, self.ty_of(place))
+        }
         self.add(ty, position, ExprKind::address_of(place))
+    }
+
+    fn lent_address(self ^Checker, place usize) usize {
+        let address = self.address_of_place(self.position_of(place), place)
+        match self.type_of(address) {
+            Type::untracked { read_only, target } -> {
+                self^.exprs.<address>.ty = self^.types.pointer(read_only, target)
+            },
+            _ -> { }
+        }
+        address
+    }
+
+    pri fn is_behind_raw(self ^const Checker, at usize) bool {
+        match self^.exprs.<at>.kind {
+            ExprKind::raw_index { _, _ } -> true,
+            ExprKind::field { base, _ } -> self.is_behind_raw(base),
+            ExprKind::array_index { base, _ } -> self.is_behind_raw(base),
+            ExprKind::vector_index { base, _ } -> self.is_behind_raw(base),
+            _ -> false
+        }
     }
 
     fn join(self ^Checker, position Position, parts usize<>) usize {

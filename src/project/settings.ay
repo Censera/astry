@@ -1,0 +1,219 @@
+use common/diagnostics { Position, Problem }
+use common/text { character_end, ends_with, is_word_byte, part, starts_with }
+
+pub const DEFAULT_MAIN = "src/main.ay"
+
+pub struct Settings {
+    name str,
+    main str,
+    main_position Position,
+    problems Problem<>
+}
+
+struct Reader {
+    source str,
+    at usize,
+    position Position,
+    problems Problem<>
+}
+
+struct Value {
+    text str,
+    is_right bool
+}
+
+pub fn read_settings(source str) Settings {
+    let nowhere = Position { 0, 0 }
+    let name_position = nowhere
+    let name = ""
+    let main = DEFAULT_MAIN
+    let main_position = nowhere
+    let r = Reader { source = source.copy(), at = 0, position = Position { 1, 1 }, problems = <> }
+    while not r.is_end() {
+        r.skip_blank()
+        if r.ends_line() {
+            r.next_line()
+            continue
+        }
+        let position = r.position
+        let key = r.key()
+        let is_known = key == "name" or key == "main"
+        let first = if key == "name" { name_position } else { main_position }
+        if key == "" {
+            let message = if r.is('[' as u8) {
+                "`astry.toml` has no sections yet"
+            } else {
+                "expected a setting, as in `name = \"hello\"`"
+            }
+            r.problems.push(Problem::new(position, message))
+        } else if not is_known {
+            let problem = Problem::new(position, "`" .. key .. "` is not a setting")
+            r.problems.push(problem.with_help("the settings are `name` and `main`"))
+        } else if first.line > 0 {
+            let problem = Problem::new(position, "`" .. key .. "` is already set")
+            r.problems.push(problem.with_note(first, "first set here"))
+        } else {
+            if key == "name" { name_position = position } else { main_position = position }
+            r.skip_blank()
+            if r.is('=' as u8) {
+                r.advance()
+                r.skip_blank()
+                let place = r.position
+                let value = r.value()
+                if value.is_right {
+                    let message = if key == "name" {
+                        name_mistake(value.text)
+                    } else {
+                        main_mistake(value.text)
+                    }
+                    if message != "" { r.problems.push(Problem::new(place, message)) }
+                    if key == "name" {
+                        name = value.text
+                    } else {
+                        main = value.text
+                        main_position = place
+                    }
+                }
+            } else {
+                r.problems.push(Problem::new(r.position, "expected `=` after `" .. key .. "`"))
+            }
+        }
+        r.next_line()
+    }
+    if name_position.line == 0 and r.problems.len() == 0 {
+        let problem = Problem::new(Position { 1, 1 }, "the project has no name")
+        r.problems.push(problem.with_help("add a line such as `name = \"hello\"`"))
+    }
+    Settings { name = name, main = main, main_position = main_position, problems = r.problems }
+}
+
+pub fn name_mistake(name str) str {
+    let is_right = name.len() > 0 and name.len() <= 64 and is_letter(name.<0>)
+    for i in 0..name.len() {
+        if not is_word_byte(name.<i>) and name.<i> != '-' as u8 { is_right = false }
+    }
+    if is_right { return "" }
+    "a project's name has up to 64 English letters, digits, `_`, and `-`, and begins with a letter"
+}
+
+fn main_mistake(main str) str {
+    if not ends_with(main, ".ay") { return "`main` is a file that ends in `.ay`" }
+    if starts_with(main, "/") { return "`main` is a path inside the project, without `/` in front" }
+    ""
+}
+
+fn is_letter(byte u8) bool {
+    byte >= 'a' as u8 and byte <= 'z' as u8 or byte >= 'A' as u8 and byte <= 'Z' as u8
+}
+
+apply Reader {
+    fn is_end(self ^const Reader) bool { self^.at >= self^.source.len() }
+
+    fn is(self ^const Reader, byte u8) bool {
+        self^.at < self^.source.len() and self^.source.<self^.at> == byte
+    }
+
+    fn ends_line(self ^const Reader) bool {
+        self.is_end() or self.is('\n' as u8) or self.is('#' as u8)
+    }
+
+    fn advance(self ^Reader) {
+        self^.at = character_end(self^.source, self^.at)
+        self^.position.column += 1
+    }
+
+    fn skip_blank(self ^Reader) {
+        while self.is(' ' as u8) or self.is('\t' as u8) or self.is('\r' as u8) { self.advance() }
+    }
+
+    fn next_line(self ^Reader) {
+        while not self.is_end() and not self.is('\n' as u8) { self.advance() }
+        if self.is_end() { return }
+        self^.at += 1
+        self^.position = Position { self^.position.line + 1, 1 }
+    }
+
+    fn key(self ^Reader) str {
+        let start = self^.at
+        while not self.is_end() and
+            (is_word_byte(self^.source.<self^.at>) or self.is('-' as u8)) { self.advance() }
+        part(self^.source, start, self^.at)
+    }
+
+    fn value(self ^Reader) Value {
+        let wrong = Value { "", false }
+        if not self.is('"' as u8) {
+            self^.problems.push(Problem::new(self^.position, "expected text in `\"`"))
+            return wrong
+        }
+        self.advance()
+        let start = self^.at
+        while not self.is('"' as u8) {
+            if self.is_end() or self.is('\n' as u8) {
+                self^.problems.push(Problem::new(self^.position, "the closing `\"` is missing"))
+                return wrong
+            }
+            if self.is('\\' as u8) {
+                let message = "`\\` cannot be used here, paths are written with `/`"
+                self^.problems.push(Problem::new(self^.position, message))
+                return wrong
+            }
+            self.advance()
+        }
+        let text = part(self^.source, start, self^.at)
+        self.advance()
+        self.skip_blank()
+        if not self.ends_line() {
+            self^.problems.push(Problem::new(self^.position, "expected the end of the line"))
+            return wrong
+        }
+        Value { text = text, is_right = true }
+    }
+}
+
+fn expect(ok bool) require { ok } { }
+
+fn expect_problem(source str, line i32, column i32, message str) {
+    let problems = read_settings(source).problems
+    expect(problems.len() == 1)
+    let problem = problems.<0>.copy()
+    if problem.message != message { print("wanted: {message}\nfound:  {}\n", problem.message) }
+    expect(problem.message == message)
+    expect(problem.position.line == line and problem.position.column == column)
+}
+
+![test]
+fn settings_are_read() {
+    let settings = read_settings("name = \"hello\"\n")
+    expect(settings.problems.len() == 0)
+    expect(settings.name == "hello" and settings.main == DEFAULT_MAIN)
+    let settings = read_settings("# é\r\n\r\n  main=\"a/é.ay\"# x\r\n\tname = \"a-1_b\" # y")
+    expect(settings.problems.len() == 0)
+    expect(settings.name == "a-1_b" and settings.main == "a/é.ay")
+    expect(settings.main_position.line == 3 and settings.main_position.column == 8)
+}
+
+![test]
+fn wrong_settings_are_explained() {
+    let name = "name = \"a\"\n"
+    expect_problem("", 1, 1, "the project has no name")
+    expect_problem("main = \"a.ay\"", 1, 1, "the project has no name")
+    expect_problem(name .. "mian = \"a.ay\"", 2, 1, "`mian` is not a setting")
+    expect_problem(name .. " name = \"b\"", 2, 2, "`name` is already set")
+    expect_problem(name .. "[release]", 2, 1, "`astry.toml` has no sections yet")
+    expect_problem(name .. "= 1", 2, 1, "expected a setting, as in `name = \"hello\"`")
+    expect_problem(name .. "main \"a.ay\"", 2, 6, "expected `=` after `main`")
+    expect_problem(name .. "main = a.ay", 2, 8, "expected text in `\"`")
+    expect_problem(name .. "main = \"é.ay\n", 2, 13, "the closing `\"` is missing")
+    expect_problem(name .. "main = \"a.ay\" b", 2, 15, "expected the end of the line")
+    expect_problem(name .. "main = \"a\"", 2, 8, "`main` is a file that ends in `.ay`")
+    expect_problem(
+        name .. "main = \"src\\a.ay\"", 2, 12,
+        "`\\` cannot be used here, paths are written with `/`"
+    )
+    expect_problem(
+        name .. "main = \"/a.ay\"", 2, 8,
+        "`main` is a path inside the project, without `/` in front"
+    )
+    for name in <"", "1a", "-a", "a b", "a/b", "é"> { expect(name_mistake(name) != "") }
+}

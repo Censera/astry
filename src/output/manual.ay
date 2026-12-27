@@ -1,0 +1,107 @@
+use check/types { Type }
+use common/diagnostics { Position }
+use output/memory { allocate, item_address }
+use output/writer { Writer }
+
+pub enum Access {
+    look,
+    put,
+    replace,
+    take,
+    skip
+}
+
+pub fn raw_target(w ^const Writer, ty usize) usize {
+    match w^.program.types.kinds.<ty> {
+        Type::untracked { _, target } -> target,
+        _ -> ty
+    }
+}
+
+pub fn is_raw(w ^const Writer, ty usize) bool {
+    match w^.program.types.kinds.<ty> {
+        Type::untracked { _, _ } -> true,
+        _ -> false
+    }
+}
+
+pub fn raw_place(
+    w ^Writer, element usize, base str, index str, access Access, position Position
+) str {
+    let code = match access {
+        Access::look -> "0",
+        Access::put -> "1",
+        Access::replace -> "2",
+        Access::take -> "3",
+        Access::skip -> ""
+    }
+    if not w^.profile.is_debug or code == "" { return item_address(w, element, base, index) }
+    let owns = w.owns(element).to_str()
+    with_location(
+        w, "astry_rt_place",
+        "ptr " .. base .. ", i64 " .. index .. ", i64 " .. size_of(w, element) .. ", i32 " ..
+        code .. ", i1 zeroext " .. owns, "ptr, i64, i64, i32, i1 zeroext", position
+    )
+}
+
+pub fn allocate_raw(w ^Writer, element usize, count str, position Position) str {
+    if not w^.profile.is_debug { return allocate(w, element, count) }
+    with_location(
+        w, "astry_rt_allocate_checked", "i64 " .. count .. ", i64 " .. size_of(w, element),
+        "i64, i64", position
+    )
+}
+
+pub fn resize_raw(w ^Writer, element usize, base str, count str, position Position) str {
+    let values = "ptr " .. base .. ", i64 " .. count .. ", i64 " .. size_of(w, element)
+    if w^.profile.is_debug {
+        return with_location(w, "astry_rt_resize_checked", values, "ptr, i64, i64", position)
+    }
+    w.declare("@astry_rt_resize", "ptr @astry_rt_resize(ptr, i64, i64)")
+    w.result("call ptr @astry_rt_resize(" .. values .. ")")
+}
+
+pub fn free_raw(w ^Writer, base str, position Position) {
+    if w^.profile.is_debug {
+        let location = w.location(position)
+        w.declare("@astry_rt_free_checked", "void @astry_rt_free_checked(ptr, ptr, i64, i32, i32)")
+        w.emit("call void @astry_rt_free_checked(ptr " .. base .. ", " .. location .. ")")
+        return
+    }
+    w.declare("@astry_rt_free", "void @astry_rt_free(ptr)")
+    w.emit("call void @astry_rt_free(ptr " .. base .. ")")
+}
+
+pub fn filled_places(
+    w ^Writer, element usize, base str, start str, count str, position Position
+) str {
+    if not w^.profile.is_debug { return item_address(w, element, base, start) }
+    with_location(
+        w, "astry_rt_fill_checked",
+        "ptr " .. base .. ", i64 " .. start .. ", i64 " .. count .. ", i64 " ..
+        size_of(w, element), "ptr, i64, i64, i64", position
+    )
+}
+
+pub fn distance(w ^Writer, element usize, from str, to str, position Position) str {
+    if w^.profile.is_debug {
+        let location = w.location(position)
+        let name = "@astry_rt_same_memory"
+        w.declare(name, "void " .. name .. "(ptr, ptr, ptr, i64, i32, i32)")
+        w.emit("call void " .. name .. "(ptr " .. from .. ", ptr " .. to .. ", " .. location .. ")")
+    }
+    let size = size_of(w, element)
+    if size == "0" { return "0" }
+    let first = w.result("ptrtoint ptr " .. from .. " to i64")
+    let last = w.result("ptrtoint ptr " .. to .. " to i64")
+    let bytes = w.result("sub i64 " .. first .. ", " .. last)
+    w.result("sdiv i64 " .. bytes .. ", " .. size)
+}
+
+fn size_of(w ^Writer, ty usize) str { w.layout(ty).size.to_str() }
+
+fn with_location(w ^Writer, name str, values str, types str, position Position) str {
+    let location = w.location(position)
+    w.declare("@" .. name, "ptr @" .. name .. "(" .. types .. ", ptr, i64, i32, i32)")
+    w.result("call ptr @" .. name .. "(" .. values .. ", " .. location .. ")")
+}

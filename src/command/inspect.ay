@@ -1,20 +1,28 @@
 use check/analyze { Analysis, analyze }
-use command/report { report }
+use command/feedback { Feedback }
+use command/report { counted, report }
 use common/diagnostics { FileProblem, Position, Problem }
 use syntax/dump { show_unit }
 use syntax/lexer { Kind }
 use syntax/load { Source, read_source }
 
 pub fn check(file str) i32 {
+    let feedback = Feedback::new()
+    feedback.step("Checking", file)
     let loaded = load::load(file)
-    if loaded.problems.len() > 0 { return report(loaded.problems) }
+    if loaded.problems.len() > 0 {
+        feedback.clear()
+        return report(loaded.problems, "")
+    }
+    let files = counted(loaded.units.len(), "file")
     match analyze(loaded.units, true) {
         Analysis::failed(problems) -> {
-            _ = report(problems)
+            feedback.clear()
+            _ = report(problems, "")
             1
         },
         Analysis::fine { _, _ } -> {
-            print("Checked, and everything is OK.\n")
+            feedback.finish("Checked", files)
             0
         }
     }
@@ -25,7 +33,7 @@ pub fn parse(file str) i32 {
     if loaded.problems.len() == 0 {
         for unit in loaded.units { show_unit(unit) }
     }
-    report(loaded.problems)
+    report(loaded.problems, "")
 }
 
 pub fn tokens(file str) i32 {
@@ -45,7 +53,7 @@ pub fn tokens(file str) i32 {
             }
         }
     }
-    report(problems)
+    report(problems, "")
 }
 
 fn shown(kind Kind) str {

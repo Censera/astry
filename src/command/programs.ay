@@ -1,8 +1,10 @@
-use build { Folder, bytes_of, link, remove_folder, temporary_folder }
+use build { Folder, bytes_of, link, remove_folder, run_quietly, show_errors, temporary_folder }
 use check/analyze { Analysis, analyze }
 use check/declarations { Declarations }
+use command/feedback { Feedback, accepts_color, milliseconds, seconds_since }
 use command/options { Options }
 use command/report { report, stop }
+use common/display { GREEN, RED, painted }
 use common/map { Maybe }
 use common/text { ends_with, last_of, part }
 use output/generate { generate }
@@ -15,7 +17,8 @@ enum Compiled {
 }
 
 pub fn build(options Options) i32 {
-    let lines = match compile(options, false) {
+    let feedback = Feedback::new()
+    let lines = match compile(&feedback, options, false) {
         Compiled::program { lines, _ } -> lines.copy(),
         Compiled::failed -> { return 1 }
     }
@@ -30,13 +33,16 @@ pub fn build(options Options) i32 {
         Folder::made(folder) -> folder,
         Folder::failed(message) -> { return stop(message) }
     }
-    let message = link(lines, not options.is_release, folder, output)
+    let message = linked(&feedback, options, lines, folder, output)
     remove_folder(folder)
-    if message == "" { 0 } else { stop(message) }
+    if message != "" { return stop(message) }
+    feedback.finish("Built", output .. if options.is_release { " (release)" } else { "" })
+    0
 }
 
 pub fn start(options Options, words str<>) i32 {
-    let lines = match compile(options, false) {
+    let feedback = Feedback::new()
+    let lines = match compile(&feedback, options, false) {
         Compiled::program { lines, _ } -> lines.copy(),
         Compiled::failed -> { return 1 }
     }
@@ -45,7 +51,7 @@ pub fn start(options Options, words str<>) i32 {
         Folder::failed(message) -> { return stop(message) }
     }
     let program = folder .. "/program"
-    let message = link(lines, not options.is_release, folder, program)
+    let message = linked(&feedback, options, lines, folder, program)
     let code i32 = 1
     if message == "" {
         let command = <program>
@@ -60,10 +66,12 @@ pub fn start(options Options, words str<>) i32 {
 }
 
 pub fn test(options Options) i32 {
-    match compile(options, true) {
+    let feedback = Feedback::new()
+    match compile(&feedback, options, true) {
         Compiled::failed -> 1,
         Compiled::program { lines, tests } -> {
             if tests.len() == 0 {
+                feedback.clear()
                 print("There are no tests.\n")
                 return 0
             }
@@ -72,23 +80,37 @@ pub fn test(options Options) i32 {
                 Folder::failed(message) -> { return stop(message) }
             }
             let program = folder .. "/program"
-            let message = link(lines, not options.is_release, folder, program)
-            let code = if message == "" { run_tests(program, tests) } else { stop(message) }
+            let message = linked(&feedback, options, lines, folder, program)
+            let code = if message == "" { run_tests(folder, tests) } else { stop(message) }
             remove_folder(folder)
             code
         }
     }
 }
 
-fn compile(options Options, is_testing bool) Compiled {
+fn linked(
+    feedback ^const Feedback, options Options, lines str<>, folder str, output str
+) str {
+    let kind = if options.is_release { " (release)" } else { "" }
+    feedback.step("Compiling", options.main .. kind)
+    let message = link(lines, not options.is_release, folder, output)
+    feedback.clear()
+    if message != "" { show_errors(folder) }
+    message
+}
+
+fn compile(feedback ^const Feedback, options Options, is_testing bool) Compiled {
+    feedback.step("Checking", options.main)
     let loaded = load::load(options.main)
     if loaded.problems.len() > 0 {
-        _ = report(loaded.problems)
+        feedback.clear()
+        _ = report(loaded.problems, ", nothing was built")
         return Compiled::failed
     }
     match analyze(loaded.units, not is_testing) {
         Analysis::failed(problems) -> {
-            _ = report(problems)
+            feedback.clear()
+            _ = report(problems, ", nothing was built")
             Compiled::failed
         },
         Analysis::fine { program, declarations } -> {
@@ -101,27 +123,50 @@ fn compile(options Options, is_testing bool) Compiled {
 }
 
 fn test_names(declarations Declarations) str<> {
-    let names str<> = <>
+    let short str<> = <>
+    let full str<> = <>
     for test in declarations.tests() {
         let unit = declarations.unit_of(declarations.functions.<test>.item)
         let name = declarations.signature(test).name.text
-        names.push(declarations.units.<unit>.module .. "::" .. name)
+        full.push(declarations.units.<unit>.module .. "::" .. name)
+        short.push(name)
+    }
+    let names str<> = <>
+    for i in 0..short.len() {
+        let is_shared = count_of(short, short.<i>) > 1
+        names.push(if is_shared { full.<i>.copy() } else { short.<i>.copy() })
     }
     names
 }
 
-fn run_tests(program str, tests str<>) i32 {
+fn count_of(names str<>, wanted str) usize {
+    let count usize = 0
+    for name in names { if name == wanted { count += 1 } }
+    count
+}
+
+fn run_tests(folder str, tests str<>) i32 {
+    let has_color = accepts_color(1)
+    let start = milliseconds()
+    let codes str<> = <>
     let failed usize = 0
     for i in 0..tests.len() {
-        let code = run(<program.copy(), i.to_str()>)
-        match code {
-            0 -> print("ok      {}\n", tests.<i>),
-            101 -> print("FAILED  {}\n", tests.<i>),
-            _ -> print("FAILED  {}, the system stopped it with code {}\n", tests.<i>, code)
+        let name = tests.<i>.copy()
+        let code = run_quietly(folder, <folder .. "/program", i.to_str()>)
+        if code == 0 {
+            print("{}      {name}\n", painted("ok", GREEN, has_color))
+            continue
         }
-        if code != 0 { failed += 1 }
+        failed += 1
+        print("{}  {name}\n", painted("failed", RED, has_color))
+        if code != 101 { codes.push("`" .. name .. "` ended with code " .. code.to_str()) }
     }
-    print("{} passed, {} failed\n", tests.len() - failed, failed)
+    let time = seconds_since(start)
+    show_errors(folder)
+    for message in codes { _ = stop(message) }
+    let passed = painted((tests.len() - failed).to_str() .. " passed", GREEN, has_color)
+    let shown = painted(failed.to_str() .. " failed", RED, has_color and failed > 0)
+    print("{passed}, {shown} in {time}\n")
     if failed == 0 { 0 } else { 1 }
 }
 

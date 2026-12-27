@@ -1,11 +1,10 @@
-use runtime { RUNTIME }
+use common/files { LONGEST_PATH, c_path, make_folder_for }
 use common/text
+use runtime { RUNTIME }
 
 ext fn getpid() i32
-ext fn mkdir(path ^const u8, mode u32) i32
 ext fn remove(path ^const u8) i32
 
-const LONGEST_PATH usize = 4096
 const ONLY_OWNER u32 = 448
 const MOST_FOLDERS i32 = 1000
 
@@ -21,14 +20,13 @@ pub fn temporary_folder() Folder {
     }
     for number in 0..MOST_FOLDERS {
         let folder = start .. number.to_str()
-        let path = c_path(folder)
-        if mkdir(&path[0], ONLY_OWNER) == 0 { return Folder::made(folder) }
+        if make_folder_for(folder, ONLY_OWNER) { return Folder::made(folder) }
     }
     Folder::failed("cannot create a temporary folder in " .. system_folder())
 }
 
 pub fn remove_folder(folder str) {
-    for file in ["/program.ll", "/astry.c", "/program", ""] {
+    for file in ["/program.ll", "/astry.c", "/program", "/errors", ""] {
         let path = c_path(folder .. file)
         _ = remove(&path[0])
     }
@@ -43,15 +41,25 @@ pub fn link(lines str<>, is_debug bool, folder str, output str) str {
     if not write_file(runtime, bytes_of(runtime_lines)) { return "cannot write " .. runtime }
 
     let optimize = if is_debug { "-O0" } else { "-O2" }
-    let code = run(<
+    let code = run_quietly(folder, <
         "clang", optimize, "-w", "-Wno-override-module", "-pthread", program, runtime, "-o",
         output.copy(), "-lm"
     >)
     match code {
         0 -> "",
-        -1 -> "`clang` is needed to build programs, install it",
+        -1 | 127 -> "`clang` is needed to build programs, install it",
         _ -> "`clang` could not build this program"
     }
+}
+
+pub fn run_quietly(folder str, words str<>) i32 {
+    let command = <"sh", "-c", "errors=$0; exec \"$@\" 2>>\"$errors\"", folder .. "/errors">
+    for word in words { command.push(word.copy()) }
+    run(command)
+}
+
+pub fn show_errors(folder str) {
+    _ = run(<"sh", "-c", "test ! -f \"$0\" || cat \"$0\" >&2", folder .. "/errors">)
 }
 
 pub fn bytes_of(lines str<>) u8<> {
@@ -59,12 +67,6 @@ pub fn bytes_of(lines str<>) u8<> {
     for line in lines { length += line.len() }
     let bytes u8<length>
     for line in lines { for i in 0..line.len() { bytes.push(line.<i>) } }
-    bytes
-}
-
-fn c_path(path str) u8[LONGEST_PATH] {
-    let bytes u8[LONGEST_PATH, 0]
-    for i in 0..path.len() { bytes[i] = path.<i> }
     bytes
 }
 

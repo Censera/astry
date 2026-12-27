@@ -1,7 +1,9 @@
 use command/inspect { check, parse, tokens }
-use command/options { Parsed, USAGE, parse_options }
+use command/options { Options, Parsed, USAGE, parse_options }
 use command/programs { build, start, test }
+use command/projects { Opened, init, new, open_project }
 use command/report { stop, usage }
+use project/project { output_of }
 
 pub fn fire(args str<>) i32 {
     let words str<> = <>
@@ -16,33 +18,58 @@ pub fn fire(args str<>) i32 {
             words.push(word.copy())
         }
     }
-    if words.len() < 2 { return usage(USAGE) }
+    if words.len() == 0 { return usage(USAGE) }
     let command = words.<0>.copy()
     if is_split and command != "run" {
         return stop("only `run` accepts words after `--`")
     }
-    if command == "build" or command == "run" or command == "test" {
-        return match parse_options(words) {
-            Parsed::failed(message) -> if message == "" { usage(USAGE) } else { stop(message) },
-            Parsed::options(options) -> if command == "build" {
-                build(options)
-            } else if options.output != "" or options.emits_llvm {
-                stop(
-                    "`" .. command ..
-                    "` does not keep files, use `build` for `-o` and `--emit-llvm`"
-                )
-            } else if command == "test" {
-                test(options)
-            } else {
-                start(options, for_program)
+    match command {
+        "build" | "run" | "test" -> match parse_options(words) {
+            Parsed::failed(message) -> stop(message),
+            Parsed::options(options) -> with_options(command, options, for_program)
+        },
+        "new" -> if words.len() == 2 { new(words.<1>) } else { usage(USAGE) },
+        "init" -> if words.len() <= 2 {
+            init(if words.len() == 2 { words.<1>.copy() } else { "" })
+        } else {
+            usage(USAGE)
+        },
+        "check" -> if words.len() == 1 {
+            match open_project() {
+                Opened::project(project) -> check(project.main),
+                Opened::failed -> 1
             }
+        } else if words.len() == 2 {
+            check(words.<1>)
+        } else {
+            usage(USAGE)
+        },
+        "tokens" -> if words.len() == 2 { tokens(words.<1>) } else { usage(USAGE) },
+        "parse" -> if words.len() == 2 { parse(words.<1>) } else { usage(USAGE) },
+        _ -> usage(USAGE)
+    }
+}
+
+fn with_options(command str, given Options, for_program str<>) i32 {
+    let options = given.copy()
+    if command != "build" and (options.output != "" or options.emits_llvm) {
+        return stop(
+            "`" .. command .. "` does not keep files, use `build` for `-o` and `--emit-llvm`"
+        )
+    }
+    if options.main == "" {
+        let project = match open_project() {
+            Opened::project(project) -> project,
+            Opened::failed -> { return 1 }
+        }
+        options.main = project.main.copy()
+        if command == "build" and options.output == "" {
+            options.output = output_of(project, options.is_release)
         }
     }
-    if words.len() != 2 { return usage(USAGE) }
     match command {
-        "check" -> check(words.<1>),
-        "tokens" -> tokens(words.<1>),
-        "parse" -> parse(words.<1>),
-        _ -> usage(USAGE)
+        "build" -> build(options),
+        "test" -> test(options),
+        _ -> start(options, for_program)
     }
 }

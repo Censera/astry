@@ -144,6 +144,7 @@ fn size_of(c ^const Checker, ty usize, sizes ^const Sizes) u64 {
         Type::enumeration(item) -> sizes^.sizes.<item>,
         Type::pointer { _, target } ->
             if size_of(c, target, sizes) > MAX_SIZE { too_much } else { 8 },
+        Type::untracked { _, _ } -> 8,
         Type::vector(element) ->
             if size_of(c, element, sizes) > MAX_SIZE { too_much } else { 24 },
         Type::array { element, length } -> {

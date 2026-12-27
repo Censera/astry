@@ -1,12 +1,15 @@
 use common/text { starts_with }
 
 pub const USAGE =
-    "usage: astry check <main.ay>\n" ..
-    "       astry build <main.ay> [--release] [--no-stack-check] [--emit-llvm] [-o <name>]\n" ..
-    "       astry run <main.ay> [--release] [--no-stack-check] [-- <words for the program>]\n" ..
-    "       astry test <main.ay> [--release] [--no-stack-check]\n" ..
+    "usage: astry new <name>\n" ..
+    "       astry init [<name>]\n" ..
+    "       astry check [<main.ay>]\n" ..
+    "       astry build [<main.ay>] [--release] [--no-stack-check] [--emit-llvm] [-o <name>]\n" ..
+    "       astry run [<main.ay>] [--release] [--no-stack-check] [-- <words for the program>]\n" ..
+    "       astry test [<main.ay>] [--release] [--no-stack-check]\n" ..
     "       astry tokens <file.ay>\n" ..
-    "       astry parse <main.ay>"
+    "       astry parse <main.ay>\n" ..
+    "Without <main.ay>, the project's `astry.toml` says which file it is."
 
 pub struct Options {
     main str,
@@ -49,6 +52,5 @@ pub fn parse_options(words str<>) Parsed {
             }
         }
     }
-    if options.main == "" { return Parsed::failed("") }
     Parsed::options(options)
 }

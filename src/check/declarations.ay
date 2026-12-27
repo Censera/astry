@@ -15,6 +15,7 @@ pub enum Entity {
     builtin(usize),
     largest(usize),
     smallest(usize),
+    measure { is_align bool, is_builtin bool, at usize },
     text_from_bytes
 }
 
@@ -555,7 +556,11 @@ apply Declarations {
         } else if self^.scopes.<unit>.qualifiers.has(text) {
             "`" .. text .. "` is a module, write `" .. text .. "::` and a name"
         } else {
-            "`" .. text .. "` does not exist"
+            "`" .. text .. "` does not exist" .. match text {
+                "free" -> ", memory is freed with `free p`",
+                "resize" -> ", memory is resized with `resize p<10>`",
+                _ -> ""
+            }
         })
     }
 
@@ -576,6 +581,11 @@ apply Declarations {
                     Lookup::found(Entity::largest(ty))
                 } else if is_integer(ty) and text == "min" {
                     Lookup::found(Entity::smallest(ty))
+                } else if text == "size" or text == "align" {
+                    let is_align = text == "align"
+                    Lookup::found(Entity::measure {
+                        is_align = is_align, is_builtin = true, at = ty
+                    })
                 } else if ty == STR and text == "from" {
                     Lookup::found(Entity::text_from_bytes)
                 } else {
@@ -587,7 +597,12 @@ apply Declarations {
             _ -> { return failed(name, "only a module or a type can stand before `::`") }
         }
         match self^.members.<at>.find(text) {
-            Known::none -> missing,
+            Known::none -> if text == "size" or text == "align" {
+                let is_align = text == "align"
+                Lookup::found(Entity::measure { is_align = is_align, is_builtin = false, at = at })
+            } else {
+                missing
+            },
             Known::entity(entity) ->
                 if self.unit_of(at) != unit and not self.is_public(entity) {
                     failed(name, "`" .. text .. "` is private")

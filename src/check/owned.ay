@@ -24,6 +24,7 @@ enum Reach {
     ended,
     item,
     global,
+    manual,
     unnamed
 }
 
@@ -611,6 +612,10 @@ apply Owners {
     }
 
     pri fn mark(self ^Owners, at usize, place Place, is_moved bool) {
+        match place.reach {
+            Reach::manual -> { return },
+            _ -> { }
+        }
         if not self.drops(self.ty_of(at)) { return }
         self^.program.uses.<at>.mark = Maybe::some(self.mark_at(place, is_moved))
     }
@@ -721,6 +726,10 @@ apply Owners {
                 self^.declared.push(local)
             },
             StatementKind::expr(value) -> self.look(value),
+            StatementKind::put { place, value } -> {
+                self.inner(place)
+                self.take(value)
+            },
             StatementKind::endless { id, body } -> {
                 let start = self^.program.exprs.<body>.position
                 self.rounds_of(id, start, Maybe::none, Maybe::none, body)
@@ -913,6 +922,15 @@ apply Owners {
                 "only a pointer that is a parameter can hand on what it points to",
             Reach::looped -> "the loop only lends `" .. name .. "`",
             Reach::item -> "this belongs to the vector or array it is in",
+            Reach::manual -> {
+                match self^.program.exprs.<at>.kind {
+                    ExprKind::raw_index { _, _ } -> {
+                        help = "to take it out, write `own` before it, to keep it, write `.copy()`"
+                    },
+                    _ -> { }
+                }
+                "this belongs to the memory it is in"
+            },
             _ -> "this belongs to the whole program"
         }
         self.report_problem(
@@ -930,7 +948,7 @@ apply Owners {
 
     pri fn is_in_temporary(self ^const Owners, at usize) bool {
         match self^.program.exprs.<at>.kind {
-            ExprKind::local(_) | ExprKind::global(_) -> false,
+            ExprKind::local(_) | ExprKind::global(_) | ExprKind::raw_index { _, _ } -> false,
             ExprKind::field { base, _ } -> self.is_in_temporary(base),
             ExprKind::dereference(base) -> self.is_in_temporary(base),
             ExprKind::array_index { base, _ } -> self.is_in_temporary(base),
@@ -947,7 +965,7 @@ apply Owners {
         match self^.program.exprs.<at>.kind {
             ExprKind::local(_) | ExprKind::global(_) | ExprKind::dereference(_) |
             ExprKind::field { _, _ } | ExprKind::array_index { _, _ } |
-            ExprKind::vector_index { _, _ } -> true,
+            ExprKind::vector_index { _, _ } | ExprKind::raw_index { _, _ } -> true,
             _ -> false
         }
     }
@@ -977,6 +995,7 @@ apply Owners {
             },
             ExprKind::array_index { base, _ } -> self.inside(base),
             ExprKind::vector_index { base, _ } -> self.inside(base),
+            ExprKind::raw_index { _, _ } -> Place { 0, "", Reach::manual },
             _ -> Place { 0, "", Reach::unnamed }
         }
     }
@@ -1002,14 +1021,14 @@ apply Owners {
 
     pri fn is_named(self ^const Owners, place Place) bool {
         match place.reach {
-            Reach::global | Reach::unnamed -> false,
+            Reach::global | Reach::manual | Reach::unnamed -> false,
             _ -> true
         }
     }
 
     pri fn has_root(self ^const Owners, place Place) bool {
         match place.reach {
-            Reach::unnamed -> false,
+            Reach::manual | Reach::unnamed -> false,
             _ -> true
         }
     }
@@ -1148,6 +1167,16 @@ apply Owners {
             ExprKind::vector_with_capacity(value) -> self.look(value),
             ExprKind::address_of(value) -> self.visit(value),
             ExprKind::cast(value) -> self.look(value),
+            ExprKind::allocation(count) -> self.look(count),
+            ExprKind::release(memory) -> self.look(memory),
+            ExprKind::taking(place) -> self.inner(place),
+            ExprKind::resizing { place, count } -> {
+                self.visit(place)
+                self.look(count)
+                self.change(place)
+            },
+            ExprKind::filling { base, start, end, value } ->
+                self.look_all(<base, start, end, value>),
             ExprKind::unary { _, _, operand } -> self.look(operand),
             ExprKind::vector_fill { length, value } -> {
                 self.look(length)
@@ -1304,6 +1333,10 @@ apply Owners {
             },
             ExprKind::vector_index { base, index } -> {
                 self.inner_base(base)
+                self.look(index)
+            },
+            ExprKind::raw_index { base, index } -> {
+                self.look(base)
                 self.look(index)
             },
             _ -> { }

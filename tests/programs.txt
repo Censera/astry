@@ -9339,3 +9339,650 @@ E [main.ay][4][67] `log` cannot change here, the same expression still uses it
   [4][67] the `drop` of this value changes it
   [4][60] the same expression uses it here
   help: give this value a line of its own, before or after this one
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { let p = alloc i32<2> }
+--- answer
+E [main.ay][5][21] `alloc` works only inside `unsafe`
+  help: put this in an `unsafe { }` block
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { let p raw ^i32 = None free p }
+--- answer
+E [main.ay][5][35] `free` works only inside `unsafe`
+  help: put this in an `unsafe { }` block
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { let p raw ^i32 = None resize p<3> }
+--- answer
+E [main.ay][5][35] `resize` works only inside `unsafe`
+  help: put this in an `unsafe { }` block
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { let p raw ^i32 = None _ = p.<0> }
+--- answer
+E [main.ay][5][39] a `raw` pointer is used only inside `unsafe`
+  help: put this in an `unsafe { }` block
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { let p raw ^i32 = None _ = p^ }
+--- answer
+E [main.ay][5][39] a `raw` pointer is used only inside `unsafe`
+  help: put this in an `unsafe { }` block
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { let p raw ^i32 = None _ = own p.<0> }
+--- answer
+E [main.ay][5][39] `own` works only inside `unsafe`
+  help: put this in an `unsafe { }` block
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { let p raw ^i32 = None let p.<0> = 1 }
+--- answer
+E [main.ay][5][35] `let` works only inside `unsafe`
+  help: put this in an `unsafe { }` block
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { let p raw ^i32 = None p.<0..2> = 1 }
+--- answer
+E [main.ay][5][35] a `raw` pointer is used only inside `unsafe`
+  help: put this in an `unsafe { }` block
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { let p raw ^i32 = None let q = &p.<1> }
+--- answer
+E [main.ay][5][44] a `raw` pointer is used only inside `unsafe`
+  help: put this in an `unsafe { }` block
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { let p raw ^i32 = None _ = p.distance(p) }
+--- answer
+E [main.ay][5][39] a `raw` pointer is used only inside `unsafe`
+  help: put this in an `unsafe { }` block
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc i32<2> let q = p + 1 } }
+--- answer
+E [main.ay][5][51] `+` does not work on pointers, `&p.<n>` moves one and `q.distance(p)` measures
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc i32<2> let q = p - p } }
+--- answer
+E [main.ay][5][51] `-` does not work on pointers, `&p.<n>` moves one and `q.distance(p)` measures
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc i32<2> p += 1 } }
+--- answer
+E [main.ay][5][43] `+` does not work on pointers, `&p.<n>` moves one and `q.distance(p)` measures
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { let p = None }
+--- answer
+E [main.ay][5][21] write the type, as in `let p raw ^i32 = None`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { let p i32 = None }
+--- answer
+E [main.ay][5][25] expected `i32`, but `None` is only for `raw` pointers
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc str<2> let s = p.<0> } }
+--- answer
+E [main.ay][5][51] this belongs to the memory it is in
+  [5][51] handed on here
+  help: to take it out, write `own` before it, to keep it, write `.copy()`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc P<2> let s = p.<0>.s } }
+--- answer
+E [main.ay][5][49] this belongs to the memory it is in
+  [5][49] handed on here
+  help: to hand it on, write `.copy()`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc P<2> let s = own p.<0>.s } }
+--- answer
+E [main.ay][5][53] `own` takes a value out of memory from `alloc`, as in `own p.<0>`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc str<2> p.<0..2> = "a" } }
+--- answer
+E [main.ay][5][54] all places would share this value, give each one its own in a loop
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc D<2> _ = p.<0>.copy() } }
+--- answer
+E [main.ay][5][51] `D` has a `drop`, so it is copied only with a `copy` of its own
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let x = 5 let x.<0> = 3 } }
+--- answer
+E [main.ay][5][36] `i32` cannot be indexed
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let v = <1> let v.<0> = 3 } }
+--- answer
+E [main.ay][5][38] `let` puts a value into empty memory from `alloc`, as in `let p.<0> = x`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let v = <1> v.<0..1> = 3 } }
+--- answer
+E [main.ay][5][34] only memory from `alloc` is filled with `.<a..b>`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let v = <1> _ = v.<0..1> } }
+--- answer
+E [main.ay][5][38] `.<a..b>` only fills memory, as in `p.<0..4> = 0`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let v = <1> free v } }
+--- answer
+E [main.ay][5][39] `free` needs a `raw` pointer, not `i32<>`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let x = 1 free &x } }
+--- answer
+E [main.ay][5][37] expected a value, found `&`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { let x = 1 const p = &x let r = p as raw ^i32 }
+--- answer
+accepted
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { const x = 1 let r = (&x) as raw ^i32 }
+--- answer
+E [main.ay][5][34] `as` cannot make a pointer writable that only reads
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p raw ^const i32 = alloc i32<1> let p.<0> = 1 } }
+--- answer
+E [main.ay][5][62] this is read-only and cannot change
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p raw ^const i32 = alloc i32<1> free p } }
+--- answer
+E [main.ay][5][63] `free` cannot change memory that this pointer only reads
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc i32<1> change(p) } }
+--- answer
+E [main.ay][5][50] expected `^i32`, found `raw ^i32`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { let p raw ^i32 = None change(p as ^i32) }
+--- answer
+E [main.ay][5][42] a `raw` pointer is used only inside `unsafe`
+  help: put this in an `unsafe { }` block
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc i32<1> change(p as ^i32) change(&p.<0>) } }
+--- answer
+E [main.ay][5][68] expected `^i32`, found `raw ^i32`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc i32<> } }
+--- answer
+E [main.ay][5][42] write how many items the memory has room for, as in `alloc i32<10>`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc i32 } }
+--- answer
+E [main.ay][5][40] write how many items the memory has room for, as in `alloc i32<10>`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc i32<4, 0> } }
+--- answer
+E [main.ay][5][46] memory from `alloc` starts empty, write only `<n>`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn f(p raw ^i32) require { unsafe { free p true } } { } fn main() { }
+--- answer
+E [main.ay][5][37] a condition can only look, so it cannot use `free`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn f(p raw ^i32) require { unsafe { p.<0> == 1 } } { } fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc i32<1> print("{}", p) } }
+--- answer
+E [main.ay][5][55] `print` cannot show `raw ^i32`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc P<1> _ = p.n } }
+--- answer
+E [main.ay][5][47] this is a pointer, write `^.n`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc P<1> _ = p.foo() } }
+--- answer
+E [main.ay][5][47] this is a pointer, write `^.foo`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc i32<1> _ = p[0] } }
+--- answer
+E [main.ay][5][47] a pointer is indexed with `.<` and `>`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc i32<1> let q = alloc u8<1> _ = p.distance(q) _ = p == q } }
+--- answer
+E [main.ay][5][78] expected `raw ^i32`, found `raw ^u8`
+E [main.ay][5][85] `==` cannot take `raw ^i32` and `raw ^u8`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc i32<1> _ = p < p } }
+--- answer
+E [main.ay][5][47] `<` does not work on `raw ^i32`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+struct A { x u8[A::size] } fn main() { }
+--- answer
+E [main.ay][5][1] this depends on itself
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+struct B { x u8[P::size], y raw ^B } const N usize = B::size fn main() { print("{N} {}", B::align) }
+--- answer
+accepted
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p raw ^i32 p.<0> = 1 } }
+--- answer
+E [main.ay][5][37] `p` may not have a value yet
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { let q raw ^i32 = None let p = q as raw ^u8 let r = p as i32 }
+--- answer
+E [main.ay][5][64] `as` cannot convert `raw ^u8` to `i32`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc i32<1> let t ^i32 = p } }
+--- answer
+E [main.ay][5][56] expected `^i32`, found `raw ^i32`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { let s raw ^^i32 = None }
+--- answer
+E [main.ay][5][24] Astry 0 has no pointers to pointers
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc str<1> p.<0..1> += "a" } }
+--- answer
+E [main.ay][5][43] only `=` works on many places at once
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { own D { 1, "a" } } }
+--- answer
+E [main.ay][5][26] `own` takes a value out of memory from `alloc`, as in `own p.<0>`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { let raw = 1 }
+--- answer
+accepted
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { alloc i32<1> } }
+--- answer
+E [main.ay][5][22] this value is not used, write `_ =` to ignore it
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn give(n usize) raw ^str { unsafe { alloc str<n> } } fn main() { let p = give(2) unsafe { free p } }
+--- answer
+accepted
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+enum E { a(str), b } fn main() { unsafe { let p = alloc E<1> let p^ = E::a("x") match p^ { E::a(s) -> { let t = s }, E::b -> { } } } }
+--- answer
+E [main.ay][5][113] this belongs to the memory it is in
+  [5][113] handed on here
+  help: to hand it on, write `.copy()`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+let HEAD raw ^P = None fn main() { let x = HEAD == None print("{x}") }
+--- answer
+accepted
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { let n = 3 let a i32[3, 0] unsafe { let p = alloc i32<n> let q raw ^u8 = p } }
+--- answer
+E [main.ay][5][66] expected `usize`, found `i32`
+===
+--- main.ay
+struct D { n i32, s str }
+apply D { fn drop(self ^D) { } }
+struct P { n i32, s str }
+fn change(p ^i32) { }
+fn main() { unsafe { let p = alloc i32<1> for x in p { } } }
+--- answer
+E [main.ay][5][52] `for` goes over a range, an array, or a vector, not `raw ^i32`
+===
+--- main.ay
+use lib/mod
+use lib/apply { ext, use }
+ext fn malloc(size usize) raw ^u8
+ext fn free(at raw ^u8)
+ext fn abs(n i32) i32
+struct List { in i32, free i32, raw str }
+struct raw { mod i32 }
+enum Step { free(i32), resize { require i32 }, promise }
+apply List {
+    fn resize(self ^List, in i32) i32 { self^.in += in self^.in }
+    fn apply(self List) i32 require { self.in > 0 } ensure { result > 0 } { self.free }
+}
+fn require(ensure i32) i32 require { ensure > 0 } { ensure + 1 }
+fn promise() raw { raw { 7 } }
+fn resize(p i32) i32 { p * 2 }
+fn count() i32 { 1 }
+fn first(p raw ^raw) i32 { unsafe { p^.mod } }
+fn act(step Step) {
+    unsafe {
+        let p = alloc i32<1>
+        match step {
+            Step::free(_) -> free p,
+            Step::resize { _ } -> { resize p<4> free p },
+            Step::promise -> free p
+        }
+    }
+}
+fn main() {
+    let list = List { in = 1, free = 2, raw = "r" }
+    print("{} {}\n", list.resize(3), list.apply())
+    let text = list.raw
+    let in = <1, 2, 3>
+    for in in in { print("{in} ") }
+    let free = 5
+    free = free + 1
+    free += 1
+    let apply = resize(free)
+    let mod = apply - free
+    print("{text} {free} {apply} {mod} {} {}\n", require(1), promise().mod)
+    act(Step::free(1)) act(Step::resize { 1 }) act(Step::promise)
+    unsafe {
+        let p raw ^i32 = alloc i32<2>
+        let x = free resize p<5>
+        let p.<4> = x
+        print("{}\n", p.<4>)
+        free p
+        let q = malloc(4)
+        free q
+        self::free(malloc(2))
+        let r = alloc raw<1>
+        let r^ = raw { 9 }
+        print("{}\n", first(r))
+        free r
+    }
+    print("{} {} {} {}\n", mod::use(1), ext(2), use(3), abs(-4))
+    let require = 1
+    require
+    = 3
+    print("{require}\n")
+}
+--- lib/mod.ay
+mod lib/mod
+pub fn use(mod i32) i32 { mod }
+--- lib/apply.ay
+pub fn ext(in i32) i32 { in }
+pub fn use(in i32) i32 { in * 10 }
+--- answer
+accepted
+===
+--- main.ay
+ext fn one()
+ext fn two()
+apply X { fn a(self X) { } }
+struct X { }
+fn main() { let p = 1 free(p) resize (p) free let q raw = 1 let a = free p }
+--- answer
+E [main.ay][5][23] `free` does not exist, memory is freed with `free p`
+E [main.ay][5][31] `resize` does not exist, memory is resized with `resize p<10>`
+E [main.ay][5][42] `free` does not exist, memory is freed with `free p`
+E [main.ay][5][53] `raw` does not exist
+E [main.ay][5][69] `free` does not exist, memory is freed with `free p`
+===
+--- main.ay
+fn broken( { }
+mod x
+use a/b
+apply X { fn b(self X) { } }
+ext fn z()
+ext fn y() in "lib"
+fn main() { for x of y { } }
+--- answer
+E [main.ay][1][12] expected a parameter name, found `{`
+E [main.ay][2][1] `mod` must be the first thing in a file
+E [main.ay][3][1] `use` lines must come before everything else
+E [main.ay][6][12] in Astry 0 an `ext fn` has no `in` and no body
+E [main.ay][7][19] expected `in`, found `of`

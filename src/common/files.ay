@@ -1,0 +1,17 @@
+ext fn mkdir(path ^const u8, mode u32) i32
+
+pub const LONGEST_PATH usize = 4096
+const EVERYONE u32 = 511
+
+pub fn c_path(path str) u8[LONGEST_PATH] {
+    let bytes u8[LONGEST_PATH, 0]
+    for i in 0..path.len() { bytes[i] = path.<i> }
+    bytes
+}
+
+pub fn make_folder(path str) bool { make_folder_for(path, EVERYONE) }
+
+pub fn make_folder_for(path str, users u32) bool {
+    let bytes = c_path(path)
+    mkdir(&bytes[0], users) == 0
+}

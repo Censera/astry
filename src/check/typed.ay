@@ -80,6 +80,12 @@ pub struct Part {
     fields FieldInfo<>
 }
 
+pub struct Measure {
+    is_known bool,
+    size u64,
+    align u64
+}
+
 pub struct FieldInfo {
     name str,
     position Position,
@@ -100,6 +106,7 @@ pub struct FieldValue {
 
 pub enum ExprKind {
     failed,
+    nowhere,
     constant(Constant),
     local(usize),
     global(usize),
@@ -119,6 +126,12 @@ pub enum ExprKind {
     field { base usize, field usize },
     array_index { base usize, index usize },
     vector_index { base usize, index usize },
+    raw_index { base usize, index usize },
+    allocation(usize),
+    resizing { place usize, count usize },
+    release(usize),
+    taking(usize),
+    filling { base usize, start usize, end usize, value usize },
     join(usize<>),
     dereference(usize),
     address_of(usize),
@@ -141,7 +154,8 @@ pub enum Builtin {
     truncate,
     floor,
     ceil,
-    round
+    round,
+    distance
 }
 
 pub struct Arm {
@@ -168,6 +182,7 @@ pub struct Statement {
 pub enum StatementKind {
     declare { local usize, value Maybe },
     expr(usize),
+    put { place usize, value usize },
     endless { id usize, body usize },
     repeat { id usize, condition usize, body usize },
     range { id usize, variable Maybe, start usize, end usize, inclusive bool, body usize },

@@ -31,6 +31,7 @@ pub enum Type {
     structure(usize),
     enumeration(usize),
     pointer { read_only bool, target usize },
+    untracked { read_only bool, target usize },
     array { element usize, length u64 },
     vector(usize)
 }
@@ -58,6 +59,11 @@ apply Types {
     fn pointer(self ^Types, read_only bool, target usize) usize {
         let mark = if read_only { "c" } else { "p" }
         self.keep(mark .. target.to_str(), Type::pointer { read_only, target })
+    }
+
+    fn untracked(self ^Types, read_only bool, target usize) usize {
+        let mark = if read_only { "q" } else { "r" }
+        self.keep(mark .. target.to_str(), Type::untracked { read_only, target })
     }
 
     fn array(self ^Types, element usize, length u64) usize {

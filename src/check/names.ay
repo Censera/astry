@@ -173,6 +173,10 @@ apply Resolver {
             },
             StatementKind::discard(value) -> self.expr(value),
             StatementKind::expr(value) -> self.expr(value),
+            StatementKind::put { place, value } -> {
+                self.expr(place)
+                self.expr(value)
+            },
             StatementKind::endless { label, body } -> self.loop_body(label, body),
             StatementKind::repeat { condition, body } -> {
                 self.expr(condition)
@@ -253,6 +257,22 @@ apply Resolver {
             ExprKind::vector(values) -> self.exprs(values),
             ExprKind::block(block) -> self.block(block),
             ExprKind::mode { _, block } -> self.block(block),
+            ExprKind::unsafe_block(block) -> self.block(block),
+            ExprKind::allocation { element, count } -> {
+                self.ty(element)
+                self.expr(count)
+            },
+            ExprKind::resizing { place, count } -> {
+                self.expr(place)
+                self.expr(count)
+            },
+            ExprKind::release(value) -> self.expr(value),
+            ExprKind::taking(value) -> self.expr(value),
+            ExprKind::range_index { base, start, end } -> {
+                self.expr(base)
+                self.expr(start)
+                self.expr(end)
+            },
             ExprKind::condition { condition, then, otherwise } -> {
                 self.expr(condition)
                 self.block(then)
@@ -357,7 +377,7 @@ apply Resolver {
                 },
                 Lookup::failed(_) -> { }
             },
-            TypeKind::pointer { _, target } -> self.ty(target),
+            TypeKind::pointer { _, _, target } -> self.ty(target),
             TypeKind::array { element, size, fill } -> self.sized(element, size, fill),
             TypeKind::vector { element, size, fill } -> self.sized(element, size, fill)
         }

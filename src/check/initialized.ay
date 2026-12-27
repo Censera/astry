@@ -74,6 +74,7 @@ apply Flow {
                 }
             },
             StatementKind::expr(value) -> self.expr(value),
+            StatementKind::put { place, value } -> self.both(place, value),
             StatementKind::endless { id, body } -> { self^.state = self.exit_of(id, body) },
             StatementKind::repeat { id, condition, body } -> {
                 self.expr(condition)
@@ -138,7 +139,8 @@ apply Flow {
 
     pri fn expr(self ^Flow, at usize) {
         match self^.program.exprs.<at>.kind.copy() {
-            ExprKind::failed | ExprKind::constant(_) | ExprKind::global(_) -> { },
+            ExprKind::failed | ExprKind::nowhere | ExprKind::constant(_) |
+            ExprKind::global(_) -> { },
             ExprKind::local(local) -> self.read(local, self^.program.exprs.<at>.position),
             ExprKind::structure(fields) -> self.fields(fields),
             ExprKind::variant { _, fields } -> self.fields(fields),
@@ -153,6 +155,15 @@ apply Flow {
             ExprKind::dereference(value) -> self.expr(value),
             ExprKind::address_of(value) -> self.expr(value),
             ExprKind::cast(value) -> self.expr(value),
+            ExprKind::allocation(value) -> self.expr(value),
+            ExprKind::release(value) -> self.expr(value),
+            ExprKind::taking(value) -> self.expr(value),
+            ExprKind::resizing { place, count } -> self.both(place, count),
+            ExprKind::raw_index { base, index } -> self.both(base, index),
+            ExprKind::filling { base, start, end, value } -> {
+                self.both(base, start)
+                self.both(end, value)
+            },
             ExprKind::unary { _, _, operand } -> self.expr(operand),
             ExprKind::vector_fill { length, value } -> self.both(length, value),
             ExprKind::checked_length { vector, length } -> self.both(length, vector),

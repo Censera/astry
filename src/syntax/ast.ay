@@ -162,7 +162,7 @@ pub struct Type {
 
 pub enum TypeKind {
     named(Path),
-    pointer { read_only bool, target usize },
+    pointer { read_only bool, is_raw bool, target usize },
     array { element usize, size Maybe, fill Maybe },
     vector { element usize, size Maybe, fill Maybe }
 }
@@ -183,6 +183,7 @@ pub enum StatementKind {
     binding(Binding),
     discard(usize),
     expr(usize),
+    put { place usize, value usize },
     endless { label MaybeName, body Block },
     repeat { condition usize, body Block },
     range { variable Name, start usize, end usize, inclusive bool, body Block },
@@ -208,6 +209,7 @@ pub enum ExprKind {
     character(char),
     text(str),
     boolean(bool),
+    nowhere,
     path(Path),
     positional { path Path, values usize<> },
     record { path Path, fields FieldValue<> },
@@ -215,6 +217,7 @@ pub enum ExprKind {
     vector(usize<>),
     block(Block),
     mode { mode OverflowMode, block Block },
+    unsafe_block(Block),
     condition { condition usize, then Block, otherwise Maybe },
     choice { value usize, arms Arm<> },
     call { callee usize, arguments usize<> },
@@ -222,7 +225,12 @@ pub enum ExprKind {
     member { base usize, name Name },
     array_index { base usize, index usize },
     vector_index { base usize, index usize },
+    range_index { base usize, start usize, end usize },
     dereference(usize),
+    allocation { element usize, count usize },
+    resizing { place usize, count usize },
+    release(usize),
+    taking(usize),
     cast { value usize, target usize },
     unary { operator UnaryOperator, operand usize },
     binary { operator BinaryOperator, left usize, right usize },

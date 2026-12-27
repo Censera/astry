@@ -14,6 +14,10 @@ use output/cleanup {
     close, drop_left, flag_of, free_down_to, free_later, free_root, free_unless, has_moved_part,
     renew, set_flag, start_root
 }
+use output/manual {
+    Access, allocate_raw, distance, filled_places, free_raw, is_raw, raw_place, raw_target,
+    resize_raw
+}
 use output/memory {
     allocate, clear, copier, copy_from, drop_at, field_address, fill, item_address, load,
     new_vector, payload, push, set_length, store, vector_at, vector_parts
@@ -34,7 +38,8 @@ struct Place {
 enum Step {
     field { owner str, field usize },
     array_item { element usize, length u64, index str, is_known bool, position Position },
-    vector_item { element usize, index str, position Position }
+    vector_item { element usize, index str, position Position },
+    raw_item { element usize, index str, access Access, position Position }
 }
 
 struct Incoming {
@@ -388,8 +393,34 @@ fn value(w ^Writer, at usize) str {
     }
     match w^.program.exprs.<at>.kind.copy() {
         ExprKind::constant(value) -> w.constant(value),
+        ExprKind::nowhere -> "null",
+        ExprKind::allocation(count) ->
+            allocate_raw(w, raw_target(w, ty), expr(w, count), position_of(w, at)),
+        ExprKind::release(memory) -> {
+            free_raw(w, expr(w, memory), position_of(w, at))
+            ""
+        },
+        ExprKind::resizing { place, count } -> {
+            let element = raw_target(w, ty_of(w, place))
+            let place = self::place(w, place)
+            let count = expr(w, count)
+            let address = address(w, place)
+            let old = w.result("load ptr, ptr " .. address)
+            let new = resize_raw(w, element, old, count, position_of(w, at))
+            w.emit("store ptr " .. new .. ", ptr " .. address)
+            ""
+        },
+        ExprKind::taking(target) -> {
+            let address = raw_address(w, target, Access::take)
+            load(w, ty, address)
+        },
+        ExprKind::filling { base, start, end, value } -> {
+            fill_places(w, position_of(w, at), base, start, end, value)
+            ""
+        },
         ExprKind::address_of(target) -> {
             let place = place(w, target)
+            leave_unchecked(&place)
             address(w, place)
         },
         ExprKind::block { statements, value } -> {
@@ -412,6 +443,11 @@ fn value(w ^Writer, at usize) str {
         ExprKind::cast(value) -> {
             let from = ty_of(w, value)
             let value = expr(w, value)
+            if is_raw(w, ty) { return value }
+            if is_raw(w, from) {
+                let element = raw_target(w, from)
+                return raw_place(w, element, value, "0", Access::look, position_of(w, at))
+            }
             cast(w, position_of(w, at), value, from, ty)
         },
         ExprKind::unary { operator, overflow, operand } -> {
@@ -517,6 +553,10 @@ fn value_into(w ^Writer, at usize, memory str) {
         ExprKind::assign { operator, overflow, place, value } -> {
             let value = assign(w, position_of(w, at), operator, overflow, place, value)
             store(w, ty, value, memory)
+        },
+        ExprKind::taking(target) -> {
+            let address = raw_address(w, target, Access::take)
+            store(w, ty, address, memory)
         },
         _ -> {
             let place = place(w, at)
@@ -638,6 +678,7 @@ fn assign(
 ) str {
     let ty = ty_of(w, target)
     let place = place(w, target)
+    set_access(&place, Access::replace)
     let stored = match operator {
         Compound::plain -> expr(w, value),
         Compound::with(operator) -> {
@@ -711,6 +752,16 @@ fn place(w ^Writer, at usize) Place {
             place.steps.push(item_step(w, base, index))
             place
         },
+        ExprKind::raw_index { base, index } -> {
+            let place = place(w, base)
+            let position = position_of(w, at)
+            let element = raw_target(w, ty_of(w, base))
+            let index = wide_index(w, ty_of(w, index), expr(w, index))
+            place.steps.push(Step::raw_item {
+                element = element, index = index, access = Access::look, position = position
+            })
+            place
+        },
         _ -> {
             if use_of(w, at).is_temporary { return at_root(temporary(w, at)) }
             let memory = w.reserve(ty_of(w, at))
@@ -718,6 +769,59 @@ fn place(w ^Writer, at usize) Place {
             at_root(memory)
         }
     }
+}
+
+fn set_access(place ^Place, wanted Access) {
+    if place^.steps.len() == 0 { return }
+    let last = place^.steps.len() - 1
+    match place^.steps.<last>.copy() {
+        Step::raw_item { element, index, _, position } -> {
+            place^.steps.<last> = Step::raw_item {
+                element = element, index = index, access = wanted, position = position
+            }
+        },
+        _ -> { }
+    }
+}
+
+fn leave_unchecked(place ^Place) {
+    let at = place^.steps.len()
+    while at > 0 {
+        at -= 1
+        match place^.steps.<at>.copy() {
+            Step::raw_item { element, index, _, position } -> {
+                place^.steps.<at> = Step::raw_item {
+                    element = element, index = index, access = Access::skip, position = position
+                }
+                return
+            },
+            Step::vector_item { _, _, _ } -> { return },
+            _ -> { }
+        }
+    }
+}
+
+fn raw_address(w ^Writer, at usize, access Access) str {
+    let place = place(w, at)
+    set_access(&place, access)
+    address(w, place)
+}
+
+fn fill_places(
+    w ^Writer, position Position, base usize, start usize, end usize, value usize
+) {
+    let element = raw_target(w, ty_of(w, base))
+    let kind = ty_of(w, start)
+    let base = expr(w, base)
+    let start = wide_index(w, kind, expr(w, start))
+    let end = wide_index(w, kind, expr(w, end))
+    let value = expr(w, value)
+    let less = if is_signed(kind) { "icmp slt i64 " } else { "icmp ult i64 " }
+    let runs = w.result(less .. start .. ", " .. end)
+    let difference = w.result("sub i64 " .. end .. ", " .. start)
+    let count = w.result("select i1 " .. runs .. ", i64 " .. difference .. ", i64 0")
+    let first = filled_places(w, element, base, start, count, position)
+    fill(w, element, value, first, count)
 }
 
 fn item_step(w ^Writer, base usize, at usize) Step {
@@ -754,6 +858,10 @@ fn address(w ^Writer, place Place) str {
                 let fits = w.result("icmp ult i64 " .. index .. ", " .. vector.length)
                 w.demand(fits, position, "this index is outside this vector")
                 item_address(w, element, vector.items, index)
+            },
+            Step::raw_item { element, index, access, position } -> {
+                let base = w.result("load ptr, ptr " .. address)
+                raw_place(w, element, base, index, access, position)
             }
         }
     }
@@ -893,6 +1001,11 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
             let item = pop(w, position, receiver)
             load(w, w.element_of(ty_of(w, receiver)), item)
         },
+        Builtin::distance -> {
+            let from = expr(w, receiver)
+            let to = expr(w, arguments.<1>)
+            distance(w, raw_target(w, ty_of(w, receiver)), from, to, position)
+        },
         Builtin::truncate -> rounded(w, "trunc", expr(w, receiver)),
         Builtin::floor -> rounded(w, "floor", expr(w, receiver)),
         Builtin::ceil -> rounded(w, "ceil", expr(w, receiver)),
@@ -1027,6 +1140,14 @@ fn run_statement(w ^Writer, statement Statement) {
             }
         },
         StatementKind::expr(at) -> { _ = expr(w, at) },
+        StatementKind::put { place, value } -> {
+            let ty = ty_of(w, value)
+            let place = self::place(w, place)
+            set_access(&place, Access::put)
+            let value = expr(w, value)
+            let address = address(w, place)
+            store(w, ty, value, address)
+        },
         StatementKind::endless { id, body } -> {
             let next = w.new_block()
             let exit = w.new_block()

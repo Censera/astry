@@ -295,7 +295,7 @@ apply Writer {
         if self^.type_texts.<ty> == "" {
             let text = match self^.program.types.kinds.<ty> {
                 Type::builtin -> builtin_text(ty),
-                Type::pointer { _, _ } -> "ptr",
+                Type::pointer { _, _ } | Type::untracked { _, _ } -> "ptr",
                 Type::structure(item) -> self.type_name(item),
                 Type::enumeration(item) -> self.type_name(item),
                 Type::array { element, length } ->
@@ -374,7 +374,7 @@ apply Writer {
                 let size = (bits(ty) / 8) as u64
                 known_layout(size, size)
             },
-            Type::pointer { _, _ } -> known_layout(8, 8),
+            Type::pointer { _, _ } | Type::untracked { _, _ } -> known_layout(8, 8),
             Type::vector(_) -> known_layout(24, 8),
             Type::array { element, length } -> {
                 let inner = self.layout(element)
@@ -456,6 +456,7 @@ apply Writer {
         match self^.program.exprs.<at>.kind.copy() {
             typed::ExprKind::constant(value) ->
                 KnownValue { self.type_text(ty), self.constant(value) },
+            typed::ExprKind::nowhere -> KnownValue { "ptr", "null" },
             typed::ExprKind::global(item) ->
                 self.known_value(self^.program.globals.<item>.value),
             typed::ExprKind::structure(fields) -> known_struct(self.known_fields(fields)),

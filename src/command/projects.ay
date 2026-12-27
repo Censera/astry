@@ -1,0 +1,35 @@
+use command/feedback { accepts_color }
+use command/report { report, stop }
+use common/display { GREEN, painted }
+use project/project { Found, Project, begin_project, create_project, find_project }
+
+pub enum Opened {
+    project(Project),
+    failed
+}
+
+pub fn open_project() Opened {
+    match find_project() {
+        Found::project(project) -> { return Opened::project(project) },
+        Found::wrong(problems) -> { _ = report(problems, "") },
+        Found::nothing -> {
+            _ = stop(
+                "there is no `astry.toml` in this folder or above it\n" ..
+                "write the file, as in `astry run main.ay`, or make a project with `astry init`"
+            )
+        }
+    }
+    Opened::failed
+}
+
+pub fn new(name str) i32 {
+    result(create_project(name), name .. ", start it with `cd " .. name .. "` and `astry run`")
+}
+
+pub fn init(name str) i32 { result(begin_project(name), "astry.toml") }
+
+fn result(message str, created str) i32 {
+    if message != "" { return stop(message) }
+    eprint("{} {created}\n", painted("Created", GREEN, accepts_color(2)))
+    0
+}
