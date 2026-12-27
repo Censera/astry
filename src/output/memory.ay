@@ -1,5 +1,8 @@
-use check/types { Type, USIZE }
+use check/types { NOTHING, Type, USIZE }
+use common/map { Maybe }
 use output/writer { LOCATION, VECTOR_TYPE, Writer, empty_code }
+
+enum Work { copy, drop }
 
 pub struct VectorParts {
     items str,
@@ -134,52 +137,147 @@ pub fn set_length(w ^Writer, vector str, length str) {
     w.emit("store i64 " .. length .. ", ptr " .. place)
 }
 
-pub fn copier(w ^Writer, ty usize) str {
-    for i in 0..w^.copiers.len() { if w^.copiers.<i> == ty { return copier_name(i) } }
-    let name = copier_name(w^.copiers.len())
-    w^.copiers.push(ty)
+pub fn copier(w ^Writer, ty usize) str { helper(w, Work::copy, ty) }
+
+pub fn drop_at(w ^Writer, ty usize, address str) {
+    if w^.code.block == "" or not w.owns(ty) { return }
+    let name = helper(w, Work::drop, ty)
+    w.emit("call void " .. name .. "(ptr " .. address .. ")")
+}
+
+pub fn clear(w ^Writer, ty usize, address str) {
+    if not w.is_in_memory(ty) {
+        w.emit("store " .. w.type_text(ty) .. " zeroinitializer, ptr " .. address)
+        return
+    }
+    let name = "@llvm.memset.p0.i64"
+    w.declare(name, "void " .. name .. "(ptr, i8, i64, i1)")
+    w.emit(
+        "call void " .. name .. "(ptr " .. address .. ", i8 0, i64 " ..
+        w.layout(ty).size.to_str() .. ", i1 false)"
+    )
+}
+
+fn helper(w ^Writer, work Work, ty usize) str {
+    let is_copy = match work {
+        Work::copy -> true,
+        Work::drop -> false
+    }
+    let known = if is_copy { &w^.copiers } else { &w^.droppers }
+    for i in 0..known^.len() { if known^.<i> == ty { return helper_name(work, i) } }
+    let name = helper_name(work, known^.len())
+    known^.push(ty)
 
     let outer = w^.code
     w^.code = empty_code(0)
-    if w^.profile.checks_stack {
+    if is_copy and w^.profile.checks_stack {
         w.stop_unless(w.stack_fits(name), LOCATION, "this is nested too deeply to copy")
     }
     match w^.program.types.kinds.<ty> {
-        Type::vector(element) -> {
-            let size = w.layout(element).size
-            w.declare("@astry_rt_copy_items", "void @astry_rt_copy_items(ptr, i64)")
-            w.emit("call void @astry_rt_copy_items(ptr %value, i64 " .. size.to_str() .. ")")
-            if w.holds_vector(element) {
-                let vector = vector_at(w, "%value")
-                copy_items(w, element, vector.items, vector.length)
-            }
+        Type::vector(element) -> vector_work(w, work, element),
+        Type::array { element, length } -> each_item(w, work, element, "%value", length.to_str()),
+        Type::structure(item) -> {
+            if not is_copy { start_drop(w, item, name) }
+            each_field(w, work, w.type_name(item), w.part_of(item, 0), "%value")
         },
-        Type::array { element, length } -> copy_items(w, element, "%value", length.to_str()),
-        Type::structure(item) ->
-            copy_fields(w, w.type_name(item), w.part_of(item, 0), "%value"),
-        Type::enumeration(item) -> copy_variants(w, item),
-        _ -> { }
+        Type::enumeration(item) -> {
+            if not is_copy { start_drop(w, item, name) }
+            each_variant(w, work, item)
+        },
+        _ -> {
+            let function = if is_copy { "@astry_rt_copy_text" } else { "@astry_rt_free_text" }
+            w.declare(function, "void " .. function .. "(ptr)")
+            w.emit("call void " .. function .. "(ptr %value)")
+        }
     }
     w.end("ret void")
-    let lines = w.finish("define internal void " .. name .. "(ptr %value, " .. LOCATION .. ")")
+    let location = if is_copy { ", " .. LOCATION } else { "" }
+    let lines = w.finish("define internal void " .. name .. "(ptr %value" .. location .. ")")
     for line in lines { w^.helpers.push(line.copy()) }
     if w^.profile.checks_stack { w.record_frame(name, w^.code.frame) }
     w^.code = outer
     name
 }
 
-fn copy_variants(w ^Writer, item usize) {
+fn start_drop(w ^Writer, item usize, name str) {
+    w^.code.unit = w^.declarations.unit_of(item)
+    let position = w^.declarations.position(item)
+    let seen usize<> = <>
+    if w^.profile.checks_stack and holds(w, item, item, &seen) {
+        w.demand(w.stack_fits(name), position, "a value of this type is nested too deeply to free")
+    }
+    match w^.declarations.drops.<item> {
+        Maybe::some(function) -> {
+            let drop = w^.function_names.<function>.copy()
+            w.require_stack(drop, position)
+            w.emit("call void " .. drop .. "(ptr %value)")
+        },
+        Maybe::none -> { }
+    }
+}
+
+fn holds(w ^const Writer, item usize, wanted usize, seen ^usize<>) bool {
+    for known in seen^ { if known == item { return false } }
+    seen^.push(item)
+    for variant in 0..w.part_count(item) {
+        for field in w^.program.parts.<w.part_of(item, variant)>.fields {
+            let ty = field.ty
+            while w.element_of(ty) != NOTHING { ty = w.element_of(ty) }
+            let next = match w^.program.types.kinds.<ty> {
+                Type::structure(next) -> next,
+                Type::enumeration(next) -> next,
+                _ -> { continue }
+            }
+            if next == wanted or holds(w, next, wanted, seen) { return true }
+        }
+    }
+    false
+}
+
+fn vector_work(w ^Writer, work Work, element usize) {
+    match work {
+        Work::copy -> {
+            let size = w.layout(element).size
+            w.declare("@astry_rt_copy_items", "void @astry_rt_copy_items(ptr, i64)")
+            w.emit("call void @astry_rt_copy_items(ptr %value, i64 " .. size.to_str() .. ")")
+        },
+        Work::drop -> { }
+    }
+    if w.owns(element) {
+        let vector = vector_at(w, "%value")
+        each_item(w, work, element, vector.items, vector.length)
+    }
+    match work {
+        Work::copy -> { },
+        Work::drop -> {
+            w.declare("@astry_rt_free", "void @astry_rt_free(ptr)")
+            w.emit("call void @astry_rt_free(ptr " .. vector_at(w, "%value").items .. ")")
+        }
+    }
+}
+
+fn work_at(w ^Writer, work Work, ty usize, address str) {
+    if not w.owns(ty) { return }
+    let name = helper(w, work, ty)
+    let location = match work {
+        Work::copy -> ", " .. LOCATION,
+        Work::drop -> ""
+    }
+    w.emit("call void " .. name .. "(ptr " .. address .. location .. ")")
+}
+
+fn each_variant(w ^Writer, work Work, item usize) {
     let tag = w.result("load i64, ptr %value")
     let after = w.new_block()
     for variant in 0..w^.declarations.variants(item).len() {
         let part = w.part_of(item, variant)
-        if not w.part_holds_vector(part) { continue }
+        if not w.part_owns(part) { continue }
         let yes = w.new_block()
         let no = w.new_block()
         w.branch(w.result("icmp eq i64 " .. tag .. ", " .. variant.to_str()), yes, no)
         w.begin(yes)
         let base = payload(w, "%value")
-        copy_fields(w, w.variant_name(item, variant), part, base)
+        each_field(w, work, w.variant_name(item, variant), part, base)
         w.jump(after)
         w.begin(no)
     }
@@ -187,22 +285,26 @@ fn copy_variants(w ^Writer, item usize) {
     w.begin(after)
 }
 
-fn copy_items(w ^Writer, element usize, items str, count str) {
-    let copier = copier(w, element)
+fn each_item(w ^Writer, work Work, element usize, items str, count str) {
     let repeat = start_repeat(w, count)
     let item = item_address(w, element, items, repeat.number)
-    w.emit("call void " .. copier .. "(ptr " .. item .. ", " .. LOCATION .. ")")
+    work_at(w, work, element, item)
     end_repeat(w, repeat)
 }
 
-fn copy_fields(w ^Writer, owner str, part usize, base str) {
+fn each_field(w ^Writer, work Work, owner str, part usize, base str) {
     for at in 0..w^.program.parts.<part>.fields.len() {
         let ty = w^.program.parts.<part>.fields.<at>.ty
-        if not w.holds_vector(ty) { continue }
-        let copier = copier(w, ty)
+        if not w.owns(ty) { continue }
         let address = field_address(w, owner, base, at)
-        w.emit("call void " .. copier .. "(ptr " .. address .. ", " .. LOCATION .. ")")
+        work_at(w, work, ty, address)
     }
 }
 
-fn copier_name(number usize) str { "@\"#copy" .. number.to_str() .. "\"" }
+fn helper_name(work Work, number usize) str {
+    let name = match work {
+        Work::copy -> "copy",
+        Work::drop -> "drop"
+    }
+    "@\"#" .. name .. number.to_str() .. "\""
+}

@@ -28,8 +28,17 @@ pub struct Layout {
     align u64
 }
 
+pub struct Cleanup {
+    address str,
+    ty usize,
+    flag str,
+    root Maybe,
+    is_active bool
+}
+
 pub struct LoopBlocks {
     id usize,
+    depth usize,
     next str,
     exit str
 }
@@ -41,7 +50,9 @@ pub struct Code {
     block str,
     next usize,
     frame u64,
-    loops LoopBlocks<>
+    loops LoopBlocks<>,
+    cleanups Cleanup<>,
+    guards usize
 }
 
 struct KnownValue {
@@ -59,6 +70,7 @@ pub struct Writer {
     texts Map,
     declared Map,
     copiers usize<>,
+    droppers usize<>,
     type_texts str<>,
     layouts Layout<>,
     modules str<>,
@@ -68,7 +80,8 @@ pub struct Writer {
 
 pub fn empty_code(unit usize) Code {
     Code {
-        unit = unit, storage = <>, body = <>, block = "start", next = 0, frame = 0, loops = <>
+        unit = unit, storage = <>, body = <>, block = "start", next = 0, frame = 0,
+        loops = <>, cleanups = <>, guards = 0
     }
 }
 
@@ -77,8 +90,8 @@ apply Writer {
         let w = Writer {
             program = program, declarations = declarations, profile = profile, head = <>,
             functions = <>, helpers = <>, texts = Map::new(), declared = Map::new(),
-            copiers = <>, type_texts = <>, layouts = <>, modules = <>, function_names = <>,
-            code = empty_code(0)
+            copiers = <>, droppers = <>, type_texts = <>, layouts = <>, modules = <>,
+            function_names = <>, code = empty_code(0)
         }
         for unit in w.declarations.units { w.modules.push(escaped_name(unit.module)) }
         for _ in w.declarations.items {
@@ -124,16 +137,17 @@ apply Writer {
 
     fn text(self ^Writer, text str) str {
         match self^.texts.find(text) {
-            Maybe::some(number) -> { return "@.text" .. number.to_str() },
+            Maybe::some(number) -> { return text_address(number) },
             Maybe::none -> { }
         }
-        let name = "@.text" .. self^.texts.keys.len().to_str()
-        self^.texts.set(text.copy(), self^.texts.keys.len())
+        let number = self^.texts.keys.len()
+        self^.texts.set(text.copy(), number)
         self.head_line(
-            name .. " = private unnamed_addr constant [" .. text.len().to_str() ..
-            " x i8] c\"" .. escaped_text(text) .. "\""
+            "@.text" .. number.to_str() .. " = private unnamed_addr constant [" ..
+            (text.len() + 1).to_str() .. " x i8] c\"\\00" .. escaped_text(text) ..
+            "\", align 2"
         )
-        name
+        text_address(number)
     }
 
     fn record_frame(self ^Writer, function str, frame u64) {
@@ -204,7 +218,7 @@ apply Writer {
         self.reserve_as(local_name(local), self^.program.locals.<local>)
     }
 
-    pri fn reserve_as(self ^Writer, name str, ty usize) {
+    fn reserve_as(self ^Writer, name str, ty usize) {
         self^.code.frame += round_up(self.layout(ty).size, SLOT)
         self^.code.storage.push("  " .. name .. " = alloca " .. self.type_text(ty) .. "\n")
     }
@@ -338,6 +352,15 @@ apply Writer {
         self.head_line(name .. " = type { " .. text::joined(types, ", ") .. " }")
     }
 
+    fn part_count(self ^const Writer, item usize) usize {
+        let first = self^.program.first_parts.<item>
+        if item + 1 < self^.program.first_parts.len() {
+            self^.program.first_parts.<item + 1> - first
+        } else {
+            self^.program.parts.len() - first
+        }
+    }
+
     fn part_of(self ^const Writer, item usize, variant usize) usize {
         self^.program.first_parts.<item> + variant
     }
@@ -391,24 +414,29 @@ apply Writer {
         known_layout(round_up(size, align), align)
     }
 
-    fn holds_vector(self ^const Writer, ty usize) bool {
+    fn owns(self ^const Writer, ty usize) bool {
         match self^.program.types.kinds.<ty> {
             Type::vector(_) -> true,
-            Type::array { element, _ } -> self.holds_vector(element),
-            Type::structure(item) -> self.part_holds_vector(self.part_of(item, 0)),
-            Type::enumeration(item) -> {
-                for variant in 0..self^.declarations.variants(item).len() {
-                    if self.part_holds_vector(self.part_of(item, variant)) { return true }
-                }
-                false
-            },
+            Type::array { element, _ } -> self.owns(element),
+            Type::structure(item) -> self^.program.owning.<item>,
+            Type::enumeration(item) -> self^.program.owning.<item>,
+            _ -> ty == STR
+        }
+    }
+
+    fn drops(self ^const Writer, ty usize) bool {
+        match self^.program.types.kinds.<ty> {
+            Type::vector(element) -> self.drops(element),
+            Type::array { element, _ } -> self.drops(element),
+            Type::structure(item) -> self^.program.dropping.<item>,
+            Type::enumeration(item) -> self^.program.dropping.<item>,
             _ -> false
         }
     }
 
-    fn part_holds_vector(self ^const Writer, part usize) bool {
+    fn part_owns(self ^const Writer, part usize) bool {
         for field in self^.program.parts.<part>.fields {
-            if self.holds_vector(field.ty) { return true }
+            if self.owns(field.ty) { return true }
         }
         false
     }
@@ -484,6 +512,10 @@ apply Writer {
         }
         parts
     }
+}
+
+fn text_address(number usize) str {
+    "getelementptr (i8, ptr @.text" .. number.to_str() .. ", i64 1)"
 }
 
 fn known_layout(size u64, align u64) Layout {

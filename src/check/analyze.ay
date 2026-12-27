@@ -6,7 +6,7 @@ use check/names { Names, resolve }
 use check/owned { check_owners }
 use check/sizes { check_sizes }
 use check/typed { Function, Program, Signature }
-use check/types { BOOL, CHAR, FAILED, I32, NOTHING, STR, is_builtin }
+use check/types { BOOL, CHAR, FAILED, I32, NOTHING, STR, Type, is_builtin }
 use common/diagnostics { FileProblem, Position }
 use common/map { Map, Maybe }
 use common/text { starts_with }
@@ -36,7 +36,8 @@ pub fn analyze(units own Unit<>, needs_main bool) Analysis {
     names = c.names
     let program = Program {
         types = c.types, exprs = c.exprs, functions = functions, globals = c.globals,
-        parts = c.parts, first_parts = c.first_parts, locals = c.locals
+        parts = c.parts, first_parts = c.first_parts, locals = c.locals,
+        uses = <>, marks = <>, owning = <>, dropping = <>
     }
     check_values(&program, &declarations, &names, &errors)
     check_owners(&program, &declarations, &names, &errors)
@@ -104,9 +105,34 @@ fn check_methods(c ^Checker, item usize, functions ^Function<>) bool {
     for at in c^.declarations.items.<item>.first_function..functions^.len() {
         if c^.declarations.functions.<at>.item != item { break }
         let written = c^.declarations.method(at).function
-        if not check_function(c, at, written, functions) { is_fine = false }
+        if not has_drop_form(c, at, written) or not check_function(c, at, written, functions) {
+            is_fine = false
+        }
     }
     is_fine
+}
+
+fn has_drop_form(c ^Checker, at usize, written ast::Function) bool {
+    if written.signature.name.text != "drop" { return true }
+    let found = signature(c, at)
+    if found.result == FAILED { return false }
+    let has_result = match written.signature.result {
+        Maybe::some(_) -> true,
+        Maybe::none -> false
+    }
+    if written.signature.has_receiver and found.parameters.len() == 1 and not has_result and
+        written.conditions.len() == 0 {
+        match c^.types.kinds.<found.parameters.<0>> {
+            Type::pointer { read_only, _ } -> if not read_only { return true },
+            _ -> { }
+        }
+    }
+    let owner = c^.declarations.name(c^.declarations.functions.<at>.item).text
+    _ = c.fail(
+        written.signature.name.position,
+        "`drop` must be `fn drop(self ^" .. owner .. ")`, without a result or conditions"
+    )
+    false
 }
 
 fn check_function(

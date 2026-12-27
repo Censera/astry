@@ -8987,3 +8987,355 @@ fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let a = <1> let p = &a p^.push(2) a.push(3) print("{}", a.len()) p = &a p^.push(1) }
 --- answer
 accepted
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+fn main() { let a = f(1) a.drop() }
+--- answer
+E [main.ay][6][28] `drop` runs by itself when the value ends, it cannot be called
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+fn main() { let a = f(1) F::drop(&a) }
+--- answer
+E [main.ay][6][26] `F::drop` runs by itself when the value ends, it cannot be called
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+fn main() { let a = f(1) let b = a.copy() }
+--- answer
+E [main.ay][6][36] `F` has a `drop`, so it is copied only with a `copy` of its own
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+struct H { a F } fn main() { let a = H { f(1) } let b = a.copy() }
+--- answer
+E [main.ay][6][59] `F` has a `drop`, so it is copied only with a `copy` of its own
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+fn main() { let a = f(1) let b = a.s }
+--- answer
+E [main.ay][6][34] `F` has a `drop`, so its parts cannot be handed on
+  [6][34] handed on here
+  help: to hand it on, write `.copy()`
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+fn main() { let b = f(1).s }
+--- answer
+E [main.ay][6][21] `F` has a `drop`, so its parts cannot be handed on
+  [6][21] handed on here
+  help: to hand it on, write `.copy()`
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+fn main() { let a = f(1) let b = a print("{}", a.n) }
+--- answer
+E [main.ay][6][48] `a` was handed on, so it is gone here
+  [6][48] used here
+  [6][34] handed on here
+  help: to keep it, hand on a `.copy()`
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+fn main() { let v = F<3, f(1)> }
+--- answer
+E [main.ay][6][24] expected a value, found `,`
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+fn main() { let v = F[3, F { 1, "a" }] }
+--- answer
+E [main.ay][6][24] expected `]`, found `,`
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+enum E { a(str), b } apply E { fn drop(self ^E) { } } fn main() { match E::a("x") { E::a(s) -> eat(s), E::b -> { } } }
+--- answer
+E [main.ay][6][100] `E` has a `drop`, so its parts cannot be handed on
+  [6][100] handed on here
+  help: to hand it on, write `.copy()`
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+enum E { a(str), b } apply E { fn drop(self ^E) { } } fn main() { let e = E::a("x") match e { E::a(s) -> eat(s), E::b -> { } } }
+--- answer
+E [main.ay][6][110] `E` has a `drop`, so its parts cannot be handed on
+  [6][110] handed on here
+  help: to hand it on, write `.copy()`
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+struct Z { n i32 } apply Z { fn drop(self Z) { } } fn main() { }
+--- answer
+E [main.ay][6][33] `drop` must be `fn drop(self ^Z)`, without a result or conditions
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+struct Z { n i32 } apply Z { fn drop(self ^Z) i32 { 1 } } fn main() { }
+--- answer
+E [main.ay][6][33] `drop` must be `fn drop(self ^Z)`, without a result or conditions
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+struct Z { n i32 } apply Z { fn drop(self ^const Z) { } } fn main() { }
+--- answer
+E [main.ay][6][33] `drop` must be `fn drop(self ^Z)`, without a result or conditions
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+struct Z { n i32 } apply Z { fn drop() { } } fn main() { }
+--- answer
+E [main.ay][6][33] `drop` must be `fn drop(self ^Z)`, without a result or conditions
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+struct Z { n i32 } apply Z { fn drop(self ^Z) require { self^.n > 0 } { } } fn main() { }
+--- answer
+E [main.ay][6][33] `drop` must be `fn drop(self ^Z)`, without a result or conditions
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+let g i32[3] = [1, 2, 3] struct Z { n i32 } apply Z { fn drop(self ^Z) { g[0] = 9 } } fn main() { for x in g { let z = Z { x } } }
+--- answer
+E [main.ay][6][112] `g` cannot change here, the loop still uses it
+  [6][112] the `drop` of this value changes it
+  [6][108] the loop uses it here
+  help: to change it in every round, let the loop go over a `.copy()`
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+let g i32[3] = [1, 2, 3] struct Z { n i32 } apply Z { fn drop(self ^Z) { g[0] = 9 } } fn main() { for x in g { _ = Z { x } } }
+--- answer
+E [main.ay][6][116] `g` cannot change here, the loop still uses it
+  [6][116] the `drop` of this value changes it
+  [6][108] the loop uses it here
+  help: to change it in every round, let the loop go over a `.copy()`
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+let g i32[3] = [1, 2, 3] struct Z { n i32 } apply Z { fn drop(self ^Z) { g[0] = 9 } } fn k(z own Z) { } fn main() { for x in g { k(Z { x }) } }
+--- answer
+E [main.ay][6][130] `g` cannot change here, the loop still uses it
+  [6][130] changed here
+  [6][126] the loop uses it here
+  help: to change it in every round, let the loop go over a `.copy()`
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+let g i32[3] = [1, 2, 3] struct Z { n i32 } apply Z { fn drop(self ^Z) { g[0] = 9 } } fn main() { for x in g { match (Z { x }.n) { 1 -> { continue }, _ -> { } } } }
+--- answer
+E [main.ay][6][119] `g` cannot change here, the loop still uses it
+  [6][119] the `drop` of this value changes it
+  [6][108] the loop uses it here
+  help: to change it in every round, let the loop go over a `.copy()`
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+let g i32[3] = [1, 2, 3] struct Z { n i32 } apply Z { fn drop(self ^Z) { g[0] = 9 } } fn main() { let p ^const i32 = &g[1] { let z = Z { 1 } } print("{}", p^) }
+--- answer
+E [main.ay][6][126] `g` cannot change here, `p` still uses it
+  [6][126] the `drop` of this value changes it
+  [6][156] `p` uses it here
+  help: end this value after the last use of `p`
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+struct Z { n i32 } apply Z { fn drop(self ^Z) { } } fn main() { let z = Z { 1 } let y = z print("{}", z.n) }
+--- answer
+E [main.ay][6][103] `z` was handed on, so it is gone here
+  [6][103] used here
+  [6][89] handed on here
+  help: to keep it, hand on a `.copy()`
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+fn main() { let v = <f(1), f(2)> let a = v.<0> }
+--- answer
+E [main.ay][6][42] this belongs to the vector or array it is in
+  [6][42] handed on here
+  help: to hand it on, write `.copy()`
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+fn main() { let a = <f(1), f(2)>.<0> }
+--- answer
+E [main.ay][6][21] this belongs to the vector or array it is in
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+fn t(p ^F) { eatf(p^) } fn main() { let a = f(1) t(&a) }
+--- answer
+E [main.ay][6][19] `p^` needs a new value before the function ends
+  [6][19] handed on here
+  help: put a new value in `p^`, or hand on a `.copy()`
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+fn t(p F) { eatf(p) } fn main() { t(f(1)) }
+--- answer
+E [main.ay][6][18] `p` is only lent to this function
+  [6][18] handed on here
+  help: write `.copy()`, or `own` before the type of `p` to keep it
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+struct Z { n i32 } apply Z { fn drop(self ^Z) { eatz(self^) } } fn eatz(z own Z) { } fn main() { }
+--- answer
+E [main.ay][6][54] `self^` needs a new value before the function ends
+  [6][54] handed on here
+  help: put a new value in `self^`, or hand on a `.copy()`
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+fn main() { let a = f(1) a.n = 5 a.s = "q" eatf(a) let b = f(2) eatf(b) b.n = 3 }
+--- answer
+E [main.ay][6][73] `b` was handed on, so it is gone here
+  [6][73] used here
+  [6][70] handed on here
+  help: to keep it, hand on a `.copy()`
+===
+--- main.ay
+struct F { n i32, s str }
+apply F { fn drop(self ^F) { print("d") } }
+fn f(n i32) F { F { n, "s" } }
+fn eat(s own str) { }
+fn eatf(x own F) { }
+struct Z { n i32 } apply Z { fn drop(self ^Z) { } } fn k(z own Z) { } fn main() { let z = Z { 2 } k(z) }
+--- answer
+accepted
+===
+--- main.ay
+let log = "a" .. "b"
+struct F { n i32 }
+apply F { fn drop(self ^F) { log = log .. self^.n.to_str() } }
+fn main() { log = log .. { let h = F { 1 } "x" } }
+--- answer
+E [main.ay][4][28] `log` cannot change here, the same expression still uses it
+  [4][28] the `drop` of this value changes it
+  [4][19] the same expression uses it here
+  help: give this value a line of its own, before or after this one
+===
+--- main.ay
+let log = "a" .. "b"
+struct F { n i32 }
+apply F { fn drop(self ^F) { log = log .. self^.n.to_str() } }
+fn len(a str, b i32) usize { a.len() } fn main() { _ = len(log, { let h = F { 1 } 2 }) }
+--- answer
+E [main.ay][4][67] `log` cannot change here, the same expression still uses it
+  [4][67] the `drop` of this value changes it
+  [4][60] the same expression uses it here
+  help: give this value a line of its own, before or after this one

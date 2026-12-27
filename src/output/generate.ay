@@ -1,7 +1,7 @@
 use check/declarations { Declarations }
 use check/typed {
-    Arm, BoundField, Builtin, Condition, ExprKind, FieldValue, Function, Overflow, Pattern,
-    Program, Statement, StatementKind
+    Arm, BoundField, Builtin, Condition, Constant, ExprKind, FieldValue, Function, Overflow,
+    Pattern, Program, Statement, StatementKind, ValueUse
 }
 use check/types {
     BOOL, CHAR, F64, I32, NEVER, NOTHING, STR, Type, U8, USIZE, is_signed
@@ -10,9 +10,13 @@ use common/diagnostics { Position }
 use common/map { Maybe }
 use common/text { joined }
 use output/arithmetic { Operand, binary, cast, rounded, same_text, unary, wide_index }
+use output/cleanup {
+    close, drop_left, flag_of, free_down_to, free_later, free_root, free_unless, has_moved_part,
+    renew, set_flag, start_root
+}
 use output/memory {
-    allocate, copier, copy_from, field_address, fill, item_address, load, new_vector,
-    payload, push, set_length, store, vector_at, vector_parts
+    allocate, clear, copier, copy_from, drop_at, field_address, fill, item_address, load,
+    new_vector, payload, push, set_length, store, vector_at, vector_parts
 }
 use output/writer {
     LOCATION, LoopBlocks, Profile, TEXT_TYPE, Writer, empty_code, extension, has_no_value,
@@ -113,8 +117,16 @@ fn finish(w ^Writer, header str) {
 fn write_body(w ^Writer, function Function, body usize, name str) {
     let parameters = parameters(w, function)
     let result = function.signature.result
+    for i in 0..function.parameters.len() {
+        let local = function.parameters.<i>
+        start_root(w, local)
+        if function.signature.kept.<i> {
+            free_root(w, function.signature.parameters.<i>, local_name(local), local)
+        }
+    }
     if result == NOTHING {
         _ = expr(w, body)
+        free_down_to(w, 0)
         w.end("ret void")
     } else if ty_of(w, body) == NEVER {
         _ = expr(w, body)
@@ -129,10 +141,12 @@ fn return_value(w ^Writer, value usize) {
     let ty = ty_of(w, value)
     if w.is_in_memory(ty) {
         expr_into(w, value, RESULT)
+        free_down_to(w, 0)
         w.end("ret void")
     } else {
         let text = w.type_text(ty)
         let value = expr(w, value)
+        free_down_to(w, 0)
         w.end("ret " .. text .. " " .. value)
     }
 }
@@ -144,6 +158,7 @@ fn write_conditions(
     if takes_location(function) { parameters.push(LOCATION) }
     for condition in before {
         let value = expr(w, condition.value)
+        close(w, 0)
         match condition.kind {
             ConditionKind::requires -> {
                 let message = "this call breaks the `require` at " ..
@@ -180,6 +195,7 @@ fn write_conditions(
             Maybe::none -> { }
         }
         let value = expr(w, condition.value)
+        close(w, 0)
         w.demand(value, condition.position, "this `ensure` is false")
     }
     w.end("ret " .. returned_type .. " " .. returned)
@@ -244,20 +260,23 @@ fn entry(w ^Writer) {
     w^.code = empty_code(0)
     w.require_stack(name, position)
     let arguments str<> = <>
-    for ty in main.signature.parameters {
+    for i in 0..main.signature.parameters.len() {
+        let ty = main.signature.parameters.<i>
         let words = w.reserve(ty)
         w.declare("@astry_rt_arguments", "void @astry_rt_arguments(ptr)")
         w.emit("call void @astry_rt_arguments(ptr " .. words .. ")")
-        let words = load(w, ty, words)
-        arguments.push(w.type_text(ty) .. " " .. words)
+        if not main.signature.kept.<i> { free_later(w, ty, words) }
+        arguments.push(w.type_text(ty) .. " " .. load(w, ty, words))
     }
     if takes_location(main) { arguments.push(w.location(position)) }
     let call = name .. "(" .. joined(arguments, ", ") .. ")"
     if main.signature.result == I32 {
         let code = w.result("call i32 " .. call)
+        close(w, 0)
         w.end("ret i32 " .. code)
     } else {
         w.emit("call void " .. call)
+        close(w, 0)
         w.end("ret i32 0")
     }
     finish(w, "define i32 @astry_main()")
@@ -298,7 +317,69 @@ fn ty_of(w ^const Writer, at usize) usize { w^.program.exprs.<at>.ty }
 
 fn position_of(w ^const Writer, at usize) Position { w^.program.exprs.<at>.position }
 
+fn use_of(w ^const Writer, at usize) ValueUse { w^.program.uses.<at> }
+
+fn hand_on(w ^Writer, at usize, root str, address str) {
+    if not w.drops(ty_of(w, at)) {
+        clear(w, ty_of(w, at), address)
+        return
+    }
+    match use_of(w, at).mark {
+        Maybe::some(mark) -> set_flag(w, flag_of(mark), true),
+        Maybe::none -> { _ = split_off(w, at, root) }
+    }
+}
+
+fn split_off(w ^Writer, at usize, root str) str {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::field { base, field } -> {
+            let address = split_off(w, base, root)
+            let ty = ty_of(w, base)
+            let owner = w.type_text(ty)
+            let part = match w^.program.types.kinds.<ty> {
+                Type::structure(item) -> w.part_of(item, 0),
+                _ -> 0
+            }
+            let other = w^.program.parts.<part>.fields.len()
+            while other > 0 {
+                other -= 1
+                let ty = w^.program.parts.<part>.fields.<other>.ty
+                if other == field or not w.owns(ty) { continue }
+                free_later(w, ty, field_address(w, owner, address, other))
+            }
+            field_address(w, owner, address, field)
+        },
+        _ -> {
+            for i in 0..w^.code.cleanups.len() {
+                if w^.code.cleanups.<i>.address == root {
+                    w^.code.cleanups.<i>.is_active = false
+                }
+            }
+            root.copy()
+        }
+    }
+}
+
+fn temporary(w ^Writer, at usize) str {
+    let ty = ty_of(w, at)
+    let memory = w.reserve(ty)
+    if w.is_in_memory(ty) {
+        value_into(w, at, memory)
+    } else {
+        store(w, ty, value(w, at), memory)
+    }
+    free_later(w, ty, memory)
+    memory
+}
+
 fn expr(w ^Writer, at usize) str {
+    if not use_of(w, at).is_temporary { return value(w, at) }
+    let memory = temporary(w, at)
+    let ty = ty_of(w, at)
+    if w.is_in_memory(ty) { memory } else { load(w, ty, memory) }
+}
+
+fn value(w ^Writer, at usize) str {
     let ty = ty_of(w, at)
     if w.is_in_memory(ty) {
         let memory = w.reserve(ty)
@@ -312,11 +393,14 @@ fn expr(w ^Writer, at usize) str {
             address(w, place)
         },
         ExprKind::block { statements, value } -> {
+            let depth = w^.code.cleanups.len()
             for statement in statements { self::statement(w, statement) }
-            match value {
+            let value = match value {
                 Maybe::some(value) -> expr(w, value),
                 Maybe::none -> ""
             }
+            close(w, depth)
+            value
         },
         ExprKind::condition { condition, then, otherwise } ->
             if_expression(w, ty, condition, then, otherwise, ""),
@@ -341,6 +425,8 @@ fn expr(w ^Writer, at usize) str {
         ExprKind::join(parts) -> join_texts(w, parts),
         ExprKind::vector(values) -> {
             let element = w.element_of(ty)
+            if values.len() == 0 { return "zeroinitializer" }
+            if leaves_after(w, values, 0) { return pushed(w, ty, values) }
             let length = values.len().to_str()
             let items = allocate(w, element, length)
             items_into(w, element, values, items)
@@ -369,12 +455,23 @@ fn expr(w ^Writer, at usize) str {
         },
         _ -> {
             let place = place(w, at)
-            load(w, ty, address(w, place))
+            let address = address(w, place)
+            let value = load(w, ty, address)
+            if use_of(w, at).is_moved { hand_on(w, at, place.root, address) }
+            value
         }
     }
 }
 
 fn expr_into(w ^Writer, at usize, memory str) {
+    if use_of(w, at).is_temporary {
+        store(w, ty_of(w, at), expr(w, at), memory)
+    } else {
+        value_into(w, at, memory)
+    }
+}
+
+fn value_into(w ^Writer, at usize, memory str) {
     let ty = ty_of(w, at)
     if not w.is_in_memory(ty) {
         store(w, ty, expr(w, at), memory)
@@ -393,11 +490,13 @@ fn expr_into(w ^Writer, at usize, memory str) {
             fill(w, element, expr(w, value), memory, array_length(w, ty).to_str())
         },
         ExprKind::block { statements, value } -> {
+            let depth = w^.code.cleanups.len()
             for statement in statements { self::statement(w, statement) }
             match value {
                 Maybe::some(value) -> expr_into(w, value, memory),
                 Maybe::none -> { }
             }
+            close(w, depth)
         },
         ExprKind::condition { condition, then, otherwise } -> {
             _ = if_expression(w, ty, condition, then, otherwise, memory)
@@ -421,7 +520,9 @@ fn expr_into(w ^Writer, at usize, memory str) {
         },
         _ -> {
             let place = place(w, at)
-            store(w, ty, address(w, place), memory)
+            let address = address(w, place)
+            store(w, ty, address, memory)
+            if use_of(w, at).is_moved { hand_on(w, at, place.root, address) }
         }
     }
 }
@@ -440,18 +541,54 @@ fn array_length(w ^const Writer, ty usize) u64 {
     }
 }
 
+fn leaves_after(w ^const Writer, values usize<>, at usize) bool {
+    for i in at..values.len() { if use_of(w, values.<i>).leaves { return true } }
+    false
+}
+
+fn guard(w ^Writer, ty usize, address str) usize {
+    w^.code.guards += 1
+    free_later(w, ty, address)
+    w^.code.cleanups.len()
+}
+
+fn release(w ^Writer, guards usize<>) {
+    w^.code.guards -= guards.len()
+    for guard in guards { w^.code.cleanups.<guard - 1>.is_active = false }
+}
+
+fn pushed(w ^Writer, ty usize, values usize<>) str {
+    let vector = w.reserve(ty)
+    clear(w, ty, vector)
+    let guard = guard(w, ty, vector)
+    for value in values { push(w, w.element_of(ty), expr(w, value), vector) }
+    release(w, <guard>)
+    load(w, ty, vector)
+}
+
 fn fields_into(w ^Writer, owner str, fields FieldValue<>, memory str) {
-    for next in fields {
-        let field = field_address(w, owner, memory, next.field)
-        expr_into(w, next.value, field)
+    let values usize<> = <>
+    for next in fields { values.push(next.value) }
+    let guards usize<> = <>
+    for i in 0..fields.len() {
+        let field = field_address(w, owner, memory, fields.<i>.field)
+        expr_into(w, values.<i>, field)
+        let ty = ty_of(w, values.<i>)
+        if w.owns(ty) and leaves_after(w, values, i + 1) { guards.push(guard(w, ty, field)) }
     }
+    release(w, guards)
 }
 
 fn items_into(w ^Writer, element usize, values usize<>, items str) {
+    let guards usize<> = <>
     for i in 0..values.len() {
         let item = item_address(w, element, items, i.to_str())
         expr_into(w, values.<i>, item)
+        if w.owns(element) and leaves_after(w, values, i + 1) {
+            guards.push(guard(w, element, item))
+        }
     }
+    release(w, guards)
 }
 
 fn operand(w ^Writer, at usize) Operand { Operand { ty_of(w, at), expr(w, at) } }
@@ -479,7 +616,9 @@ fn short_circuit(w ^Writer, is_and bool, left usize, right usize) str {
     let after = w.new_block()
     if is_and { w.branch(left, more, after) } else { w.branch(left, after, more) }
     w.begin(more)
+    let depth = w^.code.cleanups.len()
     let right = expr(w, right)
+    close(w, depth)
     let incoming = <Incoming { if is_and { "false" } else { "true" }, before }>
     if w^.code.block != "" { incoming.push(Incoming { right, w^.code.block.copy() }) }
     w.jump(after)
@@ -508,7 +647,27 @@ fn assign(
         }
     }
     let address = address(w, place)
+    if not w.drops(ty) {
+        drop_at(w, ty, address)
+        store(w, ty, stored, address)
+        return stored
+    }
+    match use_of(w, target).mark {
+        Maybe::some(at) -> {
+            let mark = w^.program.marks.<at>.copy()
+            if has_moved_part(w, mark.root, mark.path) {
+                drop_left(w, mark.root, mark.path, ty, address)
+                store(w, ty, stored, address)
+                renew(w, mark.root, mark.path)
+                return stored
+            }
+        },
+        Maybe::none -> { }
+    }
+    let old = w.reserve(ty)
+    copy_from(w, ty, address, old)
     store(w, ty, stored, address)
+    drop_at(w, ty, old)
     stored
 }
 
@@ -553,6 +712,7 @@ fn place(w ^Writer, at usize) Place {
             place
         },
         _ -> {
+            if use_of(w, at).is_temporary { return at_root(temporary(w, at)) }
             let memory = w.reserve(ty_of(w, at))
             expr_into(w, at, memory)
             at_root(memory)
@@ -629,12 +789,19 @@ fn call(
 
     let values str<> = <>
     if memory != "" { values.push("ptr " .. memory) }
-    for argument in arguments {
-        let value = expr(w, argument)
-        let ty = ty_of(w, argument)
+    let guards usize<> = <>
+    for i in 0..arguments.len() {
+        let value = expr(w, arguments.<i>)
+        let ty = ty_of(w, arguments.<i>)
+        if called_function.signature.kept.<i> and leaves_after(w, arguments, i + 1) {
+            let kept = w.reserve(ty)
+            store(w, ty, value, kept)
+            guards.push(guard(w, ty, kept))
+        }
         let extended = if is_external { extension(ty) } else { "" }
         values.push(w.passed_type(ty) .. extended .. " " .. value)
     }
+    release(w, guards)
     let start = if is_external { "call" .. space_first(extension(result)) } else { "call " }
     if not is_external {
         if takes_location(called_function) { values.push(w.location(position)) }
@@ -770,7 +937,7 @@ fn text_from_bytes(w ^Writer, position Position, receiver usize) str {
 
 fn copied(w ^Writer, at usize) str {
     let ty = ty_of(w, at)
-    if not w.holds_vector(ty) { return expr(w, at) }
+    if not w.owns(ty) { return expr(w, at) }
     let copy = w.reserve(ty)
     copy_into(w, at, copy)
     load(w, ty, copy)
@@ -779,7 +946,7 @@ fn copied(w ^Writer, at usize) str {
 fn copy_into(w ^Writer, at usize, memory str) {
     let ty = ty_of(w, at)
     expr_into(w, at, memory)
-    if not w.holds_vector(ty) { return }
+    if not w.owns(ty) { return }
     let name = copier(w, ty)
     let location = w.location(position_of(w, at))
     w.emit("call void " .. name .. "(ptr " .. memory .. ", " .. location .. ")")
@@ -790,11 +957,11 @@ fn text_of(w ^Writer, at usize) str {
     let ty = w.type_text(from)
     let value = expr(w, at)
     if from == BOOL {
-        let yes = w.text("true")
-        let no = w.text("false")
+        let yes = w.constant(Constant::text("true"))
+        let no = w.constant(Constant::text("false"))
         return w.result(
-            "select i1 " .. value .. ", " .. TEXT_TYPE .. " { ptr " .. yes .. ", i64 4 }, " ..
-            TEXT_TYPE .. " { ptr " .. no .. ", i64 5 }"
+            "select i1 " .. value .. ", " .. TEXT_TYPE .. " " .. yes .. ", " .. TEXT_TYPE ..
+            " " .. no
         )
     }
     let wanted = if from == F64 { "double" } else if from == CHAR { "i32" } else { "i64" }
@@ -819,11 +986,39 @@ fn text_of(w ^Writer, at usize) str {
 }
 
 fn statement(w ^Writer, statement Statement) {
+    let depth = w^.code.cleanups.len()
+    run_statement(w, statement)
+    close(w, depth)
+    match statement.kind {
+        StatementKind::declare { local, value } -> {
+            start_root(w, local)
+            free_root(w, w^.program.locals.<local>, local_name(local), local)
+            match value {
+                Maybe::some(_) -> { },
+                Maybe::none -> leave_empty(w, local)
+            }
+        },
+        _ -> { }
+    }
+}
+
+fn leave_empty(w ^Writer, local usize) {
+    for at in 0..w^.program.marks.len() {
+        if w^.program.marks.<at>.root == local and w^.program.marks.<at>.path == "" {
+            set_flag(w, flag_of(at), true)
+        }
+    }
+}
+
+fn run_statement(w ^Writer, statement Statement) {
     match statement.kind {
         StatementKind::declare { local, value } -> {
             w.reserve_local(local)
             match value {
-                Maybe::none -> { },
+                Maybe::none -> {
+                    let ty = w^.program.locals.<local>
+                    if w.owns(ty) and not w.drops(ty) { clear(w, ty, local_name(local)) }
+                },
                 Maybe::some(at) -> if w^.code.loops.len() == 0 {
                     expr_into(w, at, local_name(local))
                 } else {
@@ -845,7 +1040,9 @@ fn statement(w ^Writer, statement Statement) {
             let exit = w.new_block()
             w.jump(next)
             w.begin(next)
+            let depth = w^.code.cleanups.len()
             let condition = expr(w, condition)
+            close(w, depth)
             w.branch(condition, inside, exit)
             w.begin(inside)
             loop_body(w, id, next, exit, body)
@@ -855,11 +1052,30 @@ fn statement(w ^Writer, statement Statement) {
         StatementKind::each { id, variable, items, body } ->
             each(w, id, variable, items, body),
         StatementKind::leave(value) -> match value {
-            Maybe::none -> w.end("ret void"),
-            Maybe::some(value) -> return_value(w, value)
+            Maybe::none -> {
+                free_down_to(w, 0)
+                w.end("ret void")
+            },
+            Maybe::some(value) -> if w^.code.guards > 0 and w.is_in_memory(ty_of(w, value)) {
+                let result = w.reserve(ty_of(w, value))
+                expr_into(w, value, result)
+                free_down_to(w, 0)
+                store(w, ty_of(w, value), result, RESULT)
+                w.end("ret void")
+            } else {
+                return_value(w, value)
+            }
         },
-        StatementKind::stop(id) -> w.jump(blocks_of(w, id).exit),
-        StatementKind::next(id) -> w.jump(blocks_of(w, id).next)
+        StatementKind::stop(id) -> {
+            let blocks = blocks_of(w, id)
+            free_down_to(w, blocks.depth)
+            w.jump(blocks.exit)
+        },
+        StatementKind::next(id) -> {
+            let blocks = blocks_of(w, id)
+            free_down_to(w, blocks.depth)
+            w.jump(blocks.next)
+        }
     }
 }
 
@@ -870,7 +1086,7 @@ fn blocks_of(w ^const Writer, id usize) LoopBlocks {
 }
 
 fn loop_body(w ^Writer, id usize, next str, exit str, body usize) {
-    w^.code.loops.push(LoopBlocks { id, next.copy(), exit.copy() })
+    w^.code.loops.push(LoopBlocks { id, w^.code.cleanups.len(), next.copy(), exit.copy() })
     _ = expr(w, body)
     _ = w^.code.loops.pop()
     w.jump(next)
@@ -972,10 +1188,11 @@ fn if_expression(
     let join = Join { after = w.new_block(), memory = memory.copy(), incoming = <> }
     w.branch(condition, yes, no)
     w.begin(yes)
-    arm(w, then, &join)
+    let depth = w^.code.cleanups.len()
+    arm(w, then, &join, depth)
     w.begin(no)
     match otherwise {
-        Maybe::some(otherwise) -> arm(w, otherwise, &join),
+        Maybe::some(otherwise) -> arm(w, otherwise, &join, depth),
         Maybe::none -> {
             join.incoming.push(Incoming { "", no })
             w.jump(join.after)
@@ -988,9 +1205,17 @@ fn match_expression(w ^Writer, ty usize, value usize, arms Arm<>, memory str) st
     let from = ty_of(w, value)
     let is_enum = w.is_in_memory(from)
     let base = ""
+    let flag = ""
     let switched = if is_enum {
         let place = place(w, value)
         base = address(w, place)
+        for arm in arms { if hands_on(w, arm) { flag = "%taken" .. value.to_str() } }
+        if flag != "" {
+            w.reserve_as(flag, BOOL)
+            set_flag(w, flag, false)
+            _ = split_off(w, value, place.root)
+            free_unless(w, from, base, flag)
+        }
         w.result("load i64, ptr " .. base)
     } else {
         expr(w, value)
@@ -1002,13 +1227,20 @@ fn match_expression(w ^Writer, ty usize, value usize, arms Arm<>, memory str) st
     switch(w, if is_enum { "i64" } else { w.type_text(from) }, from, switched, arms, blocks)
     for i in 0..arms.len() {
         w.begin(blocks.<i>)
+        let depth = w^.code.cleanups.len()
         if is_enum and arms.<i>.patterns.len() == 1 {
             match arms.<i>.patterns.<0> {
-                Pattern::variant { variant, fields } -> bind(w, from, variant, fields, base),
+                Pattern::variant { variant, fields } -> {
+                    bind(w, from, variant, fields, base)
+                    if hands_on(w, arms.<i>) {
+                        set_flag(w, flag, true)
+                        own_parts(w, from, variant, fields, base)
+                    }
+                },
                 _ -> { }
             }
         }
-        arm(w, arms.<i>.value, &join)
+        arm(w, arms.<i>.value, &join, depth)
     }
     joined_value(w, ty, join)
 }
@@ -1059,13 +1291,57 @@ fn bind(w ^Writer, ty usize, variant usize, fields BoundField<>, base str) {
     let owner = variant_name(w, ty, variant)
     let payload = payload(w, base)
     for bound in fields {
+        let ty = w^.program.locals.<bound.local>
+        if w.owns(ty) {
+            w.emit(
+                local_name(bound.local) .. " = getelementptr inbounds " .. owner .. ", ptr " ..
+                payload .. ", i64 0, i32 " .. bound.field.to_str()
+            )
+            continue
+        }
         w.reserve_local(bound.local)
         let from = field_address(w, owner, payload, bound.field)
-        copy_from(w, w^.program.locals.<bound.local>, from, local_name(bound.local))
+        copy_from(w, ty, from, local_name(bound.local))
     }
 }
 
-fn arm(w ^Writer, at usize, join ^Join) {
+fn hands_on(w ^const Writer, arm Arm) bool {
+    for pattern in arm.patterns {
+        match pattern {
+            Pattern::variant { _, fields } -> {
+                for bound in fields { if has_moved_part(w, bound.local, "") { return true } }
+            },
+            _ -> { }
+        }
+    }
+    false
+}
+
+fn own_parts(w ^Writer, ty usize, variant usize, fields BoundField<>, base str) {
+    let part = match w^.program.types.kinds.<ty> {
+        Type::enumeration(item) -> w.part_of(item, variant),
+        _ -> 0
+    }
+    let owner = variant_name(w, ty, variant)
+    let payload = payload(w, base)
+    let at = w^.program.parts.<part>.fields.len()
+    while at > 0 {
+        at -= 1
+        let ty = w^.program.parts.<part>.fields.<at>.ty
+        if not w.owns(ty) { continue }
+        let root = Maybe::none
+        for bound in fields { if bound.field == at { root = Maybe::some(bound.local) } }
+        match root {
+            Maybe::some(local) -> {
+                start_root(w, local)
+                free_root(w, ty, local_name(local), local)
+            },
+            Maybe::none -> free_later(w, ty, field_address(w, owner, payload, at))
+        }
+    }
+}
+
+fn arm(w ^Writer, at usize, join ^Join, depth usize) {
     let is_never = ty_of(w, at) == NEVER
     let value = if join^.memory != "" and not is_never {
         expr_into(w, at, join^.memory)
@@ -1073,6 +1349,7 @@ fn arm(w ^Writer, at usize, join ^Join) {
     } else {
         expr(w, at)
     }
+    close(w, depth)
     if is_never {
         w.end("unreachable")
     } else if w^.code.block != "" {

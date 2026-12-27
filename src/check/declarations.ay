@@ -71,7 +71,8 @@ pub struct Declarations {
     items ItemPlace<>,
     functions FunctionPlace<>,
     scopes FileScope<>,
-    members Scope<>
+    members Scope<>,
+    drops Maybe<>
 }
 
 apply Errors {
@@ -153,7 +154,7 @@ fn declared_twice(name Name) str { "`" .. name.text .. "` is already declared" }
 apply Declarations {
     fn collect(units own Unit<>, errors ^Errors) Declarations {
         let d = Declarations {
-            units = units, items = <>, functions = <>, scopes = <>, members = <>
+            units = units, items = <>, functions = <>, scopes = <>, members = <>, drops = <>
         }
         d.number_items()
         let modules = Map::new()
@@ -176,6 +177,7 @@ apply Declarations {
             first += d.units.<unit>.items.len()
         }
         for at in 0..d.items.len() { d.collect_members(at, errors) }
+        for _ in d.items { d.drops.push(Maybe::none) }
         for at in 0..d.items.len() { d.collect_methods(at, errors) }
         for unit in 0..d.units.len() { d.import(unit, errors) }
         d.reject_cycles(errors)
@@ -276,6 +278,23 @@ apply Declarations {
         tests
     }
 
+    fn is_drop(self ^const Declarations, function usize) bool {
+        for drop in self^.drops {
+            match drop {
+                Maybe::some(at) -> if at == function { return true },
+                Maybe::none -> { }
+            }
+        }
+        false
+    }
+
+    fn has_drop(self ^const Declarations, item usize) bool {
+        match self^.drops.<item> {
+            Maybe::some(_) -> true,
+            Maybe::none -> false
+        }
+    }
+
     fn prints(self ^const Declarations, function usize) bool {
         let place = self^.functions.<function>
         if self.unit_of(place.item) + 1 != self^.units.len() { return false }
@@ -351,7 +370,9 @@ apply Declarations {
                 let members = self^.members.<owner>.copy()
                 for i in 0..functions.len() {
                     let name = functions.<i>.function.signature.name.copy()
-                    let entity = Entity::function(self^.items.<at>.first_function + i)
+                    let function = self^.items.<at>.first_function + i
+                    let entity = Entity::function(function)
+                    if name.text == "drop" { self^.drops.<owner> = Maybe::some(function) }
                     members.insert_once(name, entity, unit, errors)
                     check_visibility(functions.<i>.visibility, parent, name, unit, errors)
                 }

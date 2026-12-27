@@ -18,6 +18,19 @@ pub enum Constant {
     text(str)
 }
 
+pub struct ValueUse {
+    is_moved bool,
+    is_temporary bool,
+    leaves bool,
+    mark Maybe
+}
+
+pub struct Mark {
+    root usize,
+    path str,
+    is_moved bool
+}
+
 pub struct Program {
     types Types,
     exprs Expr<>,
@@ -25,7 +38,11 @@ pub struct Program {
     globals Global<>,
     parts Part<>,
     first_parts usize<>,
-    locals usize<>
+    locals usize<>,
+    uses ValueUse<>,
+    marks Mark<>,
+    owning bool<>,
+    dropping bool<>
 }
 
 pub struct Signature {

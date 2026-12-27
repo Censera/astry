@@ -1,0 +1,136 @@
+use check/types { BOOL, Type }
+use common/map { Maybe }
+use common/text { starts_with }
+use output/memory { drop_at, field_address, load, payload, store }
+use output/writer { Cleanup, Writer }
+
+pub fn free_later(w ^Writer, ty usize, address str) { add(w, ty, address, "", Maybe::none) }
+
+pub fn free_root(w ^Writer, ty usize, address str, root usize) {
+    add(w, ty, address, "", Maybe::some(root))
+}
+
+pub fn free_unless(w ^Writer, ty usize, address str, flag str) {
+    add(w, ty, address, flag, Maybe::none)
+}
+
+fn add(w ^Writer, ty usize, address str, flag str, root Maybe) {
+    if not w.owns(ty) { return }
+    w^.code.cleanups.push(Cleanup {
+        address = address.copy(), ty = ty, flag = flag.copy(), root = root, is_active = true
+    })
+}
+
+pub fn free_down_to(w ^Writer, depth usize) {
+    let at = w^.code.cleanups.len()
+    while at > depth {
+        at -= 1
+        let next = w^.code.cleanups.<at>.copy()
+        if not next.is_active or w^.code.block == "" { continue }
+        let after = if next.flag == "" { "" } else { skip_if(w, next.flag) }
+        match next.root {
+            Maybe::some(root) -> drop_left(w, root, "", next.ty, next.address),
+            Maybe::none -> drop_at(w, next.ty, next.address)
+        }
+        go_on(w, after)
+    }
+}
+
+pub fn close(w ^Writer, depth usize) {
+    free_down_to(w, depth)
+    while w^.code.cleanups.len() > depth { _ = w^.code.cleanups.pop() }
+}
+
+pub fn start_root(w ^Writer, root usize) {
+    for at in 0..w^.program.marks.len() {
+        if not w^.program.marks.<at>.is_moved or w^.program.marks.<at>.root != root { continue }
+        w.reserve_as(flag_of(at), BOOL)
+        set_flag(w, flag_of(at), false)
+    }
+}
+
+pub fn set_flag(w ^Writer, flag str, is_gone bool) { store(w, BOOL, is_gone.to_str(), flag) }
+
+pub fn flag_of(mark usize) str { "%gone" .. mark.to_str() }
+
+pub fn renew(w ^Writer, root usize, path str) {
+    for at in 0..w^.program.marks.len() {
+        if is_moved_part(w, at, root, path) { set_flag(w, flag_of(at), false) }
+    }
+}
+
+pub fn has_moved_part(w ^const Writer, root usize, path str) bool {
+    for at in 0..w^.program.marks.len() { if is_moved_part(w, at, root, path) { return true } }
+    false
+}
+
+fn is_moved_part(w ^const Writer, at usize, root usize, path str) bool {
+    w^.program.marks.<at>.is_moved and w^.program.marks.<at>.root == root and
+        starts_with(w^.program.marks.<at>.path, path)
+}
+
+pub fn drop_left(w ^Writer, root usize, path str, ty usize, address str) {
+    let after = ""
+    let has_parts = false
+    for at in 0..w^.program.marks.len() {
+        if not is_moved_part(w, at, root, path) { continue }
+        if w^.program.marks.<at>.path == path {
+            after = skip_if(w, flag_of(at))
+        } else {
+            has_parts = true
+        }
+    }
+    if has_parts { drop_parts(w, root, path, ty, address) } else { drop_at(w, ty, address) }
+    go_on(w, after)
+}
+
+fn drop_parts(w ^Writer, root usize, path str, ty usize, address str) {
+    match w^.program.types.kinds.<ty> {
+        Type::structure(item) ->
+            drop_fields(w, root, path .. ".", w.type_name(item), w.part_of(item, 0), address),
+        Type::enumeration(item) -> {
+            let tag = w.result("load i64, ptr " .. address)
+            let after = w.new_block()
+            for variant in 0..w^.declarations.variants(item).len() {
+                let part = w.part_of(item, variant)
+                if not w.part_owns(part) { continue }
+                let yes = w.new_block()
+                let no = w.new_block()
+                w.branch(w.result("icmp eq i64 " .. tag .. ", " .. variant.to_str()), yes, no)
+                w.begin(yes)
+                let start = path .. "." .. variant.to_str() .. ":"
+                let base = payload(w, address)
+                drop_fields(w, root, start, w.variant_name(item, variant), part, base)
+                w.jump(after)
+                w.begin(no)
+            }
+            w.jump(after)
+            w.begin(after)
+        },
+        _ -> drop_at(w, ty, address)
+    }
+}
+
+fn drop_fields(w ^Writer, root usize, start str, owner str, part usize, base str) {
+    for at in 0..w^.program.parts.<part>.fields.len() {
+        let ty = w^.program.parts.<part>.fields.<at>.ty
+        if not w.owns(ty) { continue }
+        let address = field_address(w, owner, base, at)
+        drop_left(w, root, start .. at.to_str() .. ".", ty, address)
+    }
+}
+
+fn skip_if(w ^Writer, flag str) str {
+    let is_gone = load(w, BOOL, flag)
+    let alive = w.new_block()
+    let after = w.new_block()
+    w.branch(is_gone, after, alive)
+    w.begin(alive)
+    after
+}
+
+fn go_on(w ^Writer, after str) {
+    if after == "" { return }
+    w.jump(after)
+    w.begin(after)
+}

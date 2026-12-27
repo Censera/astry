@@ -4,6 +4,7 @@ use common/text { starts_with }
 pub enum Broken {
     no,
     changed(Position),
+    dropped(Position),
     read(Position),
     handed(Position),
     ended

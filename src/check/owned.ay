@@ -5,13 +5,14 @@ use check/loans {
 }
 use check/names { LocalKind, Names }
 use check/typed {
-    Arm, BoundField, Builtin, ExprKind, FieldValue, Function, Pattern, Program, StatementKind
+    Arm, BoundField, Builtin, ExprKind, FieldValue, Function, Mark, Pattern, Program,
+    Statement, StatementKind, ValueUse
 }
 use check/types { STR, Type }
 use common/diagnostics { Position, Problem }
 use common/map { Maybe }
 use common/text { starts_with }
-use syntax/ast { Compound, ConditionKind }
+use syntax/ast { BinaryOperator, Compound, ConditionKind }
 
 enum Reach {
     held,
@@ -54,9 +55,15 @@ struct Effects {
     calls usize<>
 }
 
+struct Ending {
+    function usize,
+    position Position
+}
+
 struct Round {
     id usize,
     depth usize,
+    endings usize,
     start Position,
     next State,
     exit State
@@ -68,14 +75,17 @@ struct Owners {
     declarations Declarations,
     names Names,
     errors Errors,
-    owning bool<>,
     places Place<>,
     state State,
     rounds Round<>,
     declared usize<>,
     current usize,
     effects Effects<>,
-    is_silent bool
+    is_silent bool,
+    exits usize,
+    endings Ending<>,
+    fixed Maybe<>,
+    starts Position<>
 }
 
 pub fn check_owners(
@@ -83,12 +93,25 @@ pub fn check_owners(
 ) {
     let o = Owners {
         unit = 0, program = program^, declarations = declarations^, names = names^,
-        errors = errors^, owning = <>, places = <>, state = State { true, <>, <> }, rounds = <>,
-        declared = <>, current = 0, effects = <>, is_silent = false
+        errors = errors^, places = <>, state = State { true, <>, <> }, rounds = <>,
+        declared = <>, current = 0, effects = <>, is_silent = false, exits = 0,
+        endings = <>, fixed = <>, starts = <>
     }
-    for _ in o.declarations.items { o.owning.push(false) }
+    for item in 0..o.declarations.items.len() {
+        o.program.owning.push(o.declarations.has_drop(item))
+        o.program.dropping.push(o.declarations.has_drop(item))
+    }
+    for _ in o.program.exprs {
+        o.program.uses.push(ValueUse {
+            is_moved = false, is_temporary = false, leaves = false, mark = Maybe::none
+        })
+    }
     while o.finds_owning() { }
-    for local in 0..o.names.locals.len() { o.places.push(Place { local, "", Reach::held }) }
+    for local in 0..o.names.locals.len() {
+        o.places.push(Place { local, "", Reach::held })
+        o.fixed.push(Maybe::none)
+        o.starts.push(Position { 0, 0 })
+    }
     if o.has_changing_global() {
         for _ in 0..o.program.functions.len() { o.effects.push(Effects { <>, <> }) }
         o.is_silent = true
@@ -351,21 +374,8 @@ apply Owners {
         }
         match loan.broken {
             Broken::no -> { },
-            Broken::changed(at) -> {
-                if self^.errors.has(self^.unit, at) { return }
-                let help = if is_loop {
-                    "to change it in every round, let the loop go over a `.copy()`"
-                } else if is_named {
-                    "change it after the last use of " .. user
-                } else {
-                    "change it on a line of its own"
-                }
-                let message = name .. " cannot change here, " .. user .. " still uses it"
-                self.report_problem(
-                    Problem::new(at, message).with_label("changed here")
-                        .with_note(position, user .. " uses it here").with_help(help)
-                )
-            },
+            Broken::changed(at) -> self.report_changed(name, user, is_loop, position, at, false),
+            Broken::dropped(at) -> self.report_changed(name, user, is_loop, position, at, true),
             Broken::read(at) -> {
                 let message = name .. " cannot be read here, " .. user .. " can still change it"
                 let help = if is_named {
@@ -388,6 +398,28 @@ apply Owners {
                 ).with_label("used here")
             )
         }
+    }
+
+    pri fn report_changed(
+        self ^Owners, name str, user str, is_loop bool, position Position, at Position,
+        is_drop bool
+    ) {
+        if self^.errors.has(self^.unit, at) { return }
+        let help = if is_loop {
+            "to change it in every round, let the loop go over a `.copy()`"
+        } else if starts_with(user, "`") {
+            let what = if is_drop { "end this value" } else { "change it" }
+            what .. " after the last use of " .. user
+        } else if is_drop {
+            "give this value a line of its own, before or after this one"
+        } else {
+            "change it on a line of its own"
+        }
+        let label = if is_drop { "the `drop` of this value changes it" } else { "changed here" }
+        self.report_problem(
+            Problem::new(at, name .. " cannot change here, " .. user .. " still uses it")
+                .with_label(label).with_note(position, user .. " uses it here").with_help(help)
+        )
     }
 
     pri fn is_loop(self ^const Owners, holder usize) bool {
@@ -431,6 +463,14 @@ apply Owners {
 
     pri fn end_scope(self ^Owners, depth usize) {
         for i in depth..self^.declared.len() {
+            let local = self^.declared.<i>
+            let is_lent = match self^.places.<local>.reach {
+                Reach::looped -> true,
+                _ -> false
+            }
+            if not is_lent {
+                self.end_value(self^.program.locals.<local>, self^.starts.<local>)
+            }
             end_loans(&self^.state.loans, self^.declared.<i>)
         }
     }
@@ -442,23 +482,24 @@ apply Owners {
 
     pri fn finds_owning(self ^Owners) bool {
         let has_new = false
-        for item in 0..self^.owning.len() {
-            if self^.owning.<item> or not self.has_owning_part(item) { continue }
-            self^.owning.<item> = true
-            has_new = true
+        for item in 0..self^.program.owning.len() {
+            if not self^.program.owning.<item> and self.has_owning_part(item, false) {
+                self^.program.owning.<item> = true
+                has_new = true
+            }
+            if not self^.program.dropping.<item> and self.has_owning_part(item, true) {
+                self^.program.dropping.<item> = true
+                has_new = true
+            }
         }
         has_new
     }
 
-    pri fn has_owning_part(self ^const Owners, item usize) bool {
-        let end = if item + 1 < self^.program.first_parts.len() {
-            self^.program.first_parts.<item + 1>
-        } else {
-            self^.program.parts.len()
-        }
-        for part in self^.program.first_parts.<item>..end {
+    pri fn has_owning_part(self ^const Owners, item usize, is_drop bool) bool {
+        for part in self.parts_of(item) {
             for field in self^.program.parts.<part>.fields {
-                if self.owns(field.ty) { return true }
+                let is_found = if is_drop { self.drops(field.ty) } else { self.owns(field.ty) }
+                if is_found { return true }
             }
         }
         false
@@ -467,11 +508,123 @@ apply Owners {
     pri fn owns(self ^const Owners, ty usize) bool {
         match self^.program.types.kinds.<ty> {
             Type::vector(_) -> true,
-            Type::structure(item) -> self^.owning.<item>,
-            Type::enumeration(item) -> self^.owning.<item>,
+            Type::structure(item) -> self^.program.owning.<item>,
+            Type::enumeration(item) -> self^.program.owning.<item>,
             Type::array { element, _ } -> self.owns(element),
             _ -> ty == STR
         }
+    }
+
+    pri fn drops(self ^const Owners, ty usize) bool {
+        match self^.program.types.kinds.<ty> {
+            Type::vector(element) -> self.drops(element),
+            Type::structure(item) -> self^.program.dropping.<item>,
+            Type::enumeration(item) -> self^.program.dropping.<item>,
+            Type::array { element, _ } -> self.drops(element),
+            _ -> false
+        }
+    }
+
+    pri fn find_drops(self ^const Owners, ty usize, seen ^usize<>, found ^usize<>) {
+        if not self.drops(ty) { return }
+        for known in seen^ { if known == ty { return } }
+        seen^.push(ty)
+        let item = match self^.program.types.kinds.<ty> {
+            Type::vector(element) -> {
+                self.find_drops(element, seen, found)
+                return
+            },
+            Type::array { element, _ } -> {
+                self.find_drops(element, seen, found)
+                return
+            },
+            Type::structure(item) -> item,
+            Type::enumeration(item) -> item,
+            _ -> { return }
+        }
+        match self^.declarations.drops.<item> {
+            Maybe::some(function) -> found^.push(function),
+            Maybe::none -> { }
+        }
+        for part in self.parts_of(item) {
+            for field in self^.program.parts.<part>.fields {
+                self.find_drops(field.ty, seen, found)
+            }
+        }
+    }
+
+    pri fn parts_of(self ^const Owners, item usize) usize<> {
+        let end = if item + 1 < self^.program.first_parts.len() {
+            self^.program.first_parts.<item + 1>
+        } else {
+            self^.program.parts.len()
+        }
+        let parts usize<> = <>
+        for part in self^.program.first_parts.<item>..end { parts.push(part) }
+        parts
+    }
+
+    pri fn end_value(self ^Owners, ty usize, position Position) {
+        let seen usize<> = <>
+        let found usize<> = <>
+        self.find_drops(ty, &seen, &found)
+        for function in found { self.run_drop(function, position) }
+    }
+
+    pri fn end_later(self ^Owners, ty usize, position Position) {
+        let seen usize<> = <>
+        let found usize<> = <>
+        self.find_drops(ty, &seen, &found)
+        for function in found { self^.endings.push(Ending { function, position }) }
+    }
+
+    pri fn run_endings(self ^Owners, first usize) {
+        for i in first..self^.endings.len() {
+            let ending = self^.endings.<i>
+            self.run_drop(ending.function, ending.position)
+        }
+    }
+
+    pri fn close_endings(self ^Owners, first usize) {
+        self.run_endings(first)
+        while self^.endings.len() > first { _ = self^.endings.pop() }
+    }
+
+    pri fn drop_owner(self ^const Owners, at usize) Maybe {
+        match self^.program.exprs.<at>.kind {
+            ExprKind::local(local) -> self^.fixed.<local>,
+            ExprKind::field { base, _ } -> match self.item_with_drop(self.ty_of(base)) {
+                Maybe::some(item) -> Maybe::some(item),
+                Maybe::none -> self.drop_owner(base)
+            },
+            _ -> Maybe::none
+        }
+    }
+
+    pri fn item_with_drop(self ^const Owners, ty usize) Maybe {
+        let item = match self^.program.types.kinds.<ty> {
+            Type::structure(item) -> item,
+            Type::enumeration(item) -> item,
+            _ -> { return Maybe::none }
+        }
+        if self^.declarations.has_drop(item) { Maybe::some(item) } else { Maybe::none }
+    }
+
+    pri fn mark(self ^Owners, at usize, place Place, is_moved bool) {
+        if not self.drops(self.ty_of(at)) { return }
+        self^.program.uses.<at>.mark = Maybe::some(self.mark_at(place, is_moved))
+    }
+
+    pri fn mark_at(self ^Owners, place Place, is_moved bool) usize {
+        for i in 0..self^.program.marks.len() {
+            let known = self^.program.marks.<i>.root == place.root and
+                self^.program.marks.<i>.path == place.path
+            if not known { continue }
+            if is_moved { self^.program.marks.<i>.is_moved = true }
+            return i
+        }
+        self^.program.marks.push(Mark { place.root, place.path.copy(), is_moved })
+        self^.program.marks.len() - 1
     }
 
     pri fn ty_of(self ^const Owners, at usize) usize { self^.program.exprs.<at>.ty }
@@ -501,10 +654,19 @@ apply Owners {
             }
             if is_late { self.end_kept(function, Reach::ended) }
             self.look(condition.value)
+            self.close_endings(0)
             if is_late { self.end_kept(function, Reach::held) }
         }
         self.take(body)
         self.leave()
+        for i in 0..function.parameters.len() {
+            if function.signature.kept.<i> {
+                self.end_value(
+                    function.signature.parameters.<i>, self^.program.exprs.<body>.position
+                )
+            }
+        }
+        self.close_endings(0)
     }
 
     pri fn end_kept(self ^Owners, function Function, reach Reach) {
@@ -533,7 +695,17 @@ apply Owners {
         )
     }
 
-    pri fn statement(self ^Owners, kind StatementKind) {
+    pri fn statement(self ^Owners, statement Statement) {
+        let endings = self^.endings.len()
+        match statement.kind {
+            StatementKind::declare { local, _ } -> self^.starts.<local> = statement.position,
+            _ -> { }
+        }
+        self.run(statement.kind)
+        self.close_endings(endings)
+    }
+
+    pri fn run(self ^Owners, kind StatementKind) {
         match kind {
             StatementKind::declare { local, value } -> {
                 match value {
@@ -541,7 +713,9 @@ apply Owners {
                         self.take(value)
                         if self.is_pointer(value) { self.point(local, value) }
                     },
-                    Maybe::none -> { }
+                    Maybe::none -> if self.drops(self^.program.locals.<local>) {
+                        _ = self.mark_at(Place { local, "", Reach::held }, true)
+                    }
                 }
                 self.renew(local, "")
                 self^.declared.push(local)
@@ -588,6 +762,7 @@ apply Owners {
                 self^.state.loans = without_holder(self^.state.loans, holder)
             },
             StatementKind::leave(value) -> {
+                self^.exits += 1
                 match value {
                     Maybe::some(value) -> self.take(value),
                     Maybe::none -> { }
@@ -595,14 +770,18 @@ apply Owners {
                 self.leave()
             },
             StatementKind::stop(id) -> {
+                self^.exits += 1
                 let at = self.round(id)
                 self.end_scope(self^.rounds.<at>.depth)
+                self.run_endings(self^.rounds.<at>.endings)
                 self^.rounds.<at>.exit = joined(self^.rounds.<at>.exit.copy(), self^.state)
                 self^.state = nowhere()
             },
             StatementKind::next(id) -> {
+                self^.exits += 1
                 let at = self.round(id)
                 self.end_scope(self^.rounds.<at>.depth)
+                self.run_endings(self^.rounds.<at>.endings)
                 self^.rounds.<at>.next = joined(self^.rounds.<at>.next.copy(), self^.state)
                 self^.state = nowhere()
             }
@@ -619,7 +798,10 @@ apply Owners {
     ) {
         let depth = self^.declared.len()
         self^.rounds.push(
-            Round { id = id, depth = depth, start = start, next = nowhere(), exit = nowhere() }
+            Round {
+                id = id, depth = depth, endings = self^.endings.len(), start = start,
+                next = nowhere(), exit = nowhere()
+            }
         )
         let at = self^.rounds.len() - 1
         loop {
@@ -636,7 +818,11 @@ apply Owners {
         let start = self^.rounds.<self^.rounds.len() - 1>.start
         self.follow(self.first_expr() + body, start)
         match condition {
-            Maybe::some(condition) -> self.look(condition),
+            Maybe::some(condition) -> {
+                let endings = self^.endings.len()
+                self.look(condition)
+                self.close_endings(endings)
+            },
             Maybe::none -> { }
         }
         let before = self^.state.copy()
@@ -668,7 +854,7 @@ apply Owners {
             self.look(at)
             return
         }
-        self.visit(at)
+        if self.is_place(at) { self.visit(at) } else { self.walk(at) }
         match self^.program.exprs.<at>.kind {
             ExprKind::assign { _, _, _, _ } -> self.report(
                 self^.program.exprs.<at>.position,
@@ -679,10 +865,33 @@ apply Owners {
         if not self.is_place(at) { return }
         let place = self.place(at)
         let position = self^.program.exprs.<at>.position
+        match self.drop_owner(at) {
+            Maybe::some(item) -> {
+                let owner = self^.declarations.type_name(item)
+                self.report_problem(
+                    Problem::new(
+                        position,
+                        "`" .. owner .. "` has a `drop`, so its parts cannot be handed on"
+                    ).with_label("handed on here").with_help("to hand it on, write `.copy()`")
+                )
+                return
+            },
+            Maybe::none -> { }
+        }
         let name = self.name_of(place.root)
         match place.reach {
-            Reach::unnamed | Reach::ended -> { return },
+            Reach::ended -> { return },
+            Reach::unnamed -> {
+                if not self.is_in_temporary(at) { return }
+                if self.is_item(at) and self.drops(self.ty_of(at)) {
+                    self.report(position, "this belongs to the vector or array it is in")
+                }
+                self^.program.uses.<at>.is_moved = true
+                return
+            },
             Reach::held | Reach::pointed -> {
+                self^.program.uses.<at>.is_moved = true
+                self.mark(at, place, true)
                 if not self.is_gone(place) and self^.state.is_reached {
                     self^.state.gone.push(Gone { place.root, place.path.copy(), position })
                 }
@@ -709,6 +918,25 @@ apply Owners {
         self.report_problem(
             Problem::new(position, message).with_label("handed on here").with_help(help)
         )
+    }
+
+    pri fn is_item(self ^const Owners, at usize) bool {
+        match self^.program.exprs.<at>.kind {
+            ExprKind::field { base, _ } -> self.is_item(base),
+            ExprKind::array_index { _, _ } | ExprKind::vector_index { _, _ } -> true,
+            _ -> false
+        }
+    }
+
+    pri fn is_in_temporary(self ^const Owners, at usize) bool {
+        match self^.program.exprs.<at>.kind {
+            ExprKind::local(_) | ExprKind::global(_) -> false,
+            ExprKind::field { base, _ } -> self.is_in_temporary(base),
+            ExprKind::dereference(base) -> self.is_in_temporary(base),
+            ExprKind::array_index { base, _ } -> self.is_in_temporary(base),
+            ExprKind::vector_index { base, _ } -> self.is_in_temporary(base),
+            _ -> true
+        }
     }
 
     pri fn give(self ^Owners, whole usize, value usize) {
@@ -858,6 +1086,23 @@ apply Owners {
             self.read(at)
             return
         }
+        self^.program.uses.<at>.is_temporary = match self^.program.exprs.<at>.kind {
+            ExprKind::constant(_) | ExprKind::assign { _, _, _, _ } -> false,
+            _ -> self.owns(self.ty_of(at))
+        }
+        self.walk(at)
+        if self^.program.uses.<at>.is_temporary {
+            self.end_later(self.ty_of(at), self^.program.exprs.<at>.position)
+        }
+    }
+
+    pri fn walk(self ^Owners, at usize) {
+        let before = self^.exits
+        self.walk_parts(at)
+        if self^.exits > before { self^.program.uses.<at>.leaves = true }
+    }
+
+    pri fn walk_parts(self ^Owners, at usize) {
         match self^.program.exprs.<at>.kind.copy() {
             ExprKind::structure(fields) -> self.fields(fields),
             ExprKind::variant { _, fields } -> self.fields(fields),
@@ -914,31 +1159,38 @@ apply Owners {
             },
             ExprKind::block { statements, value } -> {
                 let depth = self^.declared.len()
-                for statement in statements { self.statement(statement.kind) }
+                let endings = self^.endings.len()
+                for statement in statements { self.statement(statement) }
                 match value {
                     Maybe::some(value) -> self.give(at, value),
                     Maybe::none -> { }
                 }
+                self.close_endings(endings)
                 self.close(depth)
             },
             ExprKind::condition { condition, then, otherwise } -> {
                 self.look(condition)
+                let endings = self^.endings.len()
                 let before = self^.state.copy()
                 self.give(at, then)
+                self.close_endings(endings)
                 let after_then = self^.state
                 self^.state = before
                 match otherwise {
                     Maybe::some(otherwise) -> self.give(at, otherwise),
                     Maybe::none -> { }
                 }
+                self.close_endings(endings)
                 self^.state = joined(after_then, self^.state)
             },
             ExprKind::choice { value, arms } -> self.choice(at, value, arms),
-            ExprKind::binary { _, _, left, right } -> {
+            ExprKind::binary { operator, _, left, right } -> {
                 self.look(left)
                 let skipped = self^.state.copy()
                 self.hold_value(left)
+                let endings = self^.endings.len()
                 self.look(right)
+                if skips(operator) { self.close_endings(endings) }
                 self.release(left)
                 self^.state = joined(skipped, self^.state)
             },
@@ -973,20 +1225,27 @@ apply Owners {
                 _ -> { }
             }
         }
+        let position = self^.program.exprs.<at>.position
+        self.affect(function, position, self.first_expr() + at, Broken::changed(position))
+    }
+
+    pri fn run_drop(self ^Owners, function usize, position Position) {
+        self.affect(function, position, self.first_global(), Broken::dropped(position))
+    }
+
+    pri fn affect(self ^Owners, function usize, position Position, holder usize, changed Broken) {
         if self^.is_silent {
             self^.effects.<self^.current>.calls.push(function)
         } else if self^.effects.len() > 0 {
-            let position = self^.program.exprs.<at>.position
-            let none = self.first_expr() + at
             for next in self^.effects.<function>.uses.copy() {
                 let root = self.first_global() + next.global
                 let loans = <Loan { 0, root, "", false, false, Broken::no }>
                 let broken = if next.writes {
-                    Broken::changed(position)
+                    changed.copy()
                 } else {
                     Broken::read(position)
                 }
-                self.touch(loans, none, next.writes, broken)
+                self.touch(loans, holder, next.writes, broken)
             }
         }
     }
@@ -1012,6 +1271,10 @@ apply Owners {
 
     pri fn can_repeat(self ^const Owners, at usize) bool {
         if not self.owns(self.ty_of(at)) { return true }
+        match self.item_with_drop(self.ty_of(at)) {
+            Maybe::some(_) -> { return false },
+            Maybe::none -> { }
+        }
         match self^.program.exprs.<at>.kind {
             ExprKind::constant(_) -> true,
             ExprKind::vector(values) -> values.len() == 0,
@@ -1056,6 +1319,8 @@ apply Owners {
         self.take(value)
         let place = self.place(at)
         let position = self^.program.exprs.<at>.position
+        self.mark(at, place, false)
+        self.end_value(self.ty_of(at), position)
         if self.is_pointer(at) {
             for gone in self^.state.gone.copy() {
                 if gone.root == place.root and self^.state.is_reached {
@@ -1081,6 +1346,7 @@ apply Owners {
         for arm in arms {
             self^.state = before.copy()
             let depth = self^.declared.len()
+            let endings = self^.endings.len()
             for pattern in arm.patterns {
                 match pattern {
                     Pattern::variant { variant, fields } -> self.bind(value, variant, fields),
@@ -1088,6 +1354,7 @@ apply Owners {
                 }
             }
             self.give(at, arm.value)
+            self.close_endings(endings)
             self.close(depth)
             after = joined(after, self^.state)
         }
@@ -1096,9 +1363,15 @@ apply Owners {
 
     pri fn bind(self ^Owners, value usize, variant usize, fields BoundField<>) {
         let place = self.place(value)
+        let fixed = match self.item_with_drop(self.ty_of(value)) {
+            Maybe::some(item) -> Maybe::some(item),
+            Maybe::none -> self.drop_owner(value)
+        }
         for field in fields {
             let local = field.local
-            let is_part = self.is_place(value) and self.is_named(place) and
+            self^.fixed.<local> = fixed
+            self^.starts.<local> = self^.program.exprs.<value>.position
+            let is_part = self.is_place(value) and not self.is_in_temporary(value) and
                 self.owns(self^.program.locals.<local>)
             if is_part {
                 let path = place.path .. "." .. variant.to_str() .. ":" ..
@@ -1112,6 +1385,13 @@ apply Owners {
                 self^.declared.push(local)
             }
         }
+    }
+}
+
+fn skips(operator BinaryOperator) bool {
+    match operator {
+        BinaryOperator::logic_and | BinaryOperator::logic_or -> true,
+        _ -> false
     }
 }
 

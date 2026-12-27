@@ -670,6 +670,7 @@ fn call(c ^Checker, position Position, callee usize, written usize<>) usize {
     if c^.declarations.is_test(function) {
         return c.fail(position, "`" .. path.text() .. "` is a test, only `astry test` runs it")
     }
+    if c^.declarations.is_drop(function) { return c.fail(position, called_drop(path.text())) }
     let signature = signature(c, function)
     if signature.result == FAILED { return FAILED }
     if written.len() > 0 and c^.declarations.prints(function) {
@@ -798,6 +799,16 @@ fn method_call(
         function = Builtin::vector_length
         result = USIZE
     } else if text == "copy" and ty >= STR {
+        match dropping(c, ty, <>) {
+            Maybe::some(item) -> {
+                return c.fail(
+                    name.position,
+                    "`" .. c^.declarations.type_name(item) ..
+                    "` has a `drop`, so it is copied only with a `copy` of its own"
+                )
+            },
+            Maybe::none -> { }
+        }
         function = Builtin::copy
     } else if ty == STR and text == "len" {
         function = Builtin::text_length
@@ -839,6 +850,10 @@ fn method_call(
     builtin(c, position, function, result, all)
 }
 
+fn called_drop(name str) str {
+    "`" .. name .. "` runs by itself when the value ends, it cannot be called"
+}
+
 fn own_method(
     c ^Checker, position Position, owner usize, place usize, name Name, values usize<>
 ) usize {
@@ -855,6 +870,7 @@ fn own_method(
             }
         }
     }
+    if c^.declarations.is_drop(function) { return c.fail(name.position, called_drop(name.text)) }
     if not c^.declarations.signature(function).has_receiver {
         return c.fail(
             name.position,
@@ -1722,16 +1738,54 @@ fn resolve_signature(c ^Checker, written ast::Signature) Signature {
     Signature { true, parameters, kept, result }
 }
 
+fn dropping(c ^Checker, ty usize, open usize<>) Maybe {
+    let item = match c^.types.kinds.<ty> {
+        Type::vector(element) -> { return dropping(c, element, open) },
+        Type::array { element, _ } -> { return dropping(c, element, open) },
+        Type::structure(item) -> item,
+        Type::enumeration(item) -> item,
+        _ -> { return Maybe::none }
+    }
+    if c^.declarations.has_drop(item) { return Maybe::some(item) }
+    if is_open_type(open, item) { return Maybe::none }
+    let inner = open.copy()
+    inner.push(item)
+    for part in parts_of(c, item) {
+        for field in part.fields {
+            match dropping(c, field.ty, inner) {
+                Maybe::some(found) -> { return Maybe::some(found) },
+                Maybe::none -> { }
+            }
+        }
+    }
+    Maybe::none
+}
+
+fn parts_of(c ^Checker, item usize) Part<> {
+    match c^.declarations.kind(item) {
+        ast::ItemKind::enumeration { _, variants } -> {
+            let parts Part<> = <>
+            for variant in 0..variants.len() {
+                parts.push(fields(c, item, Maybe::some(variant)))
+            }
+            parts
+        },
+        _ -> <fields(c, item, Maybe::none)>
+    }
+}
+
 pub fn owns(c ^Checker, ty usize, open usize<>) bool {
     match c^.types.kinds.<ty> {
         Type::vector(_) -> true,
         Type::array { element, _ } -> owns(c, element, open),
-        Type::structure(owner) -> not is_open_type(open, owner) and {
+        Type::structure(owner) -> c^.declarations.has_drop(owner) or
+            not is_open_type(open, owner) and {
             let inner = open.copy()
             inner.push(owner)
             part_owns(c, fields(c, owner, Maybe::none), inner)
         },
         Type::enumeration(owner) -> {
+            if c^.declarations.has_drop(owner) { return true }
             if is_open_type(open, owner) { return false }
             let inner = open.copy()
             inner.push(owner)

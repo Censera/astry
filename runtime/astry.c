@@ -110,6 +110,16 @@ void *astry_rt_allocate(uint64_t count, uint64_t size) {
     return memory;
 }
 
+void astry_rt_free(void *memory) {
+    free(memory);
+}
+
+void astry_rt_free_text(Text *text) {
+    if (((uintptr_t)text->bytes & 1) == 0) {
+        free((void *)text->bytes);
+    }
+}
+
 static void move_items(Vector *vector, uint64_t size, uint64_t capacity) {
     char *items = astry_rt_allocate(capacity, size);
     if (vector->length > 0) {
@@ -120,7 +130,9 @@ static void move_items(Vector *vector, uint64_t size, uint64_t capacity) {
 }
 
 void astry_rt_grow(Vector *vector, uint64_t size) {
+    char *full = vector->items;
     move_items(vector, size, vector->capacity > 0 ? vector->capacity * 2 : 4);
+    free(full);
 }
 
 void astry_rt_copy_items(Vector *vector, uint64_t size) {
@@ -129,7 +141,9 @@ void astry_rt_copy_items(Vector *vector, uint64_t size) {
 
 void astry_rt_bytes(Vector *out, const char *bytes, uint64_t length) {
     out->items = astry_rt_allocate(length, 1);
-    memcpy(out->items, bytes, length);
+    if (length > 0) {
+        memcpy(out->items, bytes, length);
+    }
     out->length = length;
     out->capacity = length;
 }
@@ -169,6 +183,12 @@ static void copy_text(Text *out, const char *bytes, size_t length) {
     }
     out->bytes = copy;
     out->length = length;
+}
+
+void astry_rt_copy_text(Text *text) {
+    if (((uintptr_t)text->bytes & 1) == 0) {
+        copy_text(text, text->bytes, text->length);
+    }
 }
 
 void astry_rt_join(Text *out, const Text *parts, uint64_t count) {
@@ -234,14 +254,14 @@ void astry_rt_read_file(ReadResult *out, const char *path, uint64_t path_length)
     while ((got = fread(bytes.items + bytes.length, 1, bytes.capacity - bytes.length, file)) > 0) {
         bytes.length += got;
         if (bytes.length == bytes.capacity) {
-            char *full = bytes.items;
             astry_rt_grow(&bytes, 1);
-            free(full);
         }
     }
     if (ferror(file) == 0) {
         out->variant = 0;
         out->bytes = bytes;
+    } else {
+        free(bytes.items);
     }
     fclose(file);
 }
@@ -294,8 +314,7 @@ void astry_rt_arguments(Vector *out) {
             fprintf(stderr, "error: argument %llu is not valid UTF-8\n", (unsigned long long)i + 1);
             _Exit(101);
         }
-        texts[i].bytes = word;
-        texts[i].length = strlen(word);
+        copy_text(&texts[i], word, strlen(word));
     }
     out->items = (char *)texts;
     out->length = count;
