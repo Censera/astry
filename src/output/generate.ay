@@ -4,12 +4,12 @@ use check/typed {
     Pattern, Program, Statement, StatementKind, ValueUse
 }
 use check/types {
-    BOOL, CHAR, F64, I32, NEVER, NOTHING, STR, Type, U8, USIZE, is_signed
+    BOOL, CHAR, I32, NEVER, NOTHING, STR, Type, U8, USIZE, builtin_name, is_float, is_signed
 }
 use common/diagnostics { Position }
 use common/map { Maybe }
 use common/text { joined }
-use output/arithmetic { Operand, binary, cast, rounded, same_text, unary, wide_index }
+use output/arithmetic { Operand, binary, cast, narrow, rounded, same_text, unary, wide_index }
 use output/cleanup {
     close, drop_left, flag_of, free_down_to, free_later, free_root, free_unless, has_moved_part,
     renew, set_flag, start_root
@@ -1029,10 +1029,11 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
             let to = expr(w, arguments.<1>)
             distance(w, raw_target(w, ty_of(w, receiver)), from, to, position)
         },
-        Builtin::truncate -> rounded(w, "trunc", expr(w, receiver)),
-        Builtin::floor -> rounded(w, "floor", expr(w, receiver)),
-        Builtin::ceil -> rounded(w, "ceil", expr(w, receiver)),
-        Builtin::round -> rounded(w, "round", expr(w, receiver))
+        Builtin::truncate -> rounded(w, "trunc", ty_of(w, receiver), expr(w, receiver)),
+        Builtin::floor -> rounded(w, "floor", ty_of(w, receiver), expr(w, receiver)),
+        Builtin::ceil -> rounded(w, "ceil", ty_of(w, receiver), expr(w, receiver)),
+        Builtin::round -> rounded(w, "round", ty_of(w, receiver), expr(w, receiver)),
+        Builtin::narrow -> narrow(w, position, expr(w, receiver))
     }
 }
 
@@ -1128,9 +1129,9 @@ fn written_text(w ^Writer, at usize, buffer str, work str) str {
             " " .. no
         )
     }
-    let wanted = if from == F64 { "double" } else if from == CHAR { "i32" } else { "i64" }
-    let kind = if from == F64 {
-        "f64"
+    let wanted = if is_float(from) { ty.copy() } else if from == CHAR { "i32" } else { "i64" }
+    let kind = if is_float(from) {
+        builtin_name(from)
     } else if from == CHAR {
         "char"
     } else if is_signed(from) {

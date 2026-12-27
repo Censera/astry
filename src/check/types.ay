@@ -13,15 +13,16 @@ pub const U16 usize = 9
 pub const U32 usize = 10
 pub const U64 usize = 11
 pub const USIZE usize = 12
-pub const F64 usize = 13
-pub const BOOL usize = 14
-pub const CHAR usize = 15
-pub const STR usize = 16
-pub const STRING usize = 17
+pub const F32 usize = 13
+pub const F64 usize = 14
+pub const BOOL usize = 15
+pub const CHAR usize = 16
+pub const STR usize = 17
+pub const STRING usize = 18
 
-const BUILTINS str[15] = [
-    "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f64", "bool",
-    "char", "str", "String"
+const BUILTINS str[16] = [
+    "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f32", "f64",
+    "bool", "char", "str", "String"
 ]
 
 pub enum Type {
@@ -90,7 +91,7 @@ apply Types {
 }
 
 pub fn builtin_named(name str) Maybe {
-    for i in 0..15 {
+    for i in 0..16 {
         if BUILTINS[i] == name { return Maybe::some(I8 + i as usize) }
     }
     Maybe::none
@@ -102,6 +103,8 @@ pub fn is_builtin(ty usize) bool { ty >= I8 and ty <= STR }
 
 pub fn is_integer(ty usize) bool { ty >= I8 and ty <= USIZE }
 
+pub fn is_float(ty usize) bool { ty == F32 or ty == F64 }
+
 pub fn is_signed(ty usize) bool { ty >= I8 and ty <= ISIZE }
 
 pub fn bits(ty usize) u32 {
@@ -109,7 +112,7 @@ pub fn bits(ty usize) u32 {
         8
     } else if ty == I16 or ty == U16 {
         16
-    } else if ty == I32 or ty == U32 {
+    } else if ty == I32 or ty == U32 or ty == F32 {
         32
     } else {
         64

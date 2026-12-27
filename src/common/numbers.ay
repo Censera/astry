@@ -1,4 +1,4 @@
-use check/types { bits, is_signed }
+use check/types { F32, bits, is_signed }
 
 pub struct Number {
     negative bool,
@@ -63,10 +63,12 @@ pub fn from_pattern(pattern u64, ty usize) Number {
     }
 }
 
-pub fn is_exact_float(value Number) bool {
+pub fn float_bits(ty usize) u32 { if ty == F32 { 24 } else { 53 } }
+
+pub fn is_exact_float(value Number, ty usize) bool {
     let magnitude = value.magnitude
     while magnitude > 0 and magnitude AND 1 == 0 { magnitude = magnitude SHR 1 }
-    magnitude <= 1 SHL 53
+    magnitude <= 1 SHL float_bits(ty)
 }
 
 pub fn to_float(value Number) f64 {
@@ -141,6 +143,21 @@ pub fn power_of_two(power u32) f64 {
     let value = 1.0
     for _ in 0..power { value *= 2.0 }
     value
+}
+
+pub fn fits_float(value f64, ty usize) bool {
+    let limit = if ty == F32 { 3.4028234663852886e38 } else { 1.7976931348623157e308 }
+    value >= -limit and value <= limit
+}
+
+pub fn nearest(value f64, ty usize) f64 {
+    let size = if value < 0.0 { -value } else { value }
+    if ty != F32 or size == 0.0 or size >= power_of_two(128) { return value }
+    let step = 1.0 / power_of_two(149)
+    while size >= step * power_of_two(24) { step *= 2.0 }
+    let above = step * power_of_two(52)
+    let kept = size + above - above
+    if value < 0.0 { -kept } else { kept }
 }
 
 pub fn float_pattern(value f64) u64 {

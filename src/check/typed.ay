@@ -161,6 +161,7 @@ pub enum Builtin {
     floor,
     ceil,
     round,
+    narrow,
     distance
 }
 

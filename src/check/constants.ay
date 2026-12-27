@@ -1,8 +1,8 @@
 use check/typed { Constant, Overflow }
-use check/types { BOOL, CHAR, F64, builtin_name, is_integer }
+use check/types { BOOL, CHAR, F32, builtin_name, is_float, is_integer }
 use common/numbers {
-    Number, from_pattern, is_exact_float, large_float_text, largest, number, plain_fraction,
-    smallest, to_float, whole
+    Number, fits_float, from_pattern, is_exact_float, large_float_text, largest, nearest,
+    number, plain_fraction, smallest, to_float, whole
 }
 use syntax/ast { BinaryOperator, UnaryOperator }
 
@@ -26,6 +26,12 @@ pub fn cast(value Constant, target usize) Calculated {
         Constant::character(value) -> whole(value as u64),
         Constant::boolean(value) -> whole(value as u64),
         Constant::float(float) -> {
+            if target == F32 and nearest(float, F32) != float {
+                return failed(
+                    "`f32` cannot hold `" .. float.to_str() ..
+                    "` exactly, round it first with `.to_f32()`"
+                )
+            }
             if not is_integer(target) { return Calculated::value(value.copy()) }
             if float.trunc() != float {
                 return failed(
@@ -44,11 +50,13 @@ pub fn cast(value Constant, target usize) Calculated {
         },
         Constant::text(_) -> { return Calculated::value(value.copy()) }
     }
-    if target == F64 {
-        return if is_exact_float(number) {
+    if is_float(target) {
+        return if is_exact_float(number, target) {
             Calculated::value(Constant::float(to_float(number)))
         } else {
-            failed("`f64` cannot hold `" .. number.text() .. "` exactly")
+            failed(
+                "`" .. builtin_name(target) .. "` cannot hold `" .. number.text() .. "` exactly"
+            )
         }
     }
     if target == CHAR {
@@ -109,7 +117,7 @@ pub fn binary(
             Constant::float(b) -> {
                 let known = compared(operator, a == b, a < b, a > b)
                 match known {
-                    Calculated::unknown -> floats(operator, a, b),
+                    Calculated::unknown -> floats(operator, ty, a, b),
                     _ -> known
                 }
             },
@@ -156,7 +164,7 @@ fn booleans(operator BinaryOperator, a bool, b bool) Calculated {
     }
 }
 
-fn floats(operator BinaryOperator, a f64, b f64) Calculated {
+fn floats(operator BinaryOperator, ty usize, a f64, b f64) Calculated {
     let result = wrap {
         match operator {
             BinaryOperator::add -> a + b,
@@ -167,10 +175,16 @@ fn floats(operator BinaryOperator, a f64, b f64) Calculated {
             _ -> { return Calculated::unknown }
         }
     }
-    if result >= -1.7976931348623157e308 and result <= 1.7976931348623157e308 {
-        Calculated::value(Constant::float(result))
+    let kept = nearest(result, ty)
+    if fits_float(kept, ty) { Calculated::value(Constant::float(kept)) } else { does_not_fit(ty) }
+}
+
+pub fn float(value f64, ty usize) Calculated {
+    let kept = nearest(value, ty)
+    if fits_float(kept, ty) {
+        Calculated::value(Constant::float(kept))
     } else {
-        failed("this result does not fit in `f64`")
+        failed("`" .. value.to_str() .. "` does not fit in `" .. builtin_name(ty) .. "`")
     }
 }
 

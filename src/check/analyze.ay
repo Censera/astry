@@ -189,7 +189,7 @@ fn crosses_to_c(c ^Checker, written usize, ty usize) bool {
     _ = c.fail(
         c.written_type(written).position,
         "`" .. c.type_name(ty) ..
-        "` cannot cross to C, only integers, `bool`, `f64`, and pointers to those can"
+        "` cannot cross to C, only integers, `bool`, `f32`, `f64`, and pointers to those can"
     )
     false
 }

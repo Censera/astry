@@ -11,8 +11,8 @@ use check/typed {
     StatementKind
 }
 use check/types {
-    BOOL, CHAR, F64, FAILED, I32, ISIZE, NEVER, NOTHING, STR, STRING, Type, U32, U8, USIZE, bits,
-    builtin_name, is_builtin, is_integer, is_signed
+    BOOL, CHAR, F32, F64, FAILED, I32, ISIZE, NEVER, NOTHING, STR, STRING, Type, U32, U8, USIZE,
+    bits, builtin_name, is_builtin, is_float, is_integer, is_signed
 }
 use common/diagnostics { Position }
 use common/map { Maybe }
@@ -31,6 +31,10 @@ const EQUALITY i32 = 3
 const ORDER i32 = 4
 const LOGIC i32 = 5
 const TEXT i32 = 6
+
+const WHOLE i32 = 0
+const FRACTION i32 = 1
+const TYPED i32 = 2
 
 const BARE i32 = 0
 const TUPLE i32 = 1
@@ -102,17 +106,20 @@ fn infer_kind(c ^Checker, at usize, expected usize) usize {
     match c.written(at).kind {
         ast::ExprKind::integer { negative, magnitude } -> {
             let value = number(negative, magnitude)
-            if expected == F64 {
+            if is_float(expected) {
                 return c.fail(
                     position,
-                    "a whole number does not become `f64` by itself, write `" .. value.text() ..
-                    ".0`"
+                    "a whole number does not become `" .. builtin_name(expected) ..
+                    "` by itself, write `" .. value.text() .. ".0`"
                 )
             }
             let ty = if is_integer(expected) { expected } else { I32 }
             calculated(c, position, ty, integer(value, ty))
         },
-        ast::ExprKind::float(value) -> c.constant(F64, position, Constant::float(value)),
+        ast::ExprKind::float(value) -> {
+            let ty = if expected == F32 { F32 } else { F64 }
+            calculated(c, position, ty, constants::float(value, ty))
+        },
         ast::ExprKind::character(value) -> c.constant(CHAR, position, Constant::character(value)),
         ast::ExprKind::text(value) -> c.constant(STR, position, Constant::text(value)),
         ast::ExprKind::boolean(value) -> c.constant(BOOL, position, Constant::boolean(value)),
@@ -453,12 +460,15 @@ fn cast(c ^Checker, position Position, written usize, target usize) usize {
         },
         _ -> { }
     }
-    let hint = if is_integer(ty) and is_flexible(c, written) { ty } else { FAILED }
+    let firmness = firmness(c, written)
+    let takes_type = is_integer(ty) and firmness == WHOLE or is_float(ty) and firmness == FRACTION
+    let hint = if takes_type { ty } else { FAILED }
     let found = value(c, written, hint)
     if found == FAILED { return FAILED }
     let from = c.ty_of(found)
     let is_valid = is_builtin(from) and
-        (from == ty or from != STR and ty != STR and (is_integer(from) or is_integer(ty)))
+        (from == ty or is_float(from) and is_float(ty) or
+        from != STR and ty != STR and (is_integer(from) or is_integer(ty)))
     if not is_valid {
         return c.fail(
             position,
@@ -483,7 +493,7 @@ fn unary(
             if is_integer(ty) and not is_signed(ty) {
                 return c.fail(position, "`" .. name .. "` has no negative values")
             }
-            is_integer(ty) or ty == F64
+            is_integer(ty) or is_float(ty)
         },
         UnaryOperator::bit_not -> is_integer(ty),
         UnaryOperator::logic_not -> ty == BOOL,
@@ -546,7 +556,7 @@ fn binary(
 }
 
 fn operands(c ^Checker, written_left usize, written_right usize, expected usize) Pair {
-    if is_flexible(c, written_left) and not is_flexible(c, written_right) {
+    if firmness(c, written_left) < firmness(c, written_right) {
         let right = value(c, written_right, expected)
         if right == FAILED { return Pair { false, FAILED, FAILED } }
         let left = value(c, written_left, c.ty_of(right))
@@ -596,7 +606,7 @@ fn takes_operands(
     } else if not is_builtin(ty) {
         false
     } else if family == ARITHMETIC {
-        is_integer(ty) or ty == F64
+        is_integer(ty) or is_float(ty)
     } else if family == SHIFT or family == BITS {
         is_integer(ty)
     } else if family == ORDER {
@@ -723,22 +733,25 @@ fn filling(
     c.add(NOTHING, position, kind)
 }
 
-fn is_flexible(c ^const Checker, at usize) bool {
+fn is_flexible(c ^const Checker, at usize) bool { firmness(c, at) == WHOLE }
+
+fn firmness(c ^const Checker, at usize) i32 {
     match c.written(at).kind {
-        ast::ExprKind::integer { _, _ } | ast::ExprKind::nowhere -> true,
+        ast::ExprKind::integer { _, _ } | ast::ExprKind::nowhere -> WHOLE,
+        ast::ExprKind::float(_) -> FRACTION,
         ast::ExprKind::unary { operator, operand } -> match operator {
-            UnaryOperator::negate | UnaryOperator::bit_not -> is_flexible(c, operand),
-            _ -> false
+            UnaryOperator::negate | UnaryOperator::bit_not -> firmness(c, operand),
+            _ -> TYPED
         },
         ast::ExprKind::binary { operator, left, right } -> {
             let family = family(operator)
-            if family == ARITHMETIC or family == BITS {
-                is_flexible(c, left) and is_flexible(c, right)
-            } else {
-                family == SHIFT and is_flexible(c, left)
-            }
+            if family == SHIFT { return firmness(c, left) }
+            if family != ARITHMETIC and family != BITS { return TYPED }
+            let first = firmness(c, left)
+            let second = firmness(c, right)
+            if first > second { first } else { second }
         },
-        _ -> false
+        _ -> TYPED
     }
 }
 
@@ -966,14 +979,17 @@ fn method_call(
     } else if is_builtin(ty) and ty != STR and text == "to_str" {
         function = Builtin::to_text
         result = STR
-    } else if ty == F64 and text == "trunc" {
+    } else if is_float(ty) and text == "trunc" {
         function = Builtin::truncate
-    } else if ty == F64 and text == "floor" {
+    } else if is_float(ty) and text == "floor" {
         function = Builtin::floor
-    } else if ty == F64 and text == "ceil" {
+    } else if is_float(ty) and text == "ceil" {
         function = Builtin::ceil
-    } else if ty == F64 and text == "round" {
+    } else if is_float(ty) and text == "round" {
         function = Builtin::round
+    } else if ty == F64 and text == "to_f32" {
+        function = Builtin::narrow
+        result = F32
     } else {
         return c.fail(name.position, "`" .. c.type_name(ty) .. "` has no `" .. text .. "`")
     }
@@ -981,14 +997,15 @@ fn method_call(
     if not arguments(c, name.position, <>, 0, values, &all) { return FAILED }
     match c^.exprs.<receiver>.kind {
         ExprKind::constant(constant) -> match constant {
-            Constant::float(value) -> if result == F64 {
+            Constant::float(value) -> if is_float(result) {
                 let rounded = match function {
                     Builtin::floor -> value.floor(),
                     Builtin::ceil -> value.ceil(),
                     Builtin::round -> value.round(),
+                    Builtin::narrow -> value,
                     _ -> value.trunc()
                 }
-                return c.constant(F64, position, Constant::float(rounded))
+                return calculated(c, position, result, constants::float(rounded, result))
             },
             _ -> { }
         },
@@ -1625,7 +1642,7 @@ fn match_expression(c ^Checker, at usize, usage Usage) usize {
                 Type::enumeration(_) -> true,
                 _ -> false
             }
-            if not is_enum and (not is_builtin(ty) or ty == F64) {
+            if not is_enum and (not is_builtin(ty) or is_float(ty)) {
                 return c.fail(
                     c.position_of(value), "`match` does not work on `" .. c.type_name(ty) .. "`"
                 )

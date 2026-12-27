@@ -1,7 +1,11 @@
 use check/typed { Overflow }
-use check/types { BOOL, CHAR, F64, STR, bits, builtin_name, is_integer, is_signed }
+use check/types {
+    BOOL, CHAR, F32, F64, STR, bits, builtin_name, is_float, is_integer, is_signed
+}
 use common/diagnostics { Position }
-use common/numbers { Number, float_pattern, hex, largest, power_of_two, smallest, whole }
+use common/numbers {
+    Number, float_bits, float_pattern, hex, largest, power_of_two, smallest, whole
+}
 use output/writer { Writer, builtin_text }
 use syntax/ast { BinaryOperator, UnaryOperator }
 
@@ -31,7 +35,7 @@ pub fn unary(
         _ -> if is_integer(operand.ty) {
             overflowing(w, position, overflow, operand.ty, "sub", "0", value)
         } else {
-            w.result("fneg double " .. value)
+            w.result("fneg " .. w.type_text(operand.ty) .. " " .. value)
         }
     }
 }
@@ -64,7 +68,7 @@ fn calculate(
     w ^Writer, position Position, operator BinaryOperator, overflow Overflow, ty usize, a str,
     b str
 ) str {
-    if ty == F64 { return float(w, position, operator, overflow, a, b) }
+    if is_float(ty) { return float(w, position, operator, overflow, ty, a, b) }
     match operator {
         BinaryOperator::add -> overflowing(w, position, overflow, ty, "add", a, b),
         BinaryOperator::subtract -> overflowing(w, position, overflow, ty, "sub", a, b),
@@ -90,7 +94,7 @@ fn compare(w ^Writer, operator BinaryOperator, ty usize, a str, b str) str {
         BinaryOperator::less_equal -> ["ole", "sle", "ule"],
         _ -> ["oge", "sge", "uge"]
     }
-    let start = if ty == F64 {
+    let start = if is_float(ty) {
         "fcmp " .. words[0]
     } else {
         "icmp " .. words[if is_signed(ty) { 1 } else { 2 }]
@@ -223,14 +227,16 @@ fn shift(w ^Writer, operation str, kind usize, a str, count Operand) str {
 }
 
 fn float(
-    w ^Writer, position Position, operator BinaryOperator, overflow Overflow, a str, b str
+    w ^Writer, position Position, operator BinaryOperator, overflow Overflow, kind usize, a str,
+    b str
 ) str {
+    let ty = builtin_text(kind)
     let divides = match operator {
         BinaryOperator::divide | BinaryOperator::remainder -> true,
         _ -> false
     }
     if divides {
-        let valid = w.result("fcmp une double " .. b .. ", 0.0")
+        let valid = w.result("fcmp une " .. ty .. " " .. b .. ", 0.0")
         w.demand(valid, position, "this divides by zero")
     }
     let operation = match operator {
@@ -240,28 +246,53 @@ fn float(
         BinaryOperator::divide -> "fdiv",
         _ -> "frem"
     }
-    let value = w.result(operation .. " double " .. a .. ", " .. b)
+    let value = w.result(operation .. " " .. ty .. " " .. a .. ", " .. b)
     if stops(w, overflow) {
-        let size = rounded(w, "fabs", value)
-        let fits = w.result("fcmp olt double " .. size .. ", " .. INFINITY)
-        w.demand(fits, position, does_not_fit(F64))
+        let size = rounded(w, "fabs", kind, value)
+        let fits = w.result("fcmp olt " .. ty .. " " .. size .. ", " .. INFINITY)
+        w.demand(fits, position, does_not_fit(kind))
     }
     value
 }
 
-pub fn rounded(w ^Writer, function str, value str) str {
-    let name = "@llvm." .. function .. ".f64"
-    w.declare(name, "double " .. name .. "(double)")
-    w.result("call double " .. name .. "(double " .. value .. ")")
+pub fn rounded(w ^Writer, function str, kind usize, value str) str {
+    let ty = builtin_text(kind)
+    let name = "@llvm." .. function .. "." .. builtin_name(kind)
+    w.declare(name, ty .. " " .. name .. "(" .. ty .. ")")
+    w.result("call " .. ty .. " " .. name .. "(" .. ty .. " " .. value .. ")")
+}
+
+pub fn narrow(w ^Writer, position Position, value str) str {
+    let kept = w.result("fptrunc double " .. value .. " to float")
+    let size = rounded(w, "fabs", F32, kept)
+    let is_finite = w.result("fcmp one float " .. size .. ", " .. INFINITY)
+    let given = rounded(w, "fabs", F64, value)
+    let was_finite = w.result("fcmp one double " .. given .. ", " .. INFINITY)
+    let is_same = w.result("icmp eq i1 " .. is_finite .. ", " .. was_finite)
+    w.demand(is_same, position, "this number does not fit in `f32`")
+    kept
+}
+
+fn between_floats(w ^Writer, position Position, value str, to usize) str {
+    if to != F32 { return w.result("fpext float " .. value .. " to double") }
+    let kept = w.result("fptrunc double " .. value .. " to float")
+    let again = w.result("fpext float " .. kept .. " to double")
+    let is_same = w.result("fcmp ueq double " .. again .. ", " .. value)
+    w.demand(
+        is_same, position, "`f32` cannot hold this number exactly, round it first with `.to_f32()`"
+    )
+    kept
 }
 
 pub fn cast(w ^Writer, position Position, value str, from usize, to usize) str {
     if from == to {
         value.copy()
-    } else if from == F64 {
-        float_to_integer(w, position, value, to)
-    } else if to == F64 {
-        integer_to_float(w, position, value, from)
+    } else if is_float(from) and is_float(to) {
+        between_floats(w, position, value, to)
+    } else if is_float(from) {
+        float_to_integer(w, position, value, from, to)
+    } else if is_float(to) {
+        integer_to_float(w, position, value, from, to)
     } else {
         integer_to_integer(w, position, value, from, to)
     }
@@ -306,40 +337,44 @@ fn integer_to_integer(w ^Writer, position Position, value str, from usize, to us
     converted
 }
 
-fn float_to_integer(w ^Writer, position Position, value str, to usize) str {
+fn float_to_integer(w ^Writer, position Position, value str, from usize, to usize) str {
+    let ty = " " .. builtin_text(from) .. " "
     let size = if is_signed(to) { bits(to) - 1 } else { bits(to) }
     let above = power_of_two(size)
     let lowest = if is_signed(to) { -above } else { 0.0 }
-    let start = " double " .. value .. ", "
+    let start = ty .. value .. ", "
     let high_enough = w.result("fcmp oge" .. start .. "0x" .. hex(float_pattern(lowest), 16))
     let low_enough = w.result("fcmp olt" .. start .. "0x" .. hex(float_pattern(above), 16))
     let fits = w.result("and i1 " .. high_enough .. ", " .. low_enough)
-    let whole = rounded(w, "trunc", value)
+    let whole = rounded(w, "trunc", from, value)
     w.demand(fits, position, "this does not fit in `" .. builtin_name(to) .. "`")
     let is_whole = w.result("fcmp oeq" .. start .. whole)
     w.demand(is_whole, position, "this has a fraction")
     let convert = if is_signed(to) { "fptosi" } else { "fptoui" }
-    w.result(convert .. " double " .. value .. " to " .. builtin_text(to))
+    w.result(convert .. ty .. value .. " to " .. builtin_text(to))
 }
 
-fn integer_to_float(w ^Writer, position Position, value str, from usize) str {
-    if width(from) == 64 {
-        let size = value.copy()
+fn integer_to_float(w ^Writer, position Position, value str, from usize, to usize) str {
+    if width(from) > float_bits(to) {
+        let wide = wide_index(w, from, value)
+        let size = wide.copy()
         if is_signed(from) {
-            let negated = w.result("sub i64 0, " .. value)
-            let is_negative = w.result("icmp slt i64 " .. value .. ", 0")
+            let negated = w.result("sub i64 0, " .. wide)
+            let is_negative = w.result("icmp slt i64 " .. wide .. ", 0")
             size = w.result(
-                "select i1 " .. is_negative .. ", i64 " .. negated .. ", i64 " .. value
+                "select i1 " .. is_negative .. ", i64 " .. negated .. ", i64 " .. wide
             )
         }
         let high = unused_bits(w, "@llvm.ctlz.i64", size)
         let low = unused_bits(w, "@llvm.cttz.i64", size)
         let unused = w.result("add i64 " .. high .. ", " .. low)
-        let fits = w.result("icmp uge i64 " .. unused .. ", 11")
-        w.demand(fits, position, "`f64` cannot hold this number exactly")
+        let fits = w.result("icmp uge i64 " .. unused .. ", " .. (64 - float_bits(to)).to_str())
+        w.demand(
+            fits, position, "`" .. builtin_name(to) .. "` cannot hold this number exactly"
+        )
     }
     let convert = if is_signed(from) { "sitofp" } else { "uitofp" }
-    w.result(convert .. " " .. builtin_text(from) .. " " .. value .. " to double")
+    w.result(convert .. " " .. builtin_text(from) .. " " .. value .. " to " .. builtin_text(to))
 }
 
 fn unused_bits(w ^Writer, name str, size str) str {

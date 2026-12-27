@@ -1044,7 +1044,7 @@ mod main
 fn f(a f32) { }
 fn main() { }
 --- answer
-E [main.ay][2][8] `f32` is not part of Astry 0
+accepted
 ===
 --- main.ay
 mod main use { a, b } fn main() { x() }
@@ -3273,7 +3273,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 ext fn puts(s str) i32
 fn main() { }
 --- answer
-E [main.ay][2][15] `str` cannot cross to C, only integers, `bool`, `f64`, and pointers to those can
+E [main.ay][2][15] `str` cannot cross to C, only integers, `bool`, `f32`, `f64`, and pointers to those can
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -10147,7 +10147,7 @@ E [main.ay][1][8] `String` is a built-in type
 --- main.ay
 ext fn f(s String) fn main() { }
 --- answer
-E [main.ay][1][12] `String` cannot cross to C, only integers, `bool`, `f64`, and pointers to those can
+E [main.ay][1][12] `String` cannot cross to C, only integers, `bool`, `f32`, `f64`, and pointers to those can
 ===
 --- main.ay
 fn main() { let a = String::new() for c in a { } }
@@ -10254,3 +10254,123 @@ E [main.ay][1][26] expected `{`, found a number
 fn main() { let a u8 = saturate { 300 } }
 --- answer
 E [main.ay][1][35] `300` does not fit in `u8`
+===
+--- main.ay
+fn main() { let a f32 = 1 }
+--- answer
+E [main.ay][1][25] a whole number does not become `f32` by itself, write `1.0`
+===
+--- main.ay
+fn main() { let a f32 = 1.0e39 }
+--- answer
+E [main.ay][1][25] `1e+39` does not fit in `f32`
+===
+--- main.ay
+fn main() { let a f32 = -3.5e38 }
+--- answer
+E [main.ay][1][25] `-3.5e+38` does not fit in `f32`
+===
+--- main.ay
+fn main() { let a f32 = 1.5 let b f64 = a }
+--- answer
+E [main.ay][1][41] expected `f64`, found `f32`
+===
+--- main.ay
+fn main() { let a = 1.5 let b f32 = a }
+--- answer
+E [main.ay][1][37] expected `f32`, found `f64`
+===
+--- main.ay
+fn main() { let a f32 = 1.5 _ = a + 1.5 as f64 }
+--- answer
+E [main.ay][1][33] `+` cannot take `f32` and `f64`
+===
+--- main.ay
+fn main() { let a f32 = 1.5 _ = a * 2 }
+--- answer
+E [main.ay][1][37] a whole number does not become `f32` by itself, write `2.0`
+===
+--- main.ay
+fn main() { let a f32 = 1.5 let b = 2.5 _ = a == b }
+--- answer
+E [main.ay][1][45] `==` cannot take `f32` and `f64`
+===
+--- main.ay
+fn main() { const a = 0.1 _ = a as f32 }
+--- answer
+E [main.ay][1][31] `f32` cannot hold `0.1` exactly, round it first with `.to_f32()`
+===
+--- main.ay
+fn main() { _ = 16777217 as f32 }
+--- answer
+E [main.ay][1][17] `f32` cannot hold `16777217` exactly
+===
+--- main.ay
+fn main() { _ = 1.0e300 as f32 }
+--- answer
+E [main.ay][1][17] `1e+300` does not fit in `f32`
+===
+--- main.ay
+fn main() { _ = 1.0e300.to_f32() }
+--- answer
+E [main.ay][1][17] `1e+300` does not fit in `f32`
+===
+--- main.ay
+fn main() { let a f32 = 1.5 _ = a.to_f32() }
+--- answer
+E [main.ay][1][35] `f32` has no `to_f32`
+===
+--- main.ay
+fn main() { let a f32 = 1.5 _ = a as bool }
+--- answer
+E [main.ay][1][33] `as` cannot convert `f32` to `bool`
+===
+--- main.ay
+fn main() { let a f32 = 1.5 match a { _ -> { } } }
+--- answer
+E [main.ay][1][35] `match` does not work on `f32`
+===
+--- main.ay
+fn main() { const a f32 = 3.0e38 _ = a * 10.0 }
+--- answer
+E [main.ay][1][38] this result does not fit in `f32`
+===
+--- main.ay
+fn main() { _ = 1 + 2.5 }
+--- answer
+E [main.ay][1][17] a whole number does not become `f64` by itself, write `1.0`
+===
+--- main.ay
+fn main() { _ = 2.5 + 1 }
+--- answer
+E [main.ay][1][23] a whole number does not become `f64` by itself, write `1.0`
+===
+--- main.ay
+fn main() { let n = 1 _ = 2.5 + n }
+--- answer
+E [main.ay][1][27] `+` cannot take `f64` and `i32`
+===
+--- main.ay
+fn main() { _ = (1 + 2.5) as f32 }
+--- answer
+E [main.ay][1][18] a whole number does not become `f32` by itself, write `1.0`
+===
+--- main.ay
+fn main() { const a f32 = 2.5 _ = a as i32 }
+--- answer
+E [main.ay][1][35] `2.5` has a fraction, remove it first, such as with `.trunc()`
+===
+--- main.ay
+fn main() { let f32 = 1 }
+--- answer
+accepted
+===
+--- main.ay
+fn main() { let a f32 = 1.5 _ = a % 0.0 }
+--- answer
+E [main.ay][1][37] this divides by zero
+===
+--- main.ay
+fn main() { let a f32 = 1.5 a AND= 1 }
+--- answer
+E [main.ay][1][36] a whole number does not become `f32` by itself, write `1.0`

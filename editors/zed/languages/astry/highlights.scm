@@ -42,16 +42,16 @@
   (#match? @namespace "^[a-z_]"))
 ((qualifier (identifier) @type.builtin)
   (#any-of? @type.builtin
-    "i8" "i16" "i32" "i64" "isize" "u8" "u16" "u32" "u64" "usize" "f64" "bool" "char" "str" "String"))
+    "i8" "i16" "i32" "i64" "isize" "u8" "u16" "u32" "u64" "usize" "f32" "f64" "bool" "char" "str" "String"))
 
 (type type: (identifier) @type)
 (cast type: (identifier) @type)
 ((type type: (identifier) @type.builtin)
   (#any-of? @type.builtin
-    "i8" "i16" "i32" "i64" "isize" "u8" "u16" "u32" "u64" "usize" "f64" "bool" "char" "str" "String"))
+    "i8" "i16" "i32" "i64" "isize" "u8" "u16" "u32" "u64" "usize" "f32" "f64" "bool" "char" "str" "String"))
 ((cast type: (identifier) @type.builtin)
   (#any-of? @type.builtin
-    "i8" "i16" "i32" "i64" "isize" "u8" "u16" "u32" "u64" "usize" "f64" "bool" "char" "str" "String"))
+    "i8" "i16" "i32" "i64" "isize" "u8" "u16" "u32" "u64" "usize" "f32" "f64" "bool" "char" "str" "String"))
 
 (attributes ["![" "]"] @attribute)
 (attribute name: (identifier) @attribute)

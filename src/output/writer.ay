@@ -1,7 +1,7 @@
 use check/declarations { Declarations }
 use check/typed { Constant, FieldValue, Program }
 use check/types {
-    BOOL, CHAR, F64, I16, I32, I8, NEVER, NOTHING, STR, STRING, Type, U16, U32, U8, bits,
+    BOOL, CHAR, F32, F64, I16, I32, I8, NEVER, NOTHING, STR, STRING, Type, U16, U32, U8, bits,
     is_integer, is_signed
 }
 use common/diagnostics { Position }
@@ -575,6 +575,8 @@ pub fn builtin_text(ty usize) str {
         "i16"
     } else if ty == I32 or ty == U32 or ty == CHAR {
         "i32"
+    } else if ty == F32 {
+        "float"
     } else if ty == F64 {
         "double"
     } else if ty == BOOL {

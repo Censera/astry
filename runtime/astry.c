@@ -343,6 +343,15 @@ void astry_rt_u64_write(Text *out, char *buffer, uint64_t value) {
     out->length = (uint64_t)length;
 }
 
+static void finish_float(Text *out, char *buffer, int length) {
+    if (strspn(buffer, "-0123456789") == (size_t)length) {
+        buffer[length++] = '.';
+        buffer[length++] = '0';
+    }
+    out->bytes = buffer;
+    out->length = (uint64_t)length;
+}
+
 void astry_rt_f64_write(Text *out, char *buffer, double value) {
     int length = 0;
     for (int digits = 1; digits <= 17; digits++) {
@@ -351,12 +360,18 @@ void astry_rt_f64_write(Text *out, char *buffer, double value) {
             break;
         }
     }
-    if (strspn(buffer, "-0123456789") == (size_t)length) {
-        buffer[length++] = '.';
-        buffer[length++] = '0';
+    finish_float(out, buffer, length);
+}
+
+void astry_rt_f32_write(Text *out, char *buffer, float value) {
+    int length = 0;
+    for (int digits = 1; digits <= 9; digits++) {
+        length = snprintf(buffer, SHORT_TEXT, "%.*g", digits, (double)value);
+        if (strtof(buffer, NULL) == value) {
+            break;
+        }
     }
-    out->bytes = buffer;
-    out->length = (uint64_t)length;
+    finish_float(out, buffer, length);
 }
 
 void astry_rt_char_write(Text *out, char *buffer, uint32_t c) {
@@ -399,6 +414,12 @@ void astry_rt_u64_to_str(Text *out, uint64_t value) {
 void astry_rt_f64_to_str(Text *out, double value) {
     char buffer[SHORT_TEXT];
     astry_rt_f64_write(out, buffer, value);
+    copy_text(out, out->bytes, out->length);
+}
+
+void astry_rt_f32_to_str(Text *out, float value) {
+    char buffer[SHORT_TEXT];
+    astry_rt_f32_write(out, buffer, value);
     copy_text(out, out->bytes, out->length);
 }
 

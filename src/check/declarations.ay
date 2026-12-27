@@ -553,7 +553,7 @@ apply Declarations {
             Maybe::some(ty) -> { return Lookup::found(Entity::builtin(ty)) },
             Maybe::none -> { }
         }
-        failed(name, if text == "f32" or text == "typeid" or text == "anytype" {
+        failed(name, if text == "typeid" or text == "anytype" {
             "`" .. text .. "` is not part of Astry 0"
         } else if self^.scopes.<unit>.qualifiers.has(text) {
             "`" .. text .. "` is a module, write `" .. text .. "::` and a name"
