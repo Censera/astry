@@ -15,8 +15,8 @@ pub struct Operand {
 fn stops(w ^const Writer, overflow Overflow) bool {
     match overflow {
         Overflow::checking -> true,
-        Overflow::wrapping -> false,
-        Overflow::none -> w^.profile.is_debug
+        Overflow::wrapping | Overflow::saturating -> false,
+        Overflow::none | Overflow::trusting -> w^.profile.is_debug
     }
 }
 
@@ -114,10 +114,13 @@ fn overflowing(
     w ^Writer, position Position, overflow Overflow, kind usize, operation str, a str, b str
 ) str {
     let ty = builtin_text(kind)
-    if not stops(w, overflow) {
-        return w.result(operation .. " " .. ty .. " " .. a .. ", " .. b)
-    }
     let sign = if is_signed(kind) { "s" } else { "u" }
+    let saturates = is_saturating(overflow)
+    if saturates and operation != "mul" { return limited(w, kind, operation, a, b) }
+    if not saturates and not stops(w, overflow) {
+        let trust = if is_trusting(overflow) { " n" .. sign .. "w " } else { " " }
+        return w.result(operation .. trust .. ty .. " " .. a .. ", " .. b)
+    }
     let name = "@llvm." .. sign .. operation .. ".with.overflow." .. ty
     let pair = "{ " .. ty .. ", i1 }"
     w.declare(name, pair .. " " .. name .. "(" .. ty .. ", " .. ty .. ")")
@@ -126,9 +129,48 @@ fn overflowing(
     )
     let value = w.result("extractvalue " .. pair .. " " .. both .. ", 0")
     let failed = w.result("extractvalue " .. pair .. " " .. both .. ", 1")
+    if saturates {
+        let limit = limit_of_product(w, kind, a, b)
+        return w.result(
+            "select i1 " .. failed .. ", " .. ty .. " " .. limit .. ", " .. ty .. " " .. value
+        )
+    }
     let fits = w.result("xor i1 " .. failed .. ", true")
     w.demand(fits, position, does_not_fit(kind))
     value
+}
+
+fn limited(w ^Writer, kind usize, operation str, a str, b str) str {
+    let ty = builtin_text(kind)
+    let sign = if is_signed(kind) { "s" } else { "u" }
+    let name = "@llvm." .. sign .. operation .. ".sat." .. ty
+    w.declare(name, ty .. " " .. name .. "(" .. ty .. ", " .. ty .. ")")
+    w.result("call " .. ty .. " " .. name .. "(" .. ty .. " " .. a .. ", " .. ty .. " " .. b .. ")")
+}
+
+fn limit_of_product(w ^Writer, kind usize, a str, b str) str {
+    if not is_signed(kind) { return largest(kind).text() }
+    let ty = builtin_text(kind)
+    let signs = w.result("xor " .. ty .. " " .. a .. ", " .. b)
+    let is_negative = w.result("icmp slt " .. ty .. " " .. signs .. ", 0")
+    w.result(
+        "select i1 " .. is_negative .. ", " .. ty .. " " .. smallest(kind).text() .. ", " .. ty ..
+        " " .. largest(kind).text()
+    )
+}
+
+fn is_saturating(overflow Overflow) bool {
+    match overflow {
+        Overflow::saturating -> true,
+        _ -> false
+    }
+}
+
+fn is_trusting(overflow Overflow) bool {
+    match overflow {
+        Overflow::trusting -> true,
+        _ -> false
+    }
 }
 
 fn divide(
@@ -150,10 +192,13 @@ fn divide(
         w.demand(fits, position, does_not_fit(kind))
         return w.result("s" .. operation .. values)
     }
+    if is_trusting(overflow) { return w.result("s" .. operation .. values) }
     let choose = "select i1 " .. by_minus_one .. ", " .. ty .. " "
     let divisor = w.result(choose .. "1, " .. ty .. " " .. b)
     let usual = w.result("s" .. operation .. " " .. ty .. " " .. a .. ", " .. divisor)
-    let special = if operation == "div" {
+    let special = if operation == "div" and is_saturating(overflow) {
+        limited(w, kind, "sub", "0", a)
+    } else if operation == "div" {
         w.result("sub " .. ty .. " 0, " .. a)
     } else {
         "0"

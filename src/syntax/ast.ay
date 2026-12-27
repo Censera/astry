@@ -200,6 +200,8 @@ pub struct Expr {
 
 pub enum OverflowMode {
     wrapping,
+    saturating,
+    trusting,
     checking
 }
 

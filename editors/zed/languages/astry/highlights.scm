@@ -10,8 +10,8 @@
 [
   "mod" "use" "let" "const" "fn" "ext" "own" "return" "if" "else" "loop" "while" "for" "in"
   "break" "continue" "match" "enum" "struct" "apply" "pub" "pri" "as" "and" "or" "xor"
-  "not" "AND" "OR" "XOR" "NOT" "SHL" "SHR" "wrap" "checked" "require" "ensure" "promise"
-  "unsafe" "raw" "alloc" "free" "resize" "None"
+  "not" "AND" "OR" "XOR" "NOT" "SHL" "SHR" "wrap" "saturate" "checked" "unchecked"
+  "require" "ensure" "promise" "unsafe" "raw" "alloc" "free" "resize" "None"
 ] @keyword
 
 "self" @variable.special

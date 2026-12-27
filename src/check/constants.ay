@@ -1,8 +1,8 @@
 use check/typed { Constant, Overflow }
 use check/types { BOOL, CHAR, F64, builtin_name, is_integer }
 use common/numbers {
-    Number, from_pattern, is_exact_float, large_float_text, number, plain_fraction, smallest,
-    to_float, whole
+    Number, from_pattern, is_exact_float, large_float_text, largest, number, plain_fraction,
+    smallest, to_float, whole
 }
 use syntax/ast { BinaryOperator, UnaryOperator }
 
@@ -182,17 +182,17 @@ fn integers(
     let y = b.pattern()
     let pattern = match operator {
         BinaryOperator::add -> {
-            if not wraps { return added(a, b, ty) }
+            if not wraps { return added(a, b, ty, overflow) }
             wrap { x + y }
         },
         BinaryOperator::subtract -> {
-            if not wraps { return added(a, b.opposite(), ty) }
+            if not wraps { return added(a, b.opposite(), ty, overflow) }
             wrap { x - y }
         },
         BinaryOperator::multiply -> {
             if not wraps {
                 if b.magnitude != 0 and a.magnitude > u64::max / b.magnitude {
-                    return does_not_fit(ty)
+                    return outside(a.negative != b.negative, ty, overflow)
                 }
                 let size = a.magnitude * b.magnitude
                 return fit(number(a.negative != b.negative, size), ty, overflow)
@@ -206,8 +206,11 @@ fn integers(
         },
         BinaryOperator::remainder -> {
             if b.magnitude == 0 { return failed("this divides by zero") }
-            if b.negative and b.magnitude == 1 and a.is(smallest(ty)) and not wraps {
-                return does_not_fit(ty)
+            if b.negative and b.magnitude == 1 and a.is(smallest(ty)) {
+                return match overflow {
+                    Overflow::wrapping | Overflow::saturating -> integer(whole(0), ty),
+                    _ -> does_not_fit(ty)
+                }
             }
             return fit(number(a.negative, a.magnitude % b.magnitude), ty, overflow)
         },
@@ -222,17 +225,17 @@ fn integers(
     Calculated::value(Constant::integer(from_pattern(pattern, ty)))
 }
 
-fn added(a Number, b Number, ty usize) Calculated {
+fn added(a Number, b Number, ty usize, overflow Overflow) Calculated {
     if a.negative == b.negative {
-        if a.magnitude > u64::max - b.magnitude { return does_not_fit(ty) }
-        return fit(number(a.negative, a.magnitude + b.magnitude), ty, Overflow::none)
+        if a.magnitude > u64::max - b.magnitude { return outside(a.negative, ty, overflow) }
+        return fit(number(a.negative, a.magnitude + b.magnitude), ty, overflow)
     }
     let result = if a.magnitude >= b.magnitude {
         number(a.negative, a.magnitude - b.magnitude)
     } else {
         number(b.negative, b.magnitude - a.magnitude)
     }
-    fit(result, ty, Overflow::none)
+    fit(result, ty, overflow)
 }
 
 fn fit(value Number, ty usize, overflow Overflow) Calculated {
@@ -241,7 +244,17 @@ fn fit(value Number, ty usize, overflow Overflow) Calculated {
     } else if value.fits(ty) {
         Calculated::value(Constant::integer(value))
     } else {
-        does_not_fit(ty)
+        outside(value.negative, ty, overflow)
+    }
+}
+
+fn outside(is_negative bool, ty usize, overflow Overflow) Calculated {
+    match overflow {
+        Overflow::saturating -> {
+            let limit = if is_negative { smallest(ty) } else { largest(ty) }
+            Calculated::value(Constant::integer(limit))
+        },
+        _ -> does_not_fit(ty)
     }
 }
 

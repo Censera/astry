@@ -334,6 +334,8 @@ fn expr(tree ^const Tree, at usize) {
         ExprKind::mode { mode, block } -> {
             match mode {
                 OverflowMode::wrapping -> print("(Mode Wrap "),
+                OverflowMode::saturating -> print("(Mode Saturate "),
+                OverflowMode::trusting -> print("(Mode Unchecked "),
                 OverflowMode::checking -> print("(Mode Checked ")
             }
             self::block(tree, block)

@@ -1,0 +1,117 @@
+fn expect(ok bool) require { ok } { }
+
+fn limited(value i32, low i32, high i32) i32 {
+    if value < low { low } else if value > high { high } else { value }
+}
+
+fn next(value u8) u8 { wrap { value + 1 } }
+
+fn same(value i64) i64 { value }
+
+fn bits(value u64) u64 { value }
+
+![test]
+fn every_i8_is_limited() {
+    let low = i8::min as i32
+    let high = i8::max as i32
+    for i in low..=high {
+        let x = i as i8
+        expect(saturate { -x } as i32 == limited(-(x as i32), low, high))
+        for j in low..=high {
+            let y = j as i8
+            expect(saturate { x + y } as i32 == limited(i + j, low, high))
+            expect(saturate { x - y } as i32 == limited(i - j, low, high))
+            expect(saturate { x * y } as i32 == limited(i * j, low, high))
+            if j == 0 { continue }
+            expect(saturate { x / y } as i32 == limited(i / j, low, high))
+            expect(saturate { x % y } as i32 == limited(i % j, low, high))
+        }
+    }
+}
+
+![test]
+fn every_u8_is_limited() {
+    let low = u8::min as i32
+    let high = u8::max as i32
+    for i in low..=high {
+        let x = i as u8
+        for j in low..=high {
+            let y = j as u8
+            expect(saturate { x + y } as i32 == limited(i + j, low, high))
+            expect(saturate { x - y } as i32 == limited(i - j, low, high))
+            expect(saturate { x * y } as i32 == limited(i * j, low, high))
+            if j == 0 { continue }
+            expect(saturate { x / y } as i32 == limited(i / j, low, high))
+            expect(saturate { x % y } as i32 == limited(i % j, low, high))
+        }
+    }
+}
+
+![test]
+fn wide_numbers_are_limited() {
+    let high = same(i64::max)
+    let low = same(i64::min)
+    let two = same(2)
+    let less = same(-1)
+    expect(saturate { high + two } == high and saturate { low - two } == low)
+    expect(saturate { high * two } == high and saturate { low * two } == low)
+    expect(saturate { low * less } == high and saturate { high * -two } == low)
+    expect(saturate { -low } == high and saturate { low / less } == high)
+    expect(saturate { low % less } == 0 and saturate { high * less } == low + 1)
+    let most = bits(u64::max)
+    let one = bits(1)
+    expect(saturate { most + one } == most and saturate { one - most } == 0)
+    expect(saturate { most * bits(2) } == most and saturate { most * one } == most)
+    expect(saturate { most * bits(0) } == 0)
+}
+
+![test]
+fn constants_are_limited() {
+    const a u8 = saturate { 250 + 10 }
+    const b i8 = saturate { -100 - 100 }
+    const c u8 = saturate { 3 - 5 }
+    const d i64 = saturate { i64::min * 2 }
+    const e i64 = saturate { i64::min * -1 }
+    const f u64 = saturate { u64::max + u64::max }
+    const g i32 = saturate { i32::min / -1 }
+    const h i32 = saturate { i32::min % -1 }
+    const i i8 = saturate { -(-128 as i8) }
+    const j i64 = saturate { i64::min + i64::min }
+    expect(a == 255 and b == -128 and c == 0 and d == i64::min and e == i64::max)
+    expect(f == u64::max and g == i32::max and h == 0 and i == 127 and j == i64::min)
+    let k i32[saturate { 3 as u8 + 1 } as usize, 7]
+    expect(k[3] == 7)
+}
+
+![test]
+fn a_mode_covers_what_is_written_inside() {
+    let level u8 = 250
+    saturate {
+        level += 10
+        expect(level == 255)
+        level -= 254
+        level -= 2
+    }
+    expect(level == 0)
+    let top u8 = 255
+    expect(saturate { wrap { top + 1 } } == 0)
+    expect(wrap { saturate { top + 1 } } == 255)
+    expect(saturate { next(top) + 1 } == 1)
+    expect(unchecked { saturate { top + 1 } } == 255)
+    let big = 1.0e308
+    expect(saturate { big * 10.0 } > 1.7e308)
+}
+
+![test]
+fn unchecked_gives_usual_results() {
+    let sum = 0
+    for i in 0..1000 { unchecked { sum += i * 2 - 1 } }
+    expect(sum == 998000)
+    let a i8 = -128
+    let b u8 = 200
+    expect(unchecked { a + 127 } == -1 and unchecked { b + 55 } == 255)
+    expect(unchecked { a / 2 } == -64 and unchecked { b % 7 } == 4)
+    expect(unchecked { -sum } == -998000)
+    const c = unchecked { 2 + 3 }
+    expect(c == 5)
+}

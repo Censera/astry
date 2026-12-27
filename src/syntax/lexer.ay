@@ -170,7 +170,7 @@ apply Scanner {
             }
         }
         match word {
-            "comptime" | "typeof" | "model" | "construct" | "saturate" | "unchecked" |
+            "comptime" | "typeof" | "model" | "construct" |
             "hid" -> self.fail(position, "`" .. word .. "` is not part of Astry 0"),
 
             _ -> if is_keyword(word) { Kind::keyword(word) } else { Kind::identifier(word) }
@@ -458,8 +458,8 @@ pub fn is_keyword(word str) bool {
         "let" | "const" | "fn" | "return" | "if" | "else" | "loop" | "while" | "for" |
         "break" | "continue" | "match" | "enum" | "struct" | "pub" | "pri" | "as" | "and" |
         "or" | "xor" | "not" | "AND" | "OR" | "XOR" | "NOT" | "SHL" | "SHR" | "wrap" |
-        "checked" | "own" | "true" | "false" | "self" | "_" | "unsafe" | "alloc" |
-        "None" -> true,
+        "saturate" | "checked" | "unchecked" | "own" | "true" | "false" | "self" | "_" |
+        "unsafe" | "alloc" | "None" -> true,
         _ -> false
     }
 }

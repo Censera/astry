@@ -7,6 +7,8 @@ use syntax/ast { BinaryOperator, Compound, ConditionKind, UnaryOperator }
 pub enum Overflow {
     none,
     wrapping,
+    saturating,
+    trusting,
     checking
 }
 

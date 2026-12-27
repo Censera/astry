@@ -599,12 +599,13 @@ apply Parser {
                 ExprKind::vector(self.expressions_until(ANGLE, ">"))
             },
             "{" -> ExprKind::block(self.block()),
-            "wrap" | "checked" -> {
+            "wrap" | "saturate" | "checked" | "unchecked" -> {
                 self.advance()
-                let mode = if word == "wrap" {
-                    OverflowMode::wrapping
-                } else {
-                    OverflowMode::checking
+                let mode = match word {
+                    "wrap" -> OverflowMode::wrapping,
+                    "saturate" -> OverflowMode::saturating,
+                    "checked" -> OverflowMode::checking,
+                    _ -> OverflowMode::trusting
                 }
                 ExprKind::mode { mode = mode, block = self.block() }
             },
