@@ -1,0 +1,628 @@
+use check/declarations { Declarations, Errors }
+use check/names { LocalKind, Names }
+use check/typed {
+    Arm, BoundField, Builtin, ExprKind, FieldValue, Function, Pattern, Program, StatementKind
+}
+use check/types { STR, Type }
+use common/diagnostics { Position }
+use common/map { Maybe }
+use common/text { starts_with }
+use syntax/ast { Compound, ConditionKind }
+
+enum Reach {
+    held,
+    lent,
+    looped,
+    pointed,
+    read_only,
+    unsure,
+    ended,
+    item,
+    global,
+    unnamed
+}
+
+struct Place {
+    root usize,
+    path str,
+    reach Reach
+}
+
+struct Gone {
+    root usize,
+    path str,
+    position Position
+}
+
+struct State {
+    is_reached bool,
+    gone Gone<>
+}
+
+struct Round {
+    id usize,
+    next State,
+    exit State
+}
+
+struct Owners {
+    unit usize,
+    program Program,
+    declarations Declarations,
+    names Names,
+    errors Errors,
+    owning bool<>,
+    places Place<>,
+    state State,
+    rounds Round<>
+}
+
+pub fn check_owners(
+    program ^Program, declarations ^Declarations, names ^Names, errors ^Errors
+) {
+    let o = Owners {
+        unit = 0, program = program^, declarations = declarations^, names = names^,
+        errors = errors^, owning = <>, places = <>, state = State { true, <> }, rounds = <>
+    }
+    for _ in o.declarations.items { o.owning.push(false) }
+    while o.finds_owning() { }
+    for local in 0..o.names.locals.len() { o.places.push(Place { local, "", Reach::held }) }
+    for at in 0..o.program.functions.len() {
+        let function = o.program.functions.<at>.copy()
+        match function.body {
+            Maybe::none -> { },
+            Maybe::some(body) -> {
+                o.unit = o.declarations.unit_of(o.declarations.functions.<at>.item)
+                o.function(function, body)
+            }
+        }
+    }
+    program^ = o.program
+    declarations^ = o.declarations
+    names^ = o.names
+    errors^ = o.errors
+}
+
+apply Owners {
+    pri fn finds_owning(self ^Owners) bool {
+        let has_new = false
+        for item in 0..self^.owning.len() {
+            if self^.owning.<item> or not self.has_owning_part(item) { continue }
+            self^.owning.<item> = true
+            has_new = true
+        }
+        has_new
+    }
+
+    pri fn has_owning_part(self ^const Owners, item usize) bool {
+        let end = if item + 1 < self^.program.first_parts.len() {
+            self^.program.first_parts.<item + 1>
+        } else {
+            self^.program.parts.len()
+        }
+        for part in self^.program.first_parts.<item>..end {
+            for field in self^.program.parts.<part>.fields {
+                if self.owns(field.ty) { return true }
+            }
+        }
+        false
+    }
+
+    pri fn owns(self ^const Owners, ty usize) bool {
+        match self^.program.types.kinds.<ty> {
+            Type::vector(_) -> true,
+            Type::structure(item) -> self^.owning.<item>,
+            Type::enumeration(item) -> self^.owning.<item>,
+            Type::array { element, _ } -> self.owns(element),
+            _ -> ty == STR
+        }
+    }
+
+    pri fn ty_of(self ^const Owners, at usize) usize { self^.program.exprs.<at>.ty }
+
+    pri fn function(self ^Owners, function Function, body usize) {
+        self^.state = State { true, <> }
+        for i in 0..function.parameters.len() {
+            let local = function.parameters.<i>
+            if not function.signature.kept.<i> and self.owns(function.signature.parameters.<i>) {
+                self^.places.<local> = Place { local, "", Reach::lent }
+            }
+        }
+        for condition in function.conditions {
+            let is_late = match condition.kind {
+                ConditionKind::ensures -> true,
+                _ -> false
+            }
+            if is_late { self.end_kept(function, Reach::ended) }
+            self.look(condition.value)
+            if is_late { self.end_kept(function, Reach::held) }
+        }
+        self.take(body)
+        self.leave()
+    }
+
+    pri fn end_kept(self ^Owners, function Function, reach Reach) {
+        for i in 0..function.parameters.len() {
+            if not function.signature.kept.<i> { continue }
+            let local = function.parameters.<i>
+            self^.places.<local>.reach = reach
+        }
+    }
+
+    pri fn leave(self ^Owners) {
+        if self^.state.is_reached {
+            for gone in self^.state.gone {
+                if starts_with(gone.path, "^") {
+                    let name = self^.names.locals.<gone.root>.name.copy()
+                    self^.errors.add(
+                        self^.unit, gone.position,
+                        "this was handed on, so `" .. name ..
+                        "^` needs a new value there before the function ends, or write `.copy()`"
+                    )
+                }
+            }
+        }
+        self^.state = nowhere()
+    }
+
+    pri fn statement(self ^Owners, kind StatementKind) {
+        match kind {
+            StatementKind::declare { local, value } -> {
+                match value {
+                    Maybe::some(value) -> self.take(value),
+                    Maybe::none -> { }
+                }
+                self.renew(local, "")
+            },
+            StatementKind::expr(value) -> self.look(value),
+            StatementKind::endless { id, body } -> {
+                self.rounds_of(id, Maybe::none, body)
+                self^.state = self^.rounds.pop().exit
+            },
+            StatementKind::repeat { id, condition, body } -> {
+                self.rounds_of(id, Maybe::some(condition), body)
+                self^.state = joined(self^.state, self^.rounds.pop().exit)
+            },
+            StatementKind::range { id, _, start, end, _, body } -> {
+                self.look(start)
+                self.look(end)
+                self.rounds_of(id, Maybe::none, body)
+                self^.state = joined(self^.state, self^.rounds.pop().exit)
+            },
+            StatementKind::each { id, variable, items, body } -> {
+                self.look(items)
+                match variable {
+                    Maybe::some(local) -> {
+                        self^.places.<local> = Place { local, "", Reach::looped }
+                    },
+                    Maybe::none -> { }
+                }
+                self.rounds_of(id, Maybe::none, body)
+                self^.state = joined(self^.state, self^.rounds.pop().exit)
+            },
+            StatementKind::leave(value) -> {
+                match value {
+                    Maybe::some(value) -> self.take(value),
+                    Maybe::none -> { }
+                }
+                self.leave()
+            },
+            StatementKind::stop(id) -> {
+                let at = self.round(id)
+                self^.rounds.<at>.exit = joined(self^.rounds.<at>.exit.copy(), self^.state)
+                self^.state = nowhere()
+            },
+            StatementKind::next(id) -> {
+                let at = self.round(id)
+                self^.rounds.<at>.next = joined(self^.rounds.<at>.next.copy(), self^.state)
+                self^.state = nowhere()
+            }
+        }
+    }
+
+    pri fn round(self ^const Owners, id usize) usize {
+        for i in 0..self^.rounds.len() { if self^.rounds.<i>.id == id { return i } }
+        0
+    }
+
+    pri fn rounds_of(self ^Owners, id usize, condition Maybe, body usize) {
+        self^.rounds.push(Round { id = id, next = nowhere(), exit = nowhere() })
+        let before = self.one_round(condition, body)
+        let at = self^.rounds.len() - 1
+        let again = joined(before.copy(), joined(self^.state, self^.rounds.<at>.next.copy()))
+        self^.state = again.copy()
+        if again.gone.len() > before.gone.len() {
+            _ = self.one_round(condition, body)
+            self^.state = again
+        }
+    }
+
+    pri fn one_round(self ^Owners, condition Maybe, body usize) State {
+        match condition {
+            Maybe::some(condition) -> self.look(condition),
+            Maybe::none -> { }
+        }
+        let before = self^.state.copy()
+        self.look(body)
+        before
+    }
+
+    pri fn fields(self ^Owners, fields FieldValue<>) {
+        for field in fields { self.take(field.value) }
+    }
+
+    pri fn take_all(self ^Owners, values usize<>) {
+        for value in values { self.take(value) }
+    }
+
+    pri fn look_all(self ^Owners, values usize<>) {
+        for value in values { self.look(value) }
+    }
+
+    pri fn take(self ^Owners, at usize) {
+        self.look(at)
+        if not self.owns(self.ty_of(at)) { return }
+        match self^.program.exprs.<at>.kind {
+            ExprKind::assign { _, _, _, _ } -> self^.errors.add(
+                self^.unit, self^.program.exprs.<at>.position,
+                "this value already belongs to the name before `=`, write `.copy()`"
+            ),
+            _ -> { }
+        }
+        if not self.is_place(at) { return }
+        let place = self.place(at)
+        let position = self^.program.exprs.<at>.position
+        let name = self^.names.locals.<place.root>.name.copy()
+        let message = match place.reach {
+            Reach::unnamed | Reach::ended -> { return },
+            Reach::held | Reach::pointed -> {
+                if not self.is_gone(place) and self^.state.is_reached {
+                    self^.state.gone.push(Gone { place.root, place.path, position })
+                }
+                return
+            },
+            Reach::lent ->
+                "`" .. name .. "` is only lent to this function, write `.copy()`, " ..
+                "or `own` before its type",
+            Reach::read_only ->
+                "`" .. name .. "^` can only be read through this pointer, write `.copy()`",
+            Reach::unsure ->
+                "only a pointer that is a parameter can hand on what it points to, " ..
+                "write `.copy()`",
+            Reach::looped -> "the loop only lends `" .. name .. "`, write `.copy()`",
+            Reach::item -> "this belongs to the vector or array it is in, write `.copy()`",
+            Reach::global -> "this belongs to the whole program, write `.copy()`"
+        }
+        self^.errors.add(self^.unit, position, message)
+    }
+
+    pri fn give(self ^Owners, whole usize, value usize) {
+        if self.owns(self.ty_of(whole)) { self.take(value) } else { self.look(value) }
+    }
+
+    pri fn is_place(self ^const Owners, at usize) bool {
+        match self^.program.exprs.<at>.kind {
+            ExprKind::local(_) | ExprKind::global(_) | ExprKind::dereference(_) |
+            ExprKind::field { _, _ } | ExprKind::array_index { _, _ } |
+            ExprKind::vector_index { _, _ } -> true,
+            _ -> false
+        }
+    }
+
+    pri fn place(self ^const Owners, at usize) Place {
+        match self^.program.exprs.<at>.kind {
+            ExprKind::local(local) -> self^.places.<local>.copy(),
+            ExprKind::global(item) -> Place {
+                0, "",
+                if self^.program.globals.<item>.mutable { Reach::global } else { Reach::unnamed }
+            },
+            ExprKind::field { base, field } -> {
+                let place = self.place(base)
+                Place { place.root, place.path .. "." .. field.to_str() .. ".", place.reach }
+            },
+            ExprKind::dereference(pointer) -> {
+                let place = self.place(pointer)
+                let reach = match self^.program.types.kinds.<self.ty_of(pointer)> {
+                    Type::pointer { read_only, _ } -> if read_only {
+                        Reach::read_only
+                    } else {
+                        self.pointed_by(pointer)
+                    },
+                    _ -> Reach::unnamed
+                }
+                Place { place.root, place.path .. "^", reach }
+            },
+            ExprKind::array_index { base, _ } -> self.inside(base),
+            ExprKind::vector_index { base, _ } -> self.inside(base),
+            _ -> Place { 0, "", Reach::unnamed }
+        }
+    }
+
+    pri fn pointed_by(self ^const Owners, pointer usize) Reach {
+        match self^.program.exprs.<pointer>.kind {
+            ExprKind::local(local) -> match self^.names.locals.<local>.kind {
+                LocalKind::parameter -> Reach::pointed,
+                _ -> Reach::unsure
+            },
+            _ -> Reach::unsure
+        }
+    }
+
+    pri fn inside(self ^const Owners, base usize) Place {
+        let place = self.place(base)
+        match place.reach {
+            Reach::held | Reach::pointed -> Place { place.root, place.path, Reach::item },
+            _ -> place
+        }
+    }
+
+    pri fn is_named(self ^const Owners, place Place) bool {
+        match place.reach {
+            Reach::global | Reach::unnamed -> false,
+            _ -> true
+        }
+    }
+
+    pri fn is_gone(self ^const Owners, place Place) bool {
+        for gone in self^.state.gone {
+            if gone.root == place.root and overlaps(gone.path, place.path) { return true }
+        }
+        false
+    }
+
+    pri fn renew(self ^Owners, root usize, path str) {
+        let gone Gone<> = <>
+        for next in self^.state.gone {
+            if next.root != root or not starts_with(next.path, path) { gone.push(next.copy()) }
+        }
+        self^.state = State { self^.state.is_reached, gone }
+    }
+
+    pri fn read(self ^Owners, at usize, place Place) {
+        if not self^.state.is_reached or not self.is_named(place) { return }
+        let position = self^.program.exprs.<at>.position
+        match place.reach {
+            Reach::ended -> {
+                let name = self^.names.locals.<place.root>.name.copy()
+                self^.errors.add(
+                    self^.unit, position,
+                    "`" .. name .. "` belongs to the function, so it can be gone when " ..
+                    "`ensure` is checked"
+                )
+            },
+            _ -> { }
+        }
+        for gone in self^.state.gone {
+            if gone.root != place.root or not overlaps(gone.path, place.path) { continue }
+            let part = if gone.path.len() > place.path.len() { "a part of `" } else { "`" }
+            let name = part .. self^.names.locals.<gone.root>.name .. "`"
+            let is_same = gone.position.line == position.line and
+                gone.position.column == position.column
+            let message = if is_same {
+                "the loop hands " .. name .. " on more than once, write `.copy()`"
+            } else {
+                name .. " was handed on at [" .. gone.position.line.to_str() .. "][" ..
+                gone.position.column.to_str() .. "], write `.copy()` there to keep it"
+            }
+            self^.errors.add(self^.unit, position, message)
+            self.renew(gone.root, gone.path)
+            return
+        }
+    }
+
+    pri fn look(self ^Owners, at usize) {
+        if self.is_place(at) {
+            self.inner(at)
+            self.read(at, self.place(at))
+            return
+        }
+        match self^.program.exprs.<at>.kind {
+            ExprKind::structure(fields) -> self.fields(fields),
+            ExprKind::variant { _, fields } -> self.fields(fields),
+            ExprKind::array(values) -> self.take_all(values),
+            ExprKind::vector(values) -> self.take_all(values),
+            ExprKind::join(values) -> {
+                self.look_all(values)
+                for value in values { self.look_again(value) }
+            },
+            ExprKind::call { function, arguments } -> {
+                let kept = self^.program.functions.<function>.signature.kept.copy()
+                for i in 0..arguments.len() {
+                    if kept.<i> { self.take(arguments.<i>) } else { self.look(arguments.<i>) }
+                }
+                for i in 0..arguments.len() {
+                    if not kept.<i> { self.look_again(arguments.<i>) }
+                }
+            },
+            ExprKind::builtin { function, arguments } -> match function {
+                Builtin::vector_push -> {
+                    self.look(arguments.<0>)
+                    self.take(arguments.<1>)
+                    self.look_again(arguments.<0>)
+                },
+                _ -> self.look_all(arguments)
+            },
+            ExprKind::array_fill(value) -> self.fill(value),
+            ExprKind::vector_with_capacity(value) -> self.look(value),
+            ExprKind::address_of(value) -> self.look(value),
+            ExprKind::cast(value) -> self.look(value),
+            ExprKind::unary { _, _, operand } -> self.look(operand),
+            ExprKind::vector_fill { length, value } -> {
+                self.look(length)
+                self.fill(value)
+            },
+            ExprKind::checked_length { vector, length } -> {
+                self.look(length)
+                self.take(vector)
+            },
+            ExprKind::block { statements, value } -> {
+                for statement in statements { self.statement(statement.kind) }
+                match value {
+                    Maybe::some(value) -> self.give(at, value),
+                    Maybe::none -> { }
+                }
+            },
+            ExprKind::condition { condition, then, otherwise } -> {
+                self.look(condition)
+                let before = self^.state.copy()
+                self.give(at, then)
+                let after_then = self^.state
+                self^.state = before
+                match otherwise {
+                    Maybe::some(otherwise) -> self.give(at, otherwise),
+                    Maybe::none -> { }
+                }
+                self^.state = joined(after_then, self^.state)
+            },
+            ExprKind::choice { value, arms } -> self.choice(at, value, arms),
+            ExprKind::binary { _, _, left, right } -> {
+                self.look(left)
+                let skipped = self^.state.copy()
+                self.look(right)
+                self.look_again(left)
+                self^.state = joined(skipped, self^.state)
+            },
+            ExprKind::assign { operator, _, place, value } -> match operator {
+                Compound::plain -> self.assign(place, value),
+                _ -> {
+                    self.look(place)
+                    self.look(value)
+                    self.look_again(place)
+                }
+            },
+            _ -> { }
+        }
+    }
+
+    pri fn look_again(self ^Owners, at usize) {
+        match self^.program.exprs.<at>.kind {
+            ExprKind::address_of(place) -> self.look_again(place),
+            _ -> if self.is_place(at) and (self.owns(self.ty_of(at)) or self.is_pointer(at)) {
+                self.read(at, self.place(at))
+            }
+        }
+    }
+
+    pri fn is_pointer(self ^const Owners, at usize) bool {
+        match self^.program.types.kinds.<self.ty_of(at)> {
+            Type::pointer { _, _ } -> true,
+            _ -> false
+        }
+    }
+
+    pri fn fill(self ^Owners, value usize) {
+        self.look(value)
+        if self.can_repeat(value) { return }
+        self^.errors.add(
+            self^.unit, self^.program.exprs.<value>.position,
+            "all items would share this value, give each one its own in a loop"
+        )
+    }
+
+    pri fn can_repeat(self ^const Owners, at usize) bool {
+        if not self.owns(self.ty_of(at)) { return true }
+        match self^.program.exprs.<at>.kind {
+            ExprKind::constant(_) -> true,
+            ExprKind::vector(values) -> values.len() == 0,
+            ExprKind::array_fill(value) -> self.can_repeat(value),
+            ExprKind::array(values) -> {
+                for value in values { if not self.can_repeat(value) { return false } }
+                true
+            },
+            ExprKind::structure(fields) -> self.can_repeat_fields(fields),
+            ExprKind::variant { _, fields } -> self.can_repeat_fields(fields),
+            _ -> false
+        }
+    }
+
+    pri fn can_repeat_fields(self ^const Owners, fields FieldValue<>) bool {
+        for field in fields { if not self.can_repeat(field.value) { return false } }
+        true
+    }
+
+    pri fn inner(self ^Owners, at usize) {
+        match self^.program.exprs.<at>.kind {
+            ExprKind::field { base, _ } -> self.inner_base(base),
+            ExprKind::dereference(base) -> self.inner_base(base),
+            ExprKind::array_index { base, index } -> {
+                self.inner_base(base)
+                self.look(index)
+            },
+            ExprKind::vector_index { base, index } -> {
+                self.inner_base(base)
+                self.look(index)
+            },
+            _ -> { }
+        }
+    }
+
+    pri fn inner_base(self ^Owners, base usize) {
+        if self.is_place(base) { self.inner(base) } else { self.look(base) }
+    }
+
+    pri fn assign(self ^Owners, at usize, value usize) {
+        self.inner(at)
+        self.take(value)
+        let place = self.place(at)
+        match place.reach {
+            Reach::held | Reach::pointed -> self.renew(place.root, place.path),
+            _ -> { }
+        }
+        self.read(at, place)
+    }
+
+    pri fn choice(self ^Owners, at usize, value usize, arms Arm<>) {
+        self.look(value)
+        let before = self^.state
+        let after = nowhere()
+        for arm in arms {
+            self^.state = before.copy()
+            for pattern in arm.patterns {
+                match pattern {
+                    Pattern::variant { variant, fields } -> self.bind(value, variant, fields),
+                    _ -> { }
+                }
+            }
+            self.give(at, arm.value)
+            after = joined(after, self^.state)
+        }
+        self^.state = after
+    }
+
+    pri fn bind(self ^Owners, value usize, variant usize, fields BoundField<>) {
+        let place = self.place(value)
+        for field in fields {
+            let local = field.local
+            let is_part = self.is_place(value) and self.is_named(place) and
+                self.owns(self^.program.locals.<local>)
+            if is_part {
+                let path = place.path .. "." .. variant.to_str() .. ":" ..
+                    field.field.to_str() .. "."
+                self^.places.<local> = Place { place.root, path, place.reach }
+            } else {
+                self^.places.<local> = Place { local, "", Reach::held }
+                self.renew(local, "")
+            }
+        }
+    }
+}
+
+fn nowhere() State { State { false, <> } }
+
+fn overlaps(first str, second str) bool {
+    starts_with(first, second) or starts_with(second, first)
+}
+
+fn joined(first own State, second own State) State {
+    if not first.is_reached { return second }
+    if not second.is_reached { return first }
+    let gone = first.gone.copy()
+    for next in second.gone {
+        let is_new = true
+        for known in first.gone {
+            if known.root == next.root and known.path == next.path { is_new = false }
+        }
+        if is_new { gone.push(next.copy()) }
+    }
+    State { true, gone }
+}
