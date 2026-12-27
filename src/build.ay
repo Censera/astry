@@ -1,5 +1,6 @@
 use common/files { LONGEST_PATH, c_path, make_folder_for }
 use common/text
+use project/settings { Optimize }
 use runtime { RUNTIME }
 
 ext fn getpid() i32
@@ -32,7 +33,7 @@ pub fn remove_folder(folder str) {
     }
 }
 
-pub fn link(lines str<>, is_debug bool, folder str, output str) str {
+pub fn link(lines str<>, optimize Optimize, folder str, output str) str {
     let program = folder .. "/program.ll"
     let runtime = folder .. "/astry.c"
     if not write_file(program, bytes_of(lines)) { return "cannot write " .. program }
@@ -40,9 +41,13 @@ pub fn link(lines str<>, is_debug bool, folder str, output str) str {
     for line in RUNTIME { runtime_lines.push(line .. "\n") }
     if not write_file(runtime, bytes_of(runtime_lines)) { return "cannot write " .. runtime }
 
-    let optimize = if is_debug { "-O0" } else { "-O2" }
+    let level = match optimize {
+        Optimize::none -> "-O0",
+        Optimize::speed -> "-O2",
+        Optimize::size -> "-Os"
+    }
     let code = run_quietly(folder, <
-        "clang", optimize, "-w", "-Wno-override-module", "-pthread", program, runtime, "-o",
+        "clang", level, "-w", "-Wno-override-module", "-pthread", program, runtime, "-o",
         output.copy(), "-lm"
     >)
     match code {

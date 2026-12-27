@@ -1,0 +1,23 @@
+const LIMIT usize = 5000000
+
+fn primes() usize {
+    let crossed bool<> = <>
+    for _ in 0..LIMIT { crossed.push(false) }
+    let count usize = 0
+    for number in 2..LIMIT {
+        if crossed.<number> { continue }
+        count += 1
+        let multiple = number * number
+        while multiple < LIMIT {
+            crossed.<multiple> = true
+            multiple += number
+        }
+    }
+    count
+}
+
+fn main() {
+    let total usize = 0
+    for _ in 0..15 { total += primes() }
+    print("{total}\n")
+}

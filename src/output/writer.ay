@@ -1,5 +1,5 @@
 use check/declarations { Declarations }
-use check/typed { Constant, FieldValue, Program }
+use check/typed { Constant, ExprKind, FieldValue, Program }
 use check/types {
     BOOL, CHAR, F32, F64, I16, I32, I8, NEVER, NOTHING, STR, STRING, Type, U16, U32, U8, bits,
     is_integer, is_signed
@@ -11,6 +11,7 @@ use common/text
 use syntax/ast { ItemKind }
 
 const SLOT u64 = 32
+const LARGE_FRAME u64 = 4096
 
 pub const TEXT_TYPE = "{ ptr, i64 }"
 pub const VECTOR_TYPE = "{ ptr, i64, i64 }"
@@ -75,6 +76,7 @@ pub struct Writer {
     layouts Layout<>,
     modules str<>,
     function_names str<>,
+    trusts_raw bool,
     code Code
 }
 
@@ -91,8 +93,9 @@ apply Writer {
             program = program, declarations = declarations, profile = profile, head = <>,
             functions = <>, helpers = <>, texts = Map::new(), declared = Map::new(),
             copiers = <>, droppers = <>, type_texts = <>, layouts = <>, modules = <>,
-            function_names = <>, code = empty_code(0)
+            function_names = <>, trusts_raw = false, code = empty_code(0)
         }
+        w.trusts_raw = w.has_trusted_pointer()
         for unit in w.declarations.units { w.modules.push(escaped_name(unit.module)) }
         for _ in w.declarations.items {
             w.layouts.push(Layout { is_known = false, size = 0, align = 1 })
@@ -108,6 +111,26 @@ apply Writer {
             })
         }
         w
+    }
+
+    pri fn has_trusted_pointer(self ^const Writer) bool {
+        for expr in self^.program.exprs {
+            match expr.kind {
+                ExprKind::cast(value) -> {
+                    let from = self^.program.exprs.<value>.ty
+                    if self.is_tracked(expr.ty) and not self.is_tracked(from) { return true }
+                },
+                _ -> { }
+            }
+        }
+        false
+    }
+
+    fn is_tracked(self ^const Writer, ty usize) bool {
+        match self^.program.types.kinds.<ty> {
+            Type::pointer { _, _ } -> true,
+            _ -> false
+        }
     }
 
     pri fn item_name(self ^const Writer, item usize, name str) str {
@@ -224,7 +247,8 @@ apply Writer {
     }
 
     fn finish(self ^Writer, header str) str<> {
-        let lines = <header .. " {\nstart:\n">
+        let stays_apart = self^.profile.checks_stack and self^.code.frame > LARGE_FRAME
+        let lines = <header .. if stays_apart { " noinline" } else { "" } .. " {\nstart:\n">
         for line in self^.code.storage { lines.push(line.copy()) }
         for line in self^.code.body { lines.push(line.copy()) }
         lines.push("}\n\n")

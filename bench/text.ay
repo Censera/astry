@@ -1,0 +1,11 @@
+fn main() {
+    let names str<> = <>
+    for _ in 0..1000 { names.push("") }
+    let length usize = 0
+    for i in 0..4000000 {
+        let name = "item " .. i.to_str()
+        length += name.len()
+        names.<i as usize % 1000> = name
+    }
+    print("{length} {}\n", names.<7>)
+}

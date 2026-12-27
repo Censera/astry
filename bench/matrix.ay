@@ -1,0 +1,25 @@
+const SIZE usize = 700
+
+fn multiply(a ^const f64<>, b ^const f64<>, result ^f64<>) {
+    for row in 0..SIZE {
+        for middle in 0..SIZE {
+            let factor = a^.<row * SIZE + middle>
+            for column in 0..SIZE {
+                result^.<row * SIZE + column> += factor * b^.<middle * SIZE + column>
+            }
+        }
+    }
+}
+
+fn main() {
+    let a f64<> = <>
+    let b f64<> = <>
+    let result f64<> = <>
+    for i in 0..SIZE * SIZE {
+        a.push((i % 10) as f64)
+        b.push((i % 7) as f64)
+        result.push(0.0)
+    }
+    multiply(&a, &b, &result)
+    print("{}\n", result.<SIZE + 5>)
+}

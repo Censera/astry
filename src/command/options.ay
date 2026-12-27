@@ -1,4 +1,5 @@
 use common/text { starts_with }
+use project/settings { Building, usual_building }
 
 pub const USAGE =
     "usage: astry new <name>\n" ..
@@ -15,6 +16,7 @@ pub struct Options {
     main str,
     is_release bool,
     checks_stack bool,
+    building Building,
     emits_llvm bool,
     output str
 }
@@ -26,7 +28,8 @@ pub enum Parsed {
 
 pub fn parse_options(words str<>) Parsed {
     let options = Options {
-        main = "", is_release = false, checks_stack = true, emits_llvm = false, output = ""
+        main = "", is_release = false, checks_stack = true, building = usual_building(false),
+        emits_llvm = false, output = ""
     }
     let i usize = 1
     while i < words.len() {
@@ -52,5 +55,6 @@ pub fn parse_options(words str<>) Parsed {
             }
         }
     }
+    options.building = usual_building(options.is_release)
     Parsed::options(options)
 }

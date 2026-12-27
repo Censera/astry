@@ -323,6 +323,12 @@ apply Owners {
         }
     }
 
+    pri fn set_writing(self ^Owners, holder usize) {
+        for i in 0..self^.state.loans.len() {
+            if self^.state.loans.<i>.holder == holder { self^.state.loans.<i>.writes = true }
+        }
+    }
+
     pri fn release(self ^Owners, at usize) {
         let holder = self.first_expr() + at
         self.follow(holder, self^.program.exprs.<at>.position)
@@ -400,7 +406,7 @@ apply Owners {
                 let help = if is_named {
                     "if " .. user .. " only reads, make it a `^const`"
                 } else {
-                    ""
+                    "in the function, read it through the pointer"
                 }
                 self.report_problem(
                     Problem::new(at, message).with_label("read here")
@@ -1366,6 +1372,7 @@ apply Owners {
                         Broken::changed(position)
                     }
                     self.touch(self.held_by(holder), holder, not read_only, broken)
+                    if not read_only { self.set_writing(holder) }
                 },
                 _ -> { }
             }

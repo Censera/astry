@@ -1,0 +1,29 @@
+fn sort(items ^i32<>, start usize, end usize) {
+    if end - start < 2 { return }
+    let pivot = items^.<start + (end - start) / 2>
+    let low = start
+    let high = end - 1
+    loop {
+        while items^.<low> < pivot { low += 1 }
+        while items^.<high> > pivot { high -= 1 }
+        if low >= high { break }
+        let moved = items^.<low>
+        items^.<low> = items^.<high>
+        items^.<high> = moved
+        low += 1
+        high -= 1
+    }
+    sort(items, start, low)
+    sort(items, low, end)
+}
+
+fn main() {
+    let items i32<> = <>
+    let state u32 = 1
+    for _ in 0..4000000 {
+        state = wrap { state * 1664525 + 1013904223 }
+        items.push((state / 256) as i32)
+    }
+    sort(&items, 0, items.len())
+    print("{} {}\n", items.<0>, items.<2000000>)
+}

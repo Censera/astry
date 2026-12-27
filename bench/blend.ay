@@ -1,0 +1,14 @@
+fn blend(a ^f32<>, b ^const f32<>) {
+    for i in 0..a^.len() { a^.<i> = a^.<i> * 0.9 + b^.<i> * 0.1 }
+}
+
+fn main() {
+    let a f32<> = <>
+    let b f32<> = <>
+    for i in 0..20000 {
+        a.push((i % 100) as f32)
+        b.push((i % 7 + 1) as f32)
+    }
+    for _ in 0..60000 { blend(&a, &b) }
+    print("{}\n", a.<9>)
+}

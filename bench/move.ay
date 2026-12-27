@@ -1,0 +1,21 @@
+struct Body { x f32, y f32, z f32, vx f32, vy f32, vz f32 }
+
+fn step(bodies ^Body<>, time f32) {
+    for i in 0..bodies^.len() {
+        let body = &bodies^.<i>
+        body^.x += body^.vx * time
+        body^.y += body^.vy * time
+        body^.z += body^.vz * time
+        if body^.x > 100.0 { body^.vx = -body^.vx }
+    }
+}
+
+fn main() {
+    let bodies Body<> = <>
+    for i in 0..20000 {
+        let at = (i % 100) as f32
+        bodies.push(Body { at, at, at, 1.0, 2.0, 3.0 })
+    }
+    for _ in 0..12000 { step(&bodies, 0.01) }
+    print("{}\n", bodies.<7>.y)
+}

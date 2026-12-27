@@ -2,7 +2,7 @@ use common/diagnostics { FileProblem, Position, Problem }
 use common/files { LONGEST_PATH, c_path, make_folder }
 use common/map { Maybe }
 use common/text { is_utf8, last_of, part }
-use project/settings { DEFAULT_MAIN, name_mistake, read_settings }
+use project/settings { Building, DEFAULT_MAIN, name_mistake, read_settings }
 use syntax/load { Source, read_source }
 
 ext fn access(path ^const u8, mode i32) i32
@@ -14,7 +14,9 @@ const FIRST_PROGRAM = "fn main() {\n    print(\"Hello, world!\\n\")\n}\n"
 pub struct Project {
     folder str,
     name str,
-    main str
+    main str,
+    debug Building,
+    release Building
 }
 
 pub enum Found {
@@ -60,7 +62,10 @@ fn project_in(folder str) Found {
         problems.push(FileProblem { file = file, problem = problem.with_help(help) })
     }
     if problems.len() > 0 { return Found::wrong(problems) }
-    Found::project(Project { folder = folder.copy(), name = settings.name, main = main })
+    Found::project(Project {
+        folder = folder.copy(), name = settings.name, main = main, debug = settings.debug,
+        release = settings.release
+    })
 }
 
 pub fn output_of(project Project, is_release bool) str {

@@ -93,7 +93,7 @@ fn linked(
 ) str {
     let kind = if options.is_release { " (release)" } else { "" }
     feedback.step("Compiling", options.main .. kind)
-    let message = link(lines, not options.is_release, folder, output)
+    let message = link(lines, options.building.optimize, folder, output)
     feedback.clear()
     if message != "" { show_errors(folder) }
     message
@@ -114,8 +114,9 @@ fn compile(feedback ^const Feedback, options Options, is_testing bool) Compiled 
             Compiled::failed
         },
         Analysis::fine { program, declarations } -> {
-            let is_debug = not options.is_release
-            let profile = Profile { is_debug, is_debug and options.checks_stack, is_testing }
+            let building = options.building
+            let checks_stack = building.checks_stack and options.checks_stack
+            let profile = Profile { building.has_checks, checks_stack, is_testing }
             let tests = if is_testing { test_names(declarations) } else { <> }
             Compiled::program { lines = generate(program, declarations, profile), tests = tests }
         }

@@ -63,6 +63,7 @@ fn with_options(command str, given Options, for_program str<>) i32 {
             Opened::failed -> { return 1 }
         }
         options.main = project.main.copy()
+        options.building = if options.is_release { project.release } else { project.debug }
         if command == "build" and options.output == "" {
             options.output = output_of(project, options.is_release)
         }

@@ -1,0 +1,106 @@
+struct Pair { first i32, second i32 }
+
+let COUNT = 1
+
+fn expect(ok bool) require { ok } { }
+
+fn both(a ^i32, b ^i32) i32 {
+    a^ = 2
+    b^ = 3
+    a^
+}
+
+fn count() i32 { COUNT }
+
+fn count_twice(p ^const i32) i32 { p^ + count() }
+
+fn write_through_raw(p ^i32) i32 {
+    let r = p as raw ^i32
+    p^ = 2
+    unsafe { r^ = 3 }
+    p^
+}
+
+fn sum(a ^const i32, b ^const i32) i32 { a^ + b^ }
+
+fn last(v ^i32<>) ^i32 { &v^.<v^.len() - 1> }
+
+fn grow(v ^i32<>, times usize) usize {
+    if times == 0 { return v^.len() }
+    let length = v^.len()
+    v^.push(length as i32)
+    last(v)^ += 1
+    let grown = grow(v, times - 1)
+    expect(v^.len() == grown)
+    grown
+}
+
+fn fill(items ^i32<>, from ^const i32<>) {
+    for i in 0..from^.len() {
+        items^.push(from^.<i>)
+        items^.<0> += items^.<items^.len() - 1>
+    }
+}
+
+fn replaced(pair ^Pair) Pair {
+    let second = pair^.second
+    pair^.second = 9
+    Pair { pair^.second, second }
+}
+
+![test]
+fn parts_stay_apart() {
+    let pair = Pair { 0, 0 }
+    expect(both(&pair.first, &pair.second) == 2)
+    expect(pair.first == 2 and pair.second == 3)
+    pair = replaced(&pair)
+    expect(pair.first == 9 and pair.second == 3)
+}
+
+![test]
+fn readers_can_share() {
+    let x = 4
+    expect(sum(&x, &x) == 8)
+    COUNT = 5
+    expect(count_twice(&COUNT) == 10)
+    let r = (&x) as raw ^const i32
+    expect(unsafe { sum(r as ^const i32, &x) } == 8)
+}
+
+![test]
+fn changes_are_seen_in_later_calls() {
+    let v = <7>
+    expect(grow(&v, 20) == 21 and v.<20> == 21)
+    let items = <1>
+    fill(&items, &v)
+    expect(items.len() == 22 and items.<0> == 1 + v.<0> + 230)
+    last(&items)^ = 0
+    expect(items.<21> == 0)
+}
+
+![test]
+fn raw_pointers_can_share() {
+    let x = 1
+    expect(write_through_raw(&x) == 3)
+    unsafe {
+        let p = alloc i32<1>
+        let q = p
+        let p^ = 1
+        q^ = 5
+        expect(p^ == 5)
+        free p
+    }
+}
+
+![test]
+fn neighbours_in_manual_memory_are_apart() {
+    unsafe {
+        let p = alloc i32<2>
+        let p.<0> = 0
+        let p.<1> = 0
+        expect(both((&p.<0>) as ^i32, (&p.<1>) as ^i32) == 2)
+        expect(both((&p.<1>) as ^i32, (&p.<0>) as ^i32) == 2)
+        expect(p.<0> == 3 and p.<1> == 2)
+        free p
+    }
+}

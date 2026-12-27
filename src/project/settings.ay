@@ -3,18 +3,39 @@ use common/text { character_end, ends_with, is_word_byte, part, starts_with }
 
 pub const DEFAULT_MAIN = "src/main.ay"
 
+pub enum Optimize {
+    none,
+    speed,
+    size
+}
+
+pub struct Building {
+    optimize Optimize,
+    has_checks bool,
+    checks_stack bool
+}
+
 pub struct Settings {
     name str,
     main str,
     main_position Position,
+    debug Building,
+    release Building,
     problems Problem<>
+}
+
+struct Known {
+    name str,
+    position Position
 }
 
 struct Reader {
     source str,
     at usize,
     position Position,
-    problems Problem<>
+    section str,
+    known Known<>,
+    settings Settings
 }
 
 struct Value {
@@ -22,69 +43,36 @@ struct Value {
     is_right bool
 }
 
+pub fn usual_building(is_release bool) Building {
+    if is_release {
+        Building { Optimize::speed, false, false }
+    } else {
+        Building { Optimize::none, true, true }
+    }
+}
+
 pub fn read_settings(source str) Settings {
-    let nowhere = Position { 0, 0 }
-    let name_position = nowhere
-    let name = ""
-    let main = DEFAULT_MAIN
-    let main_position = nowhere
-    let r = Reader { source = source.copy(), at = 0, position = Position { 1, 1 }, problems = <> }
+    let settings = Settings {
+        name = "", main = DEFAULT_MAIN, main_position = Position { 0, 0 },
+        debug = usual_building(false), release = usual_building(true), problems = <>
+    }
+    let r = Reader {
+        source = source.copy(), at = 0, position = Position { 1, 1 }, section = "", known = <>,
+        settings = settings
+    }
     while not r.is_end() {
         r.skip_blank()
-        if r.ends_line() {
-            r.next_line()
-            continue
-        }
-        let position = r.position
-        let key = r.key()
-        let is_known = key == "name" or key == "main"
-        let first = if key == "name" { name_position } else { main_position }
-        if key == "" {
-            let message = if r.is('[' as u8) {
-                "`astry.toml` has no sections yet"
-            } else {
-                "expected a setting, as in `name = \"hello\"`"
-            }
-            r.problems.push(Problem::new(position, message))
-        } else if not is_known {
-            let problem = Problem::new(position, "`" .. key .. "` is not a setting")
-            r.problems.push(problem.with_help("the settings are `name` and `main`"))
-        } else if first.line > 0 {
-            let problem = Problem::new(position, "`" .. key .. "` is already set")
-            r.problems.push(problem.with_note(first, "first set here"))
-        } else {
-            if key == "name" { name_position = position } else { main_position = position }
-            r.skip_blank()
-            if r.is('=' as u8) {
-                r.advance()
-                r.skip_blank()
-                let place = r.position
-                let value = r.value()
-                if value.is_right {
-                    let message = if key == "name" {
-                        name_mistake(value.text)
-                    } else {
-                        main_mistake(value.text)
-                    }
-                    if message != "" { r.problems.push(Problem::new(place, message)) }
-                    if key == "name" {
-                        name = value.text
-                    } else {
-                        main = value.text
-                        main_position = place
-                    }
-                }
-            } else {
-                r.problems.push(Problem::new(r.position, "expected `=` after `" .. key .. "`"))
-            }
-        }
+        if not r.ends_line() { r.line() }
         r.next_line()
     }
-    if name_position.line == 0 and r.problems.len() == 0 {
-        let problem = Problem::new(Position { 1, 1 }, "the project has no name")
-        r.problems.push(problem.with_help("add a line such as `name = \"hello\"`"))
+    if not r.has("stack-check in release") {
+        r.settings.release.checks_stack = r.settings.release.has_checks
     }
-    Settings { name = name, main = main, main_position = main_position, problems = r.problems }
+    if not r.has("name") and r.settings.problems.len() == 0 {
+        let problem = Problem::new(Position { 1, 1 }, "the project has no name")
+        r.settings.problems.push(problem.with_help("add a line such as `name = \"hello\"`"))
+    }
+    r.settings
 }
 
 pub fn name_mistake(name str) str {
@@ -107,6 +95,159 @@ fn is_letter(byte u8) bool {
 }
 
 apply Reader {
+    fn fail(self ^Reader, position Position, message own str, help own str) {
+        self^.settings.problems.push(Problem::new(position, message).with_help(help))
+    }
+
+    fn has(self ^const Reader, name str) bool {
+        for known in self^.known { if known.name == name { return true } }
+        false
+    }
+
+    fn is_new(self ^Reader, name own str, shown str, position Position) bool {
+        for known in self^.known {
+            if known.name != name { continue }
+            let problem = Problem::new(position, shown .. " is already set")
+            self^.settings.problems.push(problem.with_note(known.position, "first set here"))
+            return false
+        }
+        self^.known.push(Known { name, position })
+        true
+    }
+
+    fn line(self ^Reader) {
+        let position = self^.position
+        if self.is('[' as u8) {
+            self.begin_section()
+            return
+        }
+        let key = self.key()
+        if key == "" {
+            self.fail(position, "expected a setting, as in `name = \"hello\"`", "")
+            return
+        }
+        if not self.belongs_here(key, position) { return }
+        let full = if self^.section == "" {
+            key.copy()
+        } else {
+            key .. " in " .. self^.section
+        }
+        if not self.is_new(full, "`" .. key .. "`", position) { return }
+        self.skip_blank()
+        if not self.is('=' as u8) {
+            self.fail(self^.position, "expected `=` after `" .. key .. "`", "")
+            return
+        }
+        self.advance()
+        self.skip_blank()
+        let place = self^.position
+        let is_switch = key == "checks" or key == "stack-check"
+        let value = if is_switch { self.switch() } else { self.text() }
+        if value.is_right { self.set(key, value.text, place) }
+    }
+
+    fn begin_section(self ^Reader) {
+        let position = self^.position
+        self.advance()
+        self.skip_blank()
+        let name = self.key()
+        self.skip_blank()
+        if name != "debug" and name != "release" {
+            self^.section = "?"
+            self.fail(
+                position, "this section is not known",
+                "the sections are `[debug]` and `[release]`"
+            )
+            return
+        }
+        self^.section = name.copy()
+        if not self.is(']' as u8) {
+            self.fail(self^.position, "expected `]`", "")
+            return
+        }
+        self.advance()
+        _ = self.ends_here()
+        _ = self.is_new("[" .. name .. "]", "`[" .. name .. "]`", position)
+    }
+
+    fn belongs_here(self ^Reader, key str, position Position) bool {
+        let is_first = key == "name" or key == "main"
+        let is_later = key == "optimize" or key == "checks" or key == "stack-check"
+        let is_top = self^.section == ""
+        if self^.section == "?" { return false }
+        if is_top and is_first or not is_top and is_later { return true }
+        let message = "`" .. key .. "` is not a setting"
+        let help = if is_first {
+            message = "`" .. key .. "` belongs before the sections"
+            ""
+        } else if is_later {
+            message = "`" .. key .. "` belongs in a section"
+            "write it after `[debug]` or `[release]`"
+        } else if is_top {
+            "the settings here are `name` and `main`"
+        } else {
+            "the settings here are `optimize`, `checks`, and `stack-check`"
+        }
+        self.fail(position, message, help)
+        false
+    }
+
+    fn set(self ^Reader, key str, value own str, place Position) {
+        if key == "name" or key == "main" {
+            let message = if key == "name" { name_mistake(value) } else { main_mistake(value) }
+            if message != "" { self.fail(place, message, "") }
+            if key == "name" {
+                self^.settings.name = value
+            } else {
+                self^.settings.main = value
+                self^.settings.main_position = place
+            }
+            return
+        }
+        let is_debug = self^.section == "debug"
+        let building = if is_debug { self^.settings.debug } else { self^.settings.release }
+        match key {
+            "checks" -> {
+                building.has_checks = value == "true"
+                if is_debug and not building.has_checks {
+                    self.fail(
+                        place, "a debug program always has its checks",
+                        "for a fast program without them, build with `--release`"
+                    )
+                }
+            },
+            "stack-check" -> { building.checks_stack = value == "true" },
+            _ -> match value {
+                "none" -> { building.optimize = Optimize::none },
+                "speed" -> { building.optimize = Optimize::speed },
+                "size" -> { building.optimize = Optimize::size },
+                _ -> self.fail(place, "`optimize` is `\"none\"`, `\"speed\"`, or `\"size\"`", "")
+            }
+        }
+        if is_debug {
+            self^.settings.debug = building
+        } else {
+            self^.settings.release = building
+        }
+    }
+
+    fn switch(self ^Reader) Value {
+        let position = self^.position
+        let word = self.key()
+        if word != "true" and word != "false" {
+            self.fail(position, "expected `true` or `false`", "")
+            return Value { "", false }
+        }
+        Value { word, self.ends_here() }
+    }
+
+    fn ends_here(self ^Reader) bool {
+        self.skip_blank()
+        if self.ends_line() { return true }
+        self.fail(self^.position, "expected the end of the line", "")
+        false
+    }
+
     fn is_end(self ^const Reader) bool { self^.at >= self^.source.len() }
 
     fn is(self ^const Reader, byte u8) bool {
@@ -140,34 +281,29 @@ apply Reader {
         part(self^.source, start, self^.at)
     }
 
-    fn value(self ^Reader) Value {
+    fn text(self ^Reader) Value {
         let wrong = Value { "", false }
         if not self.is('"' as u8) {
-            self^.problems.push(Problem::new(self^.position, "expected text in `\"`"))
+            self.fail(self^.position, "expected text in `\"`", "")
             return wrong
         }
         self.advance()
         let start = self^.at
         while not self.is('"' as u8) {
             if self.is_end() or self.is('\n' as u8) {
-                self^.problems.push(Problem::new(self^.position, "the closing `\"` is missing"))
+                self.fail(self^.position, "the closing `\"` is missing", "")
                 return wrong
             }
             if self.is('\\' as u8) {
                 let message = "`\\` cannot be used here, paths are written with `/`"
-                self^.problems.push(Problem::new(self^.position, message))
+                self.fail(self^.position, message, "")
                 return wrong
             }
             self.advance()
         }
         let text = part(self^.source, start, self^.at)
         self.advance()
-        self.skip_blank()
-        if not self.ends_line() {
-            self^.problems.push(Problem::new(self^.position, "expected the end of the line"))
-            return wrong
-        }
-        Value { text = text, is_right = true }
+        Value { text, self.ends_here() }
     }
 }
 
@@ -193,6 +329,34 @@ fn settings_are_read() {
     expect(settings.main_position.line == 3 and settings.main_position.column == 8)
 }
 
+fn is_built(building Building, optimize str, has_checks bool, checks_stack bool) bool {
+    let found = match building.optimize {
+        Optimize::none -> "none",
+        Optimize::speed -> "speed",
+        Optimize::size -> "size"
+    }
+    found == optimize and building.has_checks == has_checks and
+        building.checks_stack == checks_stack
+}
+
+![test]
+fn builds_are_set() {
+    let name = "name = \"a\"\n"
+    let usual = read_settings(name .. "[debug]\n[ release ] # x\n")
+    expect(usual.problems.len() == 0)
+    expect(is_built(usual.debug, "none", true, true))
+    expect(is_built(usual.release, "speed", false, false))
+    let settings = read_settings(
+        name .. "[release]\nchecks = true\noptimize = \"size\"\n" ..
+        "[debug]\noptimize=\"speed\"\nstack-check = false # x\nchecks = true"
+    )
+    expect(settings.problems.len() == 0)
+    expect(is_built(settings.debug, "speed", true, false))
+    expect(is_built(settings.release, "size", true, true))
+    let settings = read_settings(name .. "[release]\nstack-check = false\nchecks = true")
+    expect(is_built(settings.release, "speed", true, false))
+}
+
 ![test]
 fn wrong_settings_are_explained() {
     let name = "name = \"a\"\n"
@@ -200,7 +364,25 @@ fn wrong_settings_are_explained() {
     expect_problem("main = \"a.ay\"", 1, 1, "the project has no name")
     expect_problem(name .. "mian = \"a.ay\"", 2, 1, "`mian` is not a setting")
     expect_problem(name .. " name = \"b\"", 2, 2, "`name` is already set")
-    expect_problem(name .. "[release]", 2, 1, "`astry.toml` has no sections yet")
+    expect_problem(name .. "[relase]\nchecks = 1", 2, 1, "this section is not known")
+    expect_problem(name .. "[debug", 2, 7, "expected `]`")
+    expect_problem(name .. "[debug] a", 2, 9, "expected the end of the line")
+    expect_problem(name .. "[debug]\n[debug]", 3, 1, "`[debug]` is already set")
+    expect_problem(name .. "[debug]\nmain = \"a.ay\"", 3, 1, "`main` belongs before the sections")
+    expect_problem(name .. "checks = true", 2, 1, "`checks` belongs in a section")
+    expect_problem(name .. "[debug]\nspeed = 1", 3, 1, "`speed` is not a setting")
+    expect_problem(name .. "[release]\nchecks = 1", 3, 10, "expected `true` or `false`")
+    expect_problem(name .. "[release]\nchecks = true false", 3, 15, "expected the end of the line")
+    expect_problem(
+        name .. "[release]\nchecks = true\nchecks = true", 4, 1, "`checks` is already set"
+    )
+    expect_problem(
+        name .. "[debug]\nchecks = false", 3, 10, "a debug program always has its checks"
+    )
+    expect_problem(
+        name .. "[debug]\noptimize = \"fast\"", 3, 12,
+        "`optimize` is `\"none\"`, `\"speed\"`, or `\"size\"`"
+    )
     expect_problem(name .. "= 1", 2, 1, "expected a setting, as in `name = \"hello\"`")
     expect_problem(name .. "main \"a.ay\"", 2, 6, "expected `=` after `main`")
     expect_problem(name .. "main = a.ay", 2, 8, "expected text in `\"`")

@@ -8784,7 +8784,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 let g = 1 fn f(p ^i32) { p^ = 2 print("{g}") } fn main() { f(&g) }
 --- answer
-accepted
+E [main.ay][8][60] `g` cannot be read here, the same expression can still change it
+  [8][60] read here
+  [8][62] the same expression uses it here
+  help: in the function, read it through the pointer
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -10801,3 +10804,58 @@ E [main.ay][2][42] `s` cannot change here, the same expression still uses it
   [2][42] changed here
   [2][25] the same expression uses it here
   help: change it on a line of its own
+===
+--- main.ay
+let G = 1 fn g() i32 { G } fn f(p ^i32) i32 { p^ = 2 g() } fn main() { print("{}\n", f(&G)) }
+--- answer
+E [main.ay][1][86] `G` cannot be read here, the same expression can still change it
+  [1][86] read here
+  [1][88] the same expression uses it here
+  help: in the function, read it through the pointer
+===
+--- main.ay
+let G = 1 fn f(p ^i32) { G = 5 p^ = 2 print("{G}\n") } fn main() { f(&G) }
+--- answer
+E [main.ay][1][68] `G` cannot change here, the same expression still uses it
+  [1][68] changed here
+  [1][70] the same expression uses it here
+  help: change it on a line of its own
+===
+--- main.ay
+let G = 1 fn f(p ^i32) i32 { p^ = 2 G } fn main() { print("{}\n", f(&G)) }
+--- answer
+E [main.ay][1][67] `G` cannot be read here, the same expression can still change it
+  [1][67] read here
+  [1][69] the same expression uses it here
+  help: in the function, read it through the pointer
+===
+--- main.ay
+let G = 1 fn g() i32 { G } fn f(p ^const i32) i32 { g() + p^ } fn main() { print("{}\n", f(&G)) }
+--- answer
+accepted
+===
+--- main.ay
+struct P { x i32, y i32 } fn f(p ^P, q P) i32 { p^.x = 5 q.x } fn main() { let a = P { 1, 2 } print("{}\n", f(&a, a)) }
+--- answer
+accepted
+===
+--- main.ay
+let G = 1 struct H { x i32 } apply H { fn drop(self ^H) { print("{G}") } } fn f(p ^i32) { let h = H { 1 } p^ = 2 } fn main() { f(&G) }
+--- answer
+E [main.ay][1][128] `G` cannot be read here, the same expression can still change it
+  [1][128] read here
+  [1][130] the same expression uses it here
+  help: in the function, read it through the pointer
+===
+--- main.ay
+let G = 1 fn f(p ^i32) ^i32 { p } fn g() i32 { G } fn main() { f(&G)^ = g() }
+--- answer
+accepted
+===
+--- main.ay
+let G = 1 fn h(p ^i32) { p^ = G } fn f(p ^i32) { h(p) } fn main() { f(&G) }
+--- answer
+E [main.ay][1][69] `G` cannot be read here, the same expression can still change it
+  [1][69] read here
+  [1][71] the same expression uses it here
+  help: in the function, read it through the pointer

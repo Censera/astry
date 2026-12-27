@@ -215,6 +215,12 @@ fn called(w ^Writer, result str, call str) str {
     ""
 }
 
+struct Passed {
+    value str,
+    size u64,
+    read_only bool
+}
+
 fn takes_location(function Function) bool {
     for condition in function.conditions {
         match condition.kind {
@@ -236,7 +242,8 @@ fn parameters(w ^Writer, function Function) str<> {
             continue
         }
         let passed = "%p" .. at.to_str()
-        parameters.push(w.type_text(ty) .. " " .. passed)
+        let promise = if w.is_tracked(ty) { " noalias " } else { " " }
+        parameters.push(w.type_text(ty) .. promise .. passed)
         w.reserve_local(local)
         store(w, ty, passed, name)
     }
@@ -906,9 +913,16 @@ fn call(
     let values str<> = <>
     if memory != "" { values.push("ptr " .. memory) }
     let guards usize<> = <>
+    let pointers Passed<> = <>
     for i in 0..arguments.len() {
         let value = expr(w, arguments.<i>)
         let ty = ty_of(w, arguments.<i>)
+        match w^.program.types.kinds.<called_function.signature.parameters.<i>> {
+            Type::pointer { read_only, target } -> {
+                pointers.push(Passed { value.copy(), w.layout(target).size, read_only })
+            },
+            _ -> { }
+        }
         if called_function.signature.kept.<i> and leaves_after(w, arguments, i + 1) {
             let kept = w.reserve(ty)
             store(w, ty, value, kept)
@@ -921,11 +935,36 @@ fn call(
     let start = if is_external { "call" .. space_first(extension(result)) } else { "call " }
     if not is_external {
         if takes_location(called_function) { values.push(w.location(position)) }
+        if w^.profile.is_debug and w^.trusts_raw { keep_apart(w, pointers, position) }
         w.require_stack(name, position)
     }
     let result_type = if memory != "" { "void" } else { w.type_text(result) }
     let words = start .. " " .. result_type .. " " .. name .. "(" .. joined(values, ", ") .. ")"
     called(w, result_type, words)
+}
+
+fn keep_apart(w ^Writer, pointers Passed<>, position Position) {
+    for i in 0..pointers.len() {
+        for j in 0..i {
+            let first = pointers.<j>.copy()
+            let second = pointers.<i>.copy()
+            let is_free = first.read_only and second.read_only or first.size == 0 or
+                second.size == 0
+            if is_free { continue }
+            let is_before = ends_before(w, first, second)
+            let is_after = ends_before(w, second, first)
+            let is_apart = w.result("or i1 " .. is_before .. ", " .. is_after)
+            w.demand(
+                is_apart, position,
+                "two pointers in this call share a place, and one of them can change it"
+            )
+        }
+    }
+}
+
+fn ends_before(w ^Writer, first Passed, second Passed) str {
+    let end = w.result("getelementptr i8, ptr " .. first.value .. ", i64 " .. first.size.to_str())
+    w.result("icmp ule ptr " .. end .. ", " .. second.value)
 }
 
 fn space_first(extension str) str { if extension == "" { " " } else { extension.copy() } }

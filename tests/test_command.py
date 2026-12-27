@@ -44,6 +44,10 @@ MISTAKES = [
         "alloc i32<2> free p p = None _ = p.<0>", 53,
         "this pointer is `None`, so it points to nothing",
     ),
+    (
+        "alloc i32<1> let p^ = 1 two(p as ^i32, p as ^const i32) free p", 44,
+        "two pointers in this call share a place, and one of them can change it",
+    ),
 ]
 
 
@@ -80,7 +84,7 @@ def shown_in_terminal(compiler, folder, *words, **variables):
 
 
 def memory_results(compiler):
-    source = ""
+    source = "fn two(a ^i32, b ^const i32) { a^ = b^ } "
     printed = ""
     reported = ""
     for number, (words, column, message) in enumerate(MISTAKES, 1):
@@ -225,6 +229,25 @@ def project_results(compiler):
             '  2 | main = "src/no.ay"\n    |        ^^^^^^^^^^^\n\n1 error\n'
         )
         check("missing main", (1, "", missing), hello, "run")
+
+        (hello / "src/main.ay").write_text(
+            'fn main() { let a u8 = 250 for _ in 0..10 { a += 1 } print("{a}\\n") }\n'
+        )
+        stopped = "error: this result does not fit in `u8`\n  src/main.ay:1:45\n"
+        settings = hello / "astry.toml"
+        settings.write_text('name = "hello"\n\n[debug]\noptimize = "speed"\n')
+        check("fast debug", (101, "", stopped), hello, "run")
+        check("usual release", (0, "4\n", ""), hello, "run", "--release")
+        settings.write_text('name = "hello"\n\n[release]\nchecks = true\noptimize = "size"\n')
+        check("checked release", (101, "", stopped), hello, "run", "--release")
+        check("file without settings", (0, "4\n", ""), hello, "run", "src/main.ay", "--release")
+        settings.write_text('name = "hello"\n\n[debug]\nchecks = false\n')
+        unchecked = (
+            "error: a debug program always has its checks\n  astry.toml:4:10\n"
+            "  4 | checks = false\n    |          ^^^^^\n"
+            "  help: for a fast program without them, build with `--release`\n\n1 error\n"
+        )
+        check("debug without checks", (1, "", unchecked), hello, "run")
 
         old = top / "my old"
         old.mkdir()
