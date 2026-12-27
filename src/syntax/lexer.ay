@@ -134,7 +134,7 @@ apply Scanner {
     }
 
     fn fail(self ^Scanner, position Position, message own str) Kind {
-        self^.problems.push(Problem { position, message })
+        self^.problems.push(Problem::new(position, message))
         Kind::bad
     }
 
@@ -280,7 +280,7 @@ apply Scanner {
     }
 
     fn escape(self ^Scanner) Escape {
-        let problem = Problem { position = self^.position, message = "" }
+        let problem = Problem::new(self^.position, "")
         self.advance()
         if self.is_done() or self.byte(0) == 10 {
             problem.message = "nothing follows this `\\`"

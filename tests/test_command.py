@@ -26,8 +26,8 @@ def results_of(compiler):
         "ok      other::inner\n2 passed, 2 failed\n"
     )
     reported = (
-        "E [main.ay][3][41] this call breaks the `require` at [other.ay][2][24]\n"
-        "E [main.ay][5][42] this vector is empty\n"
+        "error: this call breaks the `require` at other.ay:2:24\n  main.ay:3:41\n"
+        "error: this vector is empty\n  main.ay:5:42\n"
     )
     found = []
     with tempfile.TemporaryDirectory() as folder:
@@ -37,7 +37,11 @@ def results_of(compiler):
         for mode in ([], ["--release"], ["--no-stack-check"]):
             result = run(compiler, folder, "test", "main.ay", *mode)
             found.append((f"test {mode}", (1, printed, reported), result))
-        no_main = (1, "", "E [main.ay][1][1] a program needs `fn main` in its main file\n")
+        shown = (
+            "error: a program needs `fn main` in its main file\n  main.ay:1:1\n"
+            "  1 | use other\n    | ^^^\n\n1 error\n"
+        )
+        no_main = (1, "", shown)
         found.append(("no main", no_main, run(compiler, folder, "check", "main.ay")))
         main.write_text(source + "fn main() { print(\"run\") }\n")
         found.append(("run", (0, "run", ""), run(compiler, folder, "run", "main.ay")))
@@ -47,7 +51,7 @@ def results_of(compiler):
         main.write_text("fn main() { }")
         none = (0, "There are no tests.\n", "")
         found.append(("no tests", none, run(compiler, folder, "test", "main.ay")))
-        refusal = "`test` does not keep files, use `build` for `-o` and `--emit-llvm`\n"
+        refusal = "error: `test` does not keep files, use `build` for `-o` and `--emit-llvm`\n"
         found.append(("-o", (1, "", refusal), run(compiler, folder, "test", "main.ay", "-o", "x")))
     return found
 

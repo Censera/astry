@@ -1,6 +1,7 @@
 use build { bytes_of }
 use check/analyze { Analysis, analyze }
-use common/diagnostics { FileProblem, line_of }
+use common/diagnostics { FileProblem, Position, Problem }
+use common/display { drawn }
 use common/text { character_end, joined, part, starts_with }
 use output/generate { generate }
 use output/writer { Profile }
@@ -50,12 +51,12 @@ fn program(source str) SourceFile<> { <SourceFile { "main.ay", source.copy() }> 
 
 fn answer_to(files SourceFile<>) str {
     let loaded = load_from(Files::memory(files.copy()), "main.ay")
-    if loaded.problems.len() > 0 { return shown(loaded.problems) }
+    if loaded.problems.len() > 0 { return shown(loaded.problems, files) }
     match analyze(loaded.units, true) {
         Analysis::failed(problems) -> if problems.len() == 0 {
             "failed without an error"
         } else {
-            shown(problems)
+            shown(problems, files)
         },
         Analysis::fine { program, declarations } -> {
             expect(generate(program, declarations, Profile { true, true, false }).len() > 0)
@@ -64,7 +65,43 @@ fn answer_to(files SourceFile<>) str {
     }
 }
 
-fn shown(problems FileProblem<>) str {
+fn line_of(found FileProblem) str {
+    let problem = found.problem.copy()
+    let lines = <"E [" .. found.file .. "]" .. place(problem.position) .. " " .. problem.message>
+    if problem.label != "" { lines.push("  " .. place(problem.position) .. " " .. problem.label) }
+    for note in problem.notes { lines.push("  " .. place(note.position) .. " " .. note.label) }
+    if problem.help != "" { lines.push("  help: " .. problem.help) }
+    joined(lines, "\n")
+}
+
+fn drawing_of(files SourceFile<>) str {
+    let loaded = load_from(Files::memory(files.copy()), "main.ay")
+    let problems = loaded.problems.copy()
+    if problems.len() == 0 {
+        match analyze(loaded.units, true) {
+            Analysis::failed(found) -> { problems = found },
+            _ -> { }
+        }
+    }
+    drawn_all(problems, files)
+}
+
+fn drawn_all(problems FileProblem<>, files SourceFile<>) str {
+    let all str<> = <>
+    for problem in problems {
+        for file in files {
+            if file.path == problem.file { all.push(drawn(problem, file.source, false)) }
+        }
+    }
+    joined(all, "")
+}
+
+fn place(position Position) str {
+    "[" .. position.line.to_str() .. "][" .. position.column.to_str() .. "]"
+}
+
+fn shown(problems FileProblem<>, files SourceFile<>) str {
+    expect(drawn_all(problems, files).len() > 0)
     let lines str<> = <>
     for problem in problems { lines.push(line_of(problem)) }
     joined(lines, "\n")
@@ -73,8 +110,7 @@ fn shown(problems FileProblem<>) str {
 apply Report {
     fn new() Report { Report { <>, 0 } }
 
-    fn check(self ^Report, case Case) {
-        let found = answer_to(case.files)
+    fn check(self ^Report, case Case, found str) {
         self^.lines.push(found .. "\n")
         if found == case.answer { return }
         self^.wrong += 1
@@ -96,8 +132,12 @@ apply Report {
 }
 
 ![test]
-fn programs_get_the_saved_answers() {
-    let file = "tests/programs.txt"
+fn programs_get_the_saved_answers() { compare_saved("tests/programs.txt", false) }
+
+![test]
+fn errors_are_shown_as_saved() { compare_saved("tests/display.txt", true) }
+
+fn compare_saved(file str, is_drawn bool) {
     let lines = lines_of(text_of(file))
     let report = Report::new()
     let at usize = 0
@@ -116,7 +156,8 @@ fn programs_get_the_saved_answers() {
         report.lines.push("--- answer\n")
         let answer = section(lines, at + 1)
         at += 1 + answer.len()
-        report.check(Case { title = title, files = files, answer = joined(answer, "\n") })
+        let found = if is_drawn { drawing_of(files) } else { answer_to(files) }
+        report.check(Case { title = title, files = files, answer = joined(answer, "\n") }, found)
     }
     report.finish(file)
 }
@@ -154,7 +195,9 @@ fn damaged_programs_get_the_saved_answers() {
             let files = program(damaged(pieces, &random))
             files.push(SourceFile { "math.ay", MATH })
             report.lines.push(title .. "\n")
-            report.check(Case { title = title, files = files, answer = joined(answer, "\n") })
+            let found = answer_to(files)
+            let answer = joined(answer, "\n")
+            report.check(Case { title = title, files = files, answer = answer }, found)
         }
     }
     report.finish(file)
@@ -274,4 +317,16 @@ fn declarations_that_depend_on_too_many_others() {
         "too many declarations depend on each other here"
     )
     stops_with(str::from(bytes_of(structs)), 2083, "types are nested too deeply here")
+}
+
+![test]
+fn color_only_where_it_is_wanted() {
+    let problem = Problem::new(Position { 1, 1 }, "no")
+    let found = FileProblem { "a.ay", problem }
+    let escape = str::from(<27>)
+    let red = escape .. "[1;31m"
+    let end = escape .. "[0m"
+    let start = red .. "error" .. end .. escape .. "[1m: no" .. end
+    expect(starts_with(drawn(found, "x", true), start))
+    expect(starts_with(drawn(found, "x", false), "error: no\n  a.ay:1:1\n  1 | x\n    | ^\n"))
 }

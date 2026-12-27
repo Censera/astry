@@ -56,7 +56,7 @@ apply Parser {
         Parser {
             tokens = tokens, at = start, types = types, tree = Tree { exprs = <>, types = <> }, locals = <>,
             context = PLAIN, depth = 0, height = 0, failed = false, failed_at = 0,
-            problem = Problem { Position { 0, 0 }, "" }
+            problem = Problem::new(Position { 0, 0 }, "")
         }
     }
 
@@ -109,7 +109,7 @@ apply Parser {
         if self^.failed { return }
         self^.failed = true
         self^.failed_at = self^.at
-        self^.problem = Problem { position, message }
+        self^.problem = Problem::new(position, message)
         self^.at = self^.tokens.len() - 1
     }
 

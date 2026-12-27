@@ -2,7 +2,7 @@ use check/declarations { Declarations, Entity, Errors, name_of }
 use check/names { LocalKind, Names }
 use check/typed { Constant, ExprKind, Global, Overflow, Part, Signature }
 use check/types { FAILED, NEVER, NOTHING, Type, Types, builtin_name }
-use common/diagnostics { Place, Position }
+use common/diagnostics { Place, Position, Problem }
 use common/map { Maybe }
 use syntax/ast { ItemKind, MaybeName, Name, OverflowMode, Path }
 
@@ -308,8 +308,11 @@ apply Checker {
             Access::read_only -> if self^.context.in_condition {
                 "a condition cannot change this, it can only look"
             } else if self.is_in_lent(at) {
-                "this is only lent to this function, to change it write `own` or `^` before " ..
-                "its type"
+                let problem = Problem::new(
+                    self.position_of(at), "this is only lent to this function, so it cannot change"
+                ).with_help("to change it, write `own` or `^` before its type")
+                self^.errors.add_problem(self^.context.unit, problem)
+                return false
             } else {
                 "this is read-only and cannot change"
             },

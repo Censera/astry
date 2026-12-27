@@ -3027,7 +3027,10 @@ fn main() {
     _ = n.kids.copy()
 }
 --- answer
-E [main.ay][5][5] `n` was handed on at [5][18], write `.copy()` there to keep it
+E [main.ay][5][5] `n` was handed on, so it is gone here
+  [5][5] used here
+  [5][18] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { x i32 } apply P { fn new() P { P { 1 } }
@@ -3110,7 +3113,10 @@ fn main() {
 }
 
 --- answer
-E [main.ay][9][15] `q` cannot be read here, `p` can still change it at [7][21], make it `^const` if it only reads
+E [main.ay][9][15] `q` cannot be read here, `p` can still change it
+  [9][15] read here
+  [7][21] `p` uses it here
+  help: if `p` only reads, make it a `^const`
 ===
 --- main.ay
 fn main() {
@@ -3626,7 +3632,9 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 struct Q { v i32<> } fn g(v i32<>) i32<> { let q = Q { v } q.v }
 fn main() { }
 --- answer
-E [main.ay][2][56] `v` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][2][56] `v` is only lent to this function
+  [2][56] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3686,7 +3694,9 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn pass(v i32<>) i32<> { v } fn g(v i32<>) { let w = pass(v) w = <1> _ = v }
 fn main() { }
 --- answer
-E [main.ay][2][26] `v` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][2][26] `v` is only lent to this function
+  [2][26] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3868,7 +3878,9 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w = v }
 fn main() { }
 --- answer
-E [main.ay][2][136] `v` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][2][136] `v` is only lent to this function
+  [2][136] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3980,7 +3992,9 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { const w = v }
 fn main() { }
 --- answer
-E [main.ay][2][138] `v` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][2][138] `v` is only lent to this function
+  [2][138] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -4050,7 +4064,9 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w = { v } }
 fn main() { }
 --- answer
-E [main.ay][2][138] `v` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][2][138] `v` is only lent to this function
+  [2][138] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -4218,14 +4234,18 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w i32<> = v }
 fn main() { }
 --- answer
-E [main.ay][2][142] `v` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][2][142] `v` is only lent to this function
+  [2][142] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w i32<2> = v }
 fn main() { }
 --- answer
-E [main.ay][2][143] `v` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][2][143] `v` is only lent to this function
+  [2][143] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -4351,7 +4371,9 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w i32<> w = v }
 fn main() { }
 --- answer
-E [main.ay][2][144] `v` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][2][144] `v` is only lent to this function
+  [2][144] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -4505,7 +4527,9 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let p = &v let w = p^ }
 fn main() { }
 --- answer
-E [main.ay][2][147] `p^` can only be read through this pointer, write `.copy()`
+E [main.ay][2][147] `p^` can only be read through this pointer
+  [2][147] handed on here
+  help: to hand it on, write `.copy()`
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -4688,7 +4712,9 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let rows i32<><> rows.<0> = v }
 fn main() { }
 --- answer
-E [main.ay][2][156] `v` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][2][156] `v` is only lent to this function
+  [2][156] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -4780,7 +4806,9 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w = if ok { <1> } else { v } }
 fn main() { }
 --- answer
-E [main.ay][2][157] `v` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][2][157] `v` is only lent to this function
+  [2][157] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -4850,7 +4878,9 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let rows i32<><> let row = rows.<0> }
 fn main() { }
 --- answer
-E [main.ay][2][155] this belongs to the vector or array it is in, write `.copy()`
+E [main.ay][2][155] this belongs to the vector or array it is in
+  [2][155] handed on here
+  help: to hand it on, write `.copy()`
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -4927,15 +4957,19 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { number(); n = 1; _ = n _ = v.pop() v.pop() }
 fn main() { }
 --- answer
-E [main.ay][2][155] this is only lent to this function, to change it write `own` or `^` before its type
-E [main.ay][2][163] this is only lent to this function, to change it write `own` or `^` before its type
+E [main.ay][2][155] this is only lent to this function, so it cannot change
+  help: to change it, write `own` or `^` before its type
+E [main.ay][2][163] this is only lent to this function, so it cannot change
+  help: to change it, write `own` or `^` before its type
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w = match ok { true -> v, false -> <1> } }
 fn main() { }
 --- answer
-E [main.ay][2][155] `v` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][2][155] `v` is only lent to this function
+  [2][155] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -5103,7 +5137,9 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let rows i32<><> rows.push(v) let row = rows.pop() rows.<0> = row.copy() }
 fn main() { }
 --- answer
-E [main.ay][2][155] `v` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][2][155] `v` is only lent to this function
+  [2][155] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -5145,9 +5181,12 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { n = 1 p.x = 2 a[0] = 3 v.<0> = 4 to^ = 5 n += 1 b SHL= 1 v.push(1) _ = v.pop() }
 fn main() { }
 --- answer
-E [main.ay][2][151] this is only lent to this function, to change it write `own` or `^` before its type
-E [main.ay][2][185] this is only lent to this function, to change it write `own` or `^` before its type
-E [main.ay][2][199] this is only lent to this function, to change it write `own` or `^` before its type
+E [main.ay][2][151] this is only lent to this function, so it cannot change
+  help: to change it, write `own` or `^` before its type
+E [main.ay][2][185] this is only lent to this function, so it cannot change
+  help: to change it, write `own` or `^` before its type
+E [main.ay][2][199] this is only lent to this function, so it cannot change
+  help: to change it, write `own` or `^` before its type
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -5401,9 +5440,18 @@ fn main() {
 }
 
 --- answer
-E [main.ay][5][45] `v^` cannot change here, the loop uses it at [5][32]
-E [main.ay][15][46] `todo` cannot change here, the loop uses it at [15][19]
-E [main.ay][16][25] `todo` cannot change here, the loop uses it at [16][19]
+E [main.ay][5][45] `v^` cannot change here, the loop still uses it
+  [5][45] changed here
+  [5][29] the loop uses it here
+  help: to change it in every round, let the loop go over a `.copy()`
+E [main.ay][15][46] `todo` cannot change here, the loop still uses it
+  [15][46] changed here
+  [15][14] the loop uses it here
+  help: to change it in every round, let the loop go over a `.copy()`
+E [main.ay][16][25] `todo` cannot change here, the loop still uses it
+  [16][25] changed here
+  [16][14] the loop uses it here
+  help: to change it in every round, let the loop go over a `.copy()`
 ===
 --- main.ay
 
@@ -5455,7 +5503,9 @@ fn main() {
 }
 
 --- answer
-E [main.ay][5][19] `t` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][5][19] `t` is only lent to this function
+  [5][19] handed on here
+  help: write `.copy()`, or `own` before the type of `t` to keep it
 ===
 --- main.ay
 
@@ -5486,8 +5536,12 @@ fn main() {
 }
 
 --- answer
-E [main.ay][12][54] `s` is only lent to this function, write `.copy()`, or `own` before its type
-E [main.ay][17][100] `s` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][12][54] `s` is only lent to this function
+  [12][54] handed on here
+  help: write `.copy()`, or `own` before the type of `s` to keep it
+E [main.ay][17][100] `s` is only lent to this function
+  [17][100] handed on here
+  help: write `.copy()`, or `own` before the type of `s` to keep it
 ===
 --- main.ay
 
@@ -5696,7 +5750,8 @@ fn main() {
 }
 
 --- answer
-E [main.ay][5][19] this is only lent to this function, to change it write `own` or `^` before its type
+E [main.ay][5][19] this is only lent to this function, so it cannot change
+  help: to change it, write `own` or `^` before its type
 ===
 --- main.ay
 
@@ -5734,7 +5789,8 @@ fn main() {
 }
 
 --- answer
-E [main.ay][10][39] this is only lent to this function, to change it write `own` or `^` before its type
+E [main.ay][10][39] this is only lent to this function, so it cannot change
+  help: to change it, write `own` or `^` before its type
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -5789,8 +5845,14 @@ fn main() {
 }
 
 --- answer
-E [main.ay][25][5] `s` cannot change here, the same expression uses it at [25][13]
-E [main.ay][28][41] `e` cannot change here, `a` uses it at [28][53]
+E [main.ay][25][5] `s` cannot change here, the same expression still uses it
+  [25][5] changed here
+  [25][13] the same expression uses it here
+  help: change it on a line of its own
+E [main.ay][28][41] `e` cannot change here, `a` still uses it
+  [28][41] changed here
+  [28][53] `a` uses it here
+  help: change it after the last use of `a`
 ===
 --- main.ay
 mod main
@@ -6291,7 +6353,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let a = <1> let b = a _ = b.len() _ = a.len() }
 --- answer
-E [main.ay][8][51] `a` was handed on at [8][33], write `.copy()` there to keep it
+E [main.ay][8][51] `a` was handed on, so it is gone here
+  [8][51] used here
+  [8][33] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6303,7 +6368,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let a = <1> _ = keep(a) _ = look(a) }
 --- answer
-E [main.ay][8][46] `a` was handed on at [8][34], write `.copy()` there to keep it
+E [main.ay][8][46] `a` was handed on, so it is gone here
+  [8][46] used here
+  [8][34] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6351,7 +6419,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let a = <1> if a.len() > 0 { _ = keep(a) } _ = look(a) }
 --- answer
-E [main.ay][8][65] `a` was handed on at [8][51], write `.copy()` there to keep it
+E [main.ay][8][65] `a` was handed on, so it is gone here
+  [8][65] used here
+  [8][51] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6387,7 +6458,9 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let a = <1> for _ in 0..3 { _ = keep(a) } }
 --- answer
-E [main.ay][8][50] the loop hands `a` on more than once, write `.copy()`
+E [main.ay][8][50] the loop hands `a` on more than once
+  [8][50] handed on in every round
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6411,7 +6484,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let a = <1> loop { _ = keep(a) break } _ = look(a) }
 --- answer
-E [main.ay][8][61] `a` was handed on at [8][41], write `.copy()` there to keep it
+E [main.ay][8][61] `a` was handed on, so it is gone here
+  [8][61] used here
+  [8][41] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6423,7 +6499,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let a = <1> while true { if a.len() > 0 { _ = keep(a) continue } } }
 --- answer
-E [main.ay][8][41] `a` was handed on at [8][64], write `.copy()` there to keep it
+E [main.ay][8][41] `a` was handed on, so it is gone here
+  [8][41] used here
+  [8][64] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6459,7 +6538,9 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let a = <1> for _ in 0..2 { for _ in 0..2 { _ = keep(a) } } }
 --- answer
-E [main.ay][8][66] the loop hands `a` on more than once, write `.copy()`
+E [main.ay][8][66] the loop hands `a` on more than once
+  [8][66] handed on in every round
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6507,7 +6588,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn whole(p P) usize { p.v.len() } fn main() { let p = P { "a", <1> } _ = keep(p.v) _ = whole(p) }
 --- answer
-E [main.ay][8][94] a part of `p` was handed on at [8][79], write `.copy()` there to keep it
+E [main.ay][8][94] a part of `p` was handed on, so it is gone here
+  [8][94] used here
+  [8][79] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6519,7 +6603,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let p = P { "a", <1> } let q = p _ = q.v.len() _ = p.v.len() }
 --- answer
-E [main.ay][8][64] `p` was handed on at [8][44], write `.copy()` there to keep it
+E [main.ay][8][64] `p` was handed on, so it is gone here
+  [8][64] used here
+  [8][44] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6543,7 +6630,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let p = P { "a", <1> } let q = p _ = q.v.len() p.v = <2> }
 --- answer
-E [main.ay][8][60] `p` was handed on at [8][44], write `.copy()` there to keep it
+E [main.ay][8][60] `p` was handed on, so it is gone here
+  [8][60] used here
+  [8][44] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6555,7 +6645,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 struct N { n i32, v i32<> } fn main() { let p = N { 1, <1> } let q = p _ = q.v.len() _ = p.n }
 --- answer
-E [main.ay][8][90] `p` was handed on at [8][70], write `.copy()` there to keep it
+E [main.ay][8][90] `p` was handed on, so it is gone here
+  [8][90] used here
+  [8][70] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6567,7 +6660,9 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn f(v i32<>) i32<> { v } fn main() { _ = f(<1>) }
 --- answer
-E [main.ay][8][23] `v` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][8][23] `v` is only lent to this function
+  [8][23] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6579,7 +6674,9 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn f(s str) P { P { s, <> } } fn main() { _ = f("a") }
 --- answer
-E [main.ay][8][21] `s` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][8][21] `s` is only lent to this function
+  [8][21] handed on here
+  help: write `.copy()`, or `own` before the type of `s` to keep it
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6591,7 +6688,9 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn f(p P) str { p.name } fn main() { _ = f(P { "a", <> }) }
 --- answer
-E [main.ay][8][17] `p` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][8][17] `p` is only lent to this function
+  [8][17] handed on here
+  help: write `.copy()`, or `own` before the type of `p` to keep it
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6615,7 +6714,8 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn f(v i32<>) { v.push(1) } fn main() { f(<1>) }
 --- answer
-E [main.ay][8][17] this is only lent to this function, to change it write `own` or `^` before its type
+E [main.ay][8][17] this is only lent to this function, so it cannot change
+  help: to change it, write `own` or `^` before its type
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6627,7 +6727,8 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn f(p P) { p.name = "x" } fn main() { f(P { "a", <> }) }
 --- answer
-E [main.ay][8][13] this is only lent to this function, to change it write `own` or `^` before its type
+E [main.ay][8][13] this is only lent to this function, so it cannot change
+  help: to change it, write `own` or `^` before its type
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6711,7 +6812,9 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let a = <<1>, <2>> let b = a.<0> _ = b.len() }
 --- answer
-E [main.ay][8][40] this belongs to the vector or array it is in, write `.copy()`
+E [main.ay][8][40] this belongs to the vector or array it is in
+  [8][40] handed on here
+  help: to hand it on, write `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6747,7 +6850,9 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let a = [<1>, <2>] let b = a[0] _ = b.len() }
 --- answer
-E [main.ay][8][40] this belongs to the vector or array it is in, write `.copy()`
+E [main.ay][8][40] this belongs to the vector or array it is in
+  [8][40] handed on here
+  help: to hand it on, write `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6771,7 +6876,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let a i32<><> = <> let b = <1> a.push(b) _ = b.len() }
 --- answer
-E [main.ay][8][58] `b` was handed on at [8][51], write `.copy()` there to keep it
+E [main.ay][8][58] `b` was handed on, so it is gone here
+  [8][58] used here
+  [8][51] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6783,7 +6891,9 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let a = <<1>, <2>> for x in a { _ = keep(x) } }
 --- answer
-E [main.ay][8][54] the loop only lends `x`, write `.copy()`
+E [main.ay][8][54] the loop only lends `x`
+  [8][54] handed on here
+  help: to hand it on, write `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6807,7 +6917,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let k = K::a(<1>, 2) match k { K::a(v, _) -> { _ = keep(v) }, _ -> { } } match k { K::b -> { }, _ -> { } } }
 --- answer
-E [main.ay][8][92] a part of `k` was handed on at [8][69], write `.copy()` there to keep it
+E [main.ay][8][92] a part of `k` was handed on, so it is gone here
+  [8][92] used here
+  [8][69] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6843,7 +6956,9 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn f(k K) i32<> { match k { K::a(v, _) -> v, _ -> <> } } fn main() { _ = f(K::b) }
 --- answer
-E [main.ay][8][43] `k` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][8][43] `k` is only lent to this function
+  [8][43] handed on here
+  help: write `.copy()`, or `own` before the type of `k` to keep it
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6855,7 +6970,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn done(k own K) { match k { K::a(v, _) -> { _ = keep(v) }, _ -> { } } } fn main() { let k = K::a(<1>, 2) match k { K::a(v, _) -> { done(k) _ = look(v) }, _ -> { } } }
 --- answer
-E [main.ay][8][150] `k` was handed on at [8][138], write `.copy()` there to keep it
+E [main.ay][8][150] `k` was handed on, so it is gone here
+  [8][150] used here
+  [8][138] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6903,7 +7021,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let a = <1> let b = <2> let c = if true { a } else { b } _ = c.len() _ = a.len() }
 --- answer
-E [main.ay][8][86] `a` was handed on at [8][55], write `.copy()` there to keep it
+E [main.ay][8][86] `a` was handed on, so it is gone here
+  [8][86] used here
+  [8][55] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6915,7 +7036,9 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn f(p ^P) i32<> { p^.v } fn main() { let p = P { "a", <> } _ = f(&p) }
 --- answer
-E [main.ay][8][20] this was handed on, so `p^` needs a new value there before the function ends, or write `.copy()`
+E [main.ay][8][20] `p^` needs a new value before the function ends
+  [8][20] handed on here
+  help: put a new value in `p^`, or hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6939,7 +7062,9 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn f(p ^P, b bool) { let old = p^.v if b { return } p^.v = old } fn main() { let p = P { "a", <1> } f(&p, true) }
 --- answer
-E [main.ay][8][32] this was handed on, so `p^` needs a new value there before the function ends, or write `.copy()`
+E [main.ay][8][32] `p^` needs a new value before the function ends
+  [8][32] handed on here
+  help: put a new value in `p^`, or hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6951,7 +7076,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn g(p ^P) { p^.v = <> } fn f(p ^P) { let old = p^.v g(p) p^.v = old } fn main() { let p = P { "a", <1> } f(&p) }
 --- answer
-E [main.ay][8][56] a part of `p` was handed on at [8][49], write `.copy()` there to keep it
+E [main.ay][8][56] a part of `p` was handed on, so it is gone here
+  [8][56] used here
+  [8][49] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6963,7 +7091,9 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn f(p ^const P) i32<> { p^.v } fn main() { let p = P { "a", <> } _ = f(&p) }
 --- answer
-E [main.ay][8][26] `p^` can only be read through this pointer, write `.copy()`
+E [main.ay][8][26] `p^` can only be read through this pointer
+  [8][26] handed on here
+  help: to hand it on, write `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -6975,7 +7105,9 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let a = <1> let p = &a let b = p^ _ = b.len() }
 --- answer
-E [main.ay][8][44] only a pointer that is a parameter can hand on what it points to, write `.copy()`
+E [main.ay][8][44] only a pointer that is a parameter can hand on what it points to
+  [8][44] handed on here
+  help: to hand it on, write `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7011,7 +7143,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 apply P { fn into(self own P) str { self.name } fn size(self P) usize { self.v.len() } } fn main() { let p = P { "a", <> } _ = p.size() _ = p.into() _ = p.size() }
 --- answer
-E [main.ay][8][154] `p` was handed on at [8][141], write `.copy()` there to keep it
+E [main.ay][8][154] `p` was handed on, so it is gone here
+  [8][154] used here
+  [8][141] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7023,7 +7158,9 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 apply P { fn into(self P) str { self.name } } fn main() { _ = P { "a", <> }.into() }
 --- answer
-E [main.ay][8][33] `self` is only lent to this function, write `.copy()`, or `own` before its type
+E [main.ay][8][33] `self` is only lent to this function
+  [8][33] handed on here
+  help: write `.copy()`, or `own` before the type of `self` to keep it
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7071,7 +7208,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 struct Node { kids Node<> } fn main() { let n = Node { <> } n.kids.push(n) }
 --- answer
-E [main.ay][8][61] `n` was handed on at [8][73], write `.copy()` there to keep it
+E [main.ay][8][61] `n` was handed on, so it is gone here
+  [8][61] used here
+  [8][73] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7083,7 +7223,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn two(a own i32<>, b own i32<>) usize { a.len() + b.len() } fn main() { let a = <1> _ = two(a, a) }
 --- answer
-E [main.ay][8][97] `a` was handed on at [8][94], write `.copy()` there to keep it
+E [main.ay][8][97] `a` was handed on, so it is gone here
+  [8][97] used here
+  [8][94] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7203,7 +7346,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let a = <1> if a.len() > 9 and keep(a) > 0 { return } _ = look(a) }
 --- answer
-E [main.ay][8][76] `a` was handed on at [8][49], write `.copy()` there to keep it
+E [main.ay][8][76] `a` was handed on, so it is gone here
+  [8][76] used here
+  [8][49] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7227,7 +7373,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { const a = <1> let b = a _ = b.len() _ = a.len() }
 --- answer
-E [main.ay][8][53] `a` was handed on at [8][35], write `.copy()` there to keep it
+E [main.ay][8][53] `a` was handed on, so it is gone here
+  [8][53] used here
+  [8][35] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7239,7 +7388,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn g(a i32<>, b own i32<>) usize { a.len() + b.len() } fn main() { let a = <1> _ = g(a, a) }
 --- answer
-E [main.ay][8][86] `a` was handed on at [8][89], write `.copy()` there to keep it
+E [main.ay][8][86] `a` was handed on, so it is gone here
+  [8][86] used here
+  [8][89] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7251,7 +7403,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn g(a ^i32<>, b own i32<>) { a^ = b } fn main() { let a = <1> g(&a, a) }
 --- answer
-E [main.ay][8][66] `a` was handed on at [8][70], write `.copy()` there to keep it
+E [main.ay][8][66] `a` was handed on, so it is gone here
+  [8][66] used here
+  [8][70] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7275,7 +7430,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn g(s own str) str { s } fn main() { let a = "x" .. "y" print("{}\n", a .. g(a)) }
 --- answer
-E [main.ay][8][72] `a` was handed on at [8][79], write `.copy()` there to keep it
+E [main.ay][8][72] `a` was handed on, so it is gone here
+  [8][72] used here
+  [8][79] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7323,7 +7481,9 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 let g = "a" fn main() { let a = g _ = a.len() g = "b" .. "c" }
 --- answer
-E [main.ay][8][33] this belongs to the whole program, write `.copy()`
+E [main.ay][8][33] this belongs to the whole program
+  [8][33] handed on here
+  help: to hand it on, write `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7335,7 +7495,9 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn f(p ^P) str { p^.name } fn main() { }
 --- answer
-E [main.ay][8][18] this was handed on, so `p^` needs a new value there before the function ends, or write `.copy()`
+E [main.ay][8][18] `p^` needs a new value before the function ends
+  [8][18] handed on here
+  help: put a new value in `p^`, or hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7359,7 +7521,10 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let k = K::a(<1>, 2) match k { K::a(v, _) -> { _ = keep(v) _ = keep(v) }, _ -> { } } }
 --- answer
-E [main.ay][8][81] `k` was handed on at [8][69], write `.copy()` there to keep it
+E [main.ay][8][81] `k` was handed on, so it is gone here
+  [8][81] used here
+  [8][69] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7483,7 +7648,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <1> let p = &v v.push(2) print("{}", p^.len()) }
 --- answer
-E [main.ay][8][36] `v` cannot change here, `p` uses it at [8][58]
+E [main.ay][8][36] `v` cannot change here, `p` still uses it
+  [8][36] changed here
+  [8][58] `p` uses it here
+  help: change it after the last use of `p`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7507,7 +7675,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <1> let p = &v print("{}", v.len()) p^.push(2) }
 --- answer
-E [main.ay][8][48] `v` cannot be read here, `p` can still change it at [8][57], make it `^const` if it only reads
+E [main.ay][8][48] `v` cannot be read here, `p` can still change it
+  [8][48] read here
+  [8][57] `p` uses it here
+  help: if `p` only reads, make it a `^const`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7519,7 +7690,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <1> two(&v, &v) }
 --- answer
-E [main.ay][8][29] `v` cannot change here, the same expression uses it at [8][33]
+E [main.ay][8][29] `v` cannot change here, the same expression still uses it
+  [8][29] changed here
+  [8][33] the same expression uses it here
+  help: change it on a line of its own
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7531,7 +7705,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <1> both(&v, v) }
 --- answer
-E [main.ay][8][30] `v` cannot change here, the same expression uses it at [8][34]
+E [main.ay][8][30] `v` cannot change here, the same expression still uses it
+  [8][30] changed here
+  [8][34] the same expression uses it here
+  help: change it on a line of its own
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7567,7 +7744,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <1, 2> for x in v { v.push(x) } }
 --- answer
-E [main.ay][8][41] `v` cannot change here, the loop uses it at [8][39]
+E [main.ay][8][41] `v` cannot change here, the loop still uses it
+  [8][41] changed here
+  [8][37] the loop uses it here
+  help: to change it in every round, let the loop go over a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7579,7 +7759,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <1, 2> for x in v { add(&v) print("{x}") } }
 --- answer
-E [main.ay][8][45] `v` cannot change here, the loop uses it at [8][39]
+E [main.ay][8][45] `v` cannot change here, the loop still uses it
+  [8][45] changed here
+  [8][37] the loop uses it here
+  help: to change it in every round, let the loop go over a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7591,7 +7774,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <1, 2> for x in v { v = <> print("{x}") } }
 --- answer
-E [main.ay][8][41] `v` cannot change here, the loop uses it at [8][39]
+E [main.ay][8][41] `v` cannot change here, the loop still uses it
+  [8][41] changed here
+  [8][37] the loop uses it here
+  help: to change it in every round, let the loop go over a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7627,7 +7813,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let k = K::a(<1>, 2) match k { K::a(v, _) -> { k = K::b print("{}", v.len()) }, _ -> { } } }
 --- answer
-E [main.ay][8][60] `k` cannot change here, `v` uses it at [8][81]
+E [main.ay][8][60] `k` cannot change here, `v` still uses it
+  [8][60] changed here
+  [8][81] `v` uses it here
+  help: change it after the last use of `v`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7651,7 +7840,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <1> let p = &v for _ in 0..2 { print("{}", p^.len()) v.push(2) } }
 --- answer
-E [main.ay][8][74] `v` cannot change here, `p` uses it at [8][64]
+E [main.ay][8][74] `v` cannot change here, `p` still uses it
+  [8][74] changed here
+  [8][64] `p` uses it here
+  help: change it after the last use of `p`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7663,7 +7855,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn eat(v own i32<>) { _ = v.len() } fn main() { let v = <1> let p = &v eat(v) print("{}", p^.len()) }
 --- answer
-E [main.ay][8][91] `v` was handed on at [8][76], write `.copy()` there to keep it
+E [main.ay][8][91] `v` was handed on, so it is gone here
+  [8][91] used here
+  [8][76] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7675,7 +7870,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <1> let p = &v let q = p v.push(1) print("{}", q^.len()) }
 --- answer
-E [main.ay][8][46] `v` cannot change here, `q` uses it at [8][68]
+E [main.ay][8][46] `v` cannot change here, `q` still uses it
+  [8][46] changed here
+  [8][68] `q` uses it here
+  help: change it after the last use of `q`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7687,7 +7885,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let n = 1 let p = &n n = 2 print("{}", p^) }
 --- answer
-E [main.ay][8][34] `n` cannot change here, `p` uses it at [8][52]
+E [main.ay][8][34] `n` cannot change here, `p` still uses it
+  [8][34] changed here
+  [8][52] `p` uses it here
+  help: change it after the last use of `p`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7699,7 +7900,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn f(v ^i32<>) { for x in v^ { v^.push(x) } } fn main() { let v = <1> f(&v) }
 --- answer
-E [main.ay][8][32] `v^` cannot change here, the loop uses it at [8][30]
+E [main.ay][8][32] `v^` cannot change here, the loop still uses it
+  [8][32] changed here
+  [8][27] the loop uses it here
+  help: to change it in every round, let the loop go over a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7724,6 +7928,7 @@ fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <1> let p = &v { let t = <2> p = &t } print("{}", p^.len()) }
 --- answer
 E [main.ay][8][71] `t` has ended with its block, so nothing can point to it
+  [8][71] used here
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7772,6 +7977,7 @@ fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let p = { let t = 1 &t } print("{}", p^) }
 --- answer
 E [main.ay][8][50] `t` has ended with its block, so nothing can point to it
+  [8][50] used here
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7784,6 +7990,7 @@ fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let a = 0 let p = &a loop { let t = <2> let n = 5 p = &n break } print("{}", p^) }
 --- answer
 E [main.ay][8][90] `n` has ended with its block, so nothing can point to it
+  [8][90] used here
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7795,7 +8002,9 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn f(p ^i32<>) { let x = <1> let old = p^ p = &x print("{}{}", old.len(), p^.len()) } fn main() { let v = <1> f(&v) }
 --- answer
-E [main.ay][8][40] this was handed on, so `p^` needs a new value there before the function ends, or write `.copy()`
+E [main.ay][8][40] `p^` needs a new value before the function ends
+  [8][40] handed on here
+  help: put a new value in `p^`, or hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7807,7 +8016,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 let g = "a" fn f(s str) { g = "b" .. "c" print("{s}{g}") } fn main() { f(g) }
 --- answer
-E [main.ay][8][72] `g` cannot change here, the same expression uses it at [8][74]
+E [main.ay][8][72] `g` cannot change here, the same expression still uses it
+  [8][72] changed here
+  [8][74] the same expression uses it here
+  help: change it on a line of its own
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7843,7 +8055,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <1> let p = &v.<0> v.push(2) p^ = 3 }
 --- answer
-E [main.ay][8][40] `v` cannot change here, `p` uses it at [8][50]
+E [main.ay][8][40] `v` cannot change here, `p` still uses it
+  [8][40] changed here
+  [8][50] `p` uses it here
+  help: change it after the last use of `p`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7891,7 +8106,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn grow(v ^P<>) i32 { v^.push(P { "b", <> }) 1 } apply P { fn set(self ^P, n i32) { self^.v.push(n) } } fn main() { let v = <P { "a", <5> }> v.<0>.set(grow(&v)) }
 --- answer
-E [main.ay][8][157] `v` cannot change here, the same expression uses it at [8][142]
+E [main.ay][8][157] `v` cannot change here, the same expression still uses it
+  [8][157] changed here
+  [8][142] the same expression uses it here
+  help: change it on a line of its own
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7903,7 +8121,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn grow(v ^i32<><>) i32 { v^.push(<>) 1 } fn main() { let v = <<1>> v.<0>.push(grow(&v)) }
 --- answer
-E [main.ay][8][85] `v` cannot change here, the same expression uses it at [8][69]
+E [main.ay][8][85] `v` cannot change here, the same expression still uses it
+  [8][85] changed here
+  [8][69] the same expression uses it here
+  help: change it on a line of its own
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7927,7 +8148,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn swap(a ^i32, b ^i32) { let c = a^ a^ = b^ b^ = c } fn main() { let v = <1, 2> swap(&v.<0>, &v.<1>) }
 --- answer
-E [main.ay][8][87] `v` cannot change here, the same expression uses it at [8][95]
+E [main.ay][8][87] `v` cannot change here, the same expression still uses it
+  [8][87] changed here
+  [8][95] the same expression uses it here
+  help: change it on a line of its own
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7951,7 +8175,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 struct T { a i32<>, b i32<> } fn g(t ^T, a ^i32<>) { a^.push(1) t^.b.push(2) } fn main() { let t = T { <1>, <2> } g(&t, &t.a) }
 --- answer
-E [main.ay][8][117] `t` cannot change here, the same expression uses it at [8][121]
+E [main.ay][8][117] `t` cannot change here, the same expression still uses it
+  [8][117] changed here
+  [8][121] the same expression uses it here
+  help: change it on a line of its own
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7975,7 +8202,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 struct T { a i32<>, b i32<> } fn main() { let t = T { <1>, <2> } let p = &t.a t = T { <>, <> } p^.push(3) }
 --- answer
-E [main.ay][8][79] `t` cannot change here, `p` uses it at [8][96]
+E [main.ay][8][79] `t` cannot change here, `p` still uses it
+  [8][79] changed here
+  [8][96] `p` uses it here
+  help: change it after the last use of `p`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -7999,7 +8229,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <1> let p = &v two(p, p) }
 --- answer
-E [main.ay][8][40] `p^` cannot change here, the same expression uses it at [8][43]
+E [main.ay][8][40] `p^` cannot change here, the same expression still uses it
+  [8][40] changed here
+  [8][43] the same expression uses it here
+  help: change it on a line of its own
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8011,7 +8244,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <1> let p = &v two(p, &v) }
 --- answer
-E [main.ay][8][40] `v` cannot change here, the same expression uses it at [8][43]
+E [main.ay][8][40] `v` cannot change here, the same expression still uses it
+  [8][40] changed here
+  [8][43] the same expression uses it here
+  help: change it on a line of its own
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8035,7 +8271,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn put(v ^i32<>, n usize) { v^.push(n as i32) } fn eat(v own i32<>) usize { v.len() } fn main() { let v = <1> put(&v, eat(v)) }
 --- answer
-E [main.ay][8][115] `v` was handed on at [8][123], write `.copy()` there to keep it
+E [main.ay][8][115] `v` was handed on, so it is gone here
+  [8][115] used here
+  [8][123] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8059,7 +8298,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <1> let p = &v let q = p p^.push(3) q^.push(2) }
 --- answer
-E [main.ay][8][46] `p^` cannot change here, `q` uses it at [8][57]
+E [main.ay][8][46] `p^` cannot change here, `q` still uses it
+  [8][46] changed here
+  [8][57] `q` uses it here
+  help: change it after the last use of `q`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8083,7 +8325,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <1> let p ^const i32<> = &v v.push(1) print("{}", p^.len()) }
 --- answer
-E [main.ay][8][49] `v` cannot change here, `p` uses it at [8][71]
+E [main.ay][8][49] `v` cannot change here, `p` still uses it
+  [8][49] changed here
+  [8][71] `p` uses it here
+  help: change it after the last use of `p`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8107,7 +8352,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn f(c bool) { let a = <1> let b = <2> let p = &a if c { p = &b } a.push(1) p^.push(2) } fn main() { f(true) }
 --- answer
-E [main.ay][8][67] `a` cannot change here, `p` uses it at [8][77]
+E [main.ay][8][67] `a` cannot change here, `p` still uses it
+  [8][67] changed here
+  [8][77] `p` uses it here
+  help: change it after the last use of `p`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8119,7 +8367,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn f(c bool) { let a = <1> let b = <2> let p = if c { &a } else { &b } b.push(1) p^.push(2) } fn main() { f(true) }
 --- answer
-E [main.ay][8][72] `b` cannot change here, `p` uses it at [8][82]
+E [main.ay][8][72] `b` cannot change here, `p` still uses it
+  [8][72] changed here
+  [8][82] `p` uses it here
+  help: change it after the last use of `p`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8131,7 +8382,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn f(k K) { let a = <1> let b = <2> let p = match k { K::b -> &a, _ -> &b } a.push(1) p^.push(2) } fn main() { f(K::b) }
 --- answer
-E [main.ay][8][77] `a` cannot change here, `p` uses it at [8][87]
+E [main.ay][8][77] `a` cannot change here, `p` still uses it
+  [8][77] changed here
+  [8][87] `p` uses it here
+  help: change it after the last use of `p`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8143,7 +8397,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn f(c bool) { let a = <1> let p = &a if c { a.push(1) } p^.push(2) } fn main() { f(true) }
 --- answer
-E [main.ay][8][46] `a` cannot change here, `p` uses it at [8][58]
+E [main.ay][8][46] `a` cannot change here, `p` still uses it
+  [8][46] changed here
+  [8][58] `p` uses it here
+  help: change it after the last use of `p`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8167,7 +8424,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let a = <1> let p ^const i32<> = &a while p^.len() < 3 { a.push(1) } }
 --- answer
-E [main.ay][8][70] `a` cannot change here, `p` uses it at [8][55]
+E [main.ay][8][70] `a` cannot change here, `p` still uses it
+  [8][70] changed here
+  [8][55] `p` uses it here
+  help: change it after the last use of `p`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8215,7 +8475,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <<1, 2>, <3>> for x in v.<0> { v.<1>.push(x) } }
 --- answer
-E [main.ay][8][52] `v` cannot change here, the loop uses it at [8][50]
+E [main.ay][8][52] `v` cannot change here, the loop still uses it
+  [8][52] changed here
+  [8][44] the loop uses it here
+  help: to change it in every round, let the loop go over a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8251,7 +8514,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let a = [1, 2] for x in a { a[0] = x + 5 } }
 --- answer
-E [main.ay][8][41] `a` cannot change here, the loop uses it at [8][39]
+E [main.ay][8][41] `a` cannot change here, the loop still uses it
+  [8][41] changed here
+  [8][37] the loop uses it here
+  help: to change it in every round, let the loop go over a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8299,7 +8565,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <1, 2> for x in v { if x == 2 { v.push(9) continue } print("{x}") } }
 --- answer
-E [main.ay][8][53] `v` cannot change here, the loop uses it at [8][39]
+E [main.ay][8][53] `v` cannot change here, the loop still uses it
+  [8][53] changed here
+  [8][37] the loop uses it here
+  help: to change it in every round, let the loop go over a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8311,7 +8580,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <"a" .. "b", "c"> for x in v { v = <> print(x) break } }
 --- answer
-E [main.ay][8][52] `v` cannot change here, `x` uses it at [8][65]
+E [main.ay][8][52] `v` cannot change here, `x` still uses it
+  [8][52] changed here
+  [8][65] `x` uses it here
+  help: change it after the last use of `x`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8335,7 +8607,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <<1>, <2>> for x in v { let p = &x v = <> print("{}", p^.len()) break } }
 --- answer
-E [main.ay][8][56] `v` cannot change here, `p` uses it at [8][75]
+E [main.ay][8][56] `v` cannot change here, `p` still uses it
+  [8][56] changed here
+  [8][75] `p` uses it here
+  help: change it after the last use of `p`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8359,7 +8634,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <K::a(<1>, 2)> for k in v { match k { K::a(l, _) -> { v = <> print("{}", l.len()) break }, _ -> { } } } }
 --- answer
-E [main.ay][8][75] `v` cannot change here, `l` uses it at [8][94]
+E [main.ay][8][75] `v` cannot change here, `l` still uses it
+  [8][75] changed here
+  [8][94] `l` uses it here
+  help: change it after the last use of `l`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8371,7 +8649,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn f(k ^K) { match k^ { K::a(l, _) -> { k^ = K::b print("{}", l.len()) }, _ -> { } } } fn main() { let k = K::a(<1>, 2) f(&k) }
 --- answer
-E [main.ay][8][41] `k^` cannot change here, `l` uses it at [8][63]
+E [main.ay][8][41] `k^` cannot change here, `l` still uses it
+  [8][41] changed here
+  [8][63] `l` uses it here
+  help: change it after the last use of `l`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8408,6 +8689,7 @@ fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <1> let p ^const i32<> = &v match K::a(<1>, 2) { K::a(l, _) -> { p = &l }, _ -> { } } print("{}", p^.len()) }
 --- answer
 E [main.ay][8][119] `l` has ended with its block, so nothing can point to it
+  [8][119] used here
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8420,6 +8702,7 @@ fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn f(p ^const i32<>) usize { p^.len() } fn main() { print("{}", f(match K::a(<1>, 2) { K::a(l, _) -> &l, _ -> { return } })) }
 --- answer
 E [main.ay][8][67] `l` has ended with its block, so nothing can point to it
+  [8][67] used here
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8431,7 +8714,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 let g = "a" fn h() str { g = "b" .. "c" "d" } fn main() { print(g .. h()) }
 --- answer
-E [main.ay][8][70] `g` cannot change here, the same expression uses it at [8][65]
+E [main.ay][8][70] `g` cannot change here, the same expression still uses it
+  [8][70] changed here
+  [8][65] the same expression uses it here
+  help: change it on a line of its own
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8455,7 +8741,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn h(v ^str) str { v^ = "x" .. "y" "d" } fn main() { let g = "a" .. "b" if g == h(&g) { print("same") } }
 --- answer
-E [main.ay][8][83] `g` cannot change here, the same expression uses it at [8][76]
+E [main.ay][8][83] `g` cannot change here, the same expression still uses it
+  [8][83] changed here
+  [8][76] the same expression uses it here
+  help: change it on a line of its own
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8467,7 +8756,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 let g = "a" fn h() { g = "b" .. "c" } fn i() { h() } fn f(s str) { i() print(s) } fn main() { f(g) }
 --- answer
-E [main.ay][8][95] `g` cannot change here, the same expression uses it at [8][97]
+E [main.ay][8][95] `g` cannot change here, the same expression still uses it
+  [8][95] changed here
+  [8][97] the same expression uses it here
+  help: change it on a line of its own
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8551,7 +8843,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn g(v own i32<>, p ^i32<>) { p^.push(v.len() as i32) } fn main() { let v = <1> g(v, &v) }
 --- answer
-E [main.ay][8][87] `v` was handed on at [8][83], write `.copy()` there to keep it
+E [main.ay][8][87] `v` was handed on, so it is gone here
+  [8][87] used here
+  [8][83] handed on here
+  help: to keep it, hand on a `.copy()`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8563,7 +8858,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let v = <<1, 2>, <3>> let p = &v.<0>.<1> v.<1>.push(3) p^ = 4 }
 --- answer
-E [main.ay][8][54] `v` cannot change here, `p` uses it at [8][68]
+E [main.ay][8][54] `v` cannot change here, `p` still uses it
+  [8][54] changed here
+  [8][68] `p` uses it here
+  help: change it after the last use of `p`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8599,7 +8897,10 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn f(p ^i32<>) { let q = p p^.push(1) q^.push(2) } fn main() { let v = <1> f(&v) }
 --- answer
-E [main.ay][8][28] `p^` cannot change here, `q` uses it at [8][39]
+E [main.ay][8][28] `p^` cannot change here, `q` still uses it
+  [8][28] changed here
+  [8][39] `q` uses it here
+  help: change it after the last use of `q`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8660,6 +8961,7 @@ fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let a = 1 let p = &a while true { { let n = 2 p = &n } break } print("{}", p^) }
 --- answer
 E [main.ay][8][88] `n` has ended with its block, so nothing can point to it
+  [8][88] used here
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -8672,6 +8974,7 @@ fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let a = 1 let p ^const i32 = &a for i in 0..3 { p = &i } print("{}", p^) }
 --- answer
 E [main.ay][8][82] `i` has ended with its block, so nothing can point to it
+  [8][82] used here
 ===
 --- main.ay
 struct P { name str, v i32<> }

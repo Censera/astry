@@ -30,7 +30,7 @@ int32_t astry_main(void);
 
 static void finish_output(void) {
     if (fflush(stdout) != 0) {
-        fputs("E cannot write to standard output\n", stderr);
+        fputs("error: cannot write to standard output\n", stderr);
         _Exit(101);
     }
 }
@@ -75,17 +75,17 @@ int main(int count, char **words) {
 _Noreturn void astry_rt_stop(const char *file, uint64_t file_length, uint32_t line,
                              uint32_t column, const char *message, uint64_t message_length) {
     fflush(stdout);
-    fputs("E [", stderr);
-    fwrite(file, 1, file_length, stderr);
-    fprintf(stderr, "][%u][%u] ", line, column);
+    fputs("error: ", stderr);
     fwrite(message, 1, message_length, stderr);
-    fputc('\n', stderr);
+    fputs("\n  ", stderr);
+    fwrite(file, 1, file_length, stderr);
+    fprintf(stderr, ":%u:%u\n", line, column);
     _Exit(101);
 }
 
 void astry_rt_print(const char *bytes, uint64_t length) {
     if (fwrite(bytes, 1, length, stdout) != length) {
-        fputs("E cannot write to standard output\n", stderr);
+        fputs("error: cannot write to standard output\n", stderr);
         _Exit(101);
     }
 }
@@ -104,7 +104,7 @@ void *astry_rt_allocate(uint64_t count, uint64_t size) {
                                                                : malloc(total > 0 ? total : 1);
     if (memory == NULL) {
         fflush(stdout);
-        fputs("E out of memory\n", stderr);
+        fputs("error: out of memory\n", stderr);
         _Exit(101);
     }
     return memory;
@@ -291,7 +291,7 @@ void astry_rt_arguments(Vector *out) {
     for (uint64_t i = 0; i < count; i++) {
         const char *word = argument_words[i + 1];
         if (!is_valid_text((const unsigned char *)word, strlen(word))) {
-            fprintf(stderr, "E argument %llu is not valid UTF-8\n", (unsigned long long)i + 1);
+            fprintf(stderr, "error: argument %llu is not valid UTF-8\n", (unsigned long long)i + 1);
             _Exit(101);
         }
         texts[i].bytes = word;

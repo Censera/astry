@@ -146,10 +146,10 @@ fn write_conditions(
         let value = expr(w, condition.value)
         match condition.kind {
             ConditionKind::requires -> {
-                let message = "this call breaks the `require` at [" ..
-                    w^.declarations.units.<w^.code.unit>.file .. "][" ..
-                    condition.position.line.to_str() .. "][" ..
-                    condition.position.column.to_str() .. "]"
+                let message = "this call breaks the `require` at " ..
+                    w^.declarations.units.<w^.code.unit>.file .. ":" ..
+                    condition.position.line.to_str() .. ":" ..
+                    condition.position.column.to_str()
                 w.stop_unless(value, LOCATION, message)
             },
             _ -> w.demand(value, condition.position, "this `promise` is false")

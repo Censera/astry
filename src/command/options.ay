@@ -49,6 +49,6 @@ pub fn parse_options(words str<>) Parsed {
             }
         }
     }
-    if options.main == "" { return Parsed::failed(USAGE) }
+    if options.main == "" { return Parsed::failed("") }
     Parsed::options(options)
 }

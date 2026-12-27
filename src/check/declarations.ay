@@ -62,8 +62,8 @@ pub struct Errors {
 }
 
 struct Located {
-    place Place,
-    message str
+    unit usize,
+    problem Problem
 }
 
 pub struct Declarations {
@@ -76,7 +76,11 @@ pub struct Declarations {
 
 apply Errors {
     fn add(self ^Errors, unit usize, position Position, message own str) {
-        let added = Located { place = Place { unit, position }, message = message }
+        self.add_problem(unit, Problem::new(position, message))
+    }
+
+    fn add_problem(self ^Errors, unit usize, problem own Problem) {
+        let added = Located { unit, problem }
         let at = self^.found.len()
         while at > 0 and is_earlier(added, self^.found.<at - 1>) { at -= 1 }
         if at > 0 and not is_earlier(self^.found.<at - 1>, added) { return }
@@ -91,9 +95,9 @@ apply Errors {
 
     fn has(self ^const Errors, unit usize, position Position) bool {
         for known in self^.found {
-            let place = known.place.position
-            let is_here = place.line == position.line and place.column == position.column
-            if known.place.unit == unit and is_here { return true }
+            let found = known.problem.position
+            let is_here = found.line == position.line and found.column == position.column
+            if known.unit == unit and is_here { return true }
         }
         false
     }
@@ -101,20 +105,19 @@ apply Errors {
     fn problems(self ^const Errors, units Unit<>) FileProblem<> {
         let problems FileProblem<> = <>
         for found in self^.found {
-            let problem = Problem { found.place.position, found.message.copy() }
-            problems.push(FileProblem { units.<found.place.unit>.file.copy(), problem })
+            problems.push(FileProblem { units.<found.unit>.file.copy(), found.problem.copy() })
         }
         problems
     }
 }
 
 fn is_earlier(a Located, b Located) bool {
-    if a.place.unit != b.place.unit { return a.place.unit < b.place.unit }
-    let first = a.place.position
-    let second = b.place.position
+    if a.unit != b.unit { return a.unit < b.unit }
+    let first = a.problem.position
+    let second = b.problem.position
     if first.line != second.line { return first.line < second.line }
     if first.column != second.column { return first.column < second.column }
-    comes_before(a.message, b.message)
+    comes_before(a.problem.message, b.problem.message)
 }
 
 apply Scope {
@@ -496,7 +499,7 @@ apply Declarations {
             Known::none -> { }
         }
 
-        let found = Lookup::failed(Problem { name.position, "" })
+        let found = Lookup::failed(Problem::new(name.position, ""))
         let first = ""
         for target in self^.scopes.<unit>.open {
             match self^.scopes.<target>.declared.find(text) {
@@ -614,7 +617,7 @@ pub fn name_of(kind ItemKind) Name {
 }
 
 fn failed(name Name, message own str) Lookup {
-    Lookup::failed(Problem { name.position, message })
+    Lookup::failed(Problem::new(name.position, message))
 }
 
 pub fn inherited(declared Visibility, parent Visibility) Visibility {

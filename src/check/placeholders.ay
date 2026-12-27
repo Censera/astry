@@ -74,7 +74,7 @@ pub fn pieces(text str, position Position) Pieces {
 }
 
 fn failed(position Position, message own str) Pieces {
-    Pieces { found = <>, problems = <Problem { position, message }> }
+    Pieces { found = <>, problems = <Problem::new(position, message)> }
 }
 
 fn width(byte u8) i32 {

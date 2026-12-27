@@ -82,3 +82,14 @@ pub fn joined(texts str<>, between str) str {
     }
     all
 }
+
+pub fn filled(text str, count usize) str {
+    let parts str<> = <>
+    for _ in 0..count { parts.push(text.copy()) }
+    joined(parts, "")
+}
+
+pub fn is_word_byte(byte u8) bool {
+    byte >= '0' as u8 and byte <= '9' as u8 or byte >= 'a' as u8 and byte <= 'z' as u8 or
+    byte >= 'A' as u8 and byte <= 'Z' as u8 or byte == '_' as u8
+}

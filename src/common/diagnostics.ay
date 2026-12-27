@@ -8,9 +8,17 @@ pub struct Place {
     position Position
 }
 
+pub struct Note {
+    position Position,
+    label str
+}
+
 pub struct Problem {
     position Position,
-    message str
+    message str,
+    label str,
+    notes Note<>,
+    help str
 }
 
 pub struct FileProblem {
@@ -18,10 +26,23 @@ pub struct FileProblem {
     problem Problem
 }
 
-pub fn show(found FileProblem) { eprint("{}\n", line_of(found)) }
+apply Problem {
+    fn new(position Position, message own str) Problem {
+        Problem { position = position, message = message, label = "", notes = <>, help = "" }
+    }
 
-pub fn line_of(found FileProblem) str {
-    let position = found.problem.position
-    "E [" .. found.file .. "][" .. position.line.to_str() .. "][" ..
-    position.column.to_str() .. "] " .. found.problem.message
+    fn with_label(self own Problem, label own str) Problem {
+        self.label = label
+        self
+    }
+
+    fn with_note(self own Problem, position Position, label own str) Problem {
+        self.notes.push(Note { position, label })
+        self
+    }
+
+    fn with_help(self own Problem, help own str) Problem {
+        self.help = help
+        self
+    }
 }

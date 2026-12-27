@@ -82,7 +82,7 @@ pub fn load_from(files Files, main str) Loaded {
     match source_from(files, main) {
         Source::text(source) -> waiting.push(Waiting { main.copy(), main_module.copy(), source }),
         Source::failed(why) -> {
-            let problem = Problem { Position { 1, 1 }, "cannot read this file: " .. why }
+            let problem = Problem::new(Position { 1, 1 }, "cannot read this file: " .. why)
             return Loaded { units = <>, problems = <FileProblem { main.copy(), problem }> }
         }
     }
@@ -108,7 +108,7 @@ pub fn load_from(files Files, main str) Loaded {
                 Source::text(source) -> waiting.push(Waiting { path, wanted, source }),
                 Source::failed(why) -> {
                     let message = "cannot read `" .. wanted .. "` from " .. path .. ": " .. why
-                    let problem = Problem { line.module.position(), message }
+                    let problem = Problem::new(line.module.position(), message)
                     problems.push(FileProblem { file.file.copy(), problem })
                 }
             }
@@ -184,7 +184,7 @@ fn check_header(header Header, module str, problems ^Problem<>) {
     match header.module {
         Module::named(written) -> if written.module() != module {
             let message = "this must be `mod " .. module .. "`, to match the file's path"
-            problems^.push(Problem { written.position(), message })
+            problems^.push(Problem::new(written.position(), message))
         },
         Module::unnamed -> { }
     }
@@ -202,7 +202,7 @@ fn check_header(header Header, module str, problems ^Problem<>) {
                     "`" .. other .. "` and `" .. module .. "` are both called `" .. name.text ..
                     "` here, rename one with `as`"
                 }
-                problems^.push(Problem { name.position, message })
+                problems^.push(Problem::new(name.position, message))
             },
             Maybe::none -> { }
         }

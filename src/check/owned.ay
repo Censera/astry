@@ -8,7 +8,7 @@ use check/typed {
     Arm, BoundField, Builtin, ExprKind, FieldValue, Function, Pattern, Program, StatementKind
 }
 use check/types { STR, Type }
-use common/diagnostics { Position }
+use common/diagnostics { Position, Problem }
 use common/map { Maybe }
 use common/text { starts_with }
 use syntax/ast { Compound, ConditionKind }
@@ -57,6 +57,7 @@ struct Effects {
 struct Round {
     id usize,
     depth usize,
+    start Position,
     next State,
     exit State
 }
@@ -143,7 +144,11 @@ apply Owners {
     }
 
     pri fn report(self ^Owners, position Position, message own str) {
-        if not self^.is_silent { self^.errors.add(self^.unit, position, message) }
+        self.report_problem(Problem::new(position, message))
+    }
+
+    pri fn report_problem(self ^Owners, problem own Problem) {
+        if not self^.is_silent { self^.errors.add_problem(self^.unit, problem) }
     }
 
     pri fn first_global(self ^const Owners) usize { self^.names.locals.len() }
@@ -335,44 +340,69 @@ apply Owners {
     pri fn report_broken(self ^Owners, loan Loan, position Position) {
         let is_through = starts_with(loan.path, "^")
         let name = "`" .. self.name_of(loan.root) .. if is_through { "^`" } else { "`" }
-        let user = if loan.holder < self.first_global() {
+        let is_named = loan.holder < self.first_global()
+        let is_loop = not is_named and self.is_loop(loan.holder)
+        let user = if is_named {
             "`" .. self.name_of(loan.holder) .. "`"
+        } else if is_loop {
+            "the loop"
         } else {
-            match self^.program.exprs.<loan.holder - self.first_expr()>.kind {
-                ExprKind::block { _, _ } -> "the loop",
-                _ -> "the same expression"
-            }
+            "the same expression"
         }
-        let place = " at [" .. position.line.to_str() .. "][" .. position.column.to_str() .. "]"
         match loan.broken {
             Broken::no -> { },
-            Broken::changed(at) -> if not self^.errors.has(self^.unit, at) {
-                self.report(at, name .. " cannot change here, " .. user .. " uses it" .. place)
+            Broken::changed(at) -> {
+                if self^.errors.has(self^.unit, at) { return }
+                let help = if is_loop {
+                    "to change it in every round, let the loop go over a `.copy()`"
+                } else if is_named {
+                    "change it after the last use of " .. user
+                } else {
+                    "change it on a line of its own"
+                }
+                let message = name .. " cannot change here, " .. user .. " still uses it"
+                self.report_problem(
+                    Problem::new(at, message).with_label("changed here")
+                        .with_note(position, user .. " uses it here").with_help(help)
+                )
             },
             Broken::read(at) -> {
-                let advice = if loan.holder < self.first_global() {
-                    ", make it `^const` if it only reads"
+                let message = name .. " cannot be read here, " .. user .. " can still change it"
+                let help = if is_named {
+                    "if " .. user .. " only reads, make it a `^const`"
                 } else {
                     ""
                 }
-                self.report(
-                    at,
-                    name .. " cannot be read here, " .. user .. " can still change it" .. place ..
-                    advice
+                self.report_problem(
+                    Problem::new(at, message).with_label("read here")
+                        .with_note(position, user .. " uses it here").with_help(help)
                 )
             },
             Broken::handed(at) -> {
-                self.report(
-                    position,
-                    name .. " was handed on at [" .. at.line.to_str() .. "][" ..
-                    at.column.to_str() .. "], write `.copy()` there to keep it"
-                )
+                self.report_handed(name, position, at)
                 self.renew(loan.root, loan.path)
             },
-            Broken::ended -> self.report(
-                position, name .. " has ended with its block, so nothing can point to it"
+            Broken::ended -> self.report_problem(
+                Problem::new(
+                    position, name .. " has ended with its block, so nothing can point to it"
+                ).with_label("used here")
             )
         }
+    }
+
+    pri fn is_loop(self ^const Owners, holder usize) bool {
+        match self^.program.exprs.<holder - self.first_expr()>.kind {
+            ExprKind::block { _, _ } -> true,
+            _ -> false
+        }
+    }
+
+    pri fn report_handed(self ^Owners, name str, position Position, at Position) {
+        self.report_problem(
+            Problem::new(position, name .. " was handed on, so it is gone here")
+                .with_label("used here").with_note(at, "handed on here")
+                .with_help("to keep it, hand on a `.copy()`")
+        )
     }
 
     pri fn base_of(self ^const Owners, at usize) usize {
@@ -495,10 +525,11 @@ apply Owners {
     }
 
     pri fn report_hollow(self ^Owners, gone Gone) {
-        self.report(
-            gone.position,
-            "this was handed on, so `" .. self.name_of(gone.root) ..
-            "^` needs a new value there before the function ends, or write `.copy()`"
+        let name = "`" .. self.name_of(gone.root) .. "^`"
+        let message = name .. " needs a new value before the function ends"
+        self.report_problem(
+            Problem::new(gone.position, message).with_label("handed on here")
+                .with_help("put a new value in " .. name .. ", or hand on a `.copy()`")
         )
     }
 
@@ -517,18 +548,20 @@ apply Owners {
             },
             StatementKind::expr(value) -> self.look(value),
             StatementKind::endless { id, body } -> {
-                self.rounds_of(id, Maybe::none, Maybe::none, body)
+                let start = self^.program.exprs.<body>.position
+                self.rounds_of(id, start, Maybe::none, Maybe::none, body)
                 self^.state = self^.rounds.pop().exit
             },
             StatementKind::repeat { id, condition, body } -> {
-                self.rounds_of(id, Maybe::some(condition), Maybe::none, body)
+                let start = self^.program.exprs.<body>.position
+                self.rounds_of(id, start, Maybe::some(condition), Maybe::none, body)
                 self^.state = joined(self^.state, self^.rounds.pop().exit)
             },
             StatementKind::range { id, variable, start, end, _, body } -> {
                 self.look(start)
                 self.look(end)
                 let depth = self^.declared.len()
-                self.rounds_of(id, Maybe::none, variable, body)
+                self.rounds_of(id, self^.program.exprs.<body>.position, Maybe::none, variable, body)
                 self^.state = joined(self^.state, self^.rounds.pop().exit)
                 self.close(depth)
             },
@@ -549,7 +582,8 @@ apply Owners {
                     },
                     Maybe::none -> { }
                 }
-                self.rounds_of(id, Maybe::none, variable, body)
+                let start = self^.program.exprs.<items>.position
+                self.rounds_of(id, start, Maybe::none, variable, body)
                 self^.state = joined(self^.state, self^.rounds.pop().exit)
                 self^.state.loans = without_holder(self^.state.loans, holder)
             },
@@ -581,10 +615,12 @@ apply Owners {
     }
 
     pri fn rounds_of(
-        self ^Owners, id usize, condition Maybe, variable Maybe, body usize
+        self ^Owners, id usize, start Position, condition Maybe, variable Maybe, body usize
     ) {
         let depth = self^.declared.len()
-        self^.rounds.push(Round { id = id, depth = depth, next = nowhere(), exit = nowhere() })
+        self^.rounds.push(
+            Round { id = id, depth = depth, start = start, next = nowhere(), exit = nowhere() }
+        )
         let at = self^.rounds.len() - 1
         loop {
             let size = size_of(self^.state)
@@ -597,7 +633,8 @@ apply Owners {
     }
 
     pri fn one_round(self ^Owners, condition Maybe, variable Maybe, body usize) State {
-        self.follow(self.first_expr() + body, self^.program.exprs.<body>.position)
+        let start = self^.rounds.<self^.rounds.len() - 1>.start
+        self.follow(self.first_expr() + body, start)
         match condition {
             Maybe::some(condition) -> self.look(condition),
             Maybe::none -> { }
@@ -633,7 +670,8 @@ apply Owners {
         }
         self.visit(at)
         match self^.program.exprs.<at>.kind {
-            ExprKind::assign { _, _, _, _ } -> self.report(self^.program.exprs.<at>.position,
+            ExprKind::assign { _, _, _, _ } -> self.report(
+                self^.program.exprs.<at>.position,
                 "this value already belongs to the name before `=`, write `.copy()`"
             ),
             _ -> { }
@@ -642,7 +680,7 @@ apply Owners {
         let place = self.place(at)
         let position = self^.program.exprs.<at>.position
         let name = self.name_of(place.root)
-        let message = match place.reach {
+        match place.reach {
             Reach::unnamed | Reach::ended -> { return },
             Reach::held | Reach::pointed -> {
                 if not self.is_gone(place) and self^.state.is_reached {
@@ -653,19 +691,24 @@ apply Owners {
                 )
                 return
             },
-            Reach::lent ->
-                "`" .. name .. "` is only lent to this function, write `.copy()`, " ..
-                "or `own` before its type",
-            Reach::read_only ->
-                "`" .. name .. "^` can only be read through this pointer, write `.copy()`",
-            Reach::unsure ->
-                "only a pointer that is a parameter can hand on what it points to, " ..
-                "write `.copy()`",
-            Reach::looped -> "the loop only lends `" .. name .. "`, write `.copy()`",
-            Reach::item -> "this belongs to the vector or array it is in, write `.copy()`",
-            Reach::global -> "this belongs to the whole program, write `.copy()`"
+            _ -> { }
         }
-        self.report(position, message)
+        let help = "to hand it on, write `.copy()`"
+        let message = match place.reach {
+            Reach::lent -> {
+                help = "write `.copy()`, or `own` before the type of `" .. name .. "` to keep it"
+                "`" .. name .. "` is only lent to this function"
+            },
+            Reach::read_only -> "`" .. name .. "^` can only be read through this pointer",
+            Reach::unsure ->
+                "only a pointer that is a parameter can hand on what it points to",
+            Reach::looped -> "the loop only lends `" .. name .. "`",
+            Reach::item -> "this belongs to the vector or array it is in",
+            _ -> "this belongs to the whole program"
+        }
+        self.report_problem(
+            Problem::new(position, message).with_label("handed on here").with_help(help)
+        )
     }
 
     pri fn give(self ^Owners, whole usize, value usize) {
@@ -783,13 +826,15 @@ apply Owners {
             let name = part .. self^.names.locals.<gone.root>.name .. "`"
             let is_same = gone.position.line == position.line and
                 gone.position.column == position.column
-            let message = if is_same {
-                "the loop hands " .. name .. " on more than once, write `.copy()`"
+            if is_same {
+                self.report_problem(
+                    Problem::new(position, "the loop hands " .. name .. " on more than once")
+                        .with_label("handed on in every round")
+                        .with_help("to keep it, hand on a `.copy()`")
+                )
             } else {
-                name .. " was handed on at [" .. gone.position.line.to_str() .. "][" ..
-                gone.position.column.to_str() .. "], write `.copy()` there to keep it"
+                self.report_handed(name, position, gone.position)
             }
-            self.report(position, message)
             self.renew(gone.root, gone.path)
             return true
         }

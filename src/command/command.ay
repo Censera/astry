@@ -1,7 +1,7 @@
 use command/inspect { check, parse, tokens }
 use command/options { Parsed, USAGE, parse_options }
 use command/programs { build, start, test }
-use command/report { stop }
+use command/report { stop, usage }
 
 pub fn fire(args str<>) i32 {
     let words str<> = <>
@@ -16,14 +16,14 @@ pub fn fire(args str<>) i32 {
             words.push(word.copy())
         }
     }
-    if words.len() < 2 { return stop(USAGE) }
+    if words.len() < 2 { return usage(USAGE) }
     let command = words.<0>.copy()
     if is_split and command != "run" {
         return stop("only `run` accepts words after `--`")
     }
     if command == "build" or command == "run" or command == "test" {
         return match parse_options(words) {
-            Parsed::failed(message) -> stop(message),
+            Parsed::failed(message) -> if message == "" { usage(USAGE) } else { stop(message) },
             Parsed::options(options) -> if command == "build" {
                 build(options)
             } else if options.output != "" or options.emits_llvm {
@@ -38,11 +38,11 @@ pub fn fire(args str<>) i32 {
             }
         }
     }
-    if words.len() != 2 { return stop(USAGE) }
+    if words.len() != 2 { return usage(USAGE) }
     match command {
         "check" -> check(words.<1>),
         "tokens" -> tokens(words.<1>),
         "parse" -> parse(words.<1>),
-        _ -> stop(USAGE)
+        _ -> usage(USAGE)
     }
 }
