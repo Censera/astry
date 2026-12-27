@@ -89,6 +89,15 @@ apply Errors {
         self^.found.<at> = added
     }
 
+    fn has(self ^const Errors, unit usize, position Position) bool {
+        for known in self^.found {
+            let place = known.place.position
+            let is_here = place.line == position.line and place.column == position.column
+            if known.place.unit == unit and is_here { return true }
+        }
+        false
+    }
+
     fn problems(self ^const Errors, units Unit<>) FileProblem<> {
         let problems FileProblem<> = <>
         for found in self^.found {

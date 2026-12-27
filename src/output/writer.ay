@@ -332,7 +332,9 @@ apply Writer {
 
     pri fn define_fields(self ^Writer, name str, part usize) {
         let types str<> = <>
-        for field in self^.program.parts.<part>.fields { types.push(self.type_text(field.ty)) }
+        for field in self^.program.parts.<part>.fields.copy() {
+            types.push(self.type_text(field.ty))
+        }
         self.head_line(name .. " = type { " .. text::joined(types, ", ") .. " }")
     }
 
@@ -381,7 +383,7 @@ apply Writer {
     pri fn fields_layout(self ^Writer, part usize) Layout {
         let size u64 = 0
         let align u64 = 1
-        for field in self^.program.parts.<part>.fields {
+        for field in self^.program.parts.<part>.fields.copy() {
             let inner = self.layout(field.ty)
             size = round_up(size, inner.align) + inner.size
             if inner.align > align { align = inner.align }
@@ -423,7 +425,7 @@ apply Writer {
 
     pri fn known_value(self ^Writer, at usize) KnownValue {
         let ty = self^.program.exprs.<at>.ty
-        match self^.program.exprs.<at>.kind {
+        match self^.program.exprs.<at>.kind.copy() {
             typed::ExprKind::constant(value) ->
                 KnownValue { self.type_text(ty), self.constant(value) },
             typed::ExprKind::global(item) ->

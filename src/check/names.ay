@@ -350,7 +350,7 @@ apply Resolver {
     }
 
     pri fn ty(self ^Resolver, at usize) {
-        match self^.declarations.units.<self^.unit>.tree.types.<at>.kind {
+        match self^.declarations.units.<self^.unit>.tree.types.<at>.kind.copy() {
             TypeKind::named(path) -> match self.path(path) {
                 Lookup::found(entity) -> if not is_type(entity) {
                     self.fail(path.position(), "`" .. path.text() .. "` is not a type")

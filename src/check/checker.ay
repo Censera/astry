@@ -343,28 +343,14 @@ apply Checker {
         if self.is_pointer(self.ty_of(place)) {
             return self.fail(position, NO_POINTER_TO_POINTER)
         }
-        if self.is_in_vector(place) {
-            return self.fail(
-                position, "a later `push` can move this item, so it has no lasting address"
-            )
-        }
         let ty = self^.types.pointer(read_only, self.ty_of(place))
         self.add(ty, position, ExprKind::address_of(place))
-    }
-
-    pri fn is_in_vector(self ^const Checker, at usize) bool {
-        match self^.exprs.<at>.kind {
-            ExprKind::vector_index { _, _ } -> true,
-            ExprKind::field { base, _ } -> self.is_in_vector(base),
-            ExprKind::array_index { base, _ } -> self.is_in_vector(base),
-            _ -> false
-        }
     }
 
     fn join(self ^Checker, position Position, parts usize<>) usize {
         let joined usize<> = <>
         for part in parts {
-            match self^.exprs.<part>.kind {
+            match self^.exprs.<part>.kind.copy() {
                 ExprKind::join(inner) -> {
                     for next in inner { self.join_one(&joined, next) }
                 },

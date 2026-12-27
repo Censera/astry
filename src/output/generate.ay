@@ -305,7 +305,7 @@ fn expr(w ^Writer, at usize) str {
         expr_into(w, at, memory)
         return memory
     }
-    match w^.program.exprs.<at>.kind {
+    match w^.program.exprs.<at>.kind.copy() {
         ExprKind::constant(value) -> w.constant(value),
         ExprKind::address_of(target) -> {
             let place = place(w, target)
@@ -380,7 +380,7 @@ fn expr_into(w ^Writer, at usize, memory str) {
         store(w, ty, expr(w, at), memory)
         return
     }
-    match w^.program.exprs.<at>.kind {
+    match w^.program.exprs.<at>.kind.copy() {
         ExprKind::structure(fields) -> fields_into(w, w.type_text(ty), fields, memory),
         ExprKind::variant { variant, fields } -> {
             w.emit("store i64 " .. variant.to_str() .. ", ptr " .. memory)

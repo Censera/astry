@@ -1,0 +1,113 @@
+use common/diagnostics { Position }
+use common/text { starts_with }
+
+pub enum Broken {
+    no,
+    changed(Position),
+    read(Position),
+    handed(Position),
+    ended
+}
+
+pub struct Loan {
+    holder usize,
+    root usize,
+    path str,
+    writes bool,
+    waits bool,
+    broken Broken
+}
+
+pub fn is_broken(broken Broken) bool {
+    match broken {
+        Broken::no -> false,
+        _ -> true
+    }
+}
+
+pub fn overlaps(first str, second str) bool {
+    starts_with(first, second) or starts_with(second, first)
+}
+
+pub fn extended(path str, rest str) str {
+    let whole = path .. rest
+    let bytes u8<> = <>
+    for byte in whole.bytes() {
+        bytes.push(byte)
+        if byte == '[' as u8 { break }
+    }
+    str::from(bytes)
+}
+
+pub fn can_move(loans Loan<>) bool {
+    for loan in loans {
+        for byte in loan.path.bytes() {
+            if byte == '[' as u8 or byte == ':' as u8 { return true }
+        }
+    }
+    false
+}
+
+pub fn without_holder(loans Loan<>, holder usize) Loan<> {
+    let left Loan<> = <>
+    for loan in loans { if loan.holder != holder { left.push(loan.copy()) } }
+    left
+}
+
+pub fn without_pointer(loans Loan<>, root usize) Loan<> {
+    let left Loan<> = <>
+    for loan in loans {
+        if loan.root != root or not starts_with(loan.path, "^") { left.push(loan.copy()) }
+    }
+    left
+}
+
+pub fn break_loans(
+    loans ^Loan<>, targets Loan<>, holder usize, writes bool, broken Broken
+) {
+    for i in 0..loans^.len() {
+        if loans^.<i>.holder == holder or is_broken(loans^.<i>.broken) { continue }
+        if not writes and not loans^.<i>.writes { continue }
+        let is_handed = match broken {
+            Broken::handed(_) -> true,
+            _ -> false
+        }
+        if loans^.<i>.waits and not is_handed { continue }
+        let is_hit = false
+        let is_source = false
+        for target in targets {
+            if target.root == loans^.<i>.holder { is_source = true }
+            if target.root == loans^.<i>.root and overlaps(target.path, loans^.<i>.path) {
+                is_hit = true
+            }
+        }
+        if is_hit and not is_source { loans^.<i>.broken = broken.copy() }
+    }
+}
+
+pub fn end_loans(loans ^Loan<>, root usize) {
+    let left = without_pointer(loans^, root)
+    for i in 0..left.len() {
+        if left.<i>.root == root and not is_broken(left.<i>.broken) {
+            left.<i>.broken = Broken::ended
+        }
+    }
+    loans^ = left
+}
+
+pub fn joined_loans(first own Loan<>, second Loan<>) Loan<> {
+    let count = first.len()
+    for next in second {
+        let is_new = true
+        for i in 0..count {
+            let is_same = first.<i>.holder == next.holder and first.<i>.root == next.root and
+                first.<i>.writes == next.writes and first.<i>.path == next.path
+            if not is_same { continue }
+            is_new = false
+            if not is_broken(first.<i>.broken) { first.<i>.broken = next.broken.copy() }
+            break
+        }
+        if is_new { first.push(next.copy()) }
+    }
+    first
+}

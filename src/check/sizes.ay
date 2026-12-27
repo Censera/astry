@@ -54,7 +54,7 @@ pub fn check_sizes(c ^Checker) bool {
             c^.parts.len()
         }
         for part in c^.first_parts.<at>..end {
-            for field in c^.parts.<part>.fields {
+            for field in c^.parts.<part>.fields.copy() {
                 if not has_size(c, unit, field.position, field.ty, &sizes) { is_fine = false }
             }
         }
@@ -81,7 +81,7 @@ fn measure(c ^Checker, at usize, sizes ^Sizes) bool {
     let first = c^.first_parts.<at>
     for part in first..first + count {
         let size u64 = 0
-        for field in c^.parts.<part>.fields {
+        for field in c^.parts.<part>.fields.copy() {
             let ty = innermost(c, field.ty)
             let inner = match c^.types.kinds.<ty> {
                 Type::structure(item) -> Maybe::some(item),
