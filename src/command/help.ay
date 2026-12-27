@@ -1,0 +1,69 @@
+use command/feedback { accepts_color }
+use command/report { stop }
+use common/display { CYAN, GREEN, painted }
+
+const VERSION = "0.1.0"
+const RELEASE_NAME = "Powdered Bread"
+const LEFT_WIDTH usize = 18
+
+struct Entry {
+    name str,
+    meaning str
+}
+
+pub fn version() i32 {
+    print("astry {VERSION}\n")
+    0
+}
+
+pub fn help() i32 {
+    print("{}", help_text(accepts_color(1)))
+    0
+}
+
+pub fn misused(message str) i32 { stop(message .. "\nsee `astry --help`") }
+
+fn help_text(has_color bool) str {
+    let text = String::new()
+    text.push("{} {VERSION}\n\n", painted("Astry", GREEN, has_color))
+    let form = painted("astry <command> [<file>] [<options>]", CYAN, has_color)
+    text.push("{} {form}\n", painted("Usage:", GREEN, has_color))
+    let commands = <
+        Entry { "new <name>", "create a project in a new folder" },
+        Entry { "init [<name>]", "make this folder a project" },
+        Entry { "check", "look for errors, build nothing" },
+        Entry { "build", "build the program" },
+        Entry { "run", "build the program and start it" },
+        Entry { "test", "run the tests" }
+    >
+    let options = <
+        Entry { "--release", "build a fast program, for `build`, `run`, and `test`" },
+        Entry { "--no-stack-check", "do not stop when calls go too deep" },
+        Entry { "-o <name>", "choose the file to write, for `build`" },
+        Entry { "--emit-llvm", "also write the LLVM code, for `build`" },
+        Entry { "-- <words>", "give words to the program, for `run`" },
+        Entry { "-h, --help", "show this help" },
+        Entry { "-V, --version", "show the version" }
+    >
+    let inside = <
+        Entry { "tokens <file>", "show the words of a file" },
+        Entry { "parse <file>", "show the syntax tree of a program" }
+    >
+    text.push("{}", section("Commands:", commands, has_color))
+    text.push("{}", section("Options:", options, has_color))
+    text.push("{}", section("For work on the compiler:", inside, has_color))
+    text.push("\n<file> is the main file, such as `main.ay`. ")
+    text.push("In a project, `astry.toml` names it.\n")
+    text.to_str()
+}
+
+fn section(title str, entries Entry<>, has_color bool) str {
+    let text = String::new()
+    text.push("\n{}\n", painted(title, GREEN, has_color))
+    for entry in entries {
+        text.push("  {}", painted(entry.name, CYAN, has_color))
+        for _ in entry.name.len()..LEFT_WIDTH { text.push(" ") }
+        text.push("{}\n", entry.meaning)
+    }
+    text.to_str()
+}

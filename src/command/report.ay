@@ -7,11 +7,6 @@ pub fn counted(count usize, name str) str {
     count.to_str() .. " " .. name .. if count == 1 { "" } else { "s" }
 }
 
-pub fn usage(text str) i32 {
-    eprint("{text}\n")
-    1
-}
-
 pub fn stop(message str) i32 {
     eprint("error: {message}\n")
     1

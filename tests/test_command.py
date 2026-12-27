@@ -197,6 +197,19 @@ def project_results(compiler):
             "error: there is no `astry.toml` in this folder or above it\n"
             "write the file, as in `astry run main.ay`, or make a project with `astry init`\n"
         )
+        check("version", (0, "astry 0.1.0\n", ""), top, "--version")
+        code, shown, errors = run(compiler, top)
+        found.append(("help", (0, True, ""), (code, "\nCommands:\n" in shown, errors)))
+        found.append(("help has no color", False, "\x1b" in shown))
+        for words in (["--help"], ["build", "-h"]):
+            check(f"help {words}", (0, shown, ""), top, *words)
+        colored = shown_in_terminal(compiler, top, "--help")
+        found.append(("colored help", True, "\x1b[1;36mbuild\x1b[0m" in str(colored)))
+        see = "\nsee `astry --help`\n"
+        check("unknown", (1, "", "error: `biuld` is not a command" + see), top, "biuld")
+        no_name = "error: `new` needs one name, as in `astry new hello`" + see
+        check("new without name", (1, "", no_name), top, "new")
+        check("option", (1, "", "error: `--fast` is not an option" + see), top, "run", "--fast")
         check("no project", (1, "", nothing), top, "check")
         created = "Created hello, start it with `cd hello` and `astry run`\n"
         check("new", (0, "", created), top, "new", "hello")
