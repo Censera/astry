@@ -1,0 +1,332 @@
+use diagnostics { Position }
+use map { Maybe }
+
+pub struct Tree {
+    exprs Expr<>,
+    types Type<>
+}
+
+pub struct Name {
+    text str,
+    position Position
+}
+
+pub enum MaybeName {
+    some(Name),
+    none
+}
+
+pub struct Path {
+    segments Name<>
+}
+
+apply Path {
+    fn position(self ^const Path) Position {
+        self^.segments.<0>.position
+    }
+
+    fn last(self ^const Path) Name {
+        self^.segments.<self^.segments.len() - 1>
+    }
+
+    fn text(self ^const Path) str {
+        let text = self^.segments.<0>.text
+        for i in 1..self^.segments.len() {
+            text = text .. "::" .. self^.segments.<i>.text
+        }
+        text
+    }
+}
+
+pub enum Module {
+    named(Path),
+    unnamed
+}
+
+pub struct Header {
+    module Module,
+    uses Use<>
+}
+
+pub struct Use {
+    module Path,
+    import Import
+}
+
+pub enum Import {
+    all,
+    renamed(Name),
+    selected(Name<>)
+}
+
+apply Use {
+    fn qualifier(self ^const Use) Name {
+        match self^.import {
+            Import::renamed(name) -> name,
+            _ -> self^.module.last()
+        }
+    }
+}
+
+pub enum Visibility {
+    public,
+    private,
+    unwritten
+}
+
+pub struct Item {
+    position Position,
+    is_test bool,
+    visibility Visibility,
+    kind ItemKind
+}
+
+pub enum ItemKind {
+    function(Function),
+    external(Signature),
+    structure { name Name, fields Field<> },
+    enumeration { name Name, variants Variant<> },
+    methods { target Name, functions Method<> },
+    binding(Binding)
+}
+
+pub struct Signature {
+    name Name,
+    parameters Parameter<>,
+    result Maybe,
+    has_receiver bool
+}
+
+pub struct Function {
+    signature Signature,
+    conditions Condition<>,
+    body Block
+}
+
+pub struct Condition {
+    position Position,
+    kind ConditionKind,
+    block Block
+}
+
+pub enum ConditionKind {
+    requires,
+    ensures,
+    promises
+}
+
+pub struct Method {
+    visibility Visibility,
+    function Function
+}
+
+pub struct Parameter {
+    name Name,
+    ty usize
+}
+
+pub struct Field {
+    visibility Visibility,
+    name Name,
+    ty usize
+}
+
+pub struct Variant {
+    visibility Visibility,
+    name Name,
+    payload Payload
+}
+
+pub enum Payload {
+    none,
+    tuple(usize<>),
+    record(Field<>)
+}
+
+pub struct Binding {
+    mutable bool,
+    name Name,
+    ty Maybe,
+    value Maybe
+}
+
+pub struct Type {
+    position Position,
+    kind TypeKind
+}
+
+pub enum TypeKind {
+    named(Path),
+    pointer { read_only bool, target usize },
+    array { element usize, size Maybe, fill Maybe },
+    vector { element usize, size Maybe, fill Maybe }
+}
+
+pub struct Block {
+    position Position,
+    end Position,
+    statements Statement<>,
+    value Maybe
+}
+
+pub struct Statement {
+    position Position,
+    kind StatementKind
+}
+
+pub enum StatementKind {
+    binding(Binding),
+    discard(usize),
+    expr(usize),
+    endless { label MaybeName, body Block },
+    repeat { condition usize, body Block },
+    range { variable Name, start usize, end usize, inclusive bool, body Block },
+    each { variable Name, items usize, body Block },
+    leave(Maybe),
+    stop(MaybeName),
+    next(MaybeName)
+}
+
+pub struct Expr {
+    position Position,
+    kind ExprKind
+}
+
+pub enum OverflowMode {
+    wrapping,
+    checking
+}
+
+pub enum ExprKind {
+    integer { negative bool, magnitude u64 },
+    float(f64),
+    character(char),
+    text(str),
+    boolean(bool),
+    path(Path),
+    positional { path Path, values usize<> },
+    record { path Path, fields FieldValue<> },
+    array(usize<>),
+    vector(usize<>),
+    block(Block),
+    mode { mode OverflowMode, block Block },
+    condition { condition usize, then Block, otherwise Maybe },
+    choice { value usize, arms Arm<> },
+    call { callee usize, arguments usize<> },
+    method_call { receiver usize, name Name, arguments usize<> },
+    member { base usize, name Name },
+    array_index { base usize, index usize },
+    vector_index { base usize, index usize },
+    dereference(usize),
+    cast { value usize, target usize },
+    unary { operator UnaryOperator, operand usize },
+    binary { operator BinaryOperator, left usize, right usize },
+    assign { operator Compound, place usize, value usize }
+}
+
+pub struct FieldValue {
+    name Name,
+    value usize
+}
+
+pub enum UnaryOperator {
+    negate,
+    logic_not,
+    bit_not,
+    address_of
+}
+
+pub enum BinaryOperator {
+    add,
+    subtract,
+    multiply,
+    divide,
+    remainder,
+    join,
+    shift_left,
+    shift_right,
+    bit_and,
+    bit_xor,
+    bit_or,
+    equal,
+    not_equal,
+    less,
+    greater,
+    less_equal,
+    greater_equal,
+    logic_and,
+    logic_xor,
+    logic_or
+}
+
+pub enum Compound {
+    plain,
+    with(BinaryOperator)
+}
+
+pub fn unary_symbol(operator UnaryOperator) str {
+    match operator {
+        UnaryOperator::negate -> "-",
+        UnaryOperator::logic_not -> "not",
+        UnaryOperator::bit_not -> "NOT",
+        UnaryOperator::address_of -> "&"
+    }
+}
+
+pub fn binary_symbol(operator BinaryOperator) str {
+    match operator {
+        BinaryOperator::add -> "+",
+        BinaryOperator::subtract -> "-",
+        BinaryOperator::multiply -> "*",
+        BinaryOperator::divide -> "/",
+        BinaryOperator::remainder -> "%",
+        BinaryOperator::join -> "..",
+        BinaryOperator::shift_left -> "SHL",
+        BinaryOperator::shift_right -> "SHR",
+        BinaryOperator::bit_and -> "AND",
+        BinaryOperator::bit_xor -> "XOR",
+        BinaryOperator::bit_or -> "OR",
+        BinaryOperator::equal -> "==",
+        BinaryOperator::not_equal -> "!=",
+        BinaryOperator::less -> "<",
+        BinaryOperator::greater -> ">",
+        BinaryOperator::less_equal -> "<=",
+        BinaryOperator::greater_equal -> ">=",
+        BinaryOperator::logic_and -> "and",
+        BinaryOperator::logic_xor -> "xor",
+        BinaryOperator::logic_or -> "or"
+    }
+}
+
+pub struct Arm {
+    patterns Pattern<>,
+    value usize
+}
+
+pub struct Pattern {
+    position Position,
+    kind PatternKind
+}
+
+pub enum PatternKind {
+    wildcard,
+    integer { negative bool, magnitude u64 },
+    character(char),
+    text(str),
+    boolean(bool),
+    variant { path Path, fields PatternFields }
+}
+
+pub enum PatternFields {
+    none,
+    tuple(Name<>),
+    record(Name<>)
+}
+
+pub fn bound_names(fields PatternFields) Name<> {
+    match fields {
+        PatternFields::tuple(names) -> names,
+        PatternFields::record(names) -> names,
+        PatternFields::none -> <>
+    }
+}
