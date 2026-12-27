@@ -1,0 +1,435 @@
+use check/declarations { Declarations, Entity, Errors, name_of }
+use check/names { LocalKind, Names }
+use check/typed { Constant, ExprKind, Global, Overflow, Part, Signature }
+use check/types { FAILED, NEVER, NOTHING, Type, Types, builtin_name }
+use common/diagnostics { Place, Position }
+use common/map { Maybe }
+use syntax/ast { ItemKind, MaybeName, Name, OverflowMode, Path }
+
+const MAX_DEPTH usize = 400
+
+pub const NO_POINTER_TO_POINTER = "Astry 0 has no pointers to pointers"
+pub const NO_STORED_POINTER =
+    "Astry 0 cannot store a pointer here, store the position of an item in a vector"
+
+pub struct Context {
+    unit usize,
+    overflow Overflow,
+    result usize,
+    in_condition bool,
+    loops OpenLoop<>,
+    loop_count usize
+}
+
+pub struct OpenLoop {
+    id usize,
+    label MaybeName,
+    has_break bool
+}
+
+pub enum Access {
+    write,
+    read_only,
+    none
+}
+
+pub struct Checker {
+    declarations Declarations,
+    names Names,
+    errors Errors,
+    types Types,
+    exprs typed::Expr<>,
+    locals usize<>,
+    constants usize<>,
+    globals Global<>,
+    signatures Signature<>,
+    parts Part<>,
+    first_parts usize<>,
+    open usize<>,
+    depth usize,
+    context Context
+}
+
+pub fn empty_context(unit usize) Context {
+    Context {
+        unit = unit, overflow = Overflow::none, result = FAILED, in_condition = false,
+        loops = <>, loop_count = 0
+    }
+}
+
+apply Checker {
+    fn new(declarations Declarations, names Names, errors Errors) Checker {
+        let failed = typed::Expr {
+            ty = FAILED, position = Position { 0, 0 }, kind = ExprKind::failed
+        }
+        let c = Checker {
+            declarations = declarations, names = names, errors = errors, types = Types::new(),
+            exprs = <failed>, locals = <>, constants = <>, globals = <>, signatures = <>,
+            parts = <>, first_parts = <>, open = <>, depth = 0, context = empty_context(0)
+        }
+        for _ in 0..names.locals.len() {
+            c.locals.push(FAILED)
+            c.constants.push(FAILED)
+        }
+        for _ in 0..declarations.functions.len() {
+            c.signatures.push(
+                Signature { is_known = false, parameters = <>, result = FAILED }
+            )
+        }
+        for at in 0..declarations.items.len() {
+            c.globals.push(
+                Global { is_known = false, mutable = false, ty = FAILED, value = FAILED }
+            )
+            c.first_parts.push(c.parts.len())
+            let count usize = match declarations.kind(at) {
+                ItemKind::structure { _, _ } -> 1,
+                ItemKind::enumeration { _, variants } -> variants.len(),
+                _ -> 0
+            }
+            for _ in 0..count {
+                c.parts.push(Part { is_known = false, is_failed = false, fields = <> })
+            }
+        }
+        c
+    }
+
+    fn written(self ^const Checker, at usize) ast::Expr {
+        self^.declarations.units.<self^.context.unit>.tree.exprs.<at>
+    }
+
+    fn written_type(self ^const Checker, at usize) ast::Type {
+        self^.declarations.units.<self^.context.unit>.tree.types.<at>
+    }
+
+    fn add(self ^Checker, ty usize, position Position, kind ExprKind) usize {
+        self^.exprs.push(typed::Expr { ty, position, kind })
+        self^.exprs.len() - 1
+    }
+
+    fn constant(self ^Checker, ty usize, position Position, value Constant) usize {
+        self.add(ty, position, ExprKind::constant(value))
+    }
+
+    fn ty_of(self ^const Checker, at usize) usize { self^.exprs.<at>.ty }
+
+    fn position_of(self ^const Checker, at usize) Position { self^.exprs.<at>.position }
+
+    fn type_of(self ^const Checker, at usize) Type { self^.types.kinds.<self^.exprs.<at>.ty> }
+
+    fn is_pointer(self ^const Checker, ty usize) bool {
+        match self^.types.kinds.<ty> {
+            Type::pointer { _, _ } -> true,
+            _ -> false
+        }
+    }
+
+    fn is_vector(self ^const Checker, ty usize) bool {
+        match self^.types.kinds.<ty> {
+            Type::vector(_) -> true,
+            _ -> false
+        }
+    }
+
+    fn target_of(self ^const Checker, ty usize) usize {
+        match self^.types.kinds.<ty> {
+            Type::pointer { _, target } -> target,
+            _ -> ty
+        }
+    }
+
+    fn fail(self ^Checker, position Position, message str) usize {
+        self.fail_in(self^.context.unit, position, message)
+    }
+
+    fn fail_in(self ^Checker, unit usize, position Position, message str) usize {
+        self^.errors.add(unit, position, message)
+        FAILED
+    }
+
+    fn enter(self ^Checker, levels usize, position Position) bool {
+        if self^.depth + levels > MAX_DEPTH {
+            _ = self.fail(position, "too many declarations depend on each other here")
+            return false
+        }
+        self^.depth += levels
+        true
+    }
+
+    fn entity(self ^const Checker, path Path) Entity {
+        self^.names.entity(self^.context.unit, path.position())
+    }
+
+    fn declare(self ^Checker, name Name, ty usize) Maybe {
+        let found = self^.names.declared.find(Place { self^.context.unit, name.position })
+        match found {
+            Maybe::some(local) -> { self^.locals.<local> = ty },
+            Maybe::none -> { }
+        }
+        found
+    }
+
+    fn value_position(self ^const Checker, at usize) Position {
+        match self^.exprs.<at>.kind {
+            ExprKind::block { _, value } -> match value {
+                Maybe::some(value) -> self.value_position(value),
+                Maybe::none -> self.position_of(at)
+            },
+            _ -> self.position_of(at)
+        }
+    }
+
+    fn coerce(self ^Checker, at usize, ty usize) usize {
+        if at == FAILED { return FAILED }
+        let found = self.ty_of(at)
+        if found == ty and ty != NEVER { return at }
+        match self^.types.kinds.<found> {
+            Type::pointer { read_only, target } ->
+                if not read_only and ty == self^.types.pointer(true, target) {
+                    self^.exprs.<at>.ty = ty
+                    return at
+                },
+            _ -> { }
+        }
+
+        let position = self.value_position(at)
+        if found == NOTHING or found == NEVER {
+            return self.fail(
+                position, "expected `" .. self.type_name(ty) .. "`, but this gives no value"
+            )
+        }
+        let is_full = self.type_name(ty) == self.type_name(found)
+        self.fail(
+            position,
+            "expected `" .. self.describe(ty, is_full) .. "`, found `" ..
+            self.describe(found, is_full) .. "`"
+        )
+    }
+
+    fn type_name(self ^const Checker, ty usize) str { self.describe(ty, false) }
+
+    fn name_of_type(self ^const Checker, at usize) str { self.describe(self.ty_of(at), false) }
+
+    pri fn describe(self ^const Checker, ty usize, full bool) str {
+        match self^.types.kinds.<ty> {
+            Type::failed -> "",
+            Type::nothing -> "nothing",
+            Type::never -> "never",
+            Type::builtin -> builtin_name(ty),
+            Type::structure(item) -> self.item_name(item, full),
+            Type::enumeration(item) -> self.item_name(item, full),
+            Type::pointer { read_only, target } ->
+                (if read_only { "^const " } else { "^" }) .. self.describe(target, full),
+            Type::array { element, length } ->
+                self.describe(element, full) .. "[" .. length.to_str() .. "]",
+            Type::vector(element) -> self.describe(element, full) .. "<>"
+        }
+    }
+
+    pri fn item_name(self ^const Checker, item usize, full bool) str {
+        let name = name_of(self^.declarations.kind(item)).text
+        if not full { return name }
+        self^.declarations.units.<self^.declarations.unit_of(item)>.module .. "::" .. name
+    }
+
+    fn is_readable_global(self ^const Checker, item usize) bool {
+        let global = self^.globals.<item>
+        global.is_known and global.ty != FAILED and not global.mutable
+    }
+
+    fn known_value(self ^Checker, at usize) usize {
+        let known = match self^.exprs.<at>.kind {
+            ExprKind::local(local) -> self^.constants.<local>,
+            ExprKind::global(item) -> if self.is_readable_global(item) {
+                self^.globals.<item>.value
+            } else {
+                FAILED
+            },
+            _ -> FAILED
+        }
+        match self^.exprs.<known>.kind {
+            ExprKind::constant(_) -> { self^.exprs.<at>.kind = self^.exprs.<known>.kind },
+            _ -> { }
+        }
+        at
+    }
+
+    fn overflow_in(self ^Checker, mode OverflowMode) Overflow {
+        let outer = self^.context.overflow
+        self^.context.overflow = match mode {
+            OverflowMode::wrapping -> Overflow::wrapping,
+            OverflowMode::checking -> Overflow::checking
+        }
+        outer
+    }
+
+    fn access(self ^const Checker, at usize) Access {
+        let access = self.lasting_access(at)
+        match access {
+            Access::none -> { return access },
+            _ -> { }
+        }
+        if not self^.context.in_condition { return access }
+        if self.is_vector(self.ty_of(at)) { return Access::read_only }
+        match self^.exprs.<at>.kind {
+            ExprKind::vector_index { _, _ } | ExprKind::dereference(_) -> Access::read_only,
+            _ -> access
+        }
+    }
+
+    pri fn lasting_access(self ^const Checker, at usize) Access {
+        let in_condition = self^.context.in_condition
+        match self^.exprs.<at>.kind {
+            ExprKind::local(local) -> match self^.names.locals.<local>.kind {
+                LocalKind::changing -> Access::write,
+                LocalKind::parameter -> access_if(not in_condition),
+                _ -> Access::read_only
+            },
+            ExprKind::global(item) -> {
+                let global = self^.globals.<item>
+                access_if(global.ty != FAILED and global.mutable and not in_condition)
+            },
+            ExprKind::field { base, _ } -> self.access(base),
+            ExprKind::array_index { base, _ } -> self.access(base),
+            ExprKind::vector_index { base, _ } -> self.access(base),
+            ExprKind::dereference(pointer) -> match self.type_of(pointer) {
+                Type::pointer { read_only, _ } -> access_if(not read_only),
+                _ -> Access::read_only
+            },
+            _ -> Access::none
+        }
+    }
+
+    fn require_writable(self ^Checker, at usize) bool {
+        let message = match self.access(at) {
+            Access::write -> { return true },
+            Access::read_only -> if self^.context.in_condition {
+                "a condition cannot change this, it can only look"
+            } else {
+                "this is read-only and cannot change"
+            },
+            Access::none -> "this is a value, not a place that can change"
+        }
+        _ = self.fail(self.position_of(at), message)
+        false
+    }
+
+    fn reject_shared_vector(self ^Checker, at usize) bool {
+        if not self.is_vector(self.ty_of(at)) { return true }
+        match self^.exprs.<at>.kind {
+            ExprKind::block { _, value } -> match value {
+                Maybe::some(value) -> { return self.reject_shared_vector(value) },
+                Maybe::none -> { }
+            },
+            ExprKind::checked_length { vector, _ } -> {
+                return self.reject_shared_vector(vector)
+            },
+            ExprKind::condition { _, then, otherwise } -> {
+                if not self.reject_shared_vector(then) { return false }
+                return match otherwise {
+                    Maybe::some(otherwise) -> self.reject_shared_vector(otherwise),
+                    Maybe::none -> true
+                }
+            },
+            ExprKind::choice { _, arms } -> {
+                for arm in arms {
+                    if not self.reject_shared_vector(arm.value) { return false }
+                }
+                return true
+            },
+            _ -> { }
+        }
+        match self.access(at) {
+            Access::none -> true,
+            _ -> {
+                _ = self.fail(
+                    self.position_of(at),
+                    "both names would share the items of this vector, write `.copy()`"
+                )
+                false
+            }
+        }
+    }
+
+    fn address_of_place(self ^Checker, position Position, place usize) usize {
+        if place == FAILED { return FAILED }
+        let read_only = match self.access(place) {
+            Access::write -> false,
+            Access::read_only -> true,
+            Access::none -> {
+                return self.fail(
+                    self.position_of(place), "this is a value and has no address"
+                )
+            }
+        }
+        if self.is_pointer(self.ty_of(place)) {
+            return self.fail(position, NO_POINTER_TO_POINTER)
+        }
+        if self.is_in_vector(place) {
+            return self.fail(
+                position, "a later `push` can move this item, so it has no lasting address"
+            )
+        }
+        let ty = self^.types.pointer(read_only, self.ty_of(place))
+        self.add(ty, position, ExprKind::address_of(place))
+    }
+
+    pri fn is_in_vector(self ^const Checker, at usize) bool {
+        match self^.exprs.<at>.kind {
+            ExprKind::vector_index { _, _ } -> true,
+            ExprKind::field { base, _ } -> self.is_in_vector(base),
+            ExprKind::array_index { base, _ } -> self.is_in_vector(base),
+            _ -> false
+        }
+    }
+
+    fn join(self ^Checker, position Position, parts usize<>) usize {
+        let joined usize<> = <>
+        for part in parts {
+            match self^.exprs.<part>.kind {
+                ExprKind::join(inner) -> {
+                    for next in inner { self.join_one(&joined, next) }
+                },
+                _ -> self.join_one(&joined, part)
+            }
+        }
+        let kind = if joined.len() == 0 {
+            ExprKind::constant(Constant::text(""))
+        } else if joined.len() == 1 {
+            self^.exprs.<joined.<0>>.kind
+        } else {
+            ExprKind::join(joined)
+        }
+        self.add(types::STR, position, kind)
+    }
+
+    pri fn join_one(self ^Checker, joined ^usize<>, part usize) {
+        if joined^.len() > 0 {
+            let last = joined^.<joined^.len() - 1>
+            match self^.exprs.<last>.kind {
+                ExprKind::constant(before) -> match self^.exprs.<part>.kind {
+                    ExprKind::constant(after) -> {
+                        let position = self.position_of(last)
+                        let both = Constant::text(text_in(before) .. text_in(after))
+                        joined^.<joined^.len() - 1> =
+                            self.constant(types::STR, position, both)
+                        return
+                    },
+                    _ -> { }
+                },
+                _ -> { }
+            }
+        }
+        joined^.push(part)
+    }
+}
+
+fn text_in(value Constant) str {
+    match value {
+        Constant::text(text) -> text,
+        _ -> ""
+    }
+}
+
+fn access_if(can_write bool) Access {
+    if can_write { Access::write } else { Access::read_only }
+}

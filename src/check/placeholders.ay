@@ -1,0 +1,95 @@
+use common/diagnostics { Position, Problem }
+use common/text { character_end, part }
+use syntax/ast { Name }
+use syntax/lexer { is_keyword }
+
+pub enum Piece {
+    text(str),
+    name(Name),
+    next(Position)
+}
+
+pub struct Pieces {
+    found Piece<>,
+    problems Problem<>
+}
+
+pub fn pieces(text str, position Position) Pieces {
+    let found Piece<> = <>
+    let column = position.column + 1
+    let plain = ""
+    let at usize = 0
+    while at < text.len() {
+        let end = character_end(text, at)
+        let start = Position { position.line, column }
+        let byte = text.<at>
+        column += width(byte)
+        if byte != '{' as u8 and byte != '}' as u8 {
+            let from = at
+            at = end
+            while at < text.len() and text.<at> != '{' as u8 and text.<at> != '}' as u8 {
+                column += width(text.<at>)
+                at = character_end(text, at)
+            }
+            plain = plain .. part(text, from, at)
+            continue
+        }
+        at = end
+        if at < text.len() and text.<at> == byte {
+            at += 1
+            column += 1
+            plain = plain .. part(text, at - 1, at)
+            continue
+        }
+        if byte == '}' as u8 { return failed(start, "write `}}` to show a `}`") }
+
+        let name_position = Position { position.line, column }
+        let name_start = at
+        while at < text.len() and text.<at> != '}' as u8 {
+            column += width(text.<at>)
+            at = character_end(text, at)
+        }
+        if at == text.len() {
+            return failed(start, "this `{` has no `}`, write `{{` to show a `{`")
+        }
+        let name = part(text, name_start, at)
+        at += 1
+        column += 1
+        if plain != "" { found.push(Piece::text(plain)) }
+        plain = ""
+        if name == "" {
+            found.push(Piece::next(start))
+        } else if is_name(name) {
+            found.push(Piece::name(Name { name, name_position }))
+        } else {
+            return failed(
+                name_position,
+                "only a name can stand here, for anything else write `{}` and add the value " ..
+                "after the text"
+            )
+        }
+    }
+    if plain != "" { found.push(Piece::text(plain)) }
+    Pieces { found = found, problems = <> }
+}
+
+fn failed(position Position, message str) Pieces {
+    Pieces { found = <>, problems = <Problem { position, message }> }
+}
+
+fn width(byte u8) i32 {
+    let is_escaped = byte == 10 or byte == 13 or byte == 9 or byte == 0 or
+        byte == '\\' as u8 or byte == '"' as u8
+    if is_escaped { 2 } else { 1 }
+}
+
+fn is_name(text str) bool {
+    if text.<0> >= '0' as u8 and text.<0> <= '9' as u8 { return false }
+    for i in 0..text.len() {
+        let c = text.<i>
+        let is_part = c >= '0' as u8 and c <= '9' as u8 or c >= 'a' as u8 and c <= 'z' as u8 or
+            c >= 'A' as u8 and c <= 'Z' as u8 or c == '_' as u8
+        if not is_part { return false }
+    }
+    text == "self" or not is_keyword(text)
+}

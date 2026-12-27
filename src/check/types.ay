@@ -1,0 +1,110 @@
+use common/map { Map, Maybe }
+
+pub const FAILED usize = 0
+pub const NOTHING usize = 1
+pub const NEVER usize = 2
+pub const I8 usize = 3
+pub const I16 usize = 4
+pub const I32 usize = 5
+pub const I64 usize = 6
+pub const ISIZE usize = 7
+pub const U8 usize = 8
+pub const U16 usize = 9
+pub const U32 usize = 10
+pub const U64 usize = 11
+pub const USIZE usize = 12
+pub const F64 usize = 13
+pub const BOOL usize = 14
+pub const CHAR usize = 15
+pub const STR usize = 16
+
+const BUILTINS str[14] = [
+    "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f64", "bool",
+    "char", "str"
+]
+
+pub enum Type {
+    failed,
+    nothing,
+    never,
+    builtin,
+    structure(usize),
+    enumeration(usize),
+    pointer { read_only bool, target usize },
+    array { element usize, length u64 },
+    vector(usize)
+}
+
+pub struct Types {
+    kinds Type<>,
+    known Map
+}
+
+apply Types {
+    fn new() Types {
+        let kinds = <Type::failed, Type::nothing, Type::never>
+        for _ in BUILTINS { kinds.push(Type::builtin) }
+        Types { kinds = kinds, known = Map::new() }
+    }
+
+    fn structure(self ^Types, item usize) usize {
+        self.keep("s" .. item.to_str(), Type::structure(item))
+    }
+
+    fn enumeration(self ^Types, item usize) usize {
+        self.keep("e" .. item.to_str(), Type::enumeration(item))
+    }
+
+    fn pointer(self ^Types, read_only bool, target usize) usize {
+        let mark = if read_only { "c" } else { "p" }
+        self.keep(mark .. target.to_str(), Type::pointer { read_only, target })
+    }
+
+    fn array(self ^Types, element usize, length u64) usize {
+        let key = "a" .. element.to_str() .. "," .. length.to_str()
+        self.keep(key, Type::array { element, length })
+    }
+
+    fn vector(self ^Types, element usize) usize {
+        self.keep("v" .. element.to_str(), Type::vector(element))
+    }
+
+    pri fn keep(self ^Types, key str, kind Type) usize {
+        match self^.known.find(key) {
+            Maybe::some(ty) -> ty,
+            Maybe::none -> {
+                let ty = self^.kinds.len()
+                self^.kinds.push(kind)
+                self^.known.set(key, ty)
+                ty
+            }
+        }
+    }
+}
+
+pub fn builtin_named(name str) Maybe {
+    for i in 0..14 {
+        if BUILTINS[i] == name { return Maybe::some(I8 + i as usize) }
+    }
+    Maybe::none
+}
+
+pub fn builtin_name(ty usize) str { BUILTINS[ty - I8] }
+
+pub fn is_builtin(ty usize) bool { ty >= I8 and ty <= STR }
+
+pub fn is_integer(ty usize) bool { ty >= I8 and ty <= USIZE }
+
+pub fn is_signed(ty usize) bool { ty >= I8 and ty <= ISIZE }
+
+pub fn bits(ty usize) u32 {
+    if ty == I8 or ty == U8 {
+        8
+    } else if ty == I16 or ty == U16 {
+        16
+    } else if ty == I32 or ty == U32 {
+        32
+    } else {
+        64
+    }
+}

@@ -1,0 +1,573 @@
+use check/declarations { Declarations }
+use check/typed { Constant, FieldValue, Program }
+use check/types {
+    BOOL, CHAR, F64, I16, I32, I8, NEVER, NOTHING, STR, Type, U16, U32, U8, bits, is_integer,
+    is_signed
+}
+use common/diagnostics { Position }
+use common/map { Map, Maybe }
+use common/numbers { float_pattern, hex }
+use common/text
+use syntax/ast { ItemKind }
+
+const SLOT u64 = 32
+
+pub const TEXT_TYPE = "{ ptr, i64 }"
+pub const VECTOR_TYPE = "{ ptr, i64, i64 }"
+pub const LOCATION = "ptr %file, i64 %file_length, i32 %line, i32 %column"
+
+pub struct Profile {
+    is_debug bool,
+    checks_stack bool,
+    is_testing bool
+}
+
+pub struct Layout {
+    is_known bool,
+    size u64,
+    align u64
+}
+
+pub struct LoopBlocks {
+    id usize,
+    next str,
+    exit str
+}
+
+pub struct Code {
+    unit usize,
+    storage str<>,
+    body str<>,
+    block str,
+    next usize,
+    frame u64,
+    loops LoopBlocks<>
+}
+
+struct KnownValue {
+    ty str,
+    value str
+}
+
+pub struct Writer {
+    program Program,
+    declarations Declarations,
+    profile Profile,
+    head str<>,
+    functions str<>,
+    helpers str<>,
+    texts Map,
+    declared Map,
+    copiers usize<>,
+    type_texts str<>,
+    layouts Layout<>,
+    modules str<>,
+    function_names str<>,
+    code Code
+}
+
+pub fn empty_code(unit usize) Code {
+    Code {
+        unit = unit, storage = <>, body = <>, block = "start", next = 0, frame = 0, loops = <>
+    }
+}
+
+apply Writer {
+    fn new(program Program, declarations Declarations, profile Profile) Writer {
+        let w = Writer {
+            program = program, declarations = declarations, profile = profile, head = <>,
+            functions = <>, helpers = <>, texts = Map::new(), declared = Map::new(),
+            copiers = <>, type_texts = <>, layouts = <>, modules = <>, function_names = <>,
+            code = empty_code(0)
+        }
+        for unit in declarations.units { w.modules.push(escaped_name(unit.module)) }
+        for _ in declarations.items {
+            w.layouts.push(Layout { is_known = false, size = 0, align = 1 })
+        }
+        for at in 0..declarations.functions.len() {
+            let name = declarations.signature(at).name.text
+            let item = declarations.functions.<at>.item
+            w.function_names.push(match declarations.kind(item) {
+                ItemKind::external(_) -> "@" .. name,
+                ItemKind::methods { target, _ } ->
+                    "@" .. w.item_name(item, target.text .. "." .. name),
+                _ -> "@" .. w.item_name(item, name)
+            })
+        }
+        w
+    }
+
+    pri fn item_name(self ^const Writer, item usize, name str) str {
+        "\"" .. self^.modules.<self^.declarations.unit_of(item)> .. "::" .. name .. "\""
+    }
+
+    fn global_name(self ^const Writer, item usize) str {
+        "@" .. self.item_name(item, self^.declarations.type_name(item))
+    }
+
+    fn type_name(self ^const Writer, item usize) str {
+        "%" .. self.item_name(item, self^.declarations.type_name(item))
+    }
+
+    fn variant_name(self ^const Writer, item usize, variant usize) str {
+        let name = self^.declarations.variants(item).<variant>.name.text
+        "%" .. self.item_name(item, self^.declarations.type_name(item) .. "." .. name)
+    }
+
+    fn head_line(self ^Writer, text str) { self^.head.push(text .. "\n") }
+
+    fn declare(self ^Writer, name str, declaration str) {
+        if self^.declared.has(name) { return }
+        self^.declared.set(name, 0)
+        self.head_line("declare " .. declaration)
+    }
+
+    fn text(self ^Writer, text str) str {
+        match self^.texts.find(text) {
+            Maybe::some(number) -> { return "@.text" .. number.to_str() },
+            Maybe::none -> { }
+        }
+        let name = "@.text" .. self^.texts.keys.len().to_str()
+        self^.texts.set(text, self^.texts.keys.len())
+        self.head_line(
+            name .. " = private unnamed_addr constant [" .. text.len().to_str() ..
+            " x i8] c\"" .. escaped_text(text) .. "\""
+        )
+        name
+    }
+
+    fn record_frame(self ^Writer, function str, frame u64) {
+        self.head_line(
+            related_name(function, "frame") .. " = internal constant i64 " .. frame.to_str()
+        )
+    }
+
+    fn location(self ^Writer, position Position) str {
+        let file = self^.declarations.units.<self^.code.unit>.file
+        let text = self.text(file)
+        "ptr " .. text .. ", i64 " .. file.len().to_str() .. ", i32 " ..
+        position.line.to_str() .. ", i32 " .. position.column.to_str()
+    }
+
+    fn constant(self ^Writer, value Constant) str {
+        match value {
+            Constant::integer(value) -> value.text(),
+            Constant::float(value) -> "0x" .. hex(float_pattern(value), 16),
+            Constant::character(value) -> (value as u32).to_str(),
+            Constant::boolean(value) -> value.to_str(),
+            Constant::text(value) ->
+                "{ ptr " .. self.text(value) .. ", i64 " .. value.len().to_str() .. " }"
+        }
+    }
+
+    fn emit(self ^Writer, instruction str) {
+        if self^.code.block != "" { self^.code.body.push("  " .. instruction .. "\n") }
+    }
+
+    fn result(self ^Writer, instruction str) str {
+        let name = "%v" .. self.number()
+        self.emit(name .. " = " .. instruction)
+        name
+    }
+
+    fn end(self ^Writer, instruction str) {
+        self.emit(instruction)
+        self^.code.block = ""
+    }
+
+    fn jump(self ^Writer, target str) { self.end("br label %" .. target) }
+
+    fn branch(self ^Writer, condition str, yes str, no str) {
+        self.end("br i1 " .. condition .. ", label %" .. yes .. ", label %" .. no)
+    }
+
+    fn begin(self ^Writer, block str) {
+        self^.code.body.push(block .. ":\n")
+        self^.code.block = block
+    }
+
+    fn new_block(self ^Writer) str { "b" .. self.number() }
+
+    pri fn number(self ^Writer) str {
+        self^.code.next += 1
+        self^.code.frame += SLOT
+        self^.code.next.to_str()
+    }
+
+    fn reserve(self ^Writer, ty usize) str {
+        let name = "%s" .. self.number()
+        self.reserve_as(name, ty)
+        name
+    }
+
+    fn reserve_local(self ^Writer, local usize) {
+        self.reserve_as(local_name(local), self^.program.locals.<local>)
+    }
+
+    pri fn reserve_as(self ^Writer, name str, ty usize) {
+        self^.code.frame += round_up(self.layout(ty).size, SLOT)
+        self^.code.storage.push("  " .. name .. " = alloca " .. self.type_text(ty) .. "\n")
+    }
+
+    fn finish(self ^Writer, header str) str<> {
+        let lines = <header .. " {\nstart:\n">
+        for line in self^.code.storage { lines.push(line) }
+        for line in self^.code.body { lines.push(line) }
+        lines.push("}\n\n")
+        lines
+    }
+
+    fn demand(self ^Writer, condition str, position Position, message str) {
+        self.stop_unless(condition, self.location(position), message)
+    }
+
+    fn stop_unless(self ^Writer, condition str, location str, message str) {
+        if self^.code.block == "" { return }
+        let stop = self.new_block()
+        let go_on = self.new_block()
+        self.branch(condition, go_on, stop)
+        self.begin(stop)
+        self.declare(
+            "@astry_rt_stop",
+            "void @astry_rt_stop(ptr, i64, i32, i32, ptr, i64) cold noreturn"
+        )
+        let text = self.text(message)
+        self.emit(
+            "call void @astry_rt_stop(" .. location .. ", ptr " .. text .. ", i64 " ..
+            message.len().to_str() .. ")"
+        )
+        self.end("unreachable")
+        self.begin(go_on)
+    }
+
+    fn require_stack(self ^Writer, function str, position Position) {
+        if self^.profile.checks_stack {
+            let fits = self.stack_fits(function)
+            self.demand(fits, position, "calls are nested too deeply here")
+        }
+    }
+
+    fn stack_fits(self ^Writer, function str) str {
+        self.declare("@llvm.stacksave.p0", "ptr @llvm.stacksave.p0()")
+        let saved = self.result("call ptr @llvm.stacksave.p0()")
+        let top = self.result("ptrtoint ptr " .. saved .. " to i64")
+        let frame = self.result("load i64, ptr " .. related_name(function, "frame"))
+        let limit = self.result("load i64, ptr @astry_rt_stack_limit")
+        let lowest = self.result("add i64 " .. limit .. ", " .. frame)
+        self.result("icmp uge i64 " .. top .. ", " .. lowest)
+    }
+
+    fn text_part(self ^Writer, text str, part usize) str {
+        self.result("extractvalue " .. TEXT_TYPE .. " " .. text .. ", " .. part.to_str())
+    }
+
+    fn is_in_memory(self ^const Writer, ty usize) bool {
+        match self^.program.types.kinds.<ty> {
+            Type::structure(_) | Type::enumeration(_) | Type::array { _, _ } -> true,
+            _ -> false
+        }
+    }
+
+    fn element_of(self ^const Writer, ty usize) usize {
+        match self^.program.types.kinds.<ty> {
+            Type::array { element, _ } -> element,
+            Type::vector(element) -> element,
+            _ -> NOTHING
+        }
+    }
+
+    fn type_text(self ^Writer, ty usize) str {
+        while self^.type_texts.len() <= ty { self^.type_texts.push("") }
+        if self^.type_texts.<ty> == "" {
+            let text = match self^.program.types.kinds.<ty> {
+                Type::builtin -> builtin_text(ty),
+                Type::pointer { _, _ } -> "ptr",
+                Type::structure(item) -> self.type_name(item),
+                Type::enumeration(item) -> self.type_name(item),
+                Type::array { element, length } ->
+                    "[" .. length.to_str() .. " x " .. self.type_text(element) .. "]",
+                Type::vector(_) -> VECTOR_TYPE,
+                _ -> "void"
+            }
+            self^.type_texts.<ty> = text
+        }
+        self^.type_texts.<ty>
+    }
+
+    fn passed_type(self ^Writer, ty usize) str {
+        if self.is_in_memory(ty) { "ptr" } else { self.type_text(ty) }
+    }
+
+    fn returned_type(self ^Writer, ty usize) str {
+        if self.is_in_memory(ty) { "void" } else { self.type_text(ty) }
+    }
+
+    fn define_types(self ^Writer) {
+        for item in 0..self^.declarations.items.len() {
+            match self^.declarations.kind(item) {
+                ItemKind::structure { _, _ } ->
+                    self.define_fields(self.type_name(item), self.part_of(item, 0)),
+                ItemKind::enumeration { _, variants } -> {
+                    for variant in 0..variants.len() {
+                        let name = self.variant_name(item, variant)
+                        self.define_fields(name, self.part_of(item, variant))
+                    }
+                },
+                _ -> { }
+            }
+        }
+        for item in 0..self^.declarations.items.len() {
+            match self^.declarations.kind(item) {
+                ItemKind::enumeration { _, _ } -> {
+                    let room = self.item_layout(item).size / 8 - 1
+                    self.head_line(
+                        self.type_name(item) .. " = type { i64, [" .. room.to_str() ..
+                        " x i64] }"
+                    )
+                },
+                _ -> { }
+            }
+        }
+    }
+
+    pri fn define_fields(self ^Writer, name str, part usize) {
+        let types str<> = <>
+        for field in self^.program.parts.<part>.fields { types.push(self.type_text(field.ty)) }
+        self.head_line(name .. " = type { " .. text::joined(types, ", ") .. " }")
+    }
+
+    fn part_of(self ^const Writer, item usize, variant usize) usize {
+        self^.program.first_parts.<item> + variant
+    }
+
+    fn layout(self ^Writer, ty usize) Layout {
+        match self^.program.types.kinds.<ty> {
+            Type::builtin -> {
+                if ty == STR { return known_layout(16, 8) }
+                if ty == BOOL { return known_layout(1, 1) }
+                if ty == CHAR { return known_layout(4, 4) }
+                let size = (bits(ty) / 8) as u64
+                known_layout(size, size)
+            },
+            Type::pointer { _, _ } -> known_layout(8, 8),
+            Type::vector(_) -> known_layout(24, 8),
+            Type::array { element, length } -> {
+                let inner = self.layout(element)
+                known_layout(inner.size * length, inner.align)
+            },
+            Type::structure(item) -> self.item_layout(item),
+            Type::enumeration(item) -> self.item_layout(item),
+            _ -> known_layout(0, 1)
+        }
+    }
+
+    pri fn item_layout(self ^Writer, item usize) Layout {
+        if self^.layouts.<item>.is_known { return self^.layouts.<item> }
+        let layout = match self^.declarations.kind(item) {
+            ItemKind::enumeration { _, variants } -> {
+                let largest u64 = 0
+                for variant in 0..variants.len() {
+                    let size = self.fields_layout(self.part_of(item, variant)).size
+                    if size > largest { largest = size }
+                }
+                known_layout(8 + round_up(largest, 8), 8)
+            },
+            _ -> self.fields_layout(self.part_of(item, 0))
+        }
+        self^.layouts.<item> = layout
+        layout
+    }
+
+    pri fn fields_layout(self ^Writer, part usize) Layout {
+        let size u64 = 0
+        let align u64 = 1
+        for field in self^.program.parts.<part>.fields {
+            let inner = self.layout(field.ty)
+            size = round_up(size, inner.align) + inner.size
+            if inner.align > align { align = inner.align }
+        }
+        known_layout(round_up(size, align), align)
+    }
+
+    fn holds_vector(self ^const Writer, ty usize) bool {
+        match self^.program.types.kinds.<ty> {
+            Type::vector(_) -> true,
+            Type::array { element, _ } -> self.holds_vector(element),
+            Type::structure(item) -> self.part_holds_vector(self.part_of(item, 0)),
+            Type::enumeration(item) -> {
+                for variant in 0..self^.declarations.variants(item).len() {
+                    if self.part_holds_vector(self.part_of(item, variant)) { return true }
+                }
+                false
+            },
+            _ -> false
+        }
+    }
+
+    fn part_holds_vector(self ^const Writer, part usize) bool {
+        for field in self^.program.parts.<part>.fields {
+            if self.holds_vector(field.ty) { return true }
+        }
+        false
+    }
+
+    fn define_global(self ^Writer, item usize) {
+        let global = self^.program.globals.<item>
+        let known = self.known_value(global.value)
+        let kind = if global.mutable { "global" } else { "constant" }
+        self.head_line(
+            self.global_name(item) .. " = internal " .. kind .. " " .. known.ty .. " " ..
+            known.value .. ", align 8"
+        )
+    }
+
+    pri fn known_value(self ^Writer, at usize) KnownValue {
+        let ty = self^.program.exprs.<at>.ty
+        match self^.program.exprs.<at>.kind {
+            typed::ExprKind::constant(value) ->
+                KnownValue { self.type_text(ty), self.constant(value) },
+            typed::ExprKind::global(item) ->
+                self.known_value(self^.program.globals.<item>.value),
+            typed::ExprKind::structure(fields) -> known_struct(self.known_fields(fields)),
+            typed::ExprKind::variant { variant, fields } -> {
+                let unused = self.layout(ty).size - 8 - self.variant_size(ty, variant)
+                known_struct(<
+                    KnownValue { "i64", variant.to_str() },
+                    known_struct(self.known_fields(fields)),
+                    KnownValue { "[" .. unused.to_str() .. " x i8]", "zeroinitializer" }
+                >)
+            },
+            typed::ExprKind::array(values) -> {
+                let parts KnownValue<> = <>
+                for value in values { parts.push(self.known_value(value)) }
+                self.known_array(ty, parts)
+            },
+            typed::ExprKind::array_fill(value) -> {
+                let parts KnownValue<> = <>
+                let length = match self^.program.types.kinds.<ty> {
+                    Type::array { _, length } -> length,
+                    _ -> 0
+                }
+                let element = self.known_value(value)
+                for _ in 0..length { parts.push(element) }
+                self.known_array(ty, parts)
+            },
+            _ -> KnownValue { "", "" }
+        }
+    }
+
+    pri fn variant_size(self ^Writer, ty usize, variant usize) u64 {
+        match self^.program.types.kinds.<ty> {
+            Type::enumeration(item) -> self.fields_layout(self.part_of(item, variant)).size,
+            _ -> 0
+        }
+    }
+
+    pri fn known_array(self ^Writer, ty usize, parts KnownValue<>) KnownValue {
+        if parts.len() == 0 { return KnownValue { self.type_text(ty), "zeroinitializer" } }
+        let first = parts.<0>.ty
+        for part in parts { if part.ty != first { return known_struct(parts) } }
+        KnownValue {
+            "[" .. parts.len().to_str() .. " x " .. first .. "]",
+            "[ " .. joined_values(parts) .. " ]"
+        }
+    }
+
+    pri fn known_fields(self ^Writer, fields FieldValue<>) KnownValue<> {
+        let parts KnownValue<> = <>
+        for at in 0..fields.len() {
+            for field in fields {
+                if field.field == at { parts.push(self.known_value(field.value)) }
+            }
+        }
+        parts
+    }
+}
+
+fn known_layout(size u64, align u64) Layout {
+    Layout { is_known = true, size = size, align = align }
+}
+
+fn round_up(size u64, step u64) u64 { (size + step - 1) / step * step }
+
+fn known_struct(parts KnownValue<>) KnownValue {
+    let types str<> = <>
+    for part in parts { types.push(part.ty) }
+    KnownValue {
+        "{ " .. text::joined(types, ", ") .. " }", "{ " .. joined_values(parts) .. " }"
+    }
+}
+
+fn joined_values(parts KnownValue<>) str {
+    let all str<> = <>
+    for part in parts { all.push(part.ty .. " " .. part.value) }
+    text::joined(all, ", ")
+}
+
+fn escaped_name(name str) str {
+    let bytes u8<> = <>
+    for i in 0..name.len() {
+        let byte = name.<i>
+        if byte == '\\' as u8 or byte == '"' as u8 {
+            for next in 0..3 { bytes.push(escape_of(byte).<next>) }
+        } else {
+            bytes.push(byte)
+        }
+    }
+    str::from(bytes)
+}
+
+fn escaped_text(text str) str {
+    let bytes u8<> = <>
+    for i in 0..text.len() {
+        let byte = text.<i>
+        if byte < ' ' as u8 or byte > '~' as u8 or byte == '"' as u8 or byte == '\\' as u8 {
+            for next in 0..3 { bytes.push(escape_of(byte).<next>) }
+        } else {
+            bytes.push(byte)
+        }
+    }
+    str::from(bytes)
+}
+
+fn escape_of(byte u8) str { "\\" .. hex(byte as u64, 2) }
+
+pub fn builtin_text(ty usize) str {
+    if ty == I8 or ty == U8 {
+        "i8"
+    } else if ty == I16 or ty == U16 {
+        "i16"
+    } else if ty == I32 or ty == U32 or ty == CHAR {
+        "i32"
+    } else if ty == F64 {
+        "double"
+    } else if ty == BOOL {
+        "i1"
+    } else if ty == STR {
+        TEXT_TYPE
+    } else {
+        "i64"
+    }
+}
+
+pub fn extension(ty usize) str {
+    if ty == BOOL {
+        " zeroext"
+    } else if not is_integer(ty) or bits(ty) >= 32 {
+        ""
+    } else if is_signed(ty) {
+        " signext"
+    } else {
+        " zeroext"
+    }
+}
+
+pub fn related_name(function str, what str) str {
+    let end = function.len()
+    while end > 0 and function.<end - 1> == '"' as u8 { end -= 1 }
+    text::part(function, 0, end) .. "#" .. what .. "\""
+}
+
+pub fn local_name(local usize) str { "%local" .. local.to_str() }
+
+pub fn has_no_value(ty usize) bool { ty == NOTHING or ty == NEVER }

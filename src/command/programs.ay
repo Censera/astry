@@ -1,0 +1,139 @@
+use build { Folder, bytes_of, link, remove_folder, temporary_folder }
+use check/analyze { Analysis, analyze }
+use check/declarations { Declarations }
+use command/options { Options }
+use command/report { report, stop }
+use common/map { Maybe }
+use common/text { ends_with, last_of, part }
+use output/generate { generate }
+use output/writer { Profile }
+use syntax/load
+
+enum Compiled {
+    program { lines str<>, tests str<> },
+    failed
+}
+
+pub fn build(options Options) i32 {
+    let lines = match compile(options, false) {
+        Compiled::program { lines, _ } -> lines.copy(),
+        Compiled::failed -> { return 1 }
+    }
+    let output = if options.output == "" { stem_of(options.main) } else { options.output }
+    if ends_with(output, ".ay") {
+        return stop("the program would replace a source file, choose another name with `-o`")
+    }
+    if options.emits_llvm and not write_file(output .. ".ll", bytes_of(lines)) {
+        return stop("cannot write " .. output .. ".ll")
+    }
+    let folder = match temporary_folder() {
+        Folder::made(folder) -> folder,
+        Folder::failed(message) -> { return stop(message) }
+    }
+    let message = link(lines, not options.is_release, folder, output)
+    remove_folder(folder)
+    if message == "" { 0 } else { stop(message) }
+}
+
+pub fn start(options Options, words str<>) i32 {
+    let lines = match compile(options, false) {
+        Compiled::program { lines, _ } -> lines.copy(),
+        Compiled::failed -> { return 1 }
+    }
+    let folder = match temporary_folder() {
+        Folder::made(folder) -> folder,
+        Folder::failed(message) -> { return stop(message) }
+    }
+    let program = folder .. "/program"
+    let message = link(lines, not options.is_release, folder, program)
+    let code i32 = 1
+    if message == "" {
+        let command = <program>
+        for word in words { command.push(word) }
+        code = run(command)
+        if code == -1 { code = stop("cannot start the program") }
+    } else {
+        _ = stop(message)
+    }
+    remove_folder(folder)
+    code
+}
+
+pub fn test(options Options) i32 {
+    match compile(options, true) {
+        Compiled::failed -> 1,
+        Compiled::program { lines, tests } -> {
+            if tests.len() == 0 {
+                print("There are no tests.\n")
+                return 0
+            }
+            let folder = match temporary_folder() {
+                Folder::made(folder) -> folder,
+                Folder::failed(message) -> { return stop(message) }
+            }
+            let program = folder .. "/program"
+            let message = link(lines, not options.is_release, folder, program)
+            let code = if message == "" { run_tests(program, tests) } else { stop(message) }
+            remove_folder(folder)
+            code
+        }
+    }
+}
+
+fn compile(options Options, is_testing bool) Compiled {
+    let loaded = load::load(options.main)
+    if loaded.problems.len() > 0 {
+        _ = report(loaded.problems)
+        return Compiled::failed
+    }
+    match analyze(loaded.units, not is_testing) {
+        Analysis::failed(problems) -> {
+            _ = report(problems)
+            Compiled::failed
+        },
+        Analysis::fine { program, declarations } -> {
+            let is_debug = not options.is_release
+            let profile = Profile { is_debug, is_debug and options.checks_stack, is_testing }
+            Compiled::program {
+                lines = generate(program, declarations, profile),
+                tests = if is_testing { test_names(declarations) } else { <> }
+            }
+        }
+    }
+}
+
+fn test_names(declarations Declarations) str<> {
+    let names str<> = <>
+    for test in declarations.tests() {
+        let unit = declarations.unit_of(declarations.functions.<test>.item)
+        let name = declarations.signature(test).name.text
+        names.push(declarations.units.<unit>.module .. "::" .. name)
+    }
+    names
+}
+
+fn run_tests(program str, tests str<>) i32 {
+    let failed usize = 0
+    for i in 0..tests.len() {
+        let code = run(<program, i.to_str()>)
+        match code {
+            0 -> print("ok      {}\n", tests.<i>),
+            101 -> print("FAILED  {}\n", tests.<i>),
+            _ -> print("FAILED  {}, the system stopped it with code {}\n", tests.<i>, code)
+        }
+        if code != 0 { failed += 1 }
+    }
+    print("{} passed, {} failed\n", tests.len() - failed, failed)
+    if failed == 0 { 0 } else { 1 }
+}
+
+fn stem_of(file str) str {
+    let name = match last_of(file, '/' as u8) {
+        Maybe::some(at) -> part(file, at + 1, file.len()),
+        Maybe::none -> file
+    }
+    match last_of(name, '.' as u8) {
+        Maybe::some(at) -> if at > 0 { part(name, 0, at) } else { name },
+        Maybe::none -> name
+    }
+}

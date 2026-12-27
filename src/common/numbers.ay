@@ -1,0 +1,171 @@
+use check/types { bits, is_signed }
+
+pub struct Number {
+    negative bool,
+    magnitude u64
+}
+
+pub fn number(negative bool, magnitude u64) Number {
+    Number { negative and magnitude > 0, magnitude }
+}
+
+pub fn whole(magnitude u64) Number { Number { false, magnitude } }
+
+apply Number {
+    fn text(self Number) str {
+        if self.negative { "-" .. self.magnitude.to_str() } else { self.magnitude.to_str() }
+    }
+
+    fn opposite(self Number) Number { number(not self.negative, self.magnitude) }
+
+    fn is(self Number, other Number) bool {
+        self.negative == other.negative and self.magnitude == other.magnitude
+    }
+
+    fn is_less(self Number, other Number) bool {
+        if self.negative != other.negative { return self.negative }
+        if self.negative {
+            self.magnitude > other.magnitude
+        } else {
+            self.magnitude < other.magnitude
+        }
+    }
+
+    fn fits(self Number, ty usize) bool {
+        if self.negative {
+            is_signed(ty) and self.magnitude <= smallest(ty).magnitude
+        } else {
+            self.magnitude <= largest(ty).magnitude
+        }
+    }
+
+    fn pattern(self Number) u64 {
+        if self.negative { wrap { 0 - self.magnitude } } else { self.magnitude }
+    }
+}
+
+pub fn largest(ty usize) Number {
+    let unused = 64 - bits(ty) + if is_signed(ty) { 1 } else { 0 }
+    whole(u64::max SHR unused)
+}
+
+pub fn smallest(ty usize) Number {
+    if is_signed(ty) { number(true, largest(ty).magnitude + 1) } else { whole(0) }
+}
+
+pub fn from_pattern(pattern u64, ty usize) Number {
+    let unused = 64 - bits(ty)
+    let kept = (pattern SHL unused) SHR unused
+    if is_signed(ty) and kept > largest(ty).magnitude {
+        number(true, wrap { (0 - kept) SHL unused } SHR unused)
+    } else {
+        whole(kept)
+    }
+}
+
+pub fn is_exact_float(value Number) bool {
+    let magnitude = value.magnitude
+    while magnitude > 0 and magnitude AND 1 == 0 { magnitude = magnitude SHR 1 }
+    magnitude <= 1 SHL 53
+}
+
+pub fn to_float(value Number) f64 {
+    let size = value.magnitude as f64
+    if value.negative { -size } else { size }
+}
+
+pub fn large_float_text(value f64) str {
+    let is_negative = value < 0.0
+    let size = if is_negative { -value } else { value }
+    let limit = 170141183460469231731687303715884105728.0
+    if size >= limit {
+        return if is_negative {
+            "-170141183460469231731687303715884105728"
+        } else {
+            "170141183460469231731687303715884105727"
+        }
+    }
+    let above = 18446744073709551616.0
+    let high = (size / above).trunc()
+    let low = (size - high * above) as u64
+    let top = high as u64
+    let parts = [top SHR 32, top AND 0xFFFFFFFF, low SHR 32, low AND 0xFFFFFFFF]
+    let digits u8<> = <>
+    loop {
+        let rest u64 = 0
+        let is_zero = true
+        for i in 0..4 {
+            let now = rest SHL 32 OR parts[i]
+            parts[i] = now / 10
+            rest = now % 10
+            if parts[i] > 0 { is_zero = false }
+        }
+        digits.push('0' as u8 + rest as u8)
+        if is_zero { break }
+    }
+    let text u8<> = <>
+    if is_negative { text.push('-' as u8) }
+    let at = digits.len()
+    while at > 0 {
+        at -= 1
+        text.push(digits.<at>)
+    }
+    str::from(text)
+}
+
+pub fn plain_fraction(value f64) str {
+    let written = value.to_str()
+    let digits u8<> = <>
+    let text u8<> = <>
+    let zeros usize = 0
+    let at usize = 0
+    while at < written.len() and written.<at> != 'e' as u8 {
+        let c = written.<at>
+        if c == '-' as u8 { text.push(c) } else if c != '.' as u8 { digits.push(c) }
+        at += 1
+    }
+    if at == written.len() { return written }
+    at += 2
+    while at < written.len() {
+        zeros = zeros * 10 + (written.<at> - '0' as u8) as usize
+        at += 1
+    }
+    text.push('0' as u8)
+    text.push('.' as u8)
+    for _ in 1..zeros { text.push('0' as u8) }
+    for digit in digits { text.push(digit) }
+    str::from(text)
+}
+
+pub fn power_of_two(power u32) f64 {
+    let value = 1.0
+    for _ in 0..power { value *= 2.0 }
+    value
+}
+
+pub fn float_pattern(value f64) u64 {
+    let sign u64 = if value.to_str().<0> == '-' as u8 { 1 SHL 63 } else { 0 }
+    if value == 0.0 { return sign }
+    let size = if value < 0.0 { -value } else { value }
+    let lowest = power_of_two(52)
+    let exponent u64 = 1075
+    while size < lowest and exponent > 1 {
+        size *= 2.0
+        exponent -= 1
+    }
+    while size >= lowest * 2.0 {
+        size /= 2.0
+        exponent += 1
+    }
+    let whole = size as u64
+    if size < lowest { sign OR whole } else { sign OR exponent SHL 52 OR whole - (1 SHL 52) }
+}
+
+pub fn hex(value u64, digits u32) str {
+    let bytes u8<> = <>
+    for i in 0..digits {
+        let digit = (value SHR (digits - 1 - i) * 4 AND 15) as u8
+        bytes.push(if digit < 10 { '0' as u8 + digit } else { 'A' as u8 + digit - 10 })
+    }
+    str::from(bytes)
+}

@@ -1,0 +1,160 @@
+use check/types { Types }
+use common/diagnostics { Position }
+use common/map { Maybe }
+use common/numbers { Number }
+use syntax/ast { BinaryOperator, Compound, ConditionKind, UnaryOperator }
+
+pub enum Overflow {
+    none,
+    wrapping,
+    checking
+}
+
+pub enum Constant {
+    integer(Number),
+    float(f64),
+    character(char),
+    boolean(bool),
+    text(str)
+}
+
+pub struct Program {
+    types Types,
+    exprs Expr<>,
+    functions Function<>,
+    globals Global<>,
+    parts Part<>,
+    first_parts usize<>,
+    locals usize<>
+}
+
+pub struct Signature {
+    is_known bool,
+    parameters usize<>,
+    result usize
+}
+
+pub struct Function {
+    is_checked bool,
+    signature Signature,
+    parameters usize<>,
+    conditions Condition<>,
+    body Maybe
+}
+
+pub struct Condition {
+    position Position,
+    kind ConditionKind,
+    value usize,
+    result Maybe
+}
+
+pub struct Global {
+    is_known bool,
+    mutable bool,
+    ty usize,
+    value usize
+}
+
+pub struct Part {
+    is_known bool,
+    is_failed bool,
+    fields FieldInfo<>
+}
+
+pub struct FieldInfo {
+    name str,
+    position Position,
+    ty usize,
+    public bool
+}
+
+pub struct Expr {
+    ty usize,
+    position Position,
+    kind ExprKind
+}
+
+pub struct FieldValue {
+    field usize,
+    value usize
+}
+
+pub enum ExprKind {
+    failed,
+    constant(Constant),
+    local(usize),
+    global(usize),
+    structure(FieldValue<>),
+    variant { variant usize, fields FieldValue<> },
+    array(usize<>),
+    array_fill(usize),
+    vector(usize<>),
+    vector_fill { length usize, value usize },
+    vector_with_capacity(usize),
+    checked_length { vector usize, length usize },
+    block { statements Statement<>, value Maybe },
+    condition { condition usize, then usize, otherwise Maybe },
+    choice { value usize, arms Arm<> },
+    call { function usize, arguments usize<> },
+    builtin { function Builtin, arguments usize<> },
+    field { base usize, field usize },
+    array_index { base usize, index usize },
+    vector_index { base usize, index usize },
+    join(usize<>),
+    dereference(usize),
+    address_of(usize),
+    cast(usize),
+    unary { operator UnaryOperator, overflow Overflow, operand usize },
+    binary { operator BinaryOperator, overflow Overflow, left usize, right usize },
+    assign { operator Compound, overflow Overflow, place usize, value usize }
+}
+
+pub enum Builtin {
+    text_from_bytes,
+    text_length,
+    text_byte,
+    text_bytes,
+    to_text,
+    vector_length,
+    vector_copy,
+    vector_push,
+    vector_pop,
+    truncate,
+    floor,
+    ceil,
+    round
+}
+
+pub struct Arm {
+    patterns Pattern<>,
+    value usize
+}
+
+pub enum Pattern {
+    wildcard,
+    constant(Constant),
+    variant { variant usize, fields BoundField<> }
+}
+
+pub struct BoundField {
+    field usize,
+    local usize
+}
+
+pub struct Statement {
+    position Position,
+    kind StatementKind
+}
+
+pub enum StatementKind {
+    declare { local usize, value Maybe },
+    expr(usize),
+    endless { id usize, body usize },
+    repeat { id usize, condition usize, body usize },
+    range { id usize, variable Maybe, start usize, end usize, inclusive bool, body usize },
+    each { id usize, variable Maybe, items usize, body usize },
+    leave(Maybe),
+    stop(usize),
+    next(usize)
+}

@@ -1,0 +1,134 @@
+mod shading
+
+use math { sqrt }
+
+struct Vec3 {
+    x f64,
+    y f64,
+    z f64
+}
+
+struct Color {
+    r f64,
+    g f64,
+    b f64
+}
+
+apply Vec3 {
+    fn dot(self Vec3, other Vec3) f64 {
+        self.x * other.x
+        + self.y * other.y
+        + self.z * other.z
+    }
+
+    fn normalize(self Vec3) Vec3 {
+        let len = sqrt(self.dot(self))
+
+        if len == 0.0 {
+            Vec3 { x = 0.0, y = 0.0, z = 0.0 }
+        } else {
+            Vec3 {
+                x = self.x / len,
+                y = self.y / len,
+                z = self.z / len
+            }
+        }
+    }
+
+    fn reflect(self Vec3, normal Vec3) Vec3 {
+        let amount = 2.0 * self.dot(normal)
+
+        Vec3 {
+            x = self.x - amount * normal.x,
+            y = self.y - amount * normal.y,
+            z = self.z - amount * normal.z
+        }
+    }
+}
+
+apply Color {
+    fn add(self Color, other Color) Color {
+        Color {
+            r = self.r + other.r,
+            g = self.g + other.g,
+            b = self.b + other.b
+        }
+    }
+
+    fn multiply(self Color, other Color) Color {
+        Color {
+            r = self.r * other.r,
+            g = self.g * other.g,
+            b = self.b * other.b
+        }
+    }
+
+    fn scale(self Color, amount f64) Color {
+        Color {
+            r = self.r * amount,
+            g = self.g * amount,
+            b = self.b * amount
+        }
+    }
+}
+
+fn max(a f64, b f64) f64 {
+    if a > b { a } else { b }
+}
+
+fn powi(base f64, exponent u32) f64 {
+    let i u32 = 0
+    let result f64 = 1.0
+
+    loop {
+        if i >= exponent { break }
+
+        result *= base
+        i += 1
+    }
+
+    result
+}
+
+fn phong(
+    normal      Vec3,
+    light_dir   Vec3,
+    view_dir    Vec3,
+    base        Color,
+    light       Color,
+    ambient     f64,
+    diffuse     f64,
+    specular    f64,
+    shininess   u32
+) Color {
+    let n = normal.normalize()
+    let l = light_dir.normalize()
+    let v = view_dir.normalize()
+
+    let diffuse_factor = max(n.dot(l), 0.0)
+
+    let reflected = Vec3 {
+        x = -l.x,
+        y = -l.y,
+        z = -l.z
+    }.reflect(n)
+
+    let specular_factor = if diffuse_factor > 0.0 {
+        powi(max(reflected.dot(v), 0.0), shininess)
+    } else {
+        0.0
+    }
+
+    let ambient_color = base.scale(ambient)
+
+    let diffuse_color = base
+        .multiply(light)
+        .scale(diffuse * diffuse_factor)
+
+    let specular_color = light
+        .scale(specular * specular_factor)
+
+    ambient_color
+        .add(diffuse_color)
+        .add(specular_color)
+}

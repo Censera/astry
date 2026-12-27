@@ -1,0 +1,136 @@
+use common/diagnostics { Place }
+
+pub enum Maybe {
+    some(usize),
+    none
+}
+
+const FIRST_SIZE usize = 16
+
+pub struct Map {
+    keys str<>,
+    values usize<>,
+    slots usize<>
+}
+
+apply Map {
+    fn new() Map {
+        Map { keys = <>, values = <>, slots = empty_slots(FIRST_SIZE) }
+    }
+
+    fn find(self ^const Map, key str) Maybe {
+        let slot = self^.slots.<self.slot(key)>
+        if slot == 0 { Maybe::none } else { Maybe::some(self^.values.<slot - 1>) }
+    }
+
+    fn has(self ^const Map, key str) bool {
+        self^.slots.<self.slot(key)> != 0
+    }
+
+    fn set(self ^Map, key str, value usize) {
+        let at = self.slot(key)
+        let slot = self^.slots.<at>
+        if slot != 0 {
+            self^.values.<slot - 1> = value
+            return
+        }
+        self^.keys.push(key)
+        self^.values.push(value)
+        self^.slots.<at> = self^.keys.len()
+        if self^.keys.len() * 2 > self^.slots.len() { self.grow() }
+    }
+
+    pri fn slot(self ^const Map, key str) usize {
+        let size = self^.slots.len()
+        let at = hash(key) % size
+        loop {
+            let slot = self^.slots.<at>
+            if slot == 0 or self^.keys.<slot - 1> == key { return at }
+            at = (at + 1) % size
+        }
+    }
+
+    pri fn grow(self ^Map) {
+        self^.slots = empty_slots(self^.slots.len() * 2)
+        for i in 0..self^.keys.len() {
+            let at = self.slot(self^.keys.<i>)
+            self^.slots.<at> = i + 1
+        }
+    }
+}
+
+fn empty_slots(size usize) usize<> {
+    let slots usize<> = <>
+    for _ in 0..size { slots.push(0) }
+    slots
+}
+
+fn hash(key str) usize {
+    let value usize = 0xCBF29CE484222325
+    for i in 0..key.len() {
+        value = wrap { (value XOR key.<i> as usize) * 0x100000001B3 }
+    }
+    value
+}
+
+pub struct PlaceMap {
+    keys Place<>,
+    values usize<>,
+    slots usize<>
+}
+
+apply PlaceMap {
+    fn new() PlaceMap {
+        PlaceMap { keys = <>, values = <>, slots = empty_slots(FIRST_SIZE) }
+    }
+
+    fn find(self ^const PlaceMap, key Place) Maybe {
+        let slot = self^.slots.<self.slot(key)>
+        if slot == 0 { Maybe::none } else { Maybe::some(self^.values.<slot - 1>) }
+    }
+
+    fn set(self ^PlaceMap, key Place, value usize) {
+        let at = self.slot(key)
+        let slot = self^.slots.<at>
+        if slot != 0 {
+            self^.values.<slot - 1> = value
+            return
+        }
+        self^.keys.push(key)
+        self^.values.push(value)
+        self^.slots.<at> = self^.keys.len()
+        if self^.keys.len() * 2 > self^.slots.len() { self.grow() }
+    }
+
+    pri fn slot(self ^const PlaceMap, key Place) usize {
+        let size = self^.slots.len()
+        let at = hash_place(key) % size
+        loop {
+            let slot = self^.slots.<at>
+            if slot == 0 or is_same_place(self^.keys.<slot - 1>, key) { return at }
+            at = (at + 1) % size
+        }
+    }
+
+    pri fn grow(self ^PlaceMap) {
+        self^.slots = empty_slots(self^.slots.len() * 2)
+        for i in 0..self^.keys.len() {
+            let at = self.slot(self^.keys.<i>)
+            self^.slots.<at> = i + 1
+        }
+    }
+}
+
+fn hash_place(place Place) usize {
+    let line = place.position.line as usize
+    let column = place.position.column as usize
+    wrap {
+        let value = ((place.unit * 31 + line) * 1009 + column) * 0x9E3779B97F4A7C15
+        value XOR value SHR 32
+    }
+}
+
+fn is_same_place(a Place, b Place) bool {
+    a.unit == b.unit and a.position.line == b.position.line and
+    a.position.column == b.position.column
+}

@@ -1,0 +1,163 @@
+use common/map { Map, Maybe }
+use syntax/ast { Header, Import, Name }
+use syntax/lexer { Kind, Token }
+
+pub struct TypeEntry {
+    name str,
+    public bool,
+    is_enum bool,
+    records str<>
+}
+
+pub struct TypeIndex {
+    names Map,
+    entries TypeEntry<>
+}
+
+apply TypeIndex {
+    fn new() TypeIndex {
+        TypeIndex { names = Map::new(), entries = <> }
+    }
+
+    fn add(self ^TypeIndex, entry TypeEntry) {
+        match self^.names.find(entry.name) {
+            Maybe::some(at) -> { self^.entries.<at> = entry },
+            Maybe::none -> {
+                self^.names.set(entry.name, self^.entries.len())
+                self^.entries.push(entry)
+            }
+        }
+    }
+
+    pri fn takes_fields(self ^const TypeIndex, path Name<>, start usize) bool {
+        let length = path.len() - start
+        if length == 0 { return false }
+        match self^.names.find(path.<start>.text) {
+            Maybe::none -> false,
+            Maybe::some(at) -> {
+                let entry = self^.entries.<at>
+                if not entry.is_enum { return length == 1 }
+                length == 2 and holds(entry.records, path.<start + 1>.text)
+            }
+        }
+    }
+}
+
+pub fn scan_types(tokens Token<>) TypeIndex {
+    let index = TypeIndex::new()
+    let depth usize = 0
+    for at in 0..tokens.len() {
+        depth = depth_after(depth, tokens.<at>.kind)
+        if depth != 0 { continue }
+        let word = spelling(tokens.<at>.kind)
+        if word != "struct" and word != "enum" { continue }
+        match tokens.<at + 1>.kind {
+            Kind::identifier(name) -> {
+                let public = at > 0 and spelling(tokens.<at - 1>.kind) == "pub"
+                let is_enum = word == "enum"
+                let records = if is_enum { record_variants(tokens, at + 2) } else { <> }
+                index.add(TypeEntry { name, public, is_enum, records })
+            },
+            _ -> { }
+        }
+    }
+    index
+}
+
+fn record_variants(tokens Token<>, start usize) str<> {
+    let variants str<> = <>
+    let depth usize = 0
+    let at = start
+    while at + 1 < tokens.len() {
+        depth = depth_after(depth, tokens.<at>.kind)
+        if depth == 0 { break }
+        if depth == 1 and spelling(tokens.<at + 1>.kind) == "{" {
+            match tokens.<at>.kind {
+                Kind::identifier(name) -> variants.push(name),
+                _ -> { }
+            }
+        }
+        at += 1
+    }
+    variants
+}
+
+fn depth_after(depth usize, kind Kind) usize {
+    match spelling(kind) {
+        "{" | "(" | "[" -> depth + 1,
+        "}" | ")" | "]" -> if depth > 0 { depth - 1 } else { 0 },
+        _ -> depth
+    }
+}
+
+pub fn spelling(kind Kind) str {
+    match kind {
+        Kind::keyword(word) -> word,
+        Kind::symbol(symbol) -> symbol,
+        _ -> ""
+    }
+}
+
+pub fn holds(texts str<>, wanted str) bool {
+    for text in texts {
+        if text == wanted { return true }
+    }
+    false
+}
+
+pub struct VisibleTypes {
+    own TypeIndex,
+    imported TypeIndex,
+    qualifiers Map,
+    modules TypeIndex<>
+}
+
+apply VisibleTypes {
+    fn new(own TypeIndex, header Header, places ^const Map, indexes TypeIndex<>) VisibleTypes {
+        let visible = VisibleTypes {
+            own = own, imported = TypeIndex::new(), qualifiers = Map::new(), modules = <>
+        }
+        for line in header.uses {
+            let place = match places^.find(line.module.module()) {
+                Maybe::some(place) -> place,
+                Maybe::none -> { continue }
+            }
+            for entry in indexes.<place>.entries {
+                let is_imported = match line.import {
+                    Import::selected(names) -> has_name(names, entry.name),
+                    _ -> entry.public
+                }
+                if is_imported { visible.imported.add(entry) }
+            }
+            visible.qualifiers.set(line.qualifier().text, visible.modules.len())
+            visible.modules.push(indexes.<place>)
+        }
+        visible
+    }
+
+    fn takes_fields(self ^const VisibleTypes, path Name<>) bool {
+        let first = path.<0>.text
+        if first == "self" { return self^.own.takes_fields(path, 1) }
+        if path.len() > 1 {
+            match self^.qualifiers.find(first) {
+                Maybe::some(at) -> {
+                    let module = self^.modules.<at>
+                    return module.takes_fields(path, 1)
+                },
+                Maybe::none -> { }
+            }
+        }
+        if self^.own.names.has(first) {
+            self^.own.takes_fields(path, 0)
+        } else {
+            self^.imported.takes_fields(path, 0)
+        }
+    }
+}
+
+fn has_name(names Name<>, wanted str) bool {
+    for name in names {
+        if name.text == wanted { return true }
+    }
+    false
+}

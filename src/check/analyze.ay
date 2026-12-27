@@ -1,0 +1,241 @@
+use check/check { body, condition, fields, global, signature }
+use check/checker { Checker, empty_context }
+use check/declarations { Declarations, Errors }
+use check/initialized { check_values }
+use check/names { Names, resolve }
+use check/sizes { check_sizes }
+use check/typed { Function, Program, Signature }
+use check/types { BOOL, CHAR, FAILED, I32, NOTHING, STR, is_builtin }
+use common/diagnostics { FileProblem, Position }
+use common/map { Map, Maybe }
+use common/text { starts_with }
+use syntax/ast { ItemKind, Module }
+use syntax/load { Unit, prelude }
+
+pub enum Analysis {
+    fine { program Program, declarations Declarations },
+    failed(FileProblem<>)
+}
+
+pub fn analyze(units Unit<>, needs_main bool) Analysis {
+    units.push(prelude())
+    let errors = Errors { <> }
+    let declarations = Declarations::collect(units, &errors)
+    let names = resolve(declarations, &errors)
+    if needs_main { require_main(units.<0>, &errors) }
+    if errors.found.len() > 0 { return Analysis::failed(errors.problems(units)) }
+
+    let c = Checker::new(declarations, names, errors)
+    let functions Function<> = <>
+    if not check_program(&c, &functions) { return Analysis::failed(c.errors.problems(units)) }
+    errors = c.errors
+    let program = Program {
+        types = c.types, exprs = c.exprs, functions = functions, globals = c.globals,
+        parts = c.parts, first_parts = c.first_parts, locals = c.locals
+    }
+    check_values(program, declarations, names, &errors)
+    if errors.found.len() > 0 { return Analysis::failed(errors.problems(units)) }
+    Analysis::fine { program, declarations }
+}
+
+fn require_main(unit Unit, errors ^Errors) {
+    for item in unit.items {
+        match item.kind {
+            ItemKind::function(function) -> if function.signature.name.text == "main" { return },
+            _ -> { }
+        }
+    }
+    let position = match unit.header.module {
+        Module::named(path) -> path.position(),
+        Module::unnamed -> Position { 1, 1 }
+    }
+    errors.add(0, position, "a program needs `fn main` in its main file")
+}
+
+fn check_program(c ^Checker, functions ^Function<>) bool {
+    let is_fine = true
+    for _ in 0..c^.declarations.functions.len() {
+        functions^.push(Function {
+            is_checked = false, signature = Signature { false, <>, FAILED }, parameters = <>,
+            conditions = <>, body = Maybe::none
+        })
+    }
+    for at in 0..c^.declarations.items.len() {
+        c^.context = empty_context(c^.declarations.unit_of(at))
+        if not check_item(c, at, functions) { is_fine = false }
+    }
+    if not check_main(c) { is_fine = false }
+    if not compare_externals(c) { is_fine = false }
+    if not is_fine or not check_sizes(c) { return false }
+    for ty in c^.locals { if ty == FAILED { return false } }
+    true
+}
+
+fn check_item(c ^Checker, at usize, functions ^Function<>) bool {
+    let first = c^.declarations.items.<at>.first_function
+    match c^.declarations.kind(at) {
+        ItemKind::function(function) -> check_function(c, first, function, functions),
+        ItemKind::external(written) -> check_external(c, first, written, functions),
+        ItemKind::structure { _, _ } -> {
+            let part = fields(c, at, Maybe::none)
+            not part.is_failed
+        },
+        ItemKind::enumeration { _, variants } -> {
+            let is_fine = true
+            for variant in 0..variants.len() {
+                let part = fields(c, at, Maybe::some(variant))
+                if part.is_failed { is_fine = false }
+            }
+            is_fine
+        },
+        ItemKind::methods { _, _ } -> check_methods(c, at, functions),
+        ItemKind::binding(binding) -> global(c, at, binding.name.position) != FAILED
+    }
+}
+
+fn check_methods(c ^Checker, item usize, functions ^Function<>) bool {
+    let is_fine = true
+    for at in c^.declarations.items.<item>.first_function..functions^.len() {
+        if c^.declarations.functions.<at>.item != item { break }
+        let written = c^.declarations.method(at).function
+        if not check_function(c, at, written, functions) { is_fine = false }
+    }
+    is_fine
+}
+
+fn check_function(
+    c ^Checker, at usize, written ast::Function, functions ^Function<>
+) bool {
+    let signature = signature(c, at)
+    if signature.result == FAILED { return false }
+    let parameters = declare_parameters(c, written.signature, signature)
+    let conditions typed::Condition<> = <>
+    let is_fine = true
+    for next in written.conditions {
+        let done = condition(c, next, signature.result)
+        if done.value == FAILED { is_fine = false }
+        conditions.push(done)
+    }
+    let body = body(c, written.body, signature.result)
+    if body == FAILED or not is_fine { return false }
+    functions^.<at> = Function {
+        is_checked = true, signature = signature, parameters = parameters,
+        conditions = conditions, body = Maybe::some(body)
+    }
+    true
+}
+
+fn check_external(
+    c ^Checker, at usize, written ast::Signature, functions ^Function<>
+) bool {
+    let signature = signature(c, at)
+    if signature.result == FAILED { return false }
+    if c^.context.unit + 1 != c^.declarations.units.len() {
+        for i in 0..written.parameters.len() {
+            if not crosses_to_c(c, written.parameters.<i>.ty, signature.parameters.<i>) {
+                return false
+            }
+        }
+        match written.result {
+            Maybe::some(ty) -> if not crosses_to_c(c, ty, signature.result) { return false },
+            Maybe::none -> { }
+        }
+    }
+    functions^.<at> = Function {
+        is_checked = true, signature = signature,
+        parameters = declare_parameters(c, written, signature), conditions = <>,
+        body = Maybe::none
+    }
+    true
+}
+
+fn crosses_to_c(c ^Checker, written usize, ty usize) bool {
+    let inner = c.target_of(ty)
+    if ty == NOTHING or is_builtin(inner) and inner != CHAR and inner != STR { return true }
+    _ = c.fail(
+        c.written_type(written).position,
+        "`" .. c.type_name(ty) ..
+        "` cannot cross to C, only integers, `bool`, `f64`, and pointers to those can"
+    )
+    false
+}
+
+fn declare_parameters(c ^Checker, written ast::Signature, signature Signature) usize<> {
+    let parameters usize<> = <>
+    for i in 0..written.parameters.len() {
+        match c.declare(written.parameters.<i>.name, signature.parameters.<i>) {
+            Maybe::some(local) -> parameters.push(local),
+            Maybe::none -> { }
+        }
+    }
+    parameters
+}
+
+fn check_main(c ^Checker) bool {
+    c^.context = empty_context(0)
+    for item in 0..c^.declarations.units.<0>.items.len() {
+        match c^.declarations.kind(item) {
+            ItemKind::function(_) -> { },
+            _ -> { continue }
+        }
+        let at = c^.declarations.items.<item>.first_function
+        let written = c^.declarations.signature(at)
+        if written.name.text != "main" { continue }
+        let found = signature(c, at)
+        if found.result == FAILED { return false }
+        let count = found.parameters.len()
+        let is_valid = if count == 0 {
+            found.result == NOTHING or found.result == I32
+        } else {
+            count == 1 and found.parameters.<0> == c^.types.vector(STR) and found.result == I32
+        }
+        if not is_valid {
+            _ = c.fail(
+                written.name.position,
+                "`main` must be `fn main()`, `fn main() i32`, or `fn main(args str<>) i32`"
+            )
+            return false
+        }
+    }
+    true
+}
+
+fn compare_externals(c ^Checker) bool {
+    let known = Map::new()
+    let is_fine = true
+    for at in 0..c^.declarations.items.len() {
+        let unit = c^.declarations.unit_of(at)
+        if unit + 1 == c^.declarations.units.len() { break }
+        let name = match c^.declarations.kind(at) {
+            ItemKind::external(written) -> written.name,
+            _ -> { continue }
+        }
+        let function = c^.declarations.items.<at>.first_function
+        let found = signature(c, function)
+        if found.result == FAILED { continue }
+        if name.text == "main" or starts_with(name.text, "astry_") {
+            let message = "the runtime uses the C name `" .. name.text .. "` itself"
+            _ = c.fail_in(unit, name.position, message)
+            is_fine = false
+            continue
+        }
+        match known.find(name.text) {
+            Maybe::none -> known.set(name.text, function),
+            Maybe::some(first) -> if not is_same_signature(signature(c, first), found) {
+                let message = "another file declares the C function `" .. name.text ..
+                    "` with other types"
+                _ = c.fail_in(unit, name.position, message)
+                is_fine = false
+            }
+        }
+    }
+    is_fine
+}
+
+fn is_same_signature(a Signature, b Signature) bool {
+    if a.result != b.result or a.parameters.len() != b.parameters.len() { return false }
+    for i in 0..a.parameters.len() {
+        if a.parameters.<i> != b.parameters.<i> { return false }
+    }
+    true
+}

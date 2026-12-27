@@ -1,0 +1,208 @@
+use check/types { Type, USIZE }
+use output/writer { LOCATION, VECTOR_TYPE, Writer, empty_code }
+
+pub struct VectorParts {
+    items str,
+    length str,
+    capacity str
+}
+
+pub struct Repeat {
+    counter str,
+    number str,
+    next str,
+    exit str
+}
+
+pub fn field_address(w ^Writer, owner str, base str, field usize) str {
+    w.result(
+        "getelementptr inbounds " .. owner .. ", ptr " .. base .. ", i64 0, i32 " ..
+        field.to_str()
+    )
+}
+
+pub fn payload(w ^Writer, base str) str {
+    w.result("getelementptr inbounds i64, ptr " .. base .. ", i64 1")
+}
+
+pub fn item_address(w ^Writer, element usize, items str, index str) str {
+    w.result(
+        "getelementptr " .. w.type_text(element) .. ", ptr " .. items .. ", i64 " .. index
+    )
+}
+
+pub fn load(w ^Writer, ty usize, address str) str {
+    if w.is_in_memory(ty) {
+        let copy = w.reserve(ty)
+        store(w, ty, address, copy)
+        return copy
+    }
+    w.result("load " .. w.type_text(ty) .. ", ptr " .. address)
+}
+
+pub fn store(w ^Writer, ty usize, value str, address str) {
+    if not w.is_in_memory(ty) {
+        w.emit("store " .. w.type_text(ty) .. " " .. value .. ", ptr " .. address)
+        return
+    }
+    let name = "@llvm.memcpy.p0.p0.i64"
+    w.declare(name, "void " .. name .. "(ptr, ptr, i64, i1)")
+    w.emit(
+        "call void " .. name .. "(ptr " .. address .. ", ptr " .. value .. ", i64 " ..
+        w.layout(ty).size.to_str() .. ", i1 false)"
+    )
+}
+
+pub fn copy_from(w ^Writer, ty usize, from str, to str) {
+    if w.is_in_memory(ty) { store(w, ty, from, to) } else { store(w, ty, load(w, ty, from), to) }
+}
+
+pub fn start_repeat(w ^Writer, count str) Repeat {
+    let counter = w.reserve(USIZE)
+    w.emit("store i64 0, ptr " .. counter)
+    let next = w.new_block()
+    let inside = w.new_block()
+    let exit = w.new_block()
+    w.jump(next)
+    w.begin(next)
+    let number = w.result("load i64, ptr " .. counter)
+    let more = w.result("icmp ult i64 " .. number .. ", " .. count)
+    w.branch(more, inside, exit)
+    w.begin(inside)
+    Repeat { counter, number, next, exit }
+}
+
+pub fn end_repeat(w ^Writer, repeat Repeat) {
+    let added = w.result("add i64 " .. repeat.number .. ", 1")
+    w.emit("store i64 " .. added .. ", ptr " .. repeat.counter)
+    w.jump(repeat.next)
+    w.begin(repeat.exit)
+}
+
+pub fn fill(w ^Writer, ty usize, value str, items str, count str) {
+    let repeat = start_repeat(w, count)
+    let item = item_address(w, ty, items, repeat.number)
+    store(w, ty, value, item)
+    end_repeat(w, repeat)
+}
+
+pub fn vector_at(w ^Writer, address str) VectorParts {
+    vector_parts(w, w.result("load " .. VECTOR_TYPE .. ", ptr " .. address))
+}
+
+pub fn vector_parts(w ^Writer, vector str) VectorParts {
+    let start = "extractvalue " .. VECTOR_TYPE .. " " .. vector .. ", "
+    let items = w.result(start .. "0")
+    let length = w.result(start .. "1")
+    VectorParts { items, length, w.result(start .. "2") }
+}
+
+pub fn new_vector(w ^Writer, items str, length str, capacity str) str {
+    let start = "insertvalue " .. VECTOR_TYPE .. " "
+    let first = w.result(start .. "zeroinitializer, ptr " .. items .. ", 0")
+    let second = w.result(start .. first .. ", i64 " .. length .. ", 1")
+    w.result(start .. second .. ", i64 " .. capacity .. ", 2")
+}
+
+pub fn allocate(w ^Writer, element usize, count str) str {
+    w.declare("@astry_rt_allocate", "ptr @astry_rt_allocate(i64, i64)")
+    let size = w.layout(element).size
+    w.result("call ptr @astry_rt_allocate(i64 " .. count .. ", i64 " .. size.to_str() .. ")")
+}
+
+pub fn push(w ^Writer, ty usize, value str, address str) {
+    let before = vector_at(w, address)
+    let is_full = w.result("icmp eq i64 " .. before.length .. ", " .. before.capacity)
+    let grow = w.new_block()
+    let ready = w.new_block()
+    w.branch(is_full, grow, ready)
+    w.begin(grow)
+    w.declare("@astry_rt_grow", "void @astry_rt_grow(ptr, i64)")
+    let size = w.layout(ty).size
+    w.emit("call void @astry_rt_grow(ptr " .. address .. ", i64 " .. size.to_str() .. ")")
+    w.jump(ready)
+
+    w.begin(ready)
+    let vector = vector_at(w, address)
+    let item = item_address(w, ty, vector.items, vector.length)
+    store(w, ty, value, item)
+    set_length(w, address, w.result("add i64 " .. vector.length .. ", 1"))
+}
+
+pub fn set_length(w ^Writer, vector str, length str) {
+    let place = field_address(w, VECTOR_TYPE, vector, 1)
+    w.emit("store i64 " .. length .. ", ptr " .. place)
+}
+
+pub fn copier(w ^Writer, ty usize) str {
+    for i in 0..w^.copiers.len() { if w^.copiers.<i> == ty { return copier_name(i) } }
+    let name = copier_name(w^.copiers.len())
+    w^.copiers.push(ty)
+
+    let outer = w^.code
+    w^.code = empty_code(0)
+    if w^.profile.checks_stack {
+        w.stop_unless(w.stack_fits(name), LOCATION, "this is nested too deeply to copy")
+    }
+    match w^.program.types.kinds.<ty> {
+        Type::vector(element) -> {
+            let size = w.layout(element).size
+            w.declare("@astry_rt_copy_items", "void @astry_rt_copy_items(ptr, i64)")
+            w.emit("call void @astry_rt_copy_items(ptr %value, i64 " .. size.to_str() .. ")")
+            if w.holds_vector(element) {
+                let vector = vector_at(w, "%value")
+                copy_items(w, element, vector.items, vector.length)
+            }
+        },
+        Type::array { element, length } -> copy_items(w, element, "%value", length.to_str()),
+        Type::structure(item) ->
+            copy_fields(w, w.type_name(item), w.part_of(item, 0), "%value"),
+        Type::enumeration(item) -> copy_variants(w, item),
+        _ -> { }
+    }
+    w.end("ret void")
+    let lines = w.finish("define internal void " .. name .. "(ptr %value, " .. LOCATION .. ")")
+    for line in lines { w^.helpers.push(line) }
+    if w^.profile.checks_stack { w.record_frame(name, w^.code.frame) }
+    w^.code = outer
+    name
+}
+
+fn copy_variants(w ^Writer, item usize) {
+    let tag = w.result("load i64, ptr %value")
+    let after = w.new_block()
+    for variant in 0..w^.declarations.variants(item).len() {
+        let part = w.part_of(item, variant)
+        if not w.part_holds_vector(part) { continue }
+        let yes = w.new_block()
+        let no = w.new_block()
+        w.branch(w.result("icmp eq i64 " .. tag .. ", " .. variant.to_str()), yes, no)
+        w.begin(yes)
+        let base = payload(w, "%value")
+        copy_fields(w, w.variant_name(item, variant), part, base)
+        w.jump(after)
+        w.begin(no)
+    }
+    w.jump(after)
+    w.begin(after)
+}
+
+fn copy_items(w ^Writer, element usize, items str, count str) {
+    let copier = copier(w, element)
+    let repeat = start_repeat(w, count)
+    let item = item_address(w, element, items, repeat.number)
+    w.emit("call void " .. copier .. "(ptr " .. item .. ", " .. LOCATION .. ")")
+    end_repeat(w, repeat)
+}
+
+fn copy_fields(w ^Writer, owner str, part usize, base str) {
+    for at in 0..w^.program.parts.<part>.fields.len() {
+        let ty = w^.program.parts.<part>.fields.<at>.ty
+        if not w.holds_vector(ty) { continue }
+        let copier = copier(w, ty)
+        let address = field_address(w, owner, base, at)
+        w.emit("call void " .. copier .. "(ptr " .. address .. ", " .. LOCATION .. ")")
+    }
+}
+
+fn copier_name(number usize) str { "@\"#copy" .. number.to_str() .. "\"" }

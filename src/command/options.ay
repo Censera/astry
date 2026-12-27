@@ -1,0 +1,54 @@
+use common/text { starts_with }
+
+pub const USAGE =
+    "usage: astry check <main.ay>\n" ..
+    "       astry build <main.ay> [--release] [--no-stack-check] [--emit-llvm] [-o <name>]\n" ..
+    "       astry run <main.ay> [--release] [--no-stack-check] [-- <words for the program>]\n" ..
+    "       astry test <main.ay> [--release] [--no-stack-check]\n" ..
+    "       astry tokens <file.ay>\n" ..
+    "       astry parse <main.ay>"
+
+pub struct Options {
+    main str,
+    is_release bool,
+    checks_stack bool,
+    emits_llvm bool,
+    output str
+}
+
+pub enum Parsed {
+    options(Options),
+    failed(str)
+}
+
+pub fn parse_options(words str<>) Parsed {
+    let options = Options {
+        main = "", is_release = false, checks_stack = true, emits_llvm = false, output = ""
+    }
+    let i usize = 1
+    while i < words.len() {
+        let word = words.<i>
+        i += 1
+        match word {
+            "--release" -> { options.is_release = true },
+            "--no-stack-check" -> { options.checks_stack = false },
+            "--emit-llvm" -> { options.emits_llvm = true },
+            "-o" -> {
+                if i == words.len() or words.<i> == "" {
+                    return Parsed::failed("`-o` needs a name after it")
+                }
+                options.output = words.<i>
+                i += 1
+            },
+            _ -> if starts_with(word, "-") {
+                return Parsed::failed("`" .. word .. "` is not an option\n" .. USAGE)
+            } else if options.main != "" {
+                return Parsed::failed("`" .. word .. "` is one file too many\n" .. USAGE)
+            } else {
+                options.main = word
+            }
+        }
+    }
+    if options.main == "" { return Parsed::failed(USAGE) }
+    Parsed::options(options)
+}

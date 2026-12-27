@@ -1,0 +1,323 @@
+use check/typed { Overflow }
+use check/types { BOOL, CHAR, F64, STR, bits, builtin_name, is_integer, is_signed }
+use common/diagnostics { Position }
+use common/numbers { Number, float_pattern, hex, largest, power_of_two, smallest, whole }
+use output/writer { Writer, builtin_text }
+use syntax/ast { BinaryOperator, UnaryOperator }
+
+const INFINITY = "0x7FF0000000000000"
+
+pub struct Operand {
+    ty usize,
+    value str
+}
+
+fn stops(w ^const Writer, overflow Overflow) bool {
+    match overflow {
+        Overflow::checking -> true,
+        Overflow::wrapping -> false,
+        Overflow::none -> w^.profile.is_debug
+    }
+}
+
+pub fn unary(
+    w ^Writer, position Position, operator UnaryOperator, overflow Overflow, operand Operand
+) str {
+    let value = operand.value
+    match operator {
+        UnaryOperator::logic_not -> w.result("xor i1 " .. value .. ", true"),
+        UnaryOperator::bit_not ->
+            w.result("xor " .. w.type_text(operand.ty) .. " " .. value .. ", -1"),
+        _ -> if is_integer(operand.ty) {
+            overflowing(w, position, overflow, operand.ty, "sub", "0", value)
+        } else {
+            w.result("fneg double " .. value)
+        }
+    }
+}
+
+pub fn binary(
+    w ^Writer, position Position, operator BinaryOperator, overflow Overflow, left Operand,
+    right Operand
+) str {
+    let ty = left.ty
+    let a = left.value
+    let b = right.value
+    let start = " " .. w.type_text(ty) .. " " .. a .. ", " .. b
+    match operator {
+        BinaryOperator::equal | BinaryOperator::not_equal | BinaryOperator::less |
+        BinaryOperator::greater | BinaryOperator::less_equal |
+        BinaryOperator::greater_equal -> compare(w, operator, ty, a, b),
+        BinaryOperator::add | BinaryOperator::subtract | BinaryOperator::multiply |
+        BinaryOperator::divide | BinaryOperator::remainder ->
+            calculate(w, position, operator, overflow, ty, a, b),
+        BinaryOperator::shift_left -> shift(w, "shl", ty, a, right),
+        BinaryOperator::shift_right ->
+            shift(w, if is_signed(ty) { "ashr" } else { "lshr" }, ty, a, right),
+        BinaryOperator::bit_and -> w.result("and" .. start),
+        BinaryOperator::bit_or -> w.result("or" .. start),
+        _ -> w.result("xor" .. start)
+    }
+}
+
+fn calculate(
+    w ^Writer, position Position, operator BinaryOperator, overflow Overflow, ty usize, a str,
+    b str
+) str {
+    if ty == F64 { return float(w, position, operator, overflow, a, b) }
+    match operator {
+        BinaryOperator::add -> overflowing(w, position, overflow, ty, "add", a, b),
+        BinaryOperator::subtract -> overflowing(w, position, overflow, ty, "sub", a, b),
+        BinaryOperator::multiply -> overflowing(w, position, overflow, ty, "mul", a, b),
+        BinaryOperator::divide -> divide(w, position, overflow, ty, "div", a, b),
+        _ -> divide(w, position, overflow, ty, "rem", a, b)
+    }
+}
+
+fn compare(w ^Writer, operator BinaryOperator, ty usize, a str, b str) str {
+    if ty == STR {
+        let same = same_text(w, a, b)
+        return match operator {
+            BinaryOperator::equal -> same,
+            _ -> w.result("xor i1 " .. same .. ", true")
+        }
+    }
+    let words = match operator {
+        BinaryOperator::equal -> ["oeq", "eq", "eq"],
+        BinaryOperator::not_equal -> ["une", "ne", "ne"],
+        BinaryOperator::less -> ["olt", "slt", "ult"],
+        BinaryOperator::greater -> ["ogt", "sgt", "ugt"],
+        BinaryOperator::less_equal -> ["ole", "sle", "ule"],
+        _ -> ["oge", "sge", "uge"]
+    }
+    let start = if ty == F64 {
+        "fcmp " .. words[0]
+    } else {
+        "icmp " .. words[if is_signed(ty) { 1 } else { 2 }]
+    }
+    w.result(start .. " " .. w.type_text(ty) .. " " .. a .. ", " .. b)
+}
+
+pub fn same_text(w ^Writer, a str, b str) str {
+    let a_bytes = w.text_part(a, 0)
+    let a_length = w.text_part(a, 1)
+    let b_bytes = w.text_part(b, 0)
+    let b_length = w.text_part(b, 1)
+    w.declare("@astry_rt_same_text", "zeroext i1 @astry_rt_same_text(ptr, i64, ptr, i64)")
+    w.result(
+        "call zeroext i1 @astry_rt_same_text(ptr " .. a_bytes .. ", i64 " .. a_length ..
+        ", ptr " .. b_bytes .. ", i64 " .. b_length .. ")"
+    )
+}
+
+fn overflowing(
+    w ^Writer, position Position, overflow Overflow, kind usize, operation str, a str, b str
+) str {
+    let ty = builtin_text(kind)
+    if not stops(w, overflow) {
+        return w.result(operation .. " " .. ty .. " " .. a .. ", " .. b)
+    }
+    let sign = if is_signed(kind) { "s" } else { "u" }
+    let name = "@llvm." .. sign .. operation .. ".with.overflow." .. ty
+    let pair = "{ " .. ty .. ", i1 }"
+    w.declare(name, pair .. " " .. name .. "(" .. ty .. ", " .. ty .. ")")
+    let both = w.result(
+        "call " .. pair .. " " .. name .. "(" .. ty .. " " .. a .. ", " .. ty .. " " .. b .. ")"
+    )
+    let value = w.result("extractvalue " .. pair .. " " .. both .. ", 0")
+    let failed = w.result("extractvalue " .. pair .. " " .. both .. ", 1")
+    let fits = w.result("xor i1 " .. failed .. ", true")
+    w.demand(fits, position, does_not_fit(kind))
+    value
+}
+
+fn divide(
+    w ^Writer, position Position, overflow Overflow, kind usize, operation str, a str, b str
+) str {
+    let ty = builtin_text(kind)
+    let values = " " .. ty .. " " .. a .. ", " .. b
+    let valid = w.result("icmp ne " .. ty .. " " .. b .. ", 0")
+    w.demand(valid, position, "this divides by zero")
+    if not is_signed(kind) { return w.result("u" .. operation .. values) }
+
+    let by_minus_one = w.result("icmp eq " .. ty .. " " .. b .. ", -1")
+    if stops(w, overflow) {
+        let is_smallest = w.result(
+            "icmp eq " .. ty .. " " .. a .. ", " .. smallest(kind).text()
+        )
+        let failed = w.result("and i1 " .. is_smallest .. ", " .. by_minus_one)
+        let fits = w.result("xor i1 " .. failed .. ", true")
+        w.demand(fits, position, does_not_fit(kind))
+        return w.result("s" .. operation .. values)
+    }
+    let choose = "select i1 " .. by_minus_one .. ", " .. ty .. " "
+    let divisor = w.result(choose .. "1, " .. ty .. " " .. b)
+    let usual = w.result("s" .. operation .. " " .. ty .. " " .. a .. ", " .. divisor)
+    let special = if operation == "div" {
+        w.result("sub " .. ty .. " 0, " .. a)
+    } else {
+        "0"
+    }
+    w.result(choose .. special .. ", " .. ty .. " " .. usual)
+}
+
+fn shift(w ^Writer, operation str, kind usize, a str, count Operand) str {
+    let ty = builtin_text(kind)
+    let from = builtin_text(count.ty)
+    let resized = if bits(count.ty) < bits(kind) {
+        w.result("zext " .. from .. " " .. count.value .. " to " .. ty)
+    } else if bits(count.ty) > bits(kind) {
+        w.result("trunc " .. from .. " " .. count.value .. " to " .. ty)
+    } else {
+        count.value
+    }
+    let kept = w.result(
+        "and " .. ty .. " " .. resized .. ", " .. (bits(kind) - 1).to_str()
+    )
+    w.result(operation .. " " .. ty .. " " .. a .. ", " .. kept)
+}
+
+fn float(
+    w ^Writer, position Position, operator BinaryOperator, overflow Overflow, a str, b str
+) str {
+    let divides = match operator {
+        BinaryOperator::divide | BinaryOperator::remainder -> true,
+        _ -> false
+    }
+    if divides {
+        let valid = w.result("fcmp une double " .. b .. ", 0.0")
+        w.demand(valid, position, "this divides by zero")
+    }
+    let operation = match operator {
+        BinaryOperator::add -> "fadd",
+        BinaryOperator::subtract -> "fsub",
+        BinaryOperator::multiply -> "fmul",
+        BinaryOperator::divide -> "fdiv",
+        _ -> "frem"
+    }
+    let value = w.result(operation .. " double " .. a .. ", " .. b)
+    if stops(w, overflow) {
+        let size = rounded(w, "fabs", value)
+        let fits = w.result("fcmp olt double " .. size .. ", " .. INFINITY)
+        w.demand(fits, position, does_not_fit(F64))
+    }
+    value
+}
+
+pub fn rounded(w ^Writer, function str, value str) str {
+    let name = "@llvm." .. function .. ".f64"
+    w.declare(name, "double " .. name .. "(double)")
+    w.result("call double " .. name .. "(double " .. value .. ")")
+}
+
+pub fn cast(w ^Writer, position Position, value str, from usize, to usize) str {
+    if from == to {
+        value
+    } else if from == F64 {
+        float_to_integer(w, position, value, to)
+    } else if to == F64 {
+        integer_to_float(w, position, value, from)
+    } else {
+        integer_to_integer(w, position, value, from, to)
+    }
+}
+
+fn integer_to_integer(w ^Writer, position Position, value str, from usize, to usize) str {
+    let from_type = builtin_text(from)
+    let to_type = builtin_text(to)
+    let message = if to == BOOL {
+        "only 0 and 1 convert to `bool`"
+    } else if to == CHAR {
+        "this is not the number of a character"
+    } else {
+        "this does not fit in `" .. builtin_name(to) .. "`"
+    }
+    let sign = if is_signed(from) { "s" } else { "u" }
+    let checked_value = " " .. from_type .. " " .. value .. ", "
+    let lowest = lowest_of(to)
+    if lowest_of(from).is_less(lowest) {
+        let fits = w.result("icmp " .. sign .. "ge" .. checked_value .. lowest.text())
+        w.demand(fits, position, message)
+    }
+    let highest = highest_of(to)
+    if highest.is_less(highest_of(from)) {
+        let fits = w.result("icmp " .. sign .. "le" .. checked_value .. highest.text())
+        w.demand(fits, position, message)
+    }
+
+    let change = from_type .. " " .. value .. " to " .. to_type
+    let converted = if width(from) == width(to) {
+        value
+    } else if width(from) > width(to) {
+        w.result("trunc " .. change)
+    } else {
+        w.result((if is_signed(from) { "sext " } else { "zext " }) .. change)
+    }
+    if to == CHAR and width(from) > 8 {
+        let offset = w.result("sub i32 " .. converted .. ", 55296")
+        let valid = w.result("icmp uge i32 " .. offset .. ", 2048")
+        w.demand(valid, position, message)
+    }
+    converted
+}
+
+fn float_to_integer(w ^Writer, position Position, value str, to usize) str {
+    let size = if is_signed(to) { bits(to) - 1 } else { bits(to) }
+    let above = power_of_two(size)
+    let lowest = if is_signed(to) { -above } else { 0.0 }
+    let start = " double " .. value .. ", "
+    let high_enough = w.result("fcmp oge" .. start .. "0x" .. hex(float_pattern(lowest), 16))
+    let low_enough = w.result("fcmp olt" .. start .. "0x" .. hex(float_pattern(above), 16))
+    let fits = w.result("and i1 " .. high_enough .. ", " .. low_enough)
+    let whole = rounded(w, "trunc", value)
+    w.demand(fits, position, "this does not fit in `" .. builtin_name(to) .. "`")
+    let is_whole = w.result("fcmp oeq" .. start .. whole)
+    w.demand(is_whole, position, "this has a fraction")
+    let convert = if is_signed(to) { "fptosi" } else { "fptoui" }
+    w.result(convert .. " double " .. value .. " to " .. builtin_text(to))
+}
+
+fn integer_to_float(w ^Writer, position Position, value str, from usize) str {
+    if width(from) == 64 {
+        let size = value
+        if is_signed(from) {
+            let negated = w.result("sub i64 0, " .. value)
+            let is_negative = w.result("icmp slt i64 " .. value .. ", 0")
+            size = w.result(
+                "select i1 " .. is_negative .. ", i64 " .. negated .. ", i64 " .. value
+            )
+        }
+        let high = unused_bits(w, "@llvm.ctlz.i64", size)
+        let low = unused_bits(w, "@llvm.cttz.i64", size)
+        let unused = w.result("add i64 " .. high .. ", " .. low)
+        let fits = w.result("icmp uge i64 " .. unused .. ", 11")
+        w.demand(fits, position, "`f64` cannot hold this number exactly")
+    }
+    let convert = if is_signed(from) { "sitofp" } else { "uitofp" }
+    w.result(convert .. " " .. builtin_text(from) .. " " .. value .. " to double")
+}
+
+fn unused_bits(w ^Writer, name str, size str) str {
+    w.declare(name, "i64 " .. name .. "(i64, i1)")
+    w.result("call i64 " .. name .. "(i64 " .. size .. ", i1 false)")
+}
+
+pub fn wide_index(w ^Writer, ty usize, value str) str {
+    if bits(ty) == 64 { return value }
+    let widen = if is_signed(ty) { "sext" } else { "zext" }
+    w.result(widen .. " " .. builtin_text(ty) .. " " .. value .. " to i64")
+}
+
+fn does_not_fit(ty usize) str { "this result does not fit in `" .. builtin_name(ty) .. "`" }
+
+fn lowest_of(ty usize) Number {
+    if ty == BOOL or ty == CHAR { whole(0) } else { smallest(ty) }
+}
+
+fn highest_of(ty usize) Number {
+    if ty == BOOL { whole(1) } else if ty == CHAR { whole(0x10FFFF) } else { largest(ty) }
+}
+
+fn width(ty usize) u32 {
+    if ty == BOOL { 1 } else if ty == CHAR { 32 } else { bits(ty) }
+}

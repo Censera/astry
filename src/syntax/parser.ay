@@ -1,0 +1,909 @@
+use common/diagnostics { Position, Problem }
+use common/map { Maybe }
+use syntax/ast
+use syntax/index { VisibleTypes, holds, spelling }
+use syntax/lexer { Kind, Token }
+
+const MAX_DEPTH usize = 100
+const MAX_HEIGHT usize = 200
+const LOOSEST i32 = 1
+const COMPARISON i32 = 4
+
+pub struct Context {
+    header bool,
+    angle bool,
+    enclosed bool,
+    range bool
+}
+
+const PLAIN Context = Context { false, false, false, false }
+const ENCLOSED Context = Context { header = false, angle = false, enclosed = true, range = false }
+const HEADER Context = Context { header = true, angle = false, enclosed = true, range = false }
+const FOR_HEADER Context = Context { header = true, angle = false, enclosed = true, range = true }
+const ANGLE Context = Context { header = false, angle = true, enclosed = true, range = false }
+
+pub struct Parser {
+    tokens Token<>,
+    at usize,
+    types VisibleTypes,
+    tree Tree,
+    locals str<>,
+    context Context,
+    depth usize,
+    height usize,
+    failed bool,
+    failed_at usize,
+    problem Problem
+}
+
+enum Operator {
+    found { operator BinaryOperator, strength i32 },
+    none
+}
+
+struct Size {
+    size Maybe,
+    fill Maybe
+}
+
+struct Ending {
+    found bool,
+    kind StatementKind
+}
+
+apply Parser {
+    fn new(tokens Token<>, start usize, types VisibleTypes) Parser {
+        Parser {
+            tokens = tokens, at = start, types = types, tree = Tree { exprs = <>, types = <> }, locals = <>,
+            context = PLAIN, depth = 0, height = 0, failed = false, failed_at = 0,
+            problem = Problem { Position { 0, 0 }, "" }
+        }
+    }
+
+    fn kind(self ^const Parser) Kind {
+        self^.tokens.<self^.at>.kind
+    }
+
+    fn kind_after(self ^const Parser, distance usize) Kind {
+        let last = self^.tokens.len() - 1
+        let at = self^.at + distance
+        self^.tokens.<if at < last { at } else { last }>.kind
+    }
+
+    fn position(self ^const Parser) Position {
+        self^.tokens.<self^.at>.position
+    }
+
+    fn is_end(self ^const Parser) bool {
+        self^.at + 1 == self^.tokens.len()
+    }
+
+    fn advance(self ^Parser) {
+        if not self.is_end() { self^.at += 1 }
+    }
+
+    fn starts_line(self ^const Parser) bool {
+        self^.at > 0 and self^.tokens.<self^.at - 1>.position.line != self.position().line
+    }
+
+    fn is(self ^const Parser, text str) bool {
+        spelling(self.kind()) == text
+    }
+
+    fn eat(self ^Parser, text str) bool {
+        let found = self.is(text)
+        if found { self.advance() }
+        found
+    }
+
+    fn expect(self ^Parser, text str) {
+        if self.eat(text) { return }
+        if text == ">" and self.is(">=") {
+            self.fail("write a space between `>` and `=`")
+        } else {
+            self.fail_expected("`" .. text .. "`")
+        }
+    }
+
+    fn fail_at(self ^Parser, position Position, message str) {
+        if self^.failed { return }
+        self^.failed = true
+        self^.failed_at = self^.at
+        self^.problem = Problem { position, message }
+        self^.at = self^.tokens.len() - 1
+    }
+
+    fn fail(self ^Parser, message str) {
+        self.fail_at(self.position(), message)
+    }
+
+    fn fail_expected(self ^Parser, what str) {
+        let found = match self.kind() {
+            Kind::end -> "the end of the file",
+            Kind::identifier(name) -> "`" .. name .. "`",
+            Kind::label(name) -> "the label `'" .. name .. "`",
+            Kind::integer(_) | Kind::float(_) -> "a number",
+            Kind::character(_) -> "a character",
+            Kind::text(_) -> "text",
+            Kind::keyword(word) -> "`" .. word .. "`",
+            Kind::symbol(symbol) -> "`" .. symbol .. "`",
+            Kind::bad -> "a mistake"
+        }
+        self.fail("expected " .. what .. ", found " .. found)
+    }
+
+    fn name(self ^Parser, what str) Name {
+        let position = self.position()
+        match self.kind() {
+            Kind::identifier(text) -> {
+                self.advance()
+                Name { text, position }
+            },
+            _ -> {
+                self.fail_expected(what)
+                Name { "", position }
+            }
+        }
+    }
+
+    fn keyword_name(self ^Parser) Name {
+        let name = Name { text = spelling(self.kind()), position = self.position() }
+        self.advance()
+        name
+    }
+
+    fn name_or_underscore(self ^Parser, what str) Name {
+        if self.is("_") { self.keyword_name() } else { self.name(what) }
+    }
+
+    fn path(self ^Parser, what str) Path {
+        let first = if self.is("self") { self.keyword_name() } else { self.name(what) }
+        let segments = <first>
+        while self.eat("::") { segments.push(self.name("a name after `::`")) }
+        Path { segments }
+    }
+
+    fn end_list(self ^Parser, close str) {
+        if self.eat(close) { return }
+        if close == ">" { self.expect(close) }
+        self.fail_expected("`,` or `" .. close .. "`")
+    }
+
+    fn drop_locals(self ^Parser, outer usize) {
+        while self^.locals.len() > outer { self^.locals.pop() }
+    }
+
+    fn enter(self ^Parser) usize {
+        if self^.depth == MAX_DEPTH { self.fail("this is nested too deeply") }
+        self^.depth += 1
+        let beside = self^.height
+        self^.height = 0
+        beside
+    }
+
+    fn leave(self ^Parser, beside usize) {
+        self^.height += 1
+        self.keep_height(beside)
+        self^.depth -= 1
+    }
+
+    fn keep_height(self ^Parser, beside usize) {
+        if beside > self^.height { self^.height = beside }
+    }
+
+    fn grow(self ^Parser) {
+        if self^.height >= MAX_HEIGHT { self.fail("this is too long, split it with `let`") }
+        self^.height += 1
+    }
+
+    fn add(self ^Parser, position Position, kind ExprKind) usize {
+        self^.tree.exprs.push(Expr { position, kind })
+        self^.tree.exprs.len() - 1
+    }
+
+    fn add_type(self ^Parser, position Position, kind TypeKind) usize {
+        self^.tree.types.push(Type { position, kind })
+        self^.tree.types.len() - 1
+    }
+
+    fn position_of(self ^const Parser, expr usize) Position {
+        self^.tree.exprs.<expr>.position
+    }
+
+    fn missing(self ^Parser) usize {
+        self.add(self.position(), ExprKind::boolean(false))
+    }
+
+    fn expression(self ^Parser) usize {
+        let beside = self.enter()
+        let expr = self.assignment(self.operators(LOOSEST))
+        self.leave(beside)
+        expr
+    }
+
+    fn expression_in(self ^Parser, context Context) usize {
+        let outer = self^.context
+        self^.context = context
+        let expr = self.expression()
+        self^.context = outer
+        expr
+    }
+
+    fn expressions_until(self ^Parser, context Context, close str) usize<> {
+        let outer = self^.context
+        self^.context = context
+        let exprs usize<> = <>
+        while not self.is(close) {
+            exprs.push(self.expression())
+            if not self.eat(",") { break }
+        }
+        self.end_list(close)
+        self^.context = outer
+        exprs
+    }
+
+    pri fn statement_expression(self ^Parser) usize {
+        let word = match spelling(self.kind()) {
+            "if" -> "`if`",
+            "match" -> "`match`",
+            "{" -> "block",
+            _ -> { return self.expression() }
+        }
+        let beside = self.enter()
+        let block = self.primary()
+        self.leave(beside)
+        if self.continues_expression() {
+            self.fail(
+                "put `( )` around the whole " .. word ..
+                " to use its value here, or end it with `;`"
+            )
+        }
+        block
+    }
+
+    pri fn continues_expression(self ^const Parser) bool {
+        match spelling(self.kind()) {
+            "(" | "[" | "." | "^" | "as" -> { return true },
+            _ -> { }
+        }
+        match self.operator() {
+            Operator::none -> false,
+            _ -> true
+        }
+    }
+
+    pri fn assignment(self ^Parser, place usize) usize {
+        let operator = match spelling(self.kind()) {
+            "=" -> Compound::plain,
+            "+=" -> Compound::with(BinaryOperator::add),
+            "-=" -> Compound::with(BinaryOperator::subtract),
+            "*=" -> Compound::with(BinaryOperator::multiply),
+            "/=" -> Compound::with(BinaryOperator::divide),
+            "%=" -> Compound::with(BinaryOperator::remainder),
+            "AND=" -> Compound::with(BinaryOperator::bit_and),
+            "OR=" -> Compound::with(BinaryOperator::bit_or),
+            "XOR=" -> Compound::with(BinaryOperator::bit_xor),
+            "SHL=" -> Compound::with(BinaryOperator::shift_left),
+            "SHR=" -> Compound::with(BinaryOperator::shift_right),
+            _ -> { return place }
+        }
+        self.advance()
+        let value = self.expression()
+        self.add(self.position_of(place), ExprKind::assign { operator, place, value })
+    }
+
+    pri fn operators(self ^Parser, loosest i32) usize {
+        let beside = self^.height
+        self^.height = 0
+        let expr = self.operators_after(self.prefix(), loosest)
+        self.keep_height(beside)
+        expr
+    }
+
+    pri fn operators_after(self ^Parser, first usize, loosest i32) usize {
+        let left = first
+        let compared = false
+        loop {
+            match self.operator() {
+                Operator::none -> { return left },
+                Operator::found { operator, strength } -> {
+                    if strength < loosest { return left }
+                    self.grow()
+                    self.reject_unclear_line()
+                    if strength == COMPARISON and compared {
+                        self.fail("comparisons do not chain, join them with `and`")
+                    }
+                    compared = strength == COMPARISON
+                    self.advance()
+                    let right = self.operators(strength + 1)
+                    let position = self.position_of(left)
+                    left = self.add(position, ExprKind::binary { operator, left, right })
+                }
+            }
+        }
+    }
+
+    pri fn operator(self ^const Parser) Operator {
+        let text = spelling(self.kind())
+        if self^.context.angle and (text == ">" or text == ">=") { return Operator::none }
+        if self^.context.range and text == ".." { return Operator::none }
+        match text {
+            "||" | "or" -> found(BinaryOperator::logic_or, 1),
+            "~~" | "xor" -> found(BinaryOperator::logic_xor, 2),
+            "&&" | "and" -> found(BinaryOperator::logic_and, 3),
+            "==" -> found(BinaryOperator::equal, COMPARISON),
+            "!=" -> found(BinaryOperator::not_equal, COMPARISON),
+            "<" -> found(BinaryOperator::less, COMPARISON),
+            ">" -> found(BinaryOperator::greater, COMPARISON),
+            "<=" -> found(BinaryOperator::less_equal, COMPARISON),
+            ">=" -> found(BinaryOperator::greater_equal, COMPARISON),
+            ".." -> found(BinaryOperator::join, 5),
+            "OR" -> found(BinaryOperator::bit_or, 6),
+            "XOR" -> found(BinaryOperator::bit_xor, 7),
+            "AND" -> found(BinaryOperator::bit_and, 8),
+            "SHL" -> found(BinaryOperator::shift_left, 9),
+            "SHR" -> found(BinaryOperator::shift_right, 9),
+            "+" -> found(BinaryOperator::add, 10),
+            "-" -> found(BinaryOperator::subtract, 10),
+            "*" -> found(BinaryOperator::multiply, 11),
+            "/" -> found(BinaryOperator::divide, 11),
+            "%" -> found(BinaryOperator::remainder, 11),
+            _ -> Operator::none
+        }
+    }
+
+    pri fn reject_unclear_line(self ^Parser) {
+        if self^.context.enclosed or not self.starts_line() { return }
+        let symbol = spelling(self.kind())
+        match symbol {
+            "-" | "(" | "[" | "<" -> self.fail(
+                "unclear if this continues the line above: if it does, move `" .. symbol ..
+                "` to the end of that line, if not, end that line with `;`"
+            ),
+            _ -> { }
+        }
+    }
+
+    pri fn prefix(self ^Parser) usize {
+        let position = self.position()
+        let operator = match spelling(self.kind()) {
+            "-" -> {
+                let literal = match self.kind_after(1) {
+                    Kind::integer(magnitude) -> ExprKind::integer { negative = true, magnitude = magnitude },
+                    Kind::float(value) -> ExprKind::float(-value),
+                    _ -> { return self.unary(UnaryOperator::negate) }
+                }
+                self.advance()
+                self.advance()
+                return self.postfix(self.add(position, literal))
+            },
+            "!" | "not" -> UnaryOperator::logic_not,
+            "NOT" -> UnaryOperator::bit_not,
+            "&" -> UnaryOperator::address_of,
+            "&&" -> {
+                let operand = self.unary(UnaryOperator::address_of)
+                self^.tree.exprs.<operand>.position.column = position.column + 1
+                let operator = UnaryOperator::address_of
+                return self.add(position, ExprKind::unary { operator, operand })
+            },
+            _ -> { return self.postfix(self.primary()) }
+        }
+        self.unary(operator)
+    }
+
+    pri fn unary(self ^Parser, operator UnaryOperator) usize {
+        let position = self.position()
+        self.advance()
+        let beside = self.enter()
+        let operand = self.prefix()
+        self.leave(beside)
+        self.add(position, ExprKind::unary { operator, operand })
+    }
+
+    pri fn postfix(self ^Parser, first usize) usize {
+        let value = first
+        loop {
+            let kind = match spelling(self.kind()) {
+                "(" -> {
+                    self.reject_unclear_line()
+                    self.advance()
+                    let arguments = self.expressions_until(ENCLOSED, ")")
+                    ExprKind::call { callee = value, arguments = arguments }
+                },
+                "[" -> {
+                    self.reject_unclear_line()
+                    self.advance()
+                    let index = self.expression_in(ENCLOSED)
+                    self.expect("]")
+                    ExprKind::array_index { base = value, index = index }
+                },
+                "." -> {
+                    self.advance()
+                    self.after_dot(value)
+                },
+                "^" -> {
+                    self.advance()
+                    ExprKind::dereference(value)
+                },
+                "as" -> {
+                    self.advance()
+                    let target = self.cast_target()
+                    ExprKind::cast { value, target }
+                },
+                _ -> { return value }
+            }
+            value = self.add(self.position_of(value), kind)
+            self.grow()
+        }
+    }
+
+    pri fn after_dot(self ^Parser, base usize) ExprKind {
+        if self.eat("<") {
+            let index = self.expression_in(ANGLE)
+            self.expect(">")
+            return ExprKind::vector_index { base, index }
+        }
+        let name = self.name("a field, a method, or `<` after `.`")
+        if not self.is("(") { return ExprKind::member { base, name } }
+        self.reject_unclear_line()
+        self.advance()
+        let arguments = self.expressions_until(ENCLOSED, ")")
+        ExprKind::method_call { receiver = base, name = name, arguments = arguments }
+    }
+
+    pri fn primary(self ^Parser) usize {
+        let position = self.position()
+        let literal = match self.kind() {
+            Kind::integer(magnitude) -> ExprKind::integer { negative = false, magnitude = magnitude },
+            Kind::float(value) -> ExprKind::float(value),
+            Kind::character(value) -> ExprKind::character(value),
+            Kind::text(value) -> ExprKind::text(value),
+            Kind::identifier(_) -> { return self.path_or_literal() },
+            _ -> { return self.spelled_primary() }
+        }
+        self.advance()
+        self.add(position, literal)
+    }
+
+    pri fn path_or_literal(self ^Parser) usize {
+        let position = self.position()
+        let path = self.path("a value")
+        if not self.is("{") or not self.takes_fields(path) {
+            return self.add(position, ExprKind::path(path))
+        }
+        self.advance()
+        let is_record = match self.kind() {
+            Kind::identifier(_) -> spelling(self.kind_after(1)) == "=",
+            _ -> false
+        }
+        if not is_record {
+            let values = self.expressions_until(ENCLOSED, "}")
+            return self.add(position, ExprKind::positional { path, values })
+        }
+        let outer = self^.context
+        self^.context = ENCLOSED
+        let fields FieldValue<> = <>
+        while not self.is("}") {
+            let name = self.name("a field name")
+            self.expect("=")
+            fields.push(FieldValue { name = name, value = self.expression() })
+            if not self.eat(",") { break }
+        }
+        self.end_list("}")
+        self^.context = outer
+        self.add(position, ExprKind::record { path, fields })
+    }
+
+    pri fn takes_fields(self ^const Parser, path Path) bool {
+        if self^.context.header { return false }
+        if path.segments.len() == 1 and holds(self^.locals, path.segments.<0>.text) {
+            return false
+        }
+        self^.types.takes_fields(path.segments)
+    }
+
+    pri fn spelled_primary(self ^Parser) usize {
+        let position = self.position()
+        let word = spelling(self.kind())
+        let kind = match word {
+            "self" -> { return self.path_or_literal() },
+            "true" | "false" -> {
+                self.advance()
+                ExprKind::boolean(word == "true")
+            },
+            "(" -> {
+                self.advance()
+                let inner = self.expression_in(ENCLOSED)
+                self.expect(")")
+                return inner
+            },
+            "[" -> {
+                self.advance()
+                ExprKind::array(self.expressions_until(ENCLOSED, "]"))
+            },
+            "<" -> {
+                self.advance()
+                ExprKind::vector(self.expressions_until(ANGLE, ">"))
+            },
+            "{" -> ExprKind::block(self.block()),
+            "wrap" | "checked" -> {
+                self.advance()
+                let mode = if word == "wrap" {
+                    OverflowMode::wrapping
+                } else {
+                    OverflowMode::checking
+                }
+                ExprKind::mode { mode = mode, block = self.block() }
+            },
+            "if" -> { return self.if_expression() },
+            "match" -> self.match_expression(),
+            "return" | "break" | "continue" -> {
+                self.fail("`" .. word .. "` must be inside a block: `{ " .. word .. " }`")
+                return self.missing()
+            },
+            _ -> {
+                self.fail_expected("a value")
+                return self.missing()
+            }
+        }
+        self.add(position, kind)
+    }
+
+    pri fn if_expression(self ^Parser) usize {
+        let position = self.position()
+        self.advance()
+        let condition = self.expression_in(HEADER)
+        let then = self.block()
+        match self.kind() {
+            Kind::identifier(word) -> if word == "elif" {
+                self.fail("Astry has no `elif`, write `else if`")
+            },
+            _ -> { }
+        }
+        let otherwise = if not self.eat("else") {
+            Maybe::none
+        } else if self.is("if") {
+            let beside = self.enter()
+            let next = self.if_expression()
+            self.leave(beside)
+            Maybe::some(next)
+        } else {
+            let block = self.block()
+            Maybe::some(self.add(block.position, ExprKind::block(block)))
+        }
+        self.add(position, ExprKind::condition { condition, then, otherwise })
+    }
+
+    pri fn match_expression(self ^Parser) ExprKind {
+        self.advance()
+        let value = self.expression_in(HEADER)
+        self.expect("{")
+        let outer = self^.context
+        self^.context = ENCLOSED
+        let arms Arm<> = <>
+        while not self.is("}") {
+            arms.push(self.arm())
+            if not self.eat(",") { break }
+        }
+        self.end_list("}")
+        self^.context = outer
+        ExprKind::choice { value, arms }
+    }
+
+    pri fn arm(self ^Parser) Arm {
+        let patterns = <self.pattern()>
+        while self.eat("|") { patterns.push(self.pattern()) }
+        self.expect("->")
+
+        let outer = self^.locals.len()
+        for pattern in patterns {
+            let names = match pattern.kind {
+                PatternKind::variant { _, fields } -> bound_names(fields),
+                _ -> <>
+            }
+            for name in names {
+                if name.text != "_" and patterns.len() > 1 {
+                    let message = "patterns joined with `|` cannot give names, use `_`"
+                    self.fail_at(name.position, message)
+                }
+                self^.locals.push(name.text)
+            }
+        }
+        let value = self.expression()
+        self.drop_locals(outer)
+        Arm { patterns, value }
+    }
+
+    pri fn pattern(self ^Parser) Pattern {
+        let position = self.position()
+        let word = spelling(self.kind())
+        let kind = match self.kind() {
+            Kind::character(value) -> PatternKind::character(value),
+            Kind::text(value) -> PatternKind::text(value),
+            Kind::integer(magnitude) -> PatternKind::integer { negative = false, magnitude = magnitude },
+            Kind::identifier(_) -> { return self.variant_pattern() },
+            _ -> match word {
+                "_" -> PatternKind::wildcard,
+                "true" | "false" -> PatternKind::boolean(word == "true"),
+                "self" -> { return self.variant_pattern() },
+                "-" -> {
+                    self.advance()
+                    match self.kind() {
+                        Kind::integer(magnitude) ->
+                            PatternKind::integer { negative = true, magnitude = magnitude },
+                        _ -> {
+                            self.fail_expected("a whole number")
+                            PatternKind::wildcard
+                        }
+                    }
+                },
+                _ -> {
+                    self.fail_expected("a pattern")
+                    PatternKind::wildcard
+                }
+            }
+        }
+        self.advance()
+        Pattern { position, kind }
+    }
+
+    pri fn variant_pattern(self ^Parser) Pattern {
+        let position = self.position()
+        let path = self.path("a pattern")
+        if path.segments.len() == 1 {
+            self.fail_at(
+                position,
+                "a pattern names a variant with its type, such as `Type::" .. path.text() ..
+                "`, and `_` matches anything"
+            )
+        }
+        let fields = if self.eat("(") {
+            PatternFields::tuple(self.pattern_names(")"))
+        } else if self.eat("{") {
+            PatternFields::record(self.pattern_names("}"))
+        } else {
+            PatternFields::none
+        }
+        Pattern { position = position, kind = PatternKind::variant { path, fields } }
+    }
+
+    pri fn pattern_names(self ^Parser, close str) Name<> {
+        let names Name<> = <>
+        while not self.is(close) {
+            let what = "a name, because Astry 0 has no patterns inside patterns"
+            names.push(self.name_or_underscore(what))
+            if not self.eat(",") { break }
+        }
+        self.end_list(close)
+        names
+    }
+
+    fn block(self ^Parser) Block {
+        let position = self.position()
+        self.expect("{")
+        let locals = self^.locals.len()
+        let beside = self.enter()
+        let context = self^.context
+        self^.context = PLAIN
+
+        let statements Statement<> = <>
+        let value = Maybe::none
+        while not self.is("}") and not self^.failed {
+            let start = self.position()
+            let ending = self.ending()
+            if ending.found {
+                statements.push(Statement { position = start, kind = ending.kind })
+                break
+            }
+            let kind = match spelling(self.kind()) {
+                "let" | "const" -> StatementKind::binding(self.binding()),
+                "loop" -> {
+                    self.advance()
+                    let label = self.label()
+                    StatementKind::endless { label = label, body = self.block() }
+                },
+                "while" -> {
+                    self.advance()
+                    let condition = self.expression_in(HEADER)
+                    StatementKind::repeat { condition = condition, body = self.block() }
+                },
+                "for" -> self.for_statement(),
+                "_" -> {
+                    self.advance()
+                    self.expect("=")
+                    StatementKind::discard(self.expression())
+                },
+                _ -> {
+                    let expr = self.statement_expression()
+                    if self.is("}") {
+                        value = Maybe::some(expr)
+                        break
+                    }
+                    StatementKind::expr(expr)
+                }
+            }
+            _ = self.eat(";")
+            statements.push(Statement { position = start, kind = kind })
+        }
+
+        self^.context = context
+        self.leave(beside)
+        self.drop_locals(locals)
+        let end = self.position()
+        self.expect("}")
+        Block { position, end, statements, value }
+    }
+
+    pri fn ending(self ^Parser) Ending {
+        let word = spelling(self.kind())
+        let kind = match word {
+            "return" -> {
+                self.advance()
+                let is_empty = self.is("}") or self.is(";")
+                StatementKind::leave(if is_empty {
+                    Maybe::none
+                } else {
+                    Maybe::some(self.expression())
+                })
+            },
+            "break" -> {
+                self.advance()
+                StatementKind::stop(self.label())
+            },
+            "continue" -> {
+                self.advance()
+                StatementKind::next(self.label())
+            },
+            _ -> { return Ending { found = false, kind = StatementKind::leave(Maybe::none) } }
+        }
+        if self.is(";") { self.fail("`" .. word .. "` takes no `;`") }
+        if not self.is("}") {
+            self.fail("this is never reached, `" .. word .. "` ends the block")
+        }
+        Ending { found = true, kind = kind }
+    }
+
+    pri fn label(self ^Parser) MaybeName {
+        let position = self.position()
+        match self.kind() {
+            Kind::label(text) -> {
+                self.advance()
+                MaybeName::some(Name { text, position })
+            },
+            _ -> MaybeName::none
+        }
+    }
+
+    pri fn for_statement(self ^Parser) StatementKind {
+        self.advance()
+        let variable = self.name_or_underscore("a name for the loop variable")
+        self.expect("in")
+        let start = self.expression_in(FOR_HEADER)
+        let inclusive = self.is("..=")
+        let end = if inclusive or self.is("..") {
+            self.advance()
+            Maybe::some(self.expression_in(FOR_HEADER))
+        } else {
+            Maybe::none
+        }
+
+        self^.locals.push(variable.text)
+        let body = self.block()
+        self^.locals.pop()
+        match end {
+            Maybe::some(end) -> StatementKind::range { variable, start, end, inclusive, body },
+            Maybe::none -> StatementKind::each { variable = variable, items = start, body = body }
+        }
+    }
+
+    fn binding(self ^Parser) Binding {
+        let mutable = self.is("let")
+        self.advance()
+        if self.is("{") { self.fail("Astry 0 has no grouped declarations, write one per name") }
+        let name = self.name("a name")
+        if self.is(",") { self.fail("Astry 0 declares one name at a time") }
+        let has_type = self.begins_type()
+        let ty = if has_type { Maybe::some(self.ty()) } else { Maybe::none }
+        let has_value = self.eat("=")
+        let value = if has_value { Maybe::some(self.expression()) } else { Maybe::none }
+
+        if not has_value and not mutable {
+            self.fail_expected("`=`, because a `const` needs a value")
+        }
+        if not has_value and not has_type { self.fail_expected("a type or `=`") }
+        self^.locals.push(name.text)
+        Binding { mutable, name, ty, value }
+    }
+
+    fn begins_type(self ^const Parser) bool {
+        match self.kind() {
+            Kind::identifier(_) -> true,
+            _ -> self.is("^") or self.is("self")
+        }
+    }
+
+    fn ty(self ^Parser) usize {
+        if self.is("^") { return self.pointer(false) }
+        let beside = self^.height
+        self^.height = 0
+        let ty = self.named_type()
+        loop {
+            let position = self^.tree.types.<ty>.position
+            let kind = if self.eat("[") {
+                let found = self.size(ENCLOSED, "]")
+                TypeKind::array { element = ty, size = found.size, fill = found.fill }
+            } else if self.eat("<") {
+                let found = self.size(ANGLE, ">")
+                TypeKind::vector { element = ty, size = found.size, fill = found.fill }
+            } else {
+                break
+            }
+            ty = self.add_type(position, kind)
+            self.grow()
+        }
+        self.keep_height(beside)
+        ty
+    }
+
+    pri fn cast_target(self ^Parser) usize {
+        if self.is("^") { return self.pointer(true) }
+        let ty = self.named_type()
+        if self.is("<") and spelling(self.kind_after(1)) == ">" {
+            self.fail("`as` cannot convert to a vector")
+        }
+        ty
+    }
+
+    pri fn pointer(self ^Parser, in_cast bool) usize {
+        let position = self.position()
+        self.advance()
+        let read_only = self.eat("const")
+        let beside = self.enter()
+        let target = if in_cast { self.cast_target() } else { self.ty() }
+        self.leave(beside)
+        self.add_type(position, TypeKind::pointer { read_only, target })
+    }
+
+    pri fn named_type(self ^Parser) usize {
+        let path = self.path("a type")
+        self.add_type(path.position(), TypeKind::named(path))
+    }
+
+    pri fn size(self ^Parser, context Context, close str) Size {
+        if self.eat(close) { return Size { Maybe::none, Maybe::none } }
+        let size = self.expression_in(context)
+        let fill = if self.eat(",") {
+            Maybe::some(self.expression_in(context))
+        } else {
+            Maybe::none
+        }
+        self.expect(close)
+        Size { size = Maybe::some(size), fill = fill }
+    }
+
+    fn skip_item(self ^Parser, start usize) {
+        let depth usize = 0
+        self^.at = start
+        self^.locals = <>
+        while not self.is_end() {
+            if self^.at >= self^.failed_at and self^.at > start and depth == 0 {
+                match spelling(self.kind()) {
+                    "mod" | "use" | "fn" | "struct" | "enum" | "apply" | "ext" | "pub" | "pri" |
+                    "let" | "const" -> { return },
+                    "!" -> if spelling(self^.tokens.<self^.at + 1>.kind) == "[" { return },
+                    _ -> { }
+                }
+            }
+            match spelling(self.kind()) {
+                "{" -> { depth += 1 },
+                "}" -> if depth > 0 { depth -= 1 },
+                _ -> { }
+            }
+            self.advance()
+        }
+    }
+}
+
+fn found(operator BinaryOperator, strength i32) Operator {
+    Operator::found { operator, strength }
+}

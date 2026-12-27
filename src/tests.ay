@@ -1,0 +1,273 @@
+use build { bytes_of }
+use check/analyze { Analysis, analyze }
+use common/diagnostics { FileProblem, line_of }
+use common/text { character_end, joined, part, starts_with }
+use output/generate { generate }
+use output/writer { Profile }
+use syntax/load { Files, Source, SourceFile, load_from, read_source }
+
+const MATH = "pub ext fn sqrt(x f64) f64"
+const MOST_SHOWN usize = 5
+
+struct Case {
+    title str,
+    files SourceFile<>,
+    answer str
+}
+
+struct Report {
+    lines str<>,
+    wrong usize
+}
+
+fn expect(ok bool) require { ok } { }
+
+fn text_of(file str) str {
+    match read_source(file) {
+        Source::text(text) -> text,
+        Source::failed(why) -> {
+            print("{}: {}, run the tests from the folder of the project\n", file, why)
+            expect(false)
+            ""
+        }
+    }
+}
+
+fn lines_of(text str) str<> {
+    let lines str<> = <>
+    let start usize = 0
+    for i in 0..text.len() {
+        if text.<i> == '\n' as u8 {
+            lines.push(part(text, start, i))
+            start = i + 1
+        }
+    }
+    if start < text.len() { lines.push(part(text, start, text.len())) }
+    lines
+}
+
+fn program(source str) SourceFile<> { <SourceFile { "main.ay", source }> }
+
+fn answer_to(files SourceFile<>) str {
+    let loaded = load_from(Files::memory(files), "main.ay")
+    if loaded.problems.len() > 0 { return shown(loaded.problems) }
+    match analyze(loaded.units, true) {
+        Analysis::failed(problems) -> if problems.len() == 0 {
+            "failed without an error"
+        } else {
+            shown(problems)
+        },
+        Analysis::fine { program, declarations } -> {
+            expect(generate(program, declarations, Profile { true, true, false }).len() > 0)
+            "accepted"
+        }
+    }
+}
+
+fn shown(problems FileProblem<>) str {
+    let lines str<> = <>
+    for problem in problems { lines.push(line_of(problem)) }
+    joined(lines, "\n")
+}
+
+apply Report {
+    fn new() Report { Report { <>, 0 } }
+
+    fn check(self ^Report, case Case) {
+        let found = answer_to(case.files)
+        self^.lines.push(found .. "\n")
+        if found == case.answer { return }
+        self^.wrong += 1
+        if self^.wrong > MOST_SHOWN { return }
+        print("--- {}\n", case.title)
+        for file in case.files { print("{}:\n{}\n", file.path, file.source) }
+        print("expected:\n{}\nfound:\n{}\n", case.answer, found)
+    }
+
+    fn finish(self ^const Report, file str) {
+        if self^.wrong == 0 { return }
+        print("{} answers differ from {}\n", self^.wrong, file)
+        let new_file = "target/" .. part(file, "tests/".len(), file.len())
+        if write_file(new_file, bytes_of(self^.lines)) {
+            print("if the new answers are right, replace it with {}\n", new_file)
+        }
+        expect(false)
+    }
+}
+
+![test]
+fn programs_get_the_saved_answers() {
+    let file = "tests/programs.txt"
+    let lines = lines_of(text_of(file))
+    let report = Report::new()
+    let at usize = 0
+    while at < lines.len() {
+        let title = file .. ":" .. (at + 1).to_str()
+        report.lines.push("===\n")
+        at += 1
+        let files SourceFile<> = <>
+        while lines.<at> != "--- answer" {
+            let path = part(lines.<at>, "--- ".len(), lines.<at>.len())
+            let source = section(lines, at + 1)
+            report.lines.push(lines.<at> .. "\n" .. joined(source, "\n") .. "\n")
+            files.push(SourceFile { path, joined(source, "\n") })
+            at += 1 + source.len()
+        }
+        report.lines.push("--- answer\n")
+        let answer = section(lines, at + 1)
+        at += 1 + answer.len()
+        report.check(Case { title = title, files = files, answer = joined(answer, "\n") })
+    }
+    report.finish(file)
+}
+
+fn section(lines str<>, start usize) str<> {
+    let found str<> = <>
+    let at = start
+    while at < lines.len() and not starts_with(lines.<at>, "===") and
+        not starts_with(lines.<at>, "--- ") {
+        found.push(lines.<at>)
+        at += 1
+    }
+    found
+}
+
+![test]
+fn damaged_programs_get_the_saved_answers() {
+    let file = "tests/damaged.txt"
+    let sample = text_of("tests/sample.ay")
+    let shading = text_of("tests/shading.ay")
+    expect(answer_to(program(sample)) == "accepted")
+    let answers = lines_of(text_of(file))
+    let report = Report::new()
+    let at usize = 0
+    for seed in 1..=4 {
+        let pieces = pieces_of(if seed == 4 { shading } else { sample })
+        let random = seed as u64
+        for number in 1..=1000 {
+            let title = "=== " .. seed.to_str() .. " " .. number.to_str()
+            let answer str<> = <>
+            if at < answers.len() and answers.<at> == title {
+                answer = section(answers, at + 1)
+                at += 1 + answer.len()
+            }
+            let files = program(damaged(pieces, &random))
+            files.push(SourceFile { "math.ay", MATH })
+            report.lines.push(title .. "\n")
+            report.check(Case { title = title, files = files, answer = joined(answer, "\n") })
+        }
+    }
+    report.finish(file)
+}
+
+fn below(random ^u64, limit usize) usize {
+    random^ = random^ XOR random^ SHL 13
+    random^ = random^ XOR random^ SHR 7
+    random^ = random^ XOR random^ SHL 17
+    let picked = random^ % limit as u64
+    picked as usize
+}
+
+fn pieces_of(source str) str<> {
+    let pieces str<> = <>
+    let at usize = 0
+    while at < source.len() {
+        let end = at
+        while end < source.len() and is_word(source.<end>) { end += 1 }
+        if end == at { end = character_end(source, at) }
+        pieces.push(part(source, at, end))
+        at = end
+    }
+    pieces
+}
+
+fn is_word(c u8) bool {
+    c >= 'a' as u8 and c <= 'z' as u8 or c >= 'A' as u8 and c <= 'Z' as u8 or
+    c >= '0' as u8 and c <= '9' as u8 or c == '_' as u8
+}
+
+fn damaged(original str<>, random ^u64) str {
+    let pieces = original.copy()
+    for _ in 0..=below(random, 3) {
+        let at = below(random, pieces.len())
+        let other = below(random, pieces.len())
+        let first = pieces.<at>
+        match below(random, 4) {
+            0 -> { pieces = replaced(pieces, at, <>) },
+            1 -> {
+                pieces.<at> = pieces.<other>
+                pieces.<other> = first
+            },
+            2 -> { pieces.<at> = pieces.<other> },
+            _ -> { pieces = replaced(pieces, at, <pieces.<other>, first>) }
+        }
+    }
+    str::from(bytes_of(pieces))
+}
+
+fn replaced(pieces str<>, at usize, new str<>) str<> {
+    let all str<> = <>
+    for i in 0..pieces.len() {
+        if i != at { all.push(pieces.<i>) } else { for piece in new { all.push(piece) } }
+    }
+    all
+}
+
+fn repeated(text str, count usize) str {
+    let all str<> = <>
+    for _ in 0..count { all.push(text) }
+    str::from(bytes_of(all))
+}
+
+fn stops_with(source str, column usize, message str) {
+    let lines = lines_of(answer_to(program(source)))
+    let line = lines_of(source).len() - 1
+    let start = "E [main.ay][" .. if line == 0 { "1" } else { line.to_str() } .. "]["
+    let wanted = start .. column.to_str() .. "] " .. message
+    if lines.<0> != wanted { print("expected:\n{}\nfound:\n{}\n", wanted, lines.<0>) }
+    expect(lines.<0> == wanted)
+}
+
+fn body(code str) str { "fn main() { let x = 1 " .. code .. " }" }
+
+![test]
+fn code_that_is_nested_too_deeply() {
+    let message = "this is nested too deeply"
+    let many usize = 20000
+    stops_with(body(repeated(" -", many) .. " x"), 224, message)
+    stops_with(body(repeated("&", many * 2) .. "x"), 223, message)
+    stops_with(body(repeated("(", many) .. "x" .. repeated(")", many)), 122, message)
+    stops_with(body(repeated("[", many) .. "x" .. repeated("]", many)), 122, message)
+    stops_with(body(repeated("{", many) .. "x" .. repeated("}", many)), 73, message)
+    stops_with(body(repeated("f(", many) .. "x" .. repeated(")", many)), 221, message)
+    stops_with(body(repeated(" if a { } else", many) .. " if a { }"), 1399, message)
+}
+
+![test]
+fn code_that_is_too_long() {
+    let message = "this is too long, split it with `let`"
+    let main = "\nfn main() { }\n"
+    stops_with(body("_ =" .. repeated(" 1 +", 20000) .. " 1"), 829, message)
+    stops_with("fn g(a i32" .. repeated("<>", 100000) .. ") { }" .. main, 413, message)
+    stops_with("fn g(a i32" .. repeated("[1]", 100000) .. ") { }" .. main, 611, message)
+    let sums = repeated("(", 90) .. "n" .. repeated(repeated(" + n", 99) .. ")", 90)
+    stops_with("fn f(n i32) { _ = " .. sums .. " }" .. main, 905, message)
+}
+
+![test]
+fn declarations_that_depend_on_too_many_others() {
+    let constants str<> = <>
+    let structs str<> = <>
+    for i in 0..5000 {
+        let next = (i + 1).to_str()
+        constants.push("const C" .. i.to_str() .. " = C" .. next .. " ")
+        structs.push("struct S" .. i.to_str() .. " { a S" .. next .. " } ")
+    }
+    constants.push("const C5000 = 1\nfn main() { }\n")
+    structs.push("struct S5000 { a i32 }\nfn main() { }\n")
+    stops_with(
+        str::from(bytes_of(constants)), 1258,
+        "too many declarations depend on each other here"
+    )
+    stops_with(str::from(bytes_of(structs)), 2083, "types are nested too deeply here")
+}

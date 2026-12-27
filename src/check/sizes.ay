@@ -1,0 +1,164 @@
+use check/checker { Checker }
+use check/types { BOOL, CHAR, STR, Type, bits }
+use common/diagnostics { Position }
+use common/map { Maybe }
+use syntax/ast { ItemKind }
+
+const MAX_SIZE u64 = 1 SHL 20
+const MAX_NESTED_TYPES usize = 100
+
+struct Sizes {
+    known bool<>,
+    sizes u64<>,
+    open usize<>
+}
+
+pub fn check_sizes(c ^Checker) bool {
+    let sizes = Sizes { <>, <>, <> }
+    for _ in 0..c^.declarations.items.len() {
+        sizes.known.push(false)
+        sizes.sizes.push(0)
+    }
+    for at in 0..c^.declarations.items.len() {
+        sizes.open = <>
+        if not measure(c, at, &sizes) { return false }
+    }
+
+    let is_fine = true
+    for i in 0..c^.names.declared.keys.len() {
+        let place = c^.names.declared.keys.<i>
+        let ty = c^.locals.<c^.names.declared.values.<i>>
+        if not has_size(c, place.unit, place.position, ty, &sizes) { is_fine = false }
+    }
+    for at in 0..c^.globals.len() {
+        match c^.declarations.kind(at) {
+            ItemKind::binding(binding) -> {
+                let unit = c^.declarations.unit_of(at)
+                let ty = c^.globals.<at>.ty
+                if not has_size(c, unit, binding.name.position, ty, &sizes) { is_fine = false }
+            },
+            _ -> { }
+        }
+    }
+    for function in 0..c^.signatures.len() {
+        let unit = c^.declarations.unit_of(c^.declarations.functions.<function>.item)
+        let position = c^.declarations.signature(function).name.position
+        let ty = c^.signatures.<function>.result
+        if not has_size(c, unit, position, ty, &sizes) { is_fine = false }
+    }
+    for at in 0..c^.declarations.items.len() {
+        let unit = c^.declarations.unit_of(at)
+        let end = if at + 1 < c^.first_parts.len() {
+            c^.first_parts.<at + 1>
+        } else {
+            c^.parts.len()
+        }
+        for part in c^.first_parts.<at>..end {
+            for field in c^.parts.<part>.fields {
+                if not has_size(c, unit, field.position, field.ty, &sizes) { is_fine = false }
+            }
+        }
+    }
+    is_fine
+}
+
+fn measure(c ^Checker, at usize, sizes ^Sizes) bool {
+    if sizes^.known.<at> { return true }
+    let count usize = match c^.declarations.kind(at) {
+        ItemKind::structure { _, _ } -> 1,
+        ItemKind::enumeration { _, variants } -> variants.len(),
+        _ -> { return true }
+    }
+    let unit = c^.declarations.unit_of(at)
+    let position = c^.declarations.item(at).position
+    if sizes^.open.len() == MAX_NESTED_TYPES {
+        _ = c.fail_in(unit, position, "types are nested too deeply here")
+        return false
+    }
+
+    sizes^.open.push(at)
+    let largest u64 = 0
+    let first = c^.first_parts.<at>
+    for part in first..first + count {
+        let size u64 = 0
+        for field in c^.parts.<part>.fields {
+            let ty = innermost(c, field.ty)
+            let inner = match c^.types.kinds.<ty> {
+                Type::structure(item) -> Maybe::some(item),
+                Type::enumeration(item) -> Maybe::some(item),
+                _ -> Maybe::none
+            }
+            match inner {
+                Maybe::some(item) -> {
+                    for open in sizes^.open {
+                        if open == item {
+                            let message = "`" .. c.type_name(ty) ..
+                                "` would contain itself without end, hold it in a vector"
+                            _ = c.fail_in(unit, field.position, message)
+                            return false
+                        }
+                    }
+                    if not measure(c, item, sizes) { return false }
+                },
+                Maybe::none -> { }
+            }
+            if not has_size(c, unit, field.position, field.ty, sizes) { return false }
+            size += (size_of(c, field.ty, sizes) + 7) / 8 * 8
+        }
+        if size > largest { largest = size }
+    }
+    sizes^.open.pop()
+    if largest + 8 > MAX_SIZE { return too_large(c, unit, position) }
+    sizes^.known.<at> = true
+    sizes^.sizes.<at> = largest + 8
+    true
+}
+
+fn innermost(c ^Checker, ty usize) usize {
+    match c^.types.kinds.<ty> {
+        Type::array { element, _ } -> innermost(c, element),
+        _ -> ty
+    }
+}
+
+fn has_size(
+    c ^Checker, unit usize, position Position, ty usize, sizes ^const Sizes
+) bool {
+    if size_of(c, ty, sizes) <= MAX_SIZE { return true }
+    too_large(c, unit, position)
+}
+
+fn size_of(c ^const Checker, ty usize, sizes ^const Sizes) u64 {
+    let too_much = MAX_SIZE + 1
+    match c^.types.kinds.<ty> {
+        Type::builtin -> if ty == STR {
+            16
+        } else if ty == CHAR {
+            4
+        } else if ty == BOOL {
+            1
+        } else {
+            (bits(ty) / 8) as u64
+        },
+        Type::structure(item) -> sizes^.sizes.<item>,
+        Type::enumeration(item) -> sizes^.sizes.<item>,
+        Type::pointer { _, target } ->
+            if size_of(c, target, sizes) > MAX_SIZE { too_much } else { 8 },
+        Type::vector(element) ->
+            if size_of(c, element, sizes) > MAX_SIZE { too_much } else { 24 },
+        Type::array { element, length } -> {
+            let size = size_of(c, element, sizes)
+            if size > MAX_SIZE or size > 0 and length > MAX_SIZE / size {
+                too_much
+            } else {
+                size * length
+            }
+        },
+        _ -> 0
+    }
+}
+
+fn too_large(c ^Checker, unit usize, position Position) bool {
+    _ = c.fail_in(unit, position, "this is larger than 1 MiB, hold it in a vector")
+    false
+}

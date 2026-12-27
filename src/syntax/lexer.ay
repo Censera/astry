@@ -1,0 +1,465 @@
+use common/diagnostics { Position, Problem }
+
+ext fn atof(text ^const u8) f64
+
+const LONGEST_FLOAT usize = 1000
+
+const SYMBOLS str[37] = [
+    "..=", "..", "::", "->", "&&", "||", "|", "~~", "+=", "-=", "*=", "/=", "%=",
+    "==", "!=", "<=", ">=", "(", ")", "[", "]", "{", "}", ",", ";", ".", "^",
+    "&", "!", "+", "-", "*", "/", "%", "=", "<", ">"
+]
+
+pub enum Kind {
+    identifier(str),
+    label(str),
+    integer(u64),
+    float(f64),
+    character(char),
+    text(str),
+    keyword(str),
+    symbol(str),
+    end,
+    bad
+}
+
+pub struct Token {
+    position Position,
+    kind Kind
+}
+
+pub struct Output {
+    tokens Token<>,
+    problems Problem<>
+}
+
+struct Scanner {
+    source str,
+    at usize,
+    position Position,
+    problems Problem<>
+}
+
+enum Escape {
+    character(char),
+    failed(Problem)
+}
+
+pub fn lex(source str) Output {
+    let s = Scanner {
+        source = source, at = 0, position = Position { 1, 1 }, problems = <>
+    }
+    let tokens Token<> = <>
+    loop {
+        s.skip_blank()
+        let position = s.position
+        let kind = s.next_kind()
+        match kind {
+            Kind::bad -> { continue },
+            _ -> { }
+        }
+        tokens.push(Token { position, kind })
+        match kind {
+            Kind::end -> { break },
+            _ -> { }
+        }
+    }
+    Output { tokens = tokens, problems = s.problems }
+}
+
+apply Scanner {
+    fn byte(self ^const Scanner, ahead usize) u8 {
+        if self^.at + ahead < self^.source.len() { self^.source.<self^.at + ahead> } else { 0 }
+    }
+
+    fn is_done(self ^const Scanner) bool {
+        self^.at >= self^.source.len()
+    }
+
+    fn width(self ^const Scanner) usize {
+        let first = self.byte(0)
+        if first < 0x80 { 1 } else if first < 0xE0 { 2 } else if first < 0xF0 { 3 } else { 4 }
+    }
+
+    fn peek(self ^const Scanner) char {
+        let width = self.width()
+        let first = self.byte(0) as i32
+        if width == 1 { return first as char }
+        let value = first AND (0x7F SHR width)
+        for i in 1..width {
+            value = value SHL 6 OR (self.byte(i) AND 0x3F) as i32
+        }
+        value as char
+    }
+
+    fn advance(self ^Scanner) {
+        if self.is_done() { return }
+        if self.byte(0) == 10 {
+            self^.position.line += 1
+            self^.position.column = 1
+        } else {
+            self^.position.column += 1
+        }
+        self^.at += self.width()
+    }
+
+    fn starts_with(self ^const Scanner, text str) bool {
+        if self^.at + text.len() > self^.source.len() { return false }
+        for i in 0..text.len() {
+            if self.byte(i) != text.<i> { return false }
+        }
+        true
+    }
+
+    fn text_from(self ^const Scanner, start usize) str {
+        let bytes u8<> = <>
+        for i in start..self^.at { bytes.push(self^.source.<i>) }
+        str::from(bytes)
+    }
+
+    fn skip_blank(self ^Scanner) {
+        loop {
+            while not self.is_done() and is_space(self.peek()) { self.advance() }
+            if not self.starts_with("//") { return }
+            while not self.is_done() and self.byte(0) != 10 { self.advance() }
+        }
+    }
+
+    fn skip_word(self ^Scanner) {
+        while is_word_part(self.byte(0)) { self.advance() }
+    }
+
+    fn skip_digits(self ^Scanner) {
+        while is_digit(self.byte(0)) or self.byte(0) == '_' as u8 { self.advance() }
+    }
+
+    fn fail(self ^Scanner, position Position, message str) Kind {
+        self^.problems.push(Problem { position, message })
+        Kind::bad
+    }
+
+    fn next_kind(self ^Scanner) Kind {
+        if self.is_done() { return Kind::end }
+        let next = self.byte(0)
+        if is_digit(next) {
+            self.number()
+        } else if is_word_part(next) {
+            self.word()
+        } else if next == '"' as u8 {
+            self.string()
+        } else if next == '\'' as u8 {
+            self.character_or_label()
+        } else {
+            self.symbol()
+        }
+    }
+
+    fn word(self ^Scanner) Kind {
+        let position = self^.position
+        let start = self^.at
+        self.skip_word()
+        let word = self.text_from(start)
+
+        if self.byte(0) == '=' as u8 {
+            match word {
+                "AND" | "OR" | "XOR" | "SHL" | "SHR" -> {
+                    self.advance()
+                    return Kind::symbol(word .. "=")
+                },
+                _ -> { }
+            }
+        }
+        match word {
+            "comptime" | "typeof" | "model" | "construct" | "saturate" | "unchecked" |
+            "hid" | "None" -> self.fail(position, "`" .. word .. "` is not part of Astry 0"),
+
+            _ -> if is_keyword(word) { Kind::keyword(word) } else { Kind::identifier(word) }
+        }
+    }
+
+    fn number(self ^Scanner) Kind {
+        let position = self^.position
+        let start = self^.at
+        let base u64 = 10
+        let is_float = false
+
+        if self.starts_with("0x") {
+            base = 16
+            self.advance()
+            self.advance()
+            start = self^.at
+            while is_hex_digit(self.byte(0)) or self.byte(0) == '_' as u8 { self.advance() }
+        } else {
+            self.skip_digits()
+            if self.byte(0) == '.' as u8 and is_digit(self.byte(1)) {
+                is_float = true
+                self.advance()
+                self.skip_digits()
+            }
+            let mark = self.exponent_mark()
+            if mark > 0 {
+                is_float = true
+                for _ in 0..mark { self.advance() }
+                self.skip_digits()
+            }
+        }
+
+        let digits = self.text_from(start).bytes()
+        let suffix_start = self^.at
+        self.skip_word()
+        if self^.at > suffix_start {
+            let suffix = self.text_from(suffix_start)
+            let message = "`" .. suffix .. "` cannot follow a number: Astry 0 has no suffixes"
+            return self.fail(position, message)
+        }
+        if digits.len() == 0 {
+            return self.fail(position, "digits are missing after `0x`")
+        }
+        if not has_good_separators(digits) {
+            return self.fail(position, "`_` in a number must stand between two digits")
+        }
+
+        if is_float {
+            if digits.len() > LONGEST_FLOAT {
+                return self.fail(position, "this number has too many digits")
+            }
+            let value = float(digits)
+            if value > 1.7976931348623157e308 {
+                return self.fail(position, "this number does not fit in `f64`")
+            }
+            return Kind::float(value)
+        }
+        let value u64 = 0
+        for written in digits {
+            if written == '_' as u8 { continue }
+            let digit = digit_value(written)
+            if value > (u64::max - digit) / base {
+                return self.fail(position, "this number does not fit in any integer type")
+            }
+            value = value * base + digit
+        }
+        Kind::integer(value)
+    }
+
+    fn exponent_mark(self ^const Scanner) usize {
+        if self.byte(0) != 'e' as u8 and self.byte(0) != 'E' as u8 { return 0 }
+        if is_digit(self.byte(1)) { return 1 }
+        let has_sign = self.byte(1) == '+' as u8 or self.byte(1) == '-' as u8
+        if has_sign and is_digit(self.byte(2)) { 2 } else { 0 }
+    }
+
+    fn string(self ^Scanner) Kind {
+        let position = self^.position
+        self.advance()
+
+        let bytes u8<> = <>
+        let bad Problem<> = <>
+        loop {
+            if self.is_done() or self.byte(0) == 10 {
+                return self.fail(position, "this text has no closing `\"`")
+            }
+            if self.byte(0) == '"' as u8 {
+                self.advance()
+                break
+            }
+            if self.byte(0) == '\\' as u8 {
+                match self.escape() {
+                    Escape::character(c) -> bytes.push(c as u8),
+                    Escape::failed(problem) -> bad.push(problem)
+                }
+            } else {
+                for i in 0..self.width() { bytes.push(self.byte(i)) }
+                self.advance()
+            }
+        }
+        if bad.len() > 0 {
+            self^.problems.push(bad.<0>)
+            return Kind::bad
+        }
+        Kind::text(str::from(bytes))
+    }
+
+    fn escape(self ^Scanner) Escape {
+        let problem = Problem { position = self^.position, message = "" }
+        self.advance()
+        if self.is_done() or self.byte(0) == 10 {
+            problem.message = "nothing follows this `\\`"
+            return Escape::failed(problem)
+        }
+        let start = self^.at
+        let c = self.peek()
+        self.advance()
+        match c {
+            'n' -> Escape::character('\n'),
+            'r' -> Escape::character('\r'),
+            't' -> Escape::character('\t'),
+            '0' -> Escape::character('\0'),
+            '\\' | '"' | '\'' -> Escape::character(c),
+            _ -> {
+                problem.message = "`\\" .. self.text_from(start) .. "` is not a known escape"
+                Escape::failed(problem)
+            }
+        }
+    }
+
+    fn character_or_label(self ^Scanner) Kind {
+        let position = self^.position
+        self.advance()
+        let quote = '\'' as u8
+        let next = self.byte(0)
+
+        if self.is_done() or next == 10 {
+            return self.fail(position, "expected a character or a label after `'`")
+        }
+        if next == '\\' as u8 {
+            let value = self.escape()
+            let is_closed = self.byte(0) == quote
+            if is_closed { self.advance() }
+            return match value {
+                Escape::failed(problem) -> {
+                    self^.problems.push(problem)
+                    Kind::bad
+                },
+                Escape::character(c) -> if is_closed {
+                    Kind::character(c)
+                } else {
+                    self.fail(position, "this character has no closing `'`")
+                }
+            }
+        }
+        if next == quote {
+            self.advance()
+            return self.fail(position, "a character cannot be empty")
+        }
+        if self.byte(self.width()) == quote {
+            let c = self.peek()
+            self.advance()
+            self.advance()
+            return Kind::character(c)
+        }
+        if is_word_part(next) and not is_digit(next) {
+            let start = self^.at
+            self.skip_word()
+            let name = self.text_from(start)
+            if self.byte(0) == quote {
+                self.advance()
+                return self.fail(
+                    position, "a character holds one character, use `\"` for text"
+                )
+            }
+            return Kind::label(name)
+        }
+        self.fail(position, "expected a character or a label after `'`")
+    }
+
+    fn symbol(self ^Scanner) Kind {
+        let position = self^.position
+
+        let refused = if self.starts_with("...") {
+            "`...` is not part of Astry 0"
+        } else if self.starts_with("++") {
+            "`++` is not part of Astry 0, write `+= 1`"
+        } else if self.starts_with("--") {
+            "`--` is not part of Astry 0, write `-= 1`, or `- -` to subtract a negative"
+        } else {
+            ""
+        }
+        if refused != "" {
+            let length = if self.byte(0) == '.' as u8 { 3 } else { 2 }
+            for _ in 0..length { self.advance() }
+            return self.fail(position, refused)
+        }
+
+        for symbol in SYMBOLS {
+            if self.starts_with(symbol) {
+                for _ in 0..symbol.len() { self.advance() }
+                return Kind::symbol(symbol)
+            }
+        }
+        let start = self^.at
+        let c = self.peek()
+        self.advance()
+        let shown = if is_invisible(c) { escaped(c) } else { self.text_from(start) }
+        let message = "`" .. shown .. "` has no meaning here"
+        self.fail(position, message)
+    }
+}
+
+fn is_digit(b u8) bool { b >= '0' as u8 and b <= '9' as u8 }
+
+fn is_hex_digit(b u8) bool { digit_value(b) < 16 }
+
+fn is_word_part(b u8) bool { digit_value(b) < 99 or b == '_' as u8 }
+
+fn digit_value(b u8) u64 {
+    if is_digit(b) {
+        (b - '0' as u8) as u64
+    } else if b >= 'a' as u8 and b <= 'z' as u8 {
+        (b - 'a' as u8) as u64 + 10
+    } else if b >= 'A' as u8 and b <= 'Z' as u8 {
+        (b - 'A' as u8) as u64 + 10
+    } else {
+        99
+    }
+}
+
+fn is_space(c char) bool {
+    let n = c as i32
+    n == 32 or n >= 9 and n <= 13 or n == 0x85 or n == 0xA0 or n == 0x1680 or
+    n >= 0x2000 and n <= 0x200A or n == 0x2028 or n == 0x2029 or n == 0x202F or
+    n == 0x205F or n == 0x3000
+}
+
+fn is_invisible(c char) bool {
+    let n = c as i32
+    n < 32 or n >= 0x7F and n < 0xA0 or n >= 0x200B and n <= 0x200F or
+    n >= 0x202A and n <= 0x202E or n >= 0x2060 and n <= 0x206F or n == 0xFEFF
+}
+
+fn escaped(c char) str {
+    if c == '\0' { return "\\0" }
+    let digits = "0123456789abcdef"
+    let text u8<> = <>
+    let shift u32 = 24
+    while shift > 0 {
+        shift -= 4
+        let digit = (c as i32 SHR shift) AND 15
+        if digit > 0 or text.len() > 0 { text.push(digits.<digit>) }
+    }
+    "\\u{" .. str::from(text) .. "}"
+}
+
+fn has_good_separators(digits u8<>) bool {
+    let after_digit = false
+    for i in 0..digits.len() {
+        let is_part = digits.<i> != '_' as u8 and digit_value(digits.<i>) < 99
+        if digits.<i> == '_' as u8 {
+            if not after_digit or i + 1 == digits.len() or digit_value(digits.<i + 1>) == 99 {
+                return false
+            }
+        }
+        after_digit = is_part
+    }
+    true
+}
+
+fn float(digits u8<>) f64 {
+    let text = "".bytes()
+    for digit in digits {
+        if digit != '_' as u8 { text.push(digit) }
+    }
+    let room u8[LONGEST_FLOAT + 1, 0]
+    for i in 0..text.len() { room[i] = text.<i> }
+    atof(&room[0])
+}
+
+pub fn is_keyword(word str) bool {
+    match word {
+        "mod" | "use" | "let" | "const" | "fn" | "ext" | "return" | "if" | "else" |
+        "loop" | "while" | "for" | "in" | "break" | "continue" | "match" | "enum" |
+        "struct" | "apply" | "pub" | "pri" | "as" | "and" | "or" | "xor" | "not" |
+        "AND" | "OR" | "XOR" | "NOT" | "SHL" | "SHR" | "wrap" | "checked" |
+        "require" | "ensure" | "promise" | "true" | "false" | "self" | "_" -> true,
+        _ -> false
+    }
+}

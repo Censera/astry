@@ -1,0 +1,1969 @@
+use check/checker { Checker, NO_POINTER_TO_POINTER, NO_STORED_POINTER, OpenLoop }
+use check/constants { Calculated, integer }
+use check/declarations { Entity, Lookup, inherited, is_open }
+use check/placeholders { Piece, pieces }
+use check/typed {
+    BoundField, Builtin, Constant, ExprKind, FieldInfo, Part, Pattern, Signature,
+    StatementKind
+}
+use check/types {
+    BOOL, CHAR, F64, FAILED, I32, NEVER, NOTHING, STR, Type, U32, U8, USIZE, bits, builtin_name,
+    is_builtin, is_integer, is_signed
+}
+use common/diagnostics { Position }
+use common/map { Maybe }
+use common/numbers { largest, number, smallest, whole }
+use common/text
+use syntax/ast { BinaryOperator, Compound, FieldValue, Name, OverflowMode, Path, UnaryOperator }
+
+const DECLARATION_DEPTH usize = 4
+
+const ARITHMETIC i32 = 0
+const SHIFT i32 = 1
+const BITS i32 = 2
+const EQUALITY i32 = 3
+const ORDER i32 = 4
+const LOGIC i32 = 5
+const TEXT i32 = 6
+
+const BARE i32 = 0
+const TUPLE i32 = 1
+const RECORD i32 = 2
+
+struct Usage {
+    is_ignored bool,
+    expected usize
+}
+
+const IGNORED Usage = Usage { true, FAILED }
+
+struct Values {
+    is_fine bool,
+    element usize,
+    found usize<>
+}
+
+struct Pair {
+    is_fine bool,
+    left usize,
+    right usize
+}
+
+struct Bound {
+    ty usize,
+    value Maybe
+}
+
+struct Target {
+    is_fine bool,
+    owner usize,
+    variant Maybe
+}
+
+struct Checked {
+    is_fine bool,
+    ends bool,
+    kind StatementKind
+}
+
+struct LoopBody {
+    id usize,
+    body usize,
+    has_break bool
+}
+
+struct Patterns {
+    is_fine bool,
+    found Pattern<>
+}
+
+fn wants(expected usize) Usage { Usage { false, expected } }
+
+pub fn infer(c ^Checker, at usize, expected usize) usize {
+    if not c.enter(1, c^.written(at).position) { return FAILED }
+    let found = infer_kind(c, at, expected)
+    c^.depth -= 1
+    found
+}
+
+fn infer_kind(c ^Checker, at usize, expected usize) usize {
+    let position = c.written(at).position
+    match c.written(at).kind {
+        ast::ExprKind::integer { negative, magnitude } -> {
+            let value = number(negative, magnitude)
+            if expected == F64 {
+                return c.fail(
+                    position,
+                    "a whole number does not become `f64` by itself, write `" .. value.text() ..
+                    ".0`"
+                )
+            }
+            let ty = if is_integer(expected) { expected } else { I32 }
+            calculated(c, position, ty, integer(value, ty))
+        },
+        ast::ExprKind::float(value) -> c.constant(F64, position, Constant::float(value)),
+        ast::ExprKind::character(value) -> c.constant(CHAR, position, Constant::character(value)),
+        ast::ExprKind::text(value) -> c.constant(STR, position, Constant::text(value)),
+        ast::ExprKind::boolean(value) -> c.constant(BOOL, position, Constant::boolean(value)),
+        ast::ExprKind::path(path) -> c.known_value(path_value(c, path)),
+        ast::ExprKind::positional { path, values } -> {
+            let target = literal_target(c, path)
+            if not target.is_fine { return FAILED }
+            build(c, position, target.owner, target.variant, values)
+        },
+        ast::ExprKind::record { path, fields } -> record(c, position, path, fields),
+        ast::ExprKind::array(values) -> {
+            let wanted = match c^.types.kinds.<expected> {
+                Type::array { element, _ } -> element,
+                _ -> FAILED
+            }
+            let done = elements(c, position, values, wanted)
+            if not done.is_fine { return FAILED }
+            let ty = c^.types.array(done.element, done.found.len() as u64)
+            c.add(ty, position, ExprKind::array(done.found))
+        },
+        ast::ExprKind::vector(values) -> {
+            let wanted = match c^.types.kinds.<expected> {
+                Type::vector(element) -> element,
+                _ -> FAILED
+            }
+            let done = elements(c, position, values, wanted)
+            if not done.is_fine { return FAILED }
+            c.add(c^.types.vector(done.element), position, ExprKind::vector(done.found))
+        },
+        ast::ExprKind::block(written) -> block(c, written, wants(expected)),
+        ast::ExprKind::mode { mode, block } -> mode_block(c, mode, block, wants(expected)),
+        ast::ExprKind::condition { _, _, _ } -> if_expression(c, at, wants(expected)),
+        ast::ExprKind::choice { _, _ } -> match_expression(c, at, wants(expected)),
+        ast::ExprKind::call { callee, arguments } -> call(c, position, callee, arguments),
+        ast::ExprKind::method_call { receiver, name, arguments } ->
+            method_call(c, position, receiver, name, arguments),
+        ast::ExprKind::member { _, _ } | ast::ExprKind::array_index { _, _ } |
+        ast::ExprKind::vector_index { _, _ } | ast::ExprKind::dereference(_) -> place(c, at),
+        ast::ExprKind::cast { value, target } -> cast(c, position, value, target),
+        ast::ExprKind::unary { operator, operand } -> match operator {
+            UnaryOperator::address_of -> c.address_of_place(position, place(c, operand)),
+            _ -> unary(c, position, operator, operand, expected)
+        },
+        ast::ExprKind::binary { operator, left, right } ->
+            binary(c, position, operator, left, right, expected),
+        ast::ExprKind::assign { operator, place, value } ->
+            assign(c, position, operator, place, value)
+    }
+}
+
+fn check(c ^Checker, at usize, ty usize) usize { c.coerce(infer(c, at, ty), ty) }
+
+fn value(c ^Checker, at usize, expected usize) usize { has_value(c, infer(c, at, expected)) }
+
+fn has_value(c ^Checker, found usize) usize {
+    let ty = c.ty_of(found)
+    if ty == NOTHING or ty == NEVER {
+        return c.fail(c.value_position(found), "this gives no value")
+    }
+    found
+}
+
+fn calculated(c ^Checker, position Position, ty usize, result Calculated) usize {
+    match result {
+        Calculated::value(value) -> c.constant(ty, position, value),
+        Calculated::failed(message) -> c.fail(position, message),
+        Calculated::unknown -> FAILED
+    }
+}
+
+fn elements(c ^Checker, position Position, values usize<>, expected usize) Values {
+    let element = expected
+    let found usize<> = <>
+    let failed = Values { false, FAILED, <> }
+    for written in values {
+        let next = if element == FAILED {
+            value(c, written, FAILED)
+        } else {
+            check(c, written, element)
+        }
+        if next == FAILED { return failed }
+        if c.is_pointer(c.ty_of(next)) {
+            _ = c.fail(c.position_of(next), NO_STORED_POINTER)
+            return failed
+        }
+        if element == FAILED { element = c.ty_of(next) }
+        found.push(next)
+    }
+    if element == FAILED {
+        _ = c.fail(position, "write the type, nothing here shows what this would hold")
+        return failed
+    }
+    Values { true, element, found }
+}
+
+fn mode_block(c ^Checker, mode OverflowMode, written ast::Block, usage Usage) usize {
+    let outer = c.overflow_in(mode)
+    let found = block(c, written, usage)
+    c^.context.overflow = outer
+    found
+}
+
+fn if_expression(c ^Checker, at usize, usage Usage) usize {
+    let position = c.written(at).position
+    match c.written(at).kind {
+        ast::ExprKind::condition { condition, then, otherwise } -> {
+            let done = check(c, condition, BOOL)
+            let last = match otherwise {
+                Maybe::some(last) -> last,
+                Maybe::none -> {
+                    let body = block(c, then, IGNORED)
+                    if done == FAILED or body == FAILED { return FAILED }
+                    let kind = ExprKind::condition {
+                        condition = done, then = body, otherwise = Maybe::none
+                    }
+                    return c.add(NOTHING, position, kind)
+                }
+            }
+            let joined = NEVER
+            let first = join(c, block(c, then, usage), usage, &joined)
+            let second = branch(c, last, usage, &joined)
+            if done == FAILED or first == FAILED or second == FAILED { return FAILED }
+            let kind = ExprKind::condition {
+                condition = done, then = first, otherwise = Maybe::some(second)
+            }
+            c.add(joined, position, kind)
+        },
+        _ -> FAILED
+    }
+}
+
+fn branch(c ^Checker, at usize, usage Usage, joined ^usize) usize {
+    let found = if usage.is_ignored {
+        ignored(c, at)
+    } else if usage.expected == FAILED and joined^ != NEVER {
+        infer(c, at, joined^)
+    } else {
+        infer(c, at, usage.expected)
+    }
+    join(c, found, usage, joined)
+}
+
+fn join(c ^Checker, found usize, usage Usage, joined ^usize) usize {
+    if found == FAILED or c.ty_of(found) == NEVER { return found }
+    if usage.is_ignored {
+        joined^ = NOTHING
+        return found
+    }
+    let wanted = if usage.expected != FAILED {
+        usage.expected
+    } else if joined^ != NEVER {
+        joined^
+    } else {
+        c.ty_of(found)
+    }
+    let coerced = c.coerce(found, wanted)
+    if coerced != FAILED { joined^ = wanted }
+    coerced
+}
+
+fn path_value(c ^Checker, path Path) usize {
+    let position = path.position()
+    match c.entity(path) {
+        Entity::local(local) -> {
+            let ty = c^.locals.<local>
+            if ty == FAILED { return FAILED }
+            c.add(ty, position, ExprKind::local(local))
+        },
+        Entity::global(item) -> {
+            let ty = global(c, item, position)
+            if ty == FAILED { return FAILED }
+            c.add(ty, position, ExprKind::global(item))
+        },
+        Entity::largest(ty) -> c.constant(ty, position, Constant::integer(largest(ty))),
+        Entity::smallest(ty) -> c.constant(ty, position, Constant::integer(smallest(ty))),
+        Entity::variant { owner, variant } -> {
+            let form = form_of(c, owner, variant)
+            if form != BARE { return c.fail(position, form_message(form)) }
+            let kind = ExprKind::variant { variant = variant, fields = <> }
+            c.add(c^.types.enumeration(owner), position, kind)
+        },
+        _ -> c.fail(position, "`" .. path.text() .. "` is a function, call it with `( )`")
+    }
+}
+
+fn place(c ^Checker, at usize) usize {
+    if not c.enter(1, c^.written(at).position) { return FAILED }
+    let found = place_kind(c, at)
+    c^.depth -= 1
+    found
+}
+
+fn place_kind(c ^Checker, at usize) usize {
+    let position = c.written(at).position
+    match c.written(at).kind {
+        ast::ExprKind::path(path) -> path_value(c, path),
+        ast::ExprKind::member { base, name } -> {
+            let base = place(c, base)
+            if base == FAILED { return FAILED }
+            field(c, position, base, name)
+        },
+        ast::ExprKind::array_index { base, index } -> array_index(c, position, base, index),
+        ast::ExprKind::vector_index { base, index } -> vector_index(c, position, base, index),
+        ast::ExprKind::dereference(pointer) -> {
+            let pointer = value(c, pointer, FAILED)
+            if pointer == FAILED { return FAILED }
+            let ty = c.ty_of(pointer)
+            if not c.is_pointer(ty) {
+                return c.fail(position, "`" .. c.type_name(ty) .. "` is not a pointer")
+            }
+            c.add(c.target_of(ty), position, ExprKind::dereference(pointer))
+        },
+        _ -> value(c, at, FAILED)
+    }
+}
+
+fn array_index(c ^Checker, position Position, written_base usize, written_index usize) usize {
+    let base = place(c, written_base)
+    if base == FAILED { return FAILED }
+    let index = index(c, written_index)
+    if index == FAILED { return FAILED }
+    match c.type_of(base) {
+        Type::array { element, length } -> {
+            match c^.exprs.<index>.kind {
+                ExprKind::constant(constant) -> match constant {
+                    Constant::integer(at) -> if at.negative or at.magnitude >= length {
+                        return c.fail(
+                            c.position_of(index),
+                            "`" .. at.text() .. "` is outside this array of " .. length.to_str()
+                        )
+                    },
+                    _ -> { }
+                },
+                _ -> { }
+            }
+            c.add(element, position, ExprKind::array_index { base, index })
+        },
+        Type::vector(_) -> c.fail(position, "a vector is indexed with `.<` and `>`"),
+        _ -> c.fail(position, "`" .. c.name_of_type(base) .. "` cannot be indexed")
+    }
+}
+
+fn vector_index(c ^Checker, position Position, written_base usize, written_index usize) usize {
+    let base = place(c, written_base)
+    if base == FAILED { return FAILED }
+    let index = index(c, written_index)
+    if index == FAILED { return FAILED }
+    if c.ty_of(base) == STR {
+        return builtin(c, position, Builtin::text_byte, U8, <c.known_value(base), index>)
+    }
+    match c.type_of(base) {
+        Type::vector(element) ->
+            c.add(element, position, ExprKind::vector_index { base, index }),
+        Type::array { _, _ } -> c.fail(position, "an array is indexed with `[` and `]`"),
+        _ -> c.fail(position, "`" .. c.name_of_type(base) .. "` cannot be indexed")
+    }
+}
+
+fn index(c ^Checker, at usize) usize {
+    let index = value(c, at, USIZE)
+    if index == FAILED or is_integer(c.ty_of(index)) { return index }
+    c.fail(
+        c.position_of(index), "an index is an integer, not `" .. c.name_of_type(index) .. "`"
+    )
+}
+
+fn cast(c ^Checker, position Position, written usize, target usize) usize {
+    let ty = resolve_type(c, target)
+    if ty == FAILED { return FAILED }
+    if not is_builtin(ty) {
+        return c.fail(position, "`as` cannot convert to `" .. c.type_name(ty) .. "`")
+    }
+    match c.written(written).kind {
+        ast::ExprKind::integer { negative, magnitude } -> if ty != STR {
+            let known = Constant::integer(number(negative, magnitude))
+            return calculated(c, position, ty, constants::cast(known, ty))
+        },
+        _ -> { }
+    }
+    let hint = if is_integer(ty) and is_flexible(c, written) { ty } else { FAILED }
+    let found = value(c, written, hint)
+    if found == FAILED { return FAILED }
+    let from = c.ty_of(found)
+    let is_valid = is_builtin(from) and
+        (from == ty or from != STR and ty != STR and (is_integer(from) or is_integer(ty)))
+    if not is_valid {
+        return c.fail(
+            position,
+            "`as` cannot convert `" .. c.type_name(from) .. "` to `" .. builtin_name(ty) .. "`"
+        )
+    }
+    match c^.exprs.<found>.kind {
+        ExprKind::constant(known) -> calculated(c, position, ty, constants::cast(known, ty)),
+        _ -> c.add(ty, position, ExprKind::cast(found))
+    }
+}
+
+fn unary(
+    c ^Checker, position Position, operator UnaryOperator, written usize, expected usize
+) usize {
+    let operand = value(c, written, expected)
+    if operand == FAILED { return FAILED }
+    let ty = c.ty_of(operand)
+    let name = c.type_name(ty)
+    let is_valid = match operator {
+        UnaryOperator::negate -> {
+            if is_integer(ty) and not is_signed(ty) {
+                return c.fail(position, "`" .. name .. "` has no negative values")
+            }
+            is_integer(ty) or ty == F64
+        },
+        UnaryOperator::bit_not -> is_integer(ty),
+        UnaryOperator::logic_not -> ty == BOOL,
+        UnaryOperator::address_of -> false
+    }
+    if not is_valid {
+        let symbol = ast::unary_symbol(operator)
+        return c.fail(position, "`" .. symbol .. "` does not work on `" .. name .. "`")
+    }
+    let overflow = c^.context.overflow
+    match c^.exprs.<operand>.kind {
+        ExprKind::constant(known) ->
+            calculated(c, position, ty, constants::unary(operator, ty, known, overflow)),
+        _ -> c.add(ty, position, ExprKind::unary { operator, overflow, operand })
+    }
+}
+
+fn binary(
+    c ^Checker, position Position, operator BinaryOperator, written_left usize,
+    written_right usize, expected usize
+) usize {
+    let family = family(operator)
+    let pair = if family == TEXT or family == LOGIC {
+        let ty = if family == TEXT { STR } else { BOOL }
+        let left = check(c, written_left, ty)
+        let right = check(c, written_right, ty)
+        Pair { left != FAILED and right != FAILED, left, right }
+    } else if family == SHIFT {
+        let left = value(c, written_left, expected)
+        if left == FAILED { return FAILED }
+        let right = shift_count(c, c.ty_of(left), written_right)
+        Pair { right != FAILED, left, right }
+    } else if family == ARITHMETIC or family == BITS {
+        operands(c, written_left, written_right, expected)
+    } else {
+        operands(c, written_left, written_right, FAILED)
+    }
+    if not pair.is_fine { return FAILED }
+    let left = pair.left
+    let right = pair.right
+    if family == TEXT { return c.join(position, <left, right>) }
+    if not takes_operands(c, position, operator, left, right) { return FAILED }
+
+    let operand = c.ty_of(left)
+    let gives_bool = family == EQUALITY or family == ORDER or family == LOGIC
+    let ty = if gives_bool { BOOL } else { operand }
+    let overflow = c^.context.overflow
+    match c^.exprs.<left>.kind {
+        ExprKind::constant(a) -> match c^.exprs.<right>.kind {
+            ExprKind::constant(b) -> {
+                let result = constants::binary(operator, operand, a, b, overflow)
+                return calculated(c, position, ty, result)
+            },
+            _ -> { }
+        },
+        _ -> { }
+    }
+    c.add(ty, position, ExprKind::binary { operator, overflow, left, right })
+}
+
+fn operands(c ^Checker, written_left usize, written_right usize, expected usize) Pair {
+    if is_flexible(c, written_left) and not is_flexible(c, written_right) {
+        let right = value(c, written_right, expected)
+        if right == FAILED { return Pair { false, FAILED, FAILED } }
+        let left = value(c, written_left, c.ty_of(right))
+        return Pair { left != FAILED, left, right }
+    }
+    let left = value(c, written_left, expected)
+    if left == FAILED { return Pair { false, FAILED, FAILED } }
+    let right = value(c, written_right, c.ty_of(left))
+    Pair { right != FAILED, left, right }
+}
+
+fn takes_operands(
+    c ^Checker, position Position, operator BinaryOperator, left usize, right usize
+) bool {
+    let family = family(operator)
+    let symbol = ast::binary_symbol(operator)
+    let ty = c.ty_of(left)
+    let other = c.ty_of(right)
+    let are_pointers = c.is_pointer(ty) and c.is_pointer(other)
+    let is_same = if are_pointers { c.target_of(ty) == c.target_of(other) } else { ty == other }
+    if not is_same and family != SHIFT {
+        _ = c.fail(
+            position,
+            "`" .. symbol .. "` cannot take `" .. c.type_name(ty) .. "` and `" ..
+            c.type_name(other) .. "`"
+        )
+        return false
+    }
+
+    let is_valid = if c.is_pointer(ty) {
+        family == EQUALITY
+    } else if not is_builtin(ty) {
+        false
+    } else if family == ARITHMETIC {
+        is_integer(ty) or ty == F64
+    } else if family == SHIFT or family == BITS {
+        is_integer(ty)
+    } else if family == ORDER {
+        ty != BOOL and ty != STR
+    } else if family == LOGIC {
+        ty == BOOL
+    } else if family == TEXT {
+        ty == STR
+    } else {
+        true
+    }
+    if not is_valid {
+        _ = c.fail(
+            position, "`" .. symbol .. "` does not work on `" .. c.type_name(ty) .. "`"
+        )
+        return false
+    }
+
+    let divides = match operator {
+        BinaryOperator::divide | BinaryOperator::remainder -> true,
+        _ -> false
+    }
+    if divides and is_zero(c, right) {
+        _ = c.fail(c.position_of(right), "this divides by zero")
+        return false
+    }
+    true
+}
+
+fn is_zero(c ^const Checker, at usize) bool {
+    match c^.exprs.<at>.kind {
+        ExprKind::constant(constant) -> match constant {
+            Constant::integer(value) -> value.magnitude == 0,
+            Constant::float(value) -> value == 0.0,
+            _ -> false
+        },
+        _ -> false
+    }
+}
+
+fn shift_count(c ^Checker, shifted usize, written usize) usize {
+    let count = value(c, written, if is_flexible(c, written) { U32 } else { FAILED })
+    if count == FAILED { return FAILED }
+    let ty = c.ty_of(count)
+    if not is_integer(ty) or is_signed(ty) {
+        return c.fail(
+            c.position_of(count),
+            "a shift count is an unsigned integer, not `" .. c.type_name(ty) .. "`"
+        )
+    }
+    if not is_integer(shifted) { return count }
+    match c^.exprs.<count>.kind {
+        ExprKind::constant(constant) -> match constant {
+            Constant::integer(value) -> if value.magnitude >= bits(shifted) as u64 {
+                return c.fail(
+                    c.position_of(count),
+                    "`" .. builtin_name(shifted) .. "` has only " .. bits(shifted).to_str() ..
+                    " bits"
+                )
+            },
+            _ -> { }
+        },
+        _ -> { }
+    }
+    count
+}
+
+fn assign(
+    c ^Checker, position Position, operator Compound, written_place usize, written usize
+) usize {
+    let place = place(c, written_place)
+    if place == FAILED or not c.require_writable(place) { return FAILED }
+    let ty = c.ty_of(place)
+    let value = match operator {
+        Compound::plain -> {
+            let value = check(c, written, ty)
+            if value == FAILED or not c.reject_shared_vector(value) { return FAILED }
+            value
+        },
+        Compound::with(operator) -> {
+            let value = if family(operator) == SHIFT {
+                shift_count(c, ty, written)
+            } else {
+                value(c, written, ty)
+            }
+            if value == FAILED { return FAILED }
+            if not takes_operands(c, position, operator, place, value) { return FAILED }
+            value
+        }
+    }
+    let overflow = c^.context.overflow
+    c.add(ty, position, ExprKind::assign { operator, overflow, place, value })
+}
+
+fn is_flexible(c ^const Checker, at usize) bool {
+    match c.written(at).kind {
+        ast::ExprKind::integer { _, _ } -> true,
+        ast::ExprKind::unary { operator, operand } -> match operator {
+            UnaryOperator::negate | UnaryOperator::bit_not -> is_flexible(c, operand),
+            _ -> false
+        },
+        ast::ExprKind::binary { operator, left, right } -> {
+            let family = family(operator)
+            if family == ARITHMETIC or family == BITS {
+                is_flexible(c, left) and is_flexible(c, right)
+            } else {
+                family == SHIFT and is_flexible(c, left)
+            }
+        },
+        _ -> false
+    }
+}
+
+fn family(operator BinaryOperator) i32 {
+    match operator {
+        BinaryOperator::add | BinaryOperator::subtract | BinaryOperator::multiply |
+        BinaryOperator::divide | BinaryOperator::remainder -> ARITHMETIC,
+        BinaryOperator::shift_left | BinaryOperator::shift_right -> SHIFT,
+        BinaryOperator::join -> TEXT,
+        BinaryOperator::bit_and | BinaryOperator::bit_xor | BinaryOperator::bit_or -> BITS,
+        BinaryOperator::equal | BinaryOperator::not_equal -> EQUALITY,
+        BinaryOperator::less | BinaryOperator::greater | BinaryOperator::less_equal |
+        BinaryOperator::greater_equal -> ORDER,
+        BinaryOperator::logic_and | BinaryOperator::logic_xor | BinaryOperator::logic_or -> LOGIC
+    }
+}
+
+fn builtin(
+    c ^Checker, position Position, function Builtin, ty usize, arguments usize<>
+) usize {
+    c.add(ty, position, ExprKind::builtin { function, arguments })
+}
+
+fn call(c ^Checker, position Position, callee usize, written usize<>) usize {
+    let path = match c.written(callee).kind {
+        ast::ExprKind::path(path) -> path,
+        _ -> {
+            return c.fail(c.written(callee).position, "only a function can be called")
+        }
+    }
+    let all usize<> = <>
+    let function = match c.entity(path) {
+        Entity::function(function) -> function,
+        Entity::variant { owner, variant } -> {
+            if not has_form(c, path, owner, variant, TUPLE) { return FAILED }
+            return build(c, position, owner, Maybe::some(variant), written)
+        },
+        Entity::text_from_bytes -> {
+            let wanted = <c^.types.vector(U8)>
+            if not arguments(c, position, wanted, 0, written, &all) { return FAILED }
+            return builtin(c, position, Builtin::text_from_bytes, STR, all)
+        },
+        _ -> {
+            return c.fail(
+                position, "`" .. path.text() .. "` is a value and cannot be called"
+            )
+        }
+    }
+    if c^.declarations.is_test(function) {
+        return c.fail(position, "`" .. path.text() .. "` is a test, only `astry test` runs it")
+    }
+    let signature = signature(c, function)
+    if signature.result == FAILED { return FAILED }
+    if written.len() > 0 and c^.declarations.prints(function) {
+        let text = printed(c, written)
+        if text == FAILED { return FAILED }
+        all.push(text)
+    } else if not arguments(c, position, signature.parameters, 0, written, &all) {
+        return FAILED
+    }
+    c.add(signature.result, position, ExprKind::call { function = function, arguments = all })
+}
+
+fn printed(c ^Checker, written usize<>) usize {
+    let first = c.written(written.<0>)
+    let text = match first.kind {
+        ast::ExprKind::text(text) -> text,
+        _ -> {
+            if written.len() > 1 {
+                return c.fail(
+                    c.written(written.<1>).position,
+                    "values can follow only a text that is written here"
+                )
+            }
+            return check(c, written.<0>, STR)
+        }
+    }
+    let split = pieces(text, first.position)
+    if split.problems.len() > 0 {
+        return c.fail(split.problems.<0>.position, split.problems.<0>.message)
+    }
+    let parts usize<> = <>
+    let next usize = 1
+    for piece in split.found {
+        let part = match piece {
+            Piece::text(plain) -> c.constant(STR, first.position, Constant::text(plain)),
+            Piece::name(name) ->
+                shown(c, has_value(c, c.known_value(path_value(c, Path { <name> })))),
+            Piece::next(position) -> {
+                if next == written.len() {
+                    return c.fail(position, "this `{}` has no value after the text")
+                }
+                next += 1
+                shown(c, value(c, written.<next - 1>, FAILED))
+            }
+        }
+        if part == FAILED { return FAILED }
+        parts.push(part)
+    }
+    if next < written.len() {
+        return c.fail(
+            c.written(written.<next>).position, "this value has no `{}` in the text"
+        )
+    }
+    c.join(first.position, parts)
+}
+
+fn shown(c ^Checker, found usize) usize {
+    if found == FAILED or c.ty_of(found) == STR { return found }
+    let position = c.position_of(found)
+    if is_builtin(c.ty_of(found)) {
+        return builtin(c, position, Builtin::to_text, STR, <found>)
+    }
+    c.fail(position, "`print` cannot show `" .. c.name_of_type(found) .. "`")
+}
+
+fn arguments(
+    c ^Checker, position Position, parameters usize<>, skipped usize, written usize<>,
+    all ^usize<>
+) bool {
+    let wanted = parameters.len() - skipped
+    if wanted != written.len() {
+        _ = c.fail(
+            position,
+            "expected " .. count(wanted, "argument") .. ", found " .. written.len().to_str()
+        )
+        return false
+    }
+    let is_fine = true
+    for i in 0..wanted {
+        let argument = check(c, written.<i>, parameters.<i + skipped>)
+        if argument == FAILED { is_fine = false }
+        all^.push(argument)
+    }
+    is_fine
+}
+
+fn method_call(
+    c ^Checker, position Position, written usize, name Name, values usize<>
+) usize {
+    let place = place(c, written)
+    if place == FAILED { return FAILED }
+    let ty = c.ty_of(place)
+    let text = name.text
+    match c^.types.kinds.<ty> {
+        Type::vector(element) -> if text == "push" or text == "pop" {
+            if not c.require_writable(place) { return FAILED }
+            let all = <place>
+            let is_push = text == "push"
+            let wanted usize<> = if is_push { <element> } else { <> }
+            if not arguments(c, name.position, wanted, 0, values, &all) { return FAILED }
+            return if is_push {
+                builtin(c, position, Builtin::vector_push, NOTHING, all)
+            } else {
+                builtin(c, position, Builtin::vector_pop, element, all)
+            }
+        },
+        _ -> { }
+    }
+    match c^.types.kinds.<c.target_of(ty)> {
+        Type::structure(owner) -> {
+            return own_method(c, position, owner, place, name, values)
+        },
+        Type::enumeration(owner) -> {
+            return own_method(c, position, owner, place, name, values)
+        },
+        _ -> { }
+    }
+    let receiver = c.known_value(place)
+    if c.is_pointer(ty) { return c.fail(name.position, needs_dereference(name)) }
+
+    let result = ty
+    let function = Builtin::vector_copy
+    if c.is_vector(ty) and text == "len" {
+        function = Builtin::vector_length
+        result = USIZE
+    } else if c.is_vector(ty) and text == "copy" {
+        function = Builtin::vector_copy
+    } else if ty == STR and text == "len" {
+        function = Builtin::text_length
+        result = USIZE
+    } else if ty == STR and text == "bytes" {
+        function = Builtin::text_bytes
+        result = c^.types.vector(U8)
+    } else if is_builtin(ty) and ty != STR and text == "to_str" {
+        function = Builtin::to_text
+        result = STR
+    } else if ty == F64 and text == "trunc" {
+        function = Builtin::truncate
+    } else if ty == F64 and text == "floor" {
+        function = Builtin::floor
+    } else if ty == F64 and text == "ceil" {
+        function = Builtin::ceil
+    } else if ty == F64 and text == "round" {
+        function = Builtin::round
+    } else {
+        return c.fail(name.position, "`" .. c.type_name(ty) .. "` has no `" .. text .. "`")
+    }
+    let all = <receiver>
+    if not arguments(c, name.position, <>, 0, values, &all) { return FAILED }
+    match c^.exprs.<receiver>.kind {
+        ExprKind::constant(constant) -> match constant {
+            Constant::float(value) -> if result == F64 {
+                let rounded = match function {
+                    Builtin::floor -> value.floor(),
+                    Builtin::ceil -> value.ceil(),
+                    Builtin::round -> value.round(),
+                    _ -> value.trunc()
+                }
+                return c.constant(F64, position, Constant::float(rounded))
+            },
+            _ -> { }
+        },
+        _ -> { }
+    }
+    builtin(c, position, function, result, all)
+}
+
+fn own_method(
+    c ^Checker, position Position, owner usize, place usize, name Name, values usize<>
+) usize {
+    let type_name = c.type_name(c.target_of(c.ty_of(place)))
+    let function = match c^.declarations.member_of(c^.context.unit, owner, name) {
+        Lookup::failed(problem) -> { return c.fail(problem.position, problem.message) },
+        Lookup::found(entity) -> match entity {
+            Entity::function(function) -> function,
+            _ -> {
+                return c.fail(
+                    name.position,
+                    "`" .. type_name .. "` has no method `" .. name.text .. "`"
+                )
+            }
+        }
+    }
+    if not c^.declarations.signature(function).has_receiver {
+        return c.fail(
+            name.position,
+            "this has no `self`, call it as `" .. type_name .. "::" .. name.text .. "`"
+        )
+    }
+    let signature = signature(c, function)
+    if signature.result == FAILED { return FAILED }
+    let receiver = receiver(c, place, signature.parameters.<0>, name)
+    if receiver == FAILED { return FAILED }
+    let all = <receiver>
+    if not arguments(c, name.position, signature.parameters, 1, values, &all) { return FAILED }
+    c.add(signature.result, position, ExprKind::call { function = function, arguments = all })
+}
+
+fn receiver(c ^Checker, place usize, wanted usize, name Name) usize {
+    let is_pointer = c.is_pointer(c.ty_of(place))
+    match c^.types.kinds.<wanted> {
+        Type::pointer { read_only, _ } -> {
+            if is_pointer { return c.coerce(place, wanted) }
+            if not read_only and not c.require_writable(place) { return FAILED }
+            c.coerce(c.address_of_place(c.position_of(place), place), wanted)
+        },
+        _ -> if is_pointer {
+            c.fail(name.position, needs_dereference(name))
+        } else {
+            c.known_value(place)
+        }
+    }
+}
+
+fn field(c ^Checker, position Position, base usize, name Name) usize {
+    let ty = c.ty_of(base)
+    match c^.types.kinds.<ty> {
+        Type::structure(owner) -> {
+            let found = find_field(c, owner, Maybe::none, name)
+            match found {
+                Maybe::none -> FAILED,
+                Maybe::some(field) -> {
+                    let ty = fields(c, owner, Maybe::none).fields.<field>.ty
+                    c.add(ty, position, ExprKind::field { base, field })
+                }
+            }
+        },
+        Type::pointer { _, _ } -> c.fail(name.position, needs_dereference(name)),
+        _ -> c.fail(
+            name.position, "`" .. c.type_name(ty) .. "` has no field `" .. name.text .. "`"
+        )
+    }
+}
+
+fn find_field(c ^Checker, owner usize, variant Maybe, name Name) Maybe {
+    let part = fields(c, owner, variant)
+    if part.is_failed { return Maybe::none }
+    for i in 0..part.fields.len() {
+        if part.fields.<i>.name != name.text or name.text == "" { continue }
+        if c^.declarations.unit_of(owner) != c^.context.unit and not part.fields.<i>.public {
+            _ = c.fail(name.position, "`" .. name.text .. "` is private")
+            return Maybe::none
+        }
+        return Maybe::some(i)
+    }
+    _ = c.fail(name.position, "there is no field `" .. name.text .. "` here")
+    Maybe::none
+}
+
+fn form_of(c ^const Checker, owner usize, variant usize) i32 {
+    match c^.declarations.variants(owner).<variant>.payload {
+        ast::Payload::none -> BARE,
+        ast::Payload::tuple(_) -> TUPLE,
+        ast::Payload::record(_) -> RECORD
+    }
+}
+
+fn has_form(c ^Checker, path Path, owner usize, variant usize, used i32) bool {
+    let form = form_of(c, owner, variant)
+    if form != used { _ = c.fail(path.position(), form_message(form)) }
+    form == used
+}
+
+fn form_message(form i32) str {
+    match form {
+        0 -> "this variant holds nothing, write only its name",
+        1 -> "this variant is written with `( )`",
+        _ -> "this variant is written with `{ }`"
+    }
+}
+
+fn count(number usize, noun str) str {
+    number.to_str() .. " " .. noun .. if number == 1 { "" } else { "s" }
+}
+
+fn needs_dereference(name Name) str { "this is a pointer, write `^." .. name.text .. "`" }
+
+fn literal_target(c ^Checker, path Path) Target {
+    match c.entity(path) {
+        Entity::structure(owner) -> Target { true, owner, Maybe::none },
+        Entity::variant { owner, variant } ->
+            Target { has_form(c, path, owner, variant, RECORD), owner, Maybe::some(variant) },
+        _ -> {
+            _ = c.fail(path.position(), "`" .. path.text() .. "` has no fields")
+            Target { false, 0, Maybe::none }
+        }
+    }
+}
+
+fn build(
+    c ^Checker, position Position, owner usize, variant Maybe, written usize<>
+) usize {
+    let part = fields(c, owner, variant)
+    if part.is_failed { return FAILED }
+    if part.fields.len() != written.len() {
+        return c.fail(
+            position,
+            "expected " .. count(part.fields.len(), "value") .. ", found " ..
+            written.len().to_str()
+        )
+    }
+    if c^.declarations.unit_of(owner) != c^.context.unit {
+        for field in part.fields {
+            if not field.public {
+                return c.fail(position, "the field `" .. field.name .. "` is private")
+            }
+        }
+    }
+    let values typed::FieldValue<> = <>
+    let is_fine = true
+    for i in 0..written.len() {
+        let value = check(c, written.<i>, part.fields.<i>.ty)
+        if value == FAILED { is_fine = false }
+        values.push(typed::FieldValue { i, value })
+    }
+    if not is_fine { return FAILED }
+    built(c, position, owner, variant, values)
+}
+
+fn built(
+    c ^Checker, position Position, owner usize, variant Maybe, fields typed::FieldValue<>
+) usize {
+    match variant {
+        Maybe::none -> c.add(c^.types.structure(owner), position, ExprKind::structure(fields)),
+        Maybe::some(variant) ->
+            c.add(c^.types.enumeration(owner), position, ExprKind::variant { variant, fields })
+    }
+}
+
+fn record(c ^Checker, position Position, path Path, written FieldValue<>) usize {
+    let target = literal_target(c, path)
+    if not target.is_fine { return FAILED }
+    let part = fields(c, target.owner, target.variant)
+    if part.is_failed { return FAILED }
+
+    let has_value bool<> = <>
+    for _ in part.fields { has_value.push(false) }
+    let values typed::FieldValue<> = <>
+    let is_fine = true
+    for next in written {
+        let at = match find_field(c, target.owner, target.variant, next.name) {
+            Maybe::some(at) -> at,
+            Maybe::none -> {
+                is_fine = false
+                continue
+            }
+        }
+        if has_value.<at> {
+            _ = c.fail(next.name.position, "`" .. next.name.text .. "` already has a value")
+            is_fine = false
+            continue
+        }
+        let value = check(c, next.value, part.fields.<at>.ty)
+        if value == FAILED {
+            is_fine = false
+            continue
+        }
+        has_value.<at> = true
+        values.push(typed::FieldValue { at, value })
+    }
+    if not is_fine { return FAILED }
+
+    let missing str<> = <>
+    for i in 0..part.fields.len() {
+        if not has_value.<i> { missing.push("`" .. part.fields.<i>.name .. "`") }
+    }
+    if missing.len() > 0 {
+        return c.fail(position, "no value for " .. text::joined(missing, ", "))
+    }
+    built(c, position, target.owner, target.variant, values)
+}
+
+fn block(c ^Checker, written ast::Block, usage Usage) usize {
+    let statements typed::Statement<> = <>
+    let is_fine = true
+    let ends = false
+    for next in written.statements {
+        if ends { return c.fail(next.position, "this is never reached") }
+        let done = statement(c, next)
+        if done.is_fine {
+            ends = done.ends
+            statements.push(typed::Statement { next.position, done.kind })
+        } else {
+            is_fine = false
+        }
+    }
+
+    let result = Maybe::none
+    let ty = if ends { NEVER } else { NOTHING }
+    match written.value {
+        Maybe::none -> { },
+        Maybe::some(last) -> {
+            if ends { return c.fail(c.written(last).position, "this is never reached") }
+            let value = if usage.is_ignored {
+                ignored(c, last)
+            } else {
+                infer(c, last, usage.expected)
+            }
+            if value == FAILED { return FAILED }
+            if is_fine and statements.len() == 0 {
+                match c^.exprs.<value>.kind {
+                    ExprKind::constant(_) -> { return value },
+                    _ -> { }
+                }
+            }
+            result = Maybe::some(value)
+            let found = c.ty_of(value)
+            if not usage.is_ignored or found == NEVER { ty = found }
+        }
+    }
+    if not is_fine { return FAILED }
+    c.add(ty, written.position, ExprKind::block { statements = statements, value = result })
+}
+
+fn ignored(c ^Checker, at usize) usize {
+    let position = c.written(at).position
+    match c.written(at).kind {
+        ast::ExprKind::condition { _, _, _ } -> { return if_expression(c, at, IGNORED) },
+        ast::ExprKind::choice { _, _ } -> { return match_expression(c, at, IGNORED) },
+        ast::ExprKind::block(written) -> { return block(c, written, IGNORED) },
+        ast::ExprKind::mode { mode, block } -> { return mode_block(c, mode, block, IGNORED) },
+        _ -> { }
+    }
+    let found = infer(c, at, FAILED)
+    if found == FAILED { return FAILED }
+    match c^.exprs.<found>.kind {
+        ExprKind::call { _, _ } | ExprKind::builtin { _, _ } |
+        ExprKind::assign { _, _, _, _ } -> found,
+        _ -> c.fail(position, "this value is not used, write `_ =` to ignore it")
+    }
+}
+
+fn not_fine() Checked { Checked { false, false, StatementKind::leave(Maybe::none) } }
+
+fn fine(kind StatementKind) Checked { Checked { true, false, kind } }
+
+fn ending(kind StatementKind) Checked { Checked { true, true, kind } }
+
+fn statement(c ^Checker, written ast::Statement) Checked {
+    match written.kind {
+        ast::StatementKind::binding(binding) -> local(c, binding),
+        ast::StatementKind::discard(at) -> {
+            let found = value(c, at, FAILED)
+            if found == FAILED { return not_fine() }
+            fine(StatementKind::expr(found))
+        },
+        ast::StatementKind::expr(at) -> {
+            let found = ignored(c, at)
+            if found == FAILED { return not_fine() }
+            Checked { true, c.ty_of(found) == NEVER, StatementKind::expr(found) }
+        },
+        ast::StatementKind::endless { label, body } -> {
+            let done = loop_body(c, label, body)
+            if done.body == FAILED { return not_fine() }
+            let kind = StatementKind::endless { id = done.id, body = done.body }
+            Checked { true, not done.has_break, kind }
+        },
+        ast::StatementKind::repeat { condition, body } -> {
+            let condition = check(c, condition, BOOL)
+            let done = loop_body(c, ast::MaybeName::none, body)
+            if condition == FAILED or done.body == FAILED { return not_fine() }
+            fine(StatementKind::repeat {
+                id = done.id, condition = condition, body = done.body
+            })
+        },
+        ast::StatementKind::range { variable, start, end, inclusive, body } -> {
+            let bounds = bounds(c, start, end)
+            let variable = if bounds.is_fine {
+                c.declare(variable, c.ty_of(bounds.left))
+            } else {
+                Maybe::none
+            }
+            let done = loop_body(c, ast::MaybeName::none, body)
+            if done.body == FAILED or not bounds.is_fine { return not_fine() }
+            fine(StatementKind::range {
+                id = done.id, variable = variable, start = bounds.left, end = bounds.right,
+                inclusive = inclusive, body = done.body
+            })
+        },
+        ast::StatementKind::each { variable, items, body } -> {
+            let items = self::items(c, items)
+            let variable = match c.type_of(items) {
+                Type::array { element, _ } -> c.declare(variable, element),
+                Type::vector(element) -> c.declare(variable, element),
+                _ -> Maybe::none
+            }
+            let done = loop_body(c, ast::MaybeName::none, body)
+            if done.body == FAILED or items == FAILED { return not_fine() }
+            fine(StatementKind::each {
+                id = done.id, variable = variable, items = items, body = done.body
+            })
+        },
+        ast::StatementKind::leave(value) -> returned(c, written.position, value),
+        ast::StatementKind::stop(label) -> {
+            let at = jump_target(c, label)
+            c^.context.loops.<at>.has_break = true
+            ending(StatementKind::stop(c^.context.loops.<at>.id))
+        },
+        ast::StatementKind::next(label) ->
+            ending(StatementKind::next(c^.context.loops.<jump_target(c, label)>.id))
+    }
+}
+
+fn bounds(c ^Checker, start usize, end usize) Pair {
+    let found = operands(c, start, end, FAILED)
+    if not found.is_fine { return found }
+    let ty = c.ty_of(found.left)
+    if is_integer(ty) and ty == c.ty_of(found.right) { return found }
+    _ = c.fail(
+        c.position_of(found.left),
+        "a range needs two integers of one type, found `" .. c.type_name(ty) .. "` and `" ..
+        c.name_of_type(found.right) .. "`"
+    )
+    Pair { false, FAILED, FAILED }
+}
+
+fn items(c ^Checker, written usize) usize {
+    let items = place(c, written)
+    if items == FAILED { return FAILED }
+    match c.type_of(items) {
+        Type::array { _, _ } | Type::vector(_) -> items,
+        _ -> c.fail(
+            c.position_of(items),
+            "`for` goes over a range, an array, or a vector, not `" .. c.name_of_type(items) ..
+            "`"
+        )
+    }
+}
+
+fn returned(c ^Checker, position Position, written Maybe) Checked {
+    if c^.context.in_condition {
+        _ = c.fail(position, "a condition cannot use `return`")
+        return not_fine()
+    }
+    let result = c^.context.result
+    let has_result = result != FAILED and result != NOTHING
+    match written {
+        Maybe::none -> {
+            if not has_result { return ending(StatementKind::leave(Maybe::none)) }
+            _ = c.fail(position, "`return` needs a value of type `" .. c.type_name(result) .. "`")
+            not_fine()
+        },
+        Maybe::some(written) -> {
+            if not has_result {
+                _ = c.fail(c.written(written).position, "this function has no result type")
+                return not_fine()
+            }
+            let found = check(c, written, result)
+            if found == FAILED { return not_fine() }
+            ending(StatementKind::leave(Maybe::some(found)))
+        }
+    }
+}
+
+fn jump_target(c ^const Checker, label ast::MaybeName) usize {
+    let at = c^.context.loops.len() - 1
+    match label {
+        ast::MaybeName::none -> { },
+        ast::MaybeName::some(name) -> {
+            while at > 0 and not is_named(c^.context.loops.<at>.label, name.text) { at -= 1 }
+        }
+    }
+    at
+}
+
+fn is_named(label ast::MaybeName, wanted str) bool {
+    match label {
+        ast::MaybeName::some(name) -> name.text == wanted,
+        ast::MaybeName::none -> false
+    }
+}
+
+fn loop_body(c ^Checker, label ast::MaybeName, body ast::Block) LoopBody {
+    let id = c^.context.loop_count
+    c^.context.loop_count += 1
+    c^.context.loops.push(OpenLoop { id = id, label = label, has_break = false })
+    let body = block(c, body, IGNORED)
+    LoopBody { id = id, body = body, has_break = c^.context.loops.pop().has_break }
+}
+
+fn local(c ^Checker, written ast::Binding) Checked {
+    let bound = binding(c, written)
+    if bound.ty == FAILED { return not_fine() }
+    match bound.value {
+        Maybe::some(value) -> if not c.reject_shared_vector(value) { return not_fine() },
+        Maybe::none -> { }
+    }
+    let local = match c.declare(written.name, bound.ty) {
+        Maybe::some(local) -> local,
+        Maybe::none -> { return not_fine() }
+    }
+    match bound.value {
+        Maybe::some(value) -> match c^.exprs.<value>.kind {
+            ExprKind::constant(_) ->
+                if not written.mutable { c^.constants.<local> = value },
+            _ -> { }
+        },
+        Maybe::none -> { }
+    }
+    fine(StatementKind::declare { local = local, value = bound.value })
+}
+
+fn bound_to(c ^const Checker, value usize) Bound { Bound { c.ty_of(value), Maybe::some(value) } }
+
+fn binding(c ^Checker, written ast::Binding) Bound {
+    match written.value {
+        Maybe::none -> match written.ty {
+            Maybe::some(ty) -> storage(c, ty),
+            Maybe::none -> Bound { FAILED, Maybe::none }
+        },
+        Maybe::some(at) -> match written.ty {
+            Maybe::none -> bound_to(c, value(c, at, FAILED)),
+            Maybe::some(ty) -> bound_to(c, sized_value(c, ty, at))
+        }
+    }
+}
+
+fn storage(c ^Checker, at usize) Bound {
+    let written = c.written_type(at)
+    let failed = Bound { FAILED, Maybe::none }
+    match written.kind {
+        ast::TypeKind::array { element, size, fill } -> match fill {
+            Maybe::none -> { },
+            Maybe::some(fill) -> {
+                let element = stored_type(c, element)
+                if element == FAILED { return failed }
+                let ty = array_of(c, element, size)
+                if ty == FAILED { return failed }
+                let value = check(c, fill, element)
+                if value == FAILED { return failed }
+                return bound_to(c, c.add(ty, written.position, ExprKind::array_fill(value)))
+            }
+        },
+        ast::TypeKind::vector { element, size, fill } -> {
+            let element = stored_type(c, element)
+            if element == FAILED { return failed }
+            let length = match size {
+                Maybe::some(size) -> check(c, size, USIZE),
+                Maybe::none ->
+                    c.constant(USIZE, written.position, Constant::integer(whole(0)))
+            }
+            if length == FAILED { return failed }
+            let kind = match fill {
+                Maybe::none -> ExprKind::vector_with_capacity(length),
+                Maybe::some(fill) -> {
+                    let value = check(c, fill, element)
+                    if value == FAILED { return failed }
+                    ExprKind::vector_fill { length, value }
+                }
+            }
+            return bound_to(c, c.add(c^.types.vector(element), written.position, kind))
+        },
+        _ -> { }
+    }
+    Bound { resolve_type(c, at), Maybe::none }
+}
+
+fn array_of(c ^Checker, element usize, size Maybe) usize {
+    let written = match size {
+        Maybe::some(written) -> written,
+        Maybe::none -> { return FAILED }
+    }
+    let position = c.written(written).position
+    let length = value(c, written, USIZE)
+    if length == FAILED { return FAILED }
+    match c^.exprs.<length>.kind {
+        ExprKind::constant(constant) -> match constant {
+            Constant::integer(length) -> {
+                if length.negative {
+                    return c.fail(position, "the length of an array cannot be negative")
+                }
+                return c^.types.array(element, length.magnitude)
+            },
+            _ -> { }
+        },
+        _ -> { }
+    }
+    c.fail(position, "the length of an array must be a whole number known while compiling")
+}
+
+fn sized_value(c ^Checker, at usize, written usize) usize {
+    match c.written_type(at).kind {
+        ast::TypeKind::array { element, size, _ } -> match size {
+            Maybe::some(_) -> { },
+            Maybe::none -> {
+                let element = stored_type(c, element)
+                if element == FAILED { return FAILED }
+                let length u64 = match c.written(written).kind {
+                    ast::ExprKind::array(values) -> values.len() as u64,
+                    _ -> 0
+                }
+                let hint = c^.types.array(element, length)
+                let found = infer(c, written, hint)
+                match c.type_of(found) {
+                    Type::array { _, _ } -> if element_of(c, found) == element { return found },
+                    _ -> { }
+                }
+                return c.coerce(found, hint)
+            }
+        },
+        ast::TypeKind::vector { element, size, fill } -> match size {
+            Maybe::none -> { },
+            Maybe::some(size) -> match fill {
+                Maybe::some(_) -> { },
+                Maybe::none -> { return checked_vector(c, element, size, written) }
+            }
+        },
+        _ -> { }
+    }
+    let ty = resolve_type(c, at)
+    if ty == FAILED { return FAILED }
+    check(c, written, ty)
+}
+
+fn element_of(c ^const Checker, at usize) usize {
+    match c.type_of(at) {
+        Type::array { element, _ } -> element,
+        _ -> FAILED
+    }
+}
+
+fn checked_vector(c ^Checker, element usize, size usize, written usize) usize {
+    let element = stored_type(c, element)
+    if element == FAILED { return FAILED }
+    let ty = c^.types.vector(element)
+    let length = check(c, size, USIZE)
+    if length == FAILED { return FAILED }
+    let vector = check(c, written, ty)
+    if vector == FAILED { return FAILED }
+    match c^.exprs.<vector>.kind {
+        ExprKind::vector(values) -> match c^.exprs.<length>.kind {
+            ExprKind::constant(constant) -> match constant {
+                Constant::integer(wanted) -> if wanted.magnitude != values.len() as u64 {
+                    return c.fail(
+                        c.value_position(vector),
+                        "expected " .. wanted.text() .. " values, found " ..
+                        values.len().to_str()
+                    )
+                },
+                _ -> { }
+            },
+            _ -> { }
+        },
+        _ -> { }
+    }
+    c.add(ty, c.position_of(vector), ExprKind::checked_length { vector, length })
+}
+
+fn match_expression(c ^Checker, at usize, usage Usage) usize {
+    let position = c.written(at).position
+    match c.written(at).kind {
+        ast::ExprKind::choice { value, arms } -> {
+            let value = self::value(c, value, FAILED)
+            if value == FAILED { return FAILED }
+            let ty = c.ty_of(value)
+            let is_enum = match c^.types.kinds.<ty> {
+                Type::enumeration(_) -> true,
+                _ -> false
+            }
+            if not is_enum and (not is_builtin(ty) or ty == F64) {
+                return c.fail(
+                    c.position_of(value), "`match` does not work on `" .. c.type_name(ty) .. "`"
+                )
+            }
+
+            let joined = NEVER
+            let done typed::Arm<> = <>
+            let covered Pattern<> = <>
+            let is_fine = true
+            for arm in arms {
+                let patterns = patterns(c, arm.patterns, ty, &covered)
+                let result = branch(c, arm.value, usage, &joined)
+                if patterns.is_fine and result != FAILED {
+                    done.push(typed::Arm { patterns.found, result })
+                } else {
+                    is_fine = false
+                }
+            }
+            if not is_fine or not covers_all(c, position, ty, covered) { return FAILED }
+            c.add(joined, position, ExprKind::choice { value = value, arms = done })
+        },
+        _ -> FAILED
+    }
+}
+
+fn patterns(
+    c ^Checker, written ast::Pattern<>, ty usize, covered ^Pattern<>
+) Patterns {
+    let found Pattern<> = <>
+    for next in written {
+        let done = pattern(c, next, ty, covered^)
+        if not done.is_fine { return done }
+        covered^.push(done.found.<0>)
+        found.push(done.found.<0>)
+    }
+    Patterns { true, found }
+}
+
+fn pattern(c ^Checker, written ast::Pattern, ty usize, earlier Pattern<>) Patterns {
+    let position = written.position
+    let failed = Patterns { false, <> }
+    let done = match written.kind {
+        ast::PatternKind::wildcard -> Pattern::wildcard,
+        ast::PatternKind::integer { negative, magnitude } -> if is_integer(ty) {
+            match integer(number(negative, magnitude), ty) {
+                Calculated::value(value) -> Pattern::constant(value),
+                Calculated::failed(message) -> {
+                    _ = c.fail(position, message)
+                    return failed
+                },
+                Calculated::unknown -> { return failed }
+            }
+        } else {
+            return no_match(c, position, ty)
+        },
+        ast::PatternKind::character(value) -> {
+            if ty != CHAR { return no_match(c, position, ty) }
+            Pattern::constant(Constant::character(value))
+        },
+        ast::PatternKind::text(value) -> {
+            if ty != STR { return no_match(c, position, ty) }
+            Pattern::constant(Constant::text(value))
+        },
+        ast::PatternKind::boolean(value) -> {
+            if ty != BOOL { return no_match(c, position, ty) }
+            Pattern::constant(Constant::boolean(value))
+        },
+        ast::PatternKind::variant { path, fields } -> match c^.types.kinds.<ty> {
+            Type::enumeration(owner) -> {
+                let found = variant_pattern(c, path, fields, owner)
+                if not found.is_fine { return failed }
+                found.found.<0>
+            },
+            _ -> { return no_match(c, position, ty) }
+        }
+    }
+    for before in earlier {
+        if covers(before, done) {
+            _ = c.fail(position, "an earlier arm already matches this")
+            return failed
+        }
+    }
+    Patterns { true, <done> }
+}
+
+fn no_match(c ^Checker, position Position, ty usize) Patterns {
+    _ = c.fail(position, "this pattern cannot match `" .. c.type_name(ty) .. "`")
+    Patterns { false, <> }
+}
+
+fn covers(before Pattern, after Pattern) bool {
+    match before {
+        Pattern::wildcard -> true,
+        Pattern::constant(a) -> match after {
+            Pattern::constant(b) -> constants::is_same(a, b),
+            _ -> false
+        },
+        Pattern::variant { variant, _ } -> is_variant(after, variant)
+    }
+}
+
+fn is_variant(pattern Pattern, wanted usize) bool {
+    match pattern {
+        Pattern::variant { variant, _ } -> variant == wanted,
+        _ -> false
+    }
+}
+
+fn variant_pattern(
+    c ^Checker, path Path, written ast::PatternFields, expected usize
+) Patterns {
+    let failed = Patterns { false, <> }
+    let position = path.position()
+    match c.entity(path) {
+        Entity::variant { owner, variant } -> {
+            if owner != expected {
+                let wanted = c.type_name(c^.types.enumeration(expected))
+                let found = c.type_name(c^.types.enumeration(owner))
+                _ = c.fail(
+                    position,
+                    "expected a variant of `" .. wanted .. "`, found one of `" .. found .. "`"
+                )
+                return failed
+            }
+            let form = match written {
+                ast::PatternFields::none -> BARE,
+                ast::PatternFields::tuple(_) -> TUPLE,
+                ast::PatternFields::record(_) -> RECORD
+            }
+            if not has_form(c, path, owner, variant, form) { return failed }
+            let part = fields(c, owner, Maybe::some(variant))
+            if part.is_failed { return failed }
+            bind_fields(c, position, owner, variant, part, form, ast::bound_names(written))
+        },
+        _ -> failed
+    }
+}
+
+fn bind_fields(
+    c ^Checker, position Position, owner usize, variant usize, part Part, form i32,
+    names Name<>
+) Patterns {
+    let failed = Patterns { false, <> }
+    if names.len() != part.fields.len() {
+        _ = c.fail(
+            position,
+            "expected " .. count(part.fields.len(), "name") .. ", found " ..
+            names.len().to_str() .. ", `_` skips a value"
+        )
+        return failed
+    }
+    let bound BoundField<> = <>
+    for i in 0..names.len() {
+        let name = names.<i>
+        if name.text == "_" { continue }
+        let field = i
+        if form == RECORD {
+            match find_field(c, owner, Maybe::some(variant), name) {
+                Maybe::some(at) -> { field = at },
+                Maybe::none -> { return failed }
+            }
+        }
+        match c.declare(name, part.fields.<field>.ty) {
+            Maybe::some(local) -> bound.push(BoundField { field, local }),
+            Maybe::none -> { }
+        }
+    }
+    Patterns { true, <Pattern::variant { variant = variant, fields = bound }> }
+}
+
+fn covers_all(c ^Checker, position Position, ty usize, covered Pattern<>) bool {
+    for pattern in covered {
+        match pattern {
+            Pattern::wildcard -> { return true },
+            _ -> { }
+        }
+    }
+    let missing str<> = <>
+    match c^.types.kinds.<ty> {
+        Type::enumeration(owner) -> {
+            let variants = c^.declarations.variants(owner)
+            let is_other_unit = c^.declarations.unit_of(owner) != c^.context.unit
+            for variant in 0..variants.len() {
+                let entity = Entity::variant { owner, variant }
+                if is_other_unit and not c^.declarations.is_public(entity) {
+                    _ = c.fail(position, "this enum has private variants, so `_` is needed")
+                    return false
+                }
+            }
+            for variant in 0..variants.len() {
+                let is_missing = true
+                for pattern in covered {
+                    if is_variant(pattern, variant) { is_missing = false }
+                }
+                if is_missing { missing.push("`" .. variants.<variant>.name.text .. "`") }
+            }
+        },
+        _ -> if ty == BOOL {
+            for value in [true, false] {
+                let wanted = Pattern::constant(Constant::boolean(value))
+                let is_missing = true
+                for pattern in covered { if covers(pattern, wanted) { is_missing = false } }
+                if is_missing { missing.push("`" .. value.to_str() .. "`") }
+            }
+        } else {
+            missing.push("`_`")
+        }
+    }
+    if missing.len() == 0 { return true }
+    _ = c.fail(position, "this `match` does not cover " .. text::joined(missing, ", "))
+    false
+}
+
+fn open(c ^Checker, key usize, used_at Position) bool {
+    for open in c^.open {
+        if open == key {
+            _ = c.fail(used_at, "this depends on itself")
+            return false
+        }
+    }
+    if not c.enter(DECLARATION_DEPTH, used_at) { return false }
+    c^.open.push(key)
+    true
+}
+
+fn close(c ^Checker) {
+    c^.open.pop()
+    c^.depth -= DECLARATION_DEPTH
+}
+
+pub fn signature(c ^Checker, function usize) Signature {
+    if c^.signatures.<function>.is_known { return c^.signatures.<function> }
+    let written = c^.declarations.signature(function)
+    let item = c^.declarations.functions.<function>.item
+    let outer = c^.context
+    c^.context = checker::empty_context(c^.declarations.unit_of(item))
+    let found = Signature { true, <>, FAILED }
+    if open(c, function * 3, written.name.position) {
+        found = resolve_signature(c, written)
+        if found.result != FAILED and written.has_receiver {
+            let owner = owner_type(c, item)
+            if c.target_of(found.parameters.<0>) != owner {
+                let name = c.type_name(owner)
+                found.result = c.fail(
+                    c.written_type(written.parameters.<0>.ty).position,
+                    "`self` must have the type `" .. name .. "`, `^" .. name ..
+                    "`, or `^const " .. name .. "`"
+                )
+            }
+        }
+        close(c)
+    }
+    c^.context = outer
+    c^.signatures.<function> = found
+    found
+}
+
+fn owner_type(c ^Checker, item usize) usize {
+    let target = declarations::name_of(c^.declarations.kind(item)).text
+    match c^.declarations.type_in_file(c^.declarations.unit_of(item), target) {
+        Maybe::none -> FAILED,
+        Maybe::some(owner) -> match c^.declarations.kind(owner) {
+            ast::ItemKind::structure { _, _ } -> c^.types.structure(owner),
+            _ -> c^.types.enumeration(owner)
+        }
+    }
+}
+
+fn resolve_signature(c ^Checker, written ast::Signature) Signature {
+    let failed = Signature { true, <>, FAILED }
+    let parameters usize<> = <>
+    let is_fine = true
+    for parameter in written.parameters {
+        let ty = resolve_type(c, parameter.ty)
+        if ty == FAILED { is_fine = false }
+        parameters.push(ty)
+    }
+    let result = match written.result {
+        Maybe::none -> NOTHING,
+        Maybe::some(at) -> {
+            let ty = resolve_type(c, at)
+            if c.is_pointer(ty) {
+                _ = c.fail(c.written_type(at).position, "Astry 0 cannot return a pointer")
+                return failed
+            }
+            ty
+        }
+    }
+    if result == FAILED or not is_fine { return failed }
+    Signature { true, parameters, result }
+}
+
+pub fn fields(c ^Checker, owner usize, variant Maybe) Part {
+    let at = c^.first_parts.<owner> + match variant {
+        Maybe::some(variant) -> variant,
+        Maybe::none -> 0
+    }
+    if c^.parts.<at>.is_known { return c^.parts.<at> }
+    let outer = c^.context
+    c^.context = checker::empty_context(c^.declarations.unit_of(owner))
+    let part = Part { is_known = true, is_failed = true, fields = <> }
+    if open(c, at * 3 + 1, c^.declarations.item(owner).position) {
+        part = resolve_part(c, owner, variant)
+        close(c)
+    }
+    c^.context = outer
+    c^.parts.<at> = part
+    part
+}
+
+fn resolve_part(c ^Checker, owner usize, variant Maybe) Part {
+    let visibility = c^.declarations.item(owner).visibility
+    match variant {
+        Maybe::none -> match c^.declarations.kind(owner) {
+            ast::ItemKind::structure { _, fields } -> resolve_fields(c, fields, visibility),
+            _ -> Part { is_known = true, is_failed = true, fields = <> }
+        },
+        Maybe::some(variant) -> {
+            let written = c^.declarations.variants(owner).<variant>
+            let visibility = inherited(written.visibility, visibility)
+            match written.payload {
+                ast::Payload::none ->
+                    Part { is_known = true, is_failed = false, fields = <> },
+                ast::Payload::record(fields) -> resolve_fields(c, fields, visibility),
+                ast::Payload::tuple(types) -> {
+                    let found FieldInfo<> = <>
+                    for next in types {
+                        let ty = stored_type(c, next)
+                        if ty == FAILED {
+                            return Part { is_known = true, is_failed = true, fields = <> }
+                        }
+                        found.push(FieldInfo {
+                            name = "", position = c.written_type(next).position, ty = ty,
+                            public = is_open(visibility)
+                        })
+                    }
+                    Part { is_known = true, is_failed = false, fields = found }
+                }
+            }
+        }
+    }
+}
+
+fn resolve_fields(c ^Checker, written ast::Field<>, visibility ast::Visibility) Part {
+    let found FieldInfo<> = <>
+    let is_failed = false
+    for next in written {
+        let ty = stored_type(c, next.ty)
+        if ty == FAILED { is_failed = true }
+        found.push(FieldInfo {
+            name = next.name.text, position = next.name.position, ty = ty,
+            public = is_open(inherited(next.visibility, visibility))
+        })
+    }
+    Part { is_known = true, is_failed = is_failed, fields = found }
+}
+
+fn resolve_type(c ^Checker, at usize) usize {
+    let written = c.written_type(at)
+    if not c.enter(1, written.position) { return FAILED }
+    let ty = match written.kind {
+        ast::TypeKind::named(path) -> match c.entity(path) {
+            Entity::builtin(ty) -> ty,
+            Entity::structure(item) -> c^.types.structure(item),
+            Entity::enumeration(item) -> c^.types.enumeration(item),
+            _ -> FAILED
+        },
+        ast::TypeKind::pointer { read_only, target } -> {
+            let ty = resolve_type(c, target)
+            if ty == FAILED {
+                FAILED
+            } else if c.is_pointer(ty) {
+                c.fail(c.written_type(target).position, NO_POINTER_TO_POINTER)
+            } else {
+                c^.types.pointer(read_only, ty)
+            }
+        },
+        ast::TypeKind::array { element, size, fill } -> if has_fill(c, fill) {
+            FAILED
+        } else {
+            match size {
+                Maybe::none -> c.fail(
+                    written.position,
+                    "write the length of this array between `[` and `]`"
+                ),
+                Maybe::some(_) -> {
+                    let element = stored_type(c, element)
+                    if element == FAILED { FAILED } else { array_of(c, element, size) }
+                }
+            }
+        },
+        ast::TypeKind::vector { element, size, fill } -> if has_fill(c, fill) {
+            FAILED
+        } else {
+            match size {
+                Maybe::some(size) -> c.fail(
+                    c.written(size).position,
+                    "only a `let` can set the size of a vector, write `<>`"
+                ),
+                Maybe::none -> {
+                    let element = stored_type(c, element)
+                    if element == FAILED { FAILED } else { c^.types.vector(element) }
+                }
+            }
+        }
+    }
+    c^.depth -= 1
+    ty
+}
+
+fn has_fill(c ^Checker, fill Maybe) bool {
+    match fill {
+        Maybe::none -> false,
+        Maybe::some(fill) -> {
+            let message = "only a `let` without `=` can fill with a value"
+            _ = c.fail(c.written(fill).position, message)
+            true
+        }
+    }
+}
+
+fn stored_type(c ^Checker, at usize) usize {
+    let ty = resolve_type(c, at)
+    if not c.is_pointer(ty) { return ty }
+    c.fail(c.written_type(at).position, NO_STORED_POINTER)
+}
+
+pub fn global(c ^Checker, item usize, used_at Position) usize {
+    if c^.globals.<item>.is_known { return c^.globals.<item>.ty }
+    let found = typed::Global { is_known = true, mutable = false, ty = FAILED, value = FAILED }
+    if open(c, item * 3 + 2, used_at) {
+        let outer = c^.context
+        c^.context = checker::empty_context(c^.declarations.unit_of(item))
+        match c^.declarations.kind(item) {
+            ast::ItemKind::binding(written) -> { found = resolve_global(c, written) },
+            _ -> { }
+        }
+        c^.context = outer
+        close(c)
+    }
+    c^.globals.<item> = found
+    found.ty
+}
+
+fn resolve_global(c ^Checker, written ast::Binding) typed::Global {
+    let failed = typed::Global { is_known = true, mutable = false, ty = FAILED, value = FAILED }
+    let bound = binding(c, written)
+    if bound.ty == FAILED { return failed }
+    let value = match bound.value {
+        Maybe::some(value) -> value,
+        Maybe::none -> {
+            _ = c.fail(written.name.position, "a `let` outside functions needs a value")
+            return failed
+        }
+    }
+    let unknown = unknown_part(c, value)
+    if unknown != FAILED {
+        _ = c.fail(
+            c.position_of(unknown), "a value outside functions must be known while compiling"
+        )
+        return failed
+    }
+    typed::Global { is_known = true, mutable = written.mutable, ty = bound.ty, value = value }
+}
+
+fn unknown_part(c ^const Checker, at usize) usize {
+    match c^.exprs.<at>.kind {
+        ExprKind::constant(_) -> FAILED,
+        ExprKind::global(item) -> if c.is_readable_global(item) { FAILED } else { at },
+        ExprKind::structure(fields) -> unknown_field(c, fields),
+        ExprKind::variant { _, fields } -> unknown_field(c, fields),
+        ExprKind::array(values) -> {
+            for value in values {
+                let unknown = unknown_part(c, value)
+                if unknown != FAILED { return unknown }
+            }
+            FAILED
+        },
+        ExprKind::array_fill(value) -> unknown_part(c, value),
+        _ -> at
+    }
+}
+
+fn unknown_field(c ^const Checker, fields typed::FieldValue<>) usize {
+    for field in fields {
+        let unknown = unknown_part(c, field.value)
+        if unknown != FAILED { return unknown }
+    }
+    FAILED
+}
+
+pub fn condition(c ^Checker, written ast::Condition, result usize) typed::Condition {
+    let is_ensure = match written.kind {
+        ast::ConditionKind::ensures -> true,
+        _ -> false
+    }
+    let local = if is_ensure and result != NOTHING {
+        c.declare(Name { "result", written.position }, result)
+    } else {
+        Maybe::none
+    }
+    let outer = c^.context
+    c^.context = checker::empty_context(outer.unit)
+    c^.context.in_condition = true
+    let value = c.coerce(block(c, written.block, wants(BOOL)), BOOL)
+    c^.context = outer
+    match c^.exprs.<value>.kind {
+        ExprKind::constant(constant) -> match constant {
+            Constant::boolean(is_true) -> if not is_true {
+                value = c.fail(c.position_of(value), "this is never true")
+            },
+            _ -> { }
+        },
+        _ -> { }
+    }
+    typed::Condition {
+        position = written.position, kind = written.kind, value = value, result = local
+    }
+}
+
+pub fn body(c ^Checker, written ast::Block, result usize) usize {
+    let outer = c^.context
+    c^.context = checker::empty_context(outer.unit)
+    c^.context.result = result
+    let usage = if result == NOTHING { IGNORED } else { wants(result) }
+    let found = block(c, written, usage)
+    if found != FAILED and result != NOTHING {
+        let ty = c.ty_of(found)
+        if ty == NOTHING {
+            found = c.fail(written.end, "not all paths return a value")
+        } else if ty != NEVER {
+            found = c.coerce(found, result)
+        }
+    }
+    c^.context = outer
+    found
+}

@@ -1,0 +1,344 @@
+use check/declarations { Declarations, Errors }
+use check/names { Names }
+use check/typed { Constant, ExprKind, FieldValue, Program, StatementKind }
+use check/types { Type }
+use common/diagnostics { Position }
+use common/map { Maybe }
+use syntax/ast { BinaryOperator, Compound }
+
+struct State {
+    is_reached bool,
+    missing Incomplete<>
+}
+
+struct Incomplete {
+    local usize,
+    elements u64<>
+}
+
+struct Exit {
+    id usize,
+    state State
+}
+
+struct Element {
+    is_known bool,
+    local usize,
+    element u64,
+    length u64
+}
+
+struct Flow {
+    unit usize,
+    program Program,
+    names Names,
+    errors Errors,
+    state State,
+    exits Exit<>
+}
+
+pub fn check_values(
+    program Program, declarations Declarations, names Names, errors ^Errors
+) {
+    let flow = Flow {
+        unit = 0, program = program, names = names, errors = errors^,
+        state = State { true, <> }, exits = <>
+    }
+    for at in 0..program.functions.len() {
+        let function = program.functions.<at>
+        match function.body {
+            Maybe::none -> { },
+            Maybe::some(body) -> {
+                flow.unit = declarations.unit_of(declarations.functions.<at>.item)
+                flow.state = State { true, <> }
+                for condition in function.conditions { flow.expr(condition.value) }
+                flow.expr(body)
+            }
+        }
+    }
+    errors^ = flow.errors
+}
+
+apply Flow {
+    pri fn statement(self ^Flow, kind StatementKind) {
+        match kind {
+            StatementKind::declare { local, value } -> match value {
+                Maybe::some(value) -> {
+                    self.expr(value)
+                    self.complete(local)
+                },
+                Maybe::none -> if not self.is_empty_array(local) {
+                    self.keep(local, <>)
+                }
+            },
+            StatementKind::expr(value) -> self.expr(value),
+            StatementKind::endless { id, body } -> { self^.state = self.exit_of(id, body) },
+            StatementKind::repeat { id, condition, body } -> {
+                self.expr(condition)
+                self.repeated(id, body)
+            },
+            StatementKind::range { id, _, start, end, _, body } -> {
+                self.expr(start)
+                self.expr(end)
+                self.repeated(id, body)
+            },
+            StatementKind::each { id, _, items, body } -> {
+                self.expr(items)
+                self.repeated(id, body)
+            },
+            StatementKind::leave(value) -> {
+                self.maybe(value)
+                self^.state = nowhere()
+            },
+            StatementKind::stop(id) -> {
+                for i in 0..self^.exits.len() {
+                    if self^.exits.<i>.id == id {
+                        self^.exits.<i>.state = joined(self^.exits.<i>.state, self^.state)
+                    }
+                }
+                self^.state = nowhere()
+            },
+            StatementKind::next(_) -> { self^.state = nowhere() }
+        }
+    }
+
+    pri fn exit_of(self ^Flow, id usize, body usize) State {
+        self^.exits.push(Exit { id, nowhere() })
+        self.expr(body)
+        self^.exits.pop().state
+    }
+
+    pri fn repeated(self ^Flow, id usize, body usize) {
+        let skipped = self^.state
+        self^.state = joined(skipped, self.exit_of(id, body))
+    }
+
+    pri fn maybe(self ^Flow, value Maybe) {
+        match value {
+            Maybe::some(value) -> self.expr(value),
+            Maybe::none -> { }
+        }
+    }
+
+    pri fn exprs(self ^Flow, values usize<>) {
+        for value in values { self.expr(value) }
+    }
+
+    pri fn both(self ^Flow, first usize, second usize) {
+        self.expr(first)
+        self.expr(second)
+    }
+
+    pri fn fields(self ^Flow, fields FieldValue<>) {
+        for field in fields { self.expr(field.value) }
+    }
+
+    pri fn expr(self ^Flow, at usize) {
+        match self^.program.exprs.<at>.kind {
+            ExprKind::failed | ExprKind::constant(_) | ExprKind::global(_) -> { },
+            ExprKind::local(local) -> self.read(local, self^.program.exprs.<at>.position),
+            ExprKind::structure(fields) -> self.fields(fields),
+            ExprKind::variant { _, fields } -> self.fields(fields),
+            ExprKind::array(values) -> self.exprs(values),
+            ExprKind::vector(values) -> self.exprs(values),
+            ExprKind::join(values) -> self.exprs(values),
+            ExprKind::call { _, arguments } -> self.exprs(arguments),
+            ExprKind::builtin { _, arguments } -> self.exprs(arguments),
+            ExprKind::array_fill(value) -> self.expr(value),
+            ExprKind::vector_with_capacity(value) -> self.expr(value),
+            ExprKind::field { base, _ } -> self.expr(base),
+            ExprKind::dereference(value) -> self.expr(value),
+            ExprKind::address_of(value) -> self.expr(value),
+            ExprKind::cast(value) -> self.expr(value),
+            ExprKind::unary { _, _, operand } -> self.expr(operand),
+            ExprKind::vector_fill { length, value } -> self.both(length, value),
+            ExprKind::checked_length { vector, length } -> self.both(length, vector),
+            ExprKind::vector_index { base, index } -> self.both(base, index),
+            ExprKind::array_index { base, index } ->
+                if not self.has_element(at) { self.both(base, index) },
+            ExprKind::block { statements, value } -> {
+                for statement in statements { self.statement(statement.kind) }
+                self.maybe(value)
+            },
+            ExprKind::condition { condition, then, otherwise } -> {
+                self.expr(condition)
+                let before = self^.state
+                self.expr(then)
+                let after_then = self^.state
+                self^.state = before
+                self.maybe(otherwise)
+                self^.state = joined(after_then, self^.state)
+            },
+            ExprKind::choice { value, arms } -> {
+                self.expr(value)
+                let before = self^.state
+                let after = nowhere()
+                for arm in arms {
+                    self^.state = before
+                    self.expr(arm.value)
+                    after = joined(after, self^.state)
+                }
+                self^.state = after
+            },
+            ExprKind::binary { operator, _, left, right } -> {
+                self.expr(left)
+                let skipped = match operator {
+                    BinaryOperator::logic_and | BinaryOperator::logic_or -> self^.state,
+                    _ -> nowhere()
+                }
+                self.expr(right)
+                self^.state = joined(skipped, self^.state)
+            },
+            ExprKind::assign { operator, _, place, value } -> {
+                let is_plain = match operator {
+                    Compound::plain -> true,
+                    _ -> false
+                }
+                if not (is_plain and self.is_first_assignment(place, value)) {
+                    self.both(place, value)
+                }
+            }
+        }
+    }
+
+    pri fn is_first_assignment(self ^Flow, place usize, value usize) bool {
+        match self^.program.exprs.<place>.kind {
+            ExprKind::local(local) -> {
+                self.expr(value)
+                self.complete(local)
+                return true
+            },
+            _ -> { }
+        }
+        let known = self.known_element(place)
+        if not known.is_known { return false }
+        self.expr(value)
+        match self.missing_at(known.local) {
+            Maybe::none -> { },
+            Maybe::some(at) -> {
+                let elements = self^.state.missing.<at>.elements.copy()
+                if not has(elements, known.element) { elements.push(known.element) }
+                if elements.len() as u64 == known.length {
+                    self.complete(known.local)
+                } else {
+                    self.keep(known.local, elements)
+                }
+            }
+        }
+        true
+    }
+
+    pri fn has_element(self ^const Flow, at usize) bool {
+        let known = self.known_element(at)
+        if not known.is_known { return false }
+        match self.missing_at(known.local) {
+            Maybe::none -> true,
+            Maybe::some(at) -> has(self^.state.missing.<at>.elements, known.element)
+        }
+    }
+
+    pri fn read(self ^Flow, local usize, position Position) {
+        let at = match self.missing_at(local) {
+            Maybe::none -> { return },
+            Maybe::some(at) -> at
+        }
+        let name = self^.names.locals.<local>.name
+        let message = if self^.state.missing.<at>.elements.len() == 0 {
+            "`" .. name .. "` may not have a value yet"
+        } else {
+            "some elements of `" .. name .. "` may not have a value yet"
+        }
+        self^.errors.add(self^.unit, position, message)
+        self.complete(local)
+    }
+
+    pri fn missing_at(self ^const Flow, local usize) Maybe {
+        if not self^.state.is_reached { return Maybe::none }
+        find(self^.state.missing, local)
+    }
+
+    pri fn complete(self ^Flow, local usize) {
+        let missing Incomplete<> = <>
+        for next in self^.state.missing { if next.local != local { missing.push(next) } }
+        self^.state = State { self^.state.is_reached, missing }
+    }
+
+    pri fn keep(self ^Flow, local usize, elements u64<>) {
+        self.complete(local)
+        if self^.state.is_reached { self^.state.missing.push(Incomplete { local, elements }) }
+    }
+
+    pri fn is_empty_array(self ^const Flow, local usize) bool {
+        match self^.program.types.kinds.<self^.program.locals.<local>> {
+            Type::array { _, length } -> length == 0,
+            _ -> false
+        }
+    }
+
+    pri fn known_element(self ^const Flow, at usize) Element {
+        let unknown = Element { is_known = false, local = 0, element = 0, length = 0 }
+        match self^.program.exprs.<at>.kind {
+            ExprKind::array_index { base, index } -> {
+                let found = self^.program.exprs.<base>
+                let local = match found.kind {
+                    ExprKind::local(local) -> local,
+                    _ -> { return unknown }
+                }
+                let length = match self^.program.types.kinds.<found.ty> {
+                    Type::array { _, length } -> length,
+                    _ -> { return unknown }
+                }
+                match self^.program.exprs.<index>.kind {
+                    ExprKind::constant(constant) -> match constant {
+                        Constant::integer(value) -> Element {
+                            is_known = true, local = local, element = value.magnitude,
+                            length = length
+                        },
+                        _ -> unknown
+                    },
+                    _ -> unknown
+                }
+            },
+            _ -> unknown
+        }
+    }
+}
+
+fn nowhere() State { State { false, <> } }
+
+fn has(elements u64<>, wanted u64) bool {
+    for element in elements { if element == wanted { return true } }
+    false
+}
+
+fn find(missing Incomplete<>, local usize) Maybe {
+    for i in 0..missing.len() {
+        if missing.<i>.local == local { return Maybe::some(i) }
+    }
+    Maybe::none
+}
+
+fn joined(first State, second State) State {
+    if not first.is_reached { return second }
+    if not second.is_reached { return first }
+    let missing Incomplete<> = <>
+    for next in first.missing {
+        match find(second.missing, next.local) {
+            Maybe::none -> missing.push(next),
+            Maybe::some(at) -> {
+                let elements u64<> = <>
+                for element in next.elements {
+                    if has(second.missing.<at>.elements, element) { elements.push(element) }
+                }
+                missing.push(Incomplete { next.local, elements })
+            }
+        }
+    }
+    for next in second.missing {
+        match find(first.missing, next.local) {
+            Maybe::none -> missing.push(next),
+            Maybe::some(_) -> { }
+        }
+    }
+    State { true, missing }
+}

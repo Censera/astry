@@ -1,0 +1,303 @@
+use common/diagnostics { Position, Problem }
+use common/map { Maybe }
+use syntax/ast
+use syntax/index { VisibleTypes, spelling }
+use syntax/lexer { Token }
+use syntax/parser { Parser }
+
+pub struct ParsedHeader {
+    header Header,
+    items_at usize,
+    problems Problem<>
+}
+
+pub struct ParsedItems {
+    items Item<>,
+    tree Tree,
+    problems Problem<>
+}
+
+pub fn parse_header(tokens Token<>, types VisibleTypes) ParsedHeader {
+    let p = Parser::new(tokens, 0, types)
+    let module = if p.eat("mod") { Module::named(module_path(&p)) } else { Module::unnamed }
+    let uses Use<> = <>
+    while p.eat("use") { use_line(&p, &uses) }
+    ParsedHeader {
+        header = Header { module, uses }, items_at = p.at,
+        problems = if p.failed { <p.problem> } else { <> }
+    }
+}
+
+pub fn parse_items(tokens Token<>, start usize, types VisibleTypes) ParsedItems {
+    let p = Parser::new(tokens, start, types)
+    let items Item<> = <>
+    let problems Problem<> = <>
+    while not p.is_end() {
+        let begin = p.at
+        p.height = 0
+        p.failed = false
+        let next = item(&p)
+        if p.failed {
+            problems.push(p.problem)
+            p.skip_item(begin)
+        } else {
+            items.push(next)
+        }
+    }
+    ParsedItems { items = items, tree = p.tree, problems = problems }
+}
+
+fn module_path(p ^Parser) Path {
+    let segments = <p.name("a module name")>
+    while p.eat("/") { segments.push(p.name("a name after `/`")) }
+    if p.is("::") { p.fail("the path of a module is written with `/`, not `::`") }
+    Path { segments }
+}
+
+fn use_line(p ^Parser, uses ^Use<>) {
+    if not p.eat("{") {
+        uses^.push(imported(p))
+        return
+    }
+    while not p.is("}") {
+        uses^.push(imported(p))
+        if not p.eat(",") { break }
+    }
+    p.end_list("}")
+}
+
+fn imported(p ^Parser) Use {
+    let module = module_path(p)
+    let import = if p.eat("{") {
+        let names Name<> = <>
+        while not p.is("}") {
+            names.push(p.name("a name to import"))
+            if not p.eat(",") { break }
+        }
+        p.end_list("}")
+        Import::selected(names)
+    } else if p.eat("as") {
+        Import::renamed(p.name("a new name for the module"))
+    } else {
+        Import::all
+    }
+    Use { module, import }
+}
+
+fn is_test(p ^Parser) bool {
+    let is_test = false
+    while p.eat("!") {
+        p.expect("[")
+        loop {
+            let name = p.name("the name of an attribute")
+            if name.text != "test" {
+                p.fail_at(name.position, "`" .. name.text .. "` is not an attribute")
+            }
+            if is_test { p.fail_at(name.position, "`test` is already written here") }
+            if p.is("(") or p.is("{") { p.fail("`test` takes no values") }
+            is_test = true
+            if not p.eat(",") or p.is("]") { break }
+        }
+        p.end_list("]")
+    }
+    is_test
+}
+
+fn check_test(p ^Parser, kind ItemKind, position Position) {
+    match kind {
+        ItemKind::function(function) -> {
+            let signature = function.signature
+            if signature.name.text == "main" {
+                p.fail_at(signature.name.position, "`main` cannot be a test")
+            }
+            match signature.result {
+                Maybe::none -> if signature.parameters.len() == 0 { return },
+                Maybe::some(_) -> { }
+            }
+            p.fail_at(
+                signature.name.position, "a test has no parameters and returns nothing"
+            )
+        },
+        _ -> p.fail_at(position, "`test` can only be written above a function")
+    }
+}
+
+fn item(p ^Parser) Item {
+    let start = p.position()
+    let is_test = is_test(p)
+    let position = p.position()
+    let visibility = visibility(p)
+    let kind = match spelling(p.kind()) {
+        "fn" -> ItemKind::function(function(p, false)),
+        "ext" -> external(p),
+        "struct" -> {
+            p.advance()
+            let name = p.name("a struct name")
+            p.expect("{")
+            ItemKind::structure { name = name, fields = fields(p) }
+        },
+        "enum" -> {
+            p.advance()
+            let name = p.name("an enum name")
+            p.expect("{")
+            ItemKind::enumeration { name = name, variants = variants(p) }
+        },
+        "apply" -> {
+            match visibility {
+                Visibility::unwritten -> { },
+                _ -> p.fail("`pub` and `pri` go on the functions inside `apply`")
+            }
+            methods(p)
+        },
+        "let" | "const" -> {
+            let binding = p.binding()
+            _ = p.eat(";")
+            ItemKind::binding(binding)
+        },
+        "mod" -> refused(p, "`mod` must be the first thing in a file"),
+        "use" -> refused(p, "`use` lines must come before everything else"),
+        _ -> {
+            p.fail_expected("a function, a type, `apply`, `let`, or `const`")
+            refused(p, "")
+        }
+    }
+    if is_test { check_test(p, kind, start) }
+    Item { position, is_test, visibility, kind }
+}
+
+fn refused(p ^Parser, message str) ItemKind {
+    p.fail(message)
+    ItemKind::structure { name = Name { "", p.position() }, fields = <> }
+}
+
+fn visibility(p ^Parser) Visibility {
+    if p.eat("pub") {
+        Visibility::public
+    } else if p.eat("pri") {
+        Visibility::private
+    } else {
+        Visibility::unwritten
+    }
+}
+
+fn external(p ^Parser) ItemKind {
+    p.advance()
+    let signature = signature(p, false)
+    match spelling(p.kind()) {
+        "in" | "{" -> p.fail("in Astry 0 an `ext fn` has no `in` and no body"),
+        "require" | "ensure" | "promise" ->
+            p.fail("in Astry 0 an `ext fn` cannot have conditions"),
+        _ -> { }
+    }
+    _ = p.eat(";")
+    ItemKind::external(signature)
+}
+
+fn methods(p ^Parser) ItemKind {
+    p.advance()
+    let target = p.name("a type name")
+    p.expect("{")
+    let functions Method<> = <>
+    while not p.eat("}") and not p^.failed {
+        if p.is("!") { p.fail("functions inside `apply` cannot have attributes") }
+        let visibility = visibility(p)
+        if not p.is("fn") { p.fail_expected("`fn` or `}`") }
+        functions.push(Method { visibility = visibility, function = function(p, true) })
+    }
+    ItemKind::methods { target, functions }
+}
+
+fn function(p ^Parser, in_apply bool) Function {
+    let signature = signature(p, in_apply)
+    let outer = p^.locals.len()
+    for parameter in signature.parameters { p^.locals.push(parameter.name.text) }
+    let conditions = conditions(p)
+    let body = p.block()
+    p.drop_locals(outer)
+    Function { signature, conditions, body }
+}
+
+fn conditions(p ^Parser) Condition<> {
+    let conditions Condition<> = <>
+    loop {
+        let position = p.position()
+        let word = spelling(p.kind())
+        let kind = match word {
+            "require" -> ConditionKind::requires,
+            "ensure" -> ConditionKind::ensures,
+            "promise" -> ConditionKind::promises,
+            _ -> { return conditions }
+        }
+        p.advance()
+        let outer = p^.locals.len()
+        if word == "ensure" { p^.locals.push("result") }
+        let block = p.block()
+        p.drop_locals(outer)
+        conditions.push(Condition { position, kind, block })
+    }
+}
+
+fn signature(p ^Parser, in_apply bool) Signature {
+    p.expect("fn")
+    let name = p.name("a function name")
+    p.expect("(")
+    let has_receiver = false
+    let parameters Parameter<> = <>
+    while not p.is(")") {
+        let name = if p.is("self") {
+            if not in_apply or parameters.len() > 0 {
+                p.fail("`self` can only be the first parameter of a function in `apply`")
+            }
+            has_receiver = true
+            p.keyword_name()
+        } else {
+            p.name("a parameter name")
+        }
+        parameters.push(Parameter { name = name, ty = p.ty() })
+        if not p.eat(",") { break }
+    }
+    p.end_list(")")
+    let result = if p.begins_type() { Maybe::some(p.ty()) } else { Maybe::none }
+    Signature { name, parameters, result, has_receiver }
+}
+
+fn fields(p ^Parser) Field<> {
+    let fields Field<> = <>
+    while not p.is("}") {
+        let visibility = visibility(p)
+        let name = p.name("a field name")
+        fields.push(Field { visibility = visibility, name = name, ty = p.ty() })
+        if not p.eat(",") { break }
+    }
+    p.end_list("}")
+    fields
+}
+
+fn variants(p ^Parser) Variant<> {
+    let variants Variant<> = <>
+    while not p.is("}") {
+        let visibility = visibility(p)
+        let name = p.name("a variant name")
+        let payload = if p.eat("(") {
+            Payload::tuple(types(p))
+        } else if p.eat("{") {
+            Payload::record(fields(p))
+        } else {
+            Payload::none
+        }
+        variants.push(Variant { visibility, name, payload })
+        if not p.eat(",") { break }
+    }
+    p.end_list("}")
+    variants
+}
+
+fn types(p ^Parser) usize<> {
+    let types usize<> = <>
+    while not p.is(")") {
+        types.push(p.ty())
+        if not p.eat(",") { break }
+    }
+    p.end_list(")")
+    types
+}

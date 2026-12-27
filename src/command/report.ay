@@ -1,0 +1,11 @@
+use common/diagnostics { FileProblem }
+
+pub fn stop(message str) i32 {
+    eprint("{message}\n")
+    1
+}
+
+pub fn report(problems FileProblem<>) i32 {
+    for problem in problems { diagnostics::show(problem) }
+    if problems.len() > 0 { 1 } else { 0 }
+}

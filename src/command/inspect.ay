@@ -1,0 +1,62 @@
+use check/analyze { Analysis, analyze }
+use command/report { report }
+use common/diagnostics { FileProblem, Position, Problem }
+use syntax/dump { show_unit }
+use syntax/lexer { Kind }
+use syntax/load { Source, read_source }
+
+pub fn check(file str) i32 {
+    let loaded = load::load(file)
+    if loaded.problems.len() > 0 { return report(loaded.problems) }
+    match analyze(loaded.units, true) {
+        Analysis::failed(problems) -> {
+            _ = report(problems)
+            1
+        },
+        Analysis::fine { _, _ } -> {
+            print("Checked, and everything is OK.\n")
+            0
+        }
+    }
+}
+
+pub fn parse(file str) i32 {
+    let loaded = load::load(file)
+    if loaded.problems.len() == 0 {
+        for unit in loaded.units { show_unit(unit) }
+    }
+    report(loaded.problems)
+}
+
+pub fn tokens(file str) i32 {
+    let problems FileProblem<> = <>
+    match read_source(file) {
+        Source::failed(why) -> {
+            let problem = Problem { Position { 1, 1 }, "cannot read this file: " .. why }
+            problems.push(FileProblem { file, problem })
+        },
+        Source::text(source) -> {
+            let output = lexer::lex(source)
+            for token in output.tokens {
+                print("{}:{} {}\n", token.position.line, token.position.column, shown(token.kind))
+            }
+            for problem in output.problems { problems.push(FileProblem { file, problem }) }
+        }
+    }
+    report(problems)
+}
+
+fn shown(kind Kind) str {
+    match kind {
+        Kind::identifier(name) -> "identifier " .. name,
+        Kind::label(name) -> "label " .. name,
+        Kind::integer(value) -> "integer " .. value.to_str(),
+        Kind::float(value) -> "float " .. value.to_str(),
+        Kind::character(value) -> "character " .. value.to_str(),
+        Kind::text(value) -> "text " .. value,
+        Kind::keyword(word) -> "keyword " .. word,
+        Kind::symbol(symbol) -> "symbol " .. symbol,
+        Kind::end -> "end",
+        Kind::bad -> "bad"
+    }
+}

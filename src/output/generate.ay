@@ -1,0 +1,1078 @@
+use check/declarations { Declarations }
+use check/typed {
+    Arm, BoundField, Builtin, Condition, ExprKind, FieldValue, Function, Overflow, Pattern,
+    Program, Statement, StatementKind
+}
+use check/types {
+    BOOL, CHAR, F64, I32, NEVER, NOTHING, STR, Type, U8, USIZE, is_signed
+}
+use common/diagnostics { Position }
+use common/map { Maybe }
+use common/text { joined }
+use output/arithmetic { Operand, binary, cast, rounded, same_text, unary, wide_index }
+use output/memory {
+    allocate, copier, copy_from, field_address, fill, item_address, load, new_vector,
+    payload, push, set_length, store, vector_at, vector_parts
+}
+use output/writer {
+    LOCATION, LoopBlocks, Profile, TEXT_TYPE, Writer, empty_code, extension, has_no_value,
+    local_name, related_name
+}
+use syntax/ast { BinaryOperator, Compound, ConditionKind, ItemKind }
+
+const RESULT = "%result"
+
+struct Place {
+    root str,
+    steps Step<>
+}
+
+enum Step {
+    field { owner str, field usize },
+    array_item { element usize, length u64, index str, is_known bool, position Position },
+    vector_item { element usize, index str, position Position }
+}
+
+struct Incoming {
+    value str,
+    block str
+}
+
+struct Join {
+    after str,
+    memory str,
+    incoming Incoming<>
+}
+
+struct Counting {
+    id usize,
+    variable Maybe,
+    start usize,
+    end usize,
+    inclusive bool,
+    body usize
+}
+
+pub fn generate(program Program, declarations Declarations, profile Profile) str<> {
+    let w = Writer::new(program, declarations, profile)
+    w.define_types()
+    if profile.checks_stack { w.head_line("@astry_rt_stack_limit = external global i64") }
+    for item in 0..declarations.items.len() {
+        match declarations.kind(item) {
+            ItemKind::binding(_) -> w.define_global(item),
+            _ -> { }
+        }
+    }
+    for at in 0..program.functions.len() {
+        if declarations.is_test(at) and not profile.is_testing { continue }
+        match program.functions.<at>.body {
+            Maybe::some(body) -> function(&w, at, program.functions.<at>, body),
+            Maybe::none -> { }
+        }
+    }
+    if profile.is_testing { test_entry(&w) } else { entry(&w) }
+
+    let lines str<> = <>
+    for line in w.head { lines.push(line) }
+    lines.push("\n")
+    for line in w.functions { lines.push(line) }
+    for line in w.helpers { lines.push(line) }
+    lines
+}
+
+fn function(w ^Writer, at usize, function Function, body usize) {
+    let name = w^.function_names.<at>
+    let unit = w^.declarations.unit_of(w^.declarations.functions.<at>.item)
+    let before Condition<> = <>
+    let after Condition<> = <>
+    for condition in function.conditions {
+        match condition.kind {
+            ConditionKind::ensures -> after.push(condition),
+            ConditionKind::requires -> before.push(condition),
+            ConditionKind::promises -> if w^.profile.is_debug { before.push(condition) }
+        }
+    }
+    w^.code = empty_code(unit)
+    if before.len() + after.len() == 0 {
+        write_body(w, function, body, name)
+    } else {
+        let inner = related_name(name, "body")
+        write_body(w, function, body, inner)
+        let body_frame = w^.code.frame
+        w^.code = empty_code(unit)
+        write_conditions(w, function, before, after, name, inner)
+        w^.code.frame += body_frame
+    }
+    if w^.profile.checks_stack { w.record_frame(name, w^.code.frame) }
+}
+
+fn finish(w ^Writer, header str) {
+    for line in w.finish(header) { w^.functions.push(line) }
+}
+
+fn write_body(w ^Writer, function Function, body usize, name str) {
+    let parameters = parameters(w, function)
+    let result = function.signature.result
+    if result == NOTHING {
+        _ = expr(w, body)
+        w.end("ret void")
+    } else if ty_of(w, body) == NEVER {
+        _ = expr(w, body)
+        w.end("unreachable")
+    } else {
+        return_value(w, body)
+    }
+    finish(w, header(w, function, name, parameters))
+}
+
+fn return_value(w ^Writer, value usize) {
+    let ty = ty_of(w, value)
+    if w.is_in_memory(ty) {
+        expr_into(w, value, RESULT)
+        w.end("ret void")
+    } else {
+        let text = w.type_text(ty)
+        let value = expr(w, value)
+        w.end("ret " .. text .. " " .. value)
+    }
+}
+
+fn write_conditions(
+    w ^Writer, function Function, before Condition<>, after Condition<>, name str, inner str
+) {
+    let parameters = parameters(w, function)
+    if takes_location(function) { parameters.push(LOCATION) }
+    for condition in before {
+        let value = expr(w, condition.value)
+        match condition.kind {
+            ConditionKind::requires -> {
+                let message = "this call breaks the `require` at [" ..
+                    w^.declarations.units.<w^.code.unit>.file .. "][" ..
+                    condition.position.line.to_str() .. "][" ..
+                    condition.position.column.to_str() .. "]"
+                w.stop_unless(value, LOCATION, message)
+            },
+            _ -> w.demand(value, condition.position, "this `promise` is false")
+        }
+    }
+
+    let result = function.signature.result
+    let is_memory = w.is_in_memory(result)
+    let arguments str<> = <>
+    if is_memory { arguments.push("ptr " .. RESULT) }
+    for i in 0..function.parameters.len() {
+        let ty = function.signature.parameters.<i>
+        let value = load(w, ty, local_name(function.parameters.<i>))
+        arguments.push(w.passed_type(ty) .. " " .. value)
+    }
+    let returned_type = w.returned_type(result)
+    let returned = called(
+        w, returned_type, "call " .. returned_type .. " " .. inner .. "(" ..
+        joined(arguments, ", ") .. ")"
+    )
+    for condition in after {
+        match condition.result {
+            Maybe::some(local) -> {
+                w.reserve_local(local)
+                store(w, result, if is_memory { RESULT } else { returned }, local_name(local))
+            },
+            Maybe::none -> { }
+        }
+        let value = expr(w, condition.value)
+        w.demand(value, condition.position, "this `ensure` is false")
+    }
+    w.end("ret " .. returned_type .. " " .. returned)
+    finish(w, header(w, function, name, parameters))
+}
+
+fn called(w ^Writer, result str, call str) str {
+    if result != "void" { return w.result(call) }
+    w.emit(call)
+    ""
+}
+
+fn takes_location(function Function) bool {
+    for condition in function.conditions {
+        match condition.kind {
+            ConditionKind::requires -> { return true },
+            _ -> { }
+        }
+    }
+    false
+}
+
+fn parameters(w ^Writer, function Function) str<> {
+    let parameters str<> = <>
+    for at in 0..function.parameters.len() {
+        let ty = function.signature.parameters.<at>
+        let local = function.parameters.<at>
+        let name = local_name(local)
+        if w.is_in_memory(ty) {
+            parameters.push("ptr " .. name)
+            continue
+        }
+        let passed = "%p" .. at.to_str()
+        parameters.push(w.type_text(ty) .. " " .. passed)
+        w.reserve_local(local)
+        store(w, ty, passed, name)
+    }
+    parameters
+}
+
+fn header(w ^Writer, function Function, name str, parameters str<>) str {
+    let result = function.signature.result
+    let all str<> = <>
+    if w.is_in_memory(result) { all.push("ptr " .. RESULT) }
+    for parameter in parameters { all.push(parameter) }
+    "define internal " .. w.returned_type(result) .. " " .. name .. "(" ..
+    joined(all, ", ") .. ")"
+}
+
+fn entry(w ^Writer) {
+    let at usize = 0
+    while w^.declarations.unit_of(w^.declarations.functions.<at>.item) != 0 or
+        w^.declarations.signature(at).name.text != "main" {
+        at += 1
+    }
+    let main = w^.program.functions.<at>
+    let position = match main.body {
+        Maybe::some(body) -> w^.program.exprs.<body>.position,
+        Maybe::none -> Position { 0, 0 }
+    }
+    let name = w^.function_names.<at>
+    w^.code = empty_code(0)
+    w.require_stack(name, position)
+    let arguments str<> = <>
+    for ty in main.signature.parameters {
+        let words = w.reserve(ty)
+        w.declare("@astry_rt_arguments", "void @astry_rt_arguments(ptr)")
+        w.emit("call void @astry_rt_arguments(ptr " .. words .. ")")
+        let words = load(w, ty, words)
+        arguments.push(w.type_text(ty) .. " " .. words)
+    }
+    if takes_location(main) { arguments.push(w.location(position)) }
+    let call = name .. "(" .. joined(arguments, ", ") .. ")"
+    if main.signature.result == I32 {
+        let code = w.result("call i32 " .. call)
+        w.end("ret i32 " .. code)
+    } else {
+        w.emit("call void " .. call)
+        w.end("ret i32 0")
+    }
+    finish(w, "define i32 @astry_main()")
+}
+
+fn test_entry(w ^Writer) {
+    w^.code = empty_code(0)
+    w.declare("@astry_rt_chosen_test", "i64 @astry_rt_chosen_test()")
+    let chosen = w.result("call i64 @astry_rt_chosen_test()")
+    let tests = w^.declarations.tests()
+    let blocks str<> = <>
+    let cases str<> = <>
+    for i in 0..tests.len() {
+        blocks.push(w.new_block())
+        cases.push(" i64 " .. i.to_str() .. ", label %" .. blocks.<i>)
+    }
+    let unknown = w.new_block()
+    w.end(
+        "switch i64 " .. chosen .. ", label %" .. unknown .. " [" .. joined(cases, "") .. " ]"
+    )
+    for i in 0..tests.len() {
+        let function = w^.program.functions.<tests.<i>>
+        let position = w^.declarations.signature(tests.<i>).name.position
+        let name = w^.function_names.<tests.<i>>
+        w^.code.unit = w^.declarations.unit_of(w^.declarations.functions.<tests.<i>>.item)
+        w.begin(blocks.<i>)
+        w.require_stack(name, position)
+        let location = if takes_location(function) { w.location(position) } else { "" }
+        w.emit("call void " .. name .. "(" .. location .. ")")
+        w.end("ret i32 0")
+    }
+    w.begin(unknown)
+    w.end("ret i32 1")
+    finish(w, "define i32 @astry_main()")
+}
+
+fn ty_of(w ^const Writer, at usize) usize { w^.program.exprs.<at>.ty }
+
+fn position_of(w ^const Writer, at usize) Position { w^.program.exprs.<at>.position }
+
+fn expr(w ^Writer, at usize) str {
+    let ty = ty_of(w, at)
+    if w.is_in_memory(ty) {
+        let memory = w.reserve(ty)
+        expr_into(w, at, memory)
+        return memory
+    }
+    match w^.program.exprs.<at>.kind {
+        ExprKind::constant(value) -> w.constant(value),
+        ExprKind::address_of(target) -> {
+            let place = place(w, target)
+            address(w, place)
+        },
+        ExprKind::block { statements, value } -> {
+            for statement in statements { self::statement(w, statement) }
+            match value {
+                Maybe::some(value) -> expr(w, value),
+                Maybe::none -> ""
+            }
+        },
+        ExprKind::condition { condition, then, otherwise } ->
+            if_expression(w, ty, condition, then, otherwise, ""),
+        ExprKind::choice { value, arms } -> match_expression(w, ty, value, arms, ""),
+        ExprKind::call { function, arguments } ->
+            call(w, position_of(w, at), function, arguments, ""),
+        ExprKind::builtin { function, arguments } ->
+            builtin(w, position_of(w, at), function, arguments),
+        ExprKind::cast(value) -> {
+            let from = ty_of(w, value)
+            let value = expr(w, value)
+            cast(w, position_of(w, at), value, from, ty)
+        },
+        ExprKind::unary { operator, overflow, operand } -> {
+            let operand = self::operand(w, operand)
+            unary(w, position_of(w, at), operator, overflow, operand)
+        },
+        ExprKind::binary { operator, overflow, left, right } ->
+            two_sided(w, position_of(w, at), operator, overflow, left, right),
+        ExprKind::assign { operator, overflow, place, value } ->
+            assign(w, position_of(w, at), operator, overflow, place, value),
+        ExprKind::join(parts) -> join_texts(w, parts),
+        ExprKind::vector(values) -> {
+            let element = w.element_of(ty)
+            let length = values.len().to_str()
+            let items = allocate(w, element, length)
+            items_into(w, element, values, items)
+            new_vector(w, items, length, length)
+        },
+        ExprKind::vector_fill { length, value } -> {
+            let length = expr(w, length)
+            let element = ty_of(w, value)
+            let items = allocate(w, element, length)
+            fill(w, element, expr(w, value), items, length)
+            new_vector(w, items, length, length)
+        },
+        ExprKind::vector_with_capacity(capacity) -> {
+            let capacity = expr(w, capacity)
+            let items = allocate(w, w.element_of(ty), capacity)
+            new_vector(w, items, "0", capacity)
+        },
+        ExprKind::checked_length { vector, length } -> {
+            let wanted = expr(w, length)
+            let vector = expr(w, vector)
+            let length = vector_parts(w, vector).length
+            let fits = w.result("icmp eq i64 " .. length .. ", " .. wanted)
+            let message = "this vector does not have the length that its type asks for"
+            w.demand(fits, position_of(w, at), message)
+            vector
+        },
+        _ -> {
+            let place = place(w, at)
+            load(w, ty, address(w, place))
+        }
+    }
+}
+
+fn expr_into(w ^Writer, at usize, memory str) {
+    let ty = ty_of(w, at)
+    if not w.is_in_memory(ty) {
+        store(w, ty, expr(w, at), memory)
+        return
+    }
+    match w^.program.exprs.<at>.kind {
+        ExprKind::structure(fields) -> fields_into(w, w.type_text(ty), fields, memory),
+        ExprKind::variant { variant, fields } -> {
+            w.emit("store i64 " .. variant.to_str() .. ", ptr " .. memory)
+            let payload = payload(w, memory)
+            fields_into(w, variant_name(w, ty, variant), fields, payload)
+        },
+        ExprKind::array(values) -> items_into(w, w.element_of(ty), values, memory),
+        ExprKind::array_fill(value) -> {
+            let element = ty_of(w, value)
+            fill(w, element, expr(w, value), memory, array_length(w, ty).to_str())
+        },
+        ExprKind::block { statements, value } -> {
+            for statement in statements { self::statement(w, statement) }
+            match value {
+                Maybe::some(value) -> expr_into(w, value, memory),
+                Maybe::none -> { }
+            }
+        },
+        ExprKind::condition { condition, then, otherwise } -> {
+            _ = if_expression(w, ty, condition, then, otherwise, memory)
+        },
+        ExprKind::choice { value, arms } -> {
+            _ = match_expression(w, ty, value, arms, memory)
+        },
+        ExprKind::call { function, arguments } -> {
+            _ = call(w, position_of(w, at), function, arguments, memory)
+        },
+        ExprKind::builtin { _, arguments } -> {
+            let item = pop(w, position_of(w, at), arguments.<0>)
+            store(w, ty, item, memory)
+        },
+        ExprKind::assign { operator, overflow, place, value } -> {
+            let value = assign(w, position_of(w, at), operator, overflow, place, value)
+            store(w, ty, value, memory)
+        },
+        _ -> {
+            let place = place(w, at)
+            store(w, ty, address(w, place), memory)
+        }
+    }
+}
+
+fn variant_name(w ^const Writer, ty usize, variant usize) str {
+    match w^.program.types.kinds.<ty> {
+        Type::enumeration(item) -> w.variant_name(item, variant),
+        _ -> ""
+    }
+}
+
+fn array_length(w ^const Writer, ty usize) u64 {
+    match w^.program.types.kinds.<ty> {
+        Type::array { _, length } -> length,
+        _ -> 0
+    }
+}
+
+fn fields_into(w ^Writer, owner str, fields FieldValue<>, memory str) {
+    for next in fields {
+        let field = field_address(w, owner, memory, next.field)
+        expr_into(w, next.value, field)
+    }
+}
+
+fn items_into(w ^Writer, element usize, values usize<>, items str) {
+    for i in 0..values.len() {
+        let item = item_address(w, element, items, i.to_str())
+        expr_into(w, values.<i>, item)
+    }
+}
+
+fn operand(w ^Writer, at usize) Operand { Operand { ty_of(w, at), expr(w, at) } }
+
+fn two_sided(
+    w ^Writer, position Position, operator BinaryOperator, overflow Overflow, left usize,
+    right usize
+) str {
+    match operator {
+        BinaryOperator::logic_and -> short_circuit(w, true, left, right),
+        BinaryOperator::logic_or -> short_circuit(w, false, left, right),
+        _ -> {
+            let first = operand(w, left)
+            let second = operand(w, right)
+            binary(w, position, operator, overflow, first, second)
+        }
+    }
+}
+
+fn short_circuit(w ^Writer, is_and bool, left usize, right usize) str {
+    let left = expr(w, left)
+    let before = w^.code.block
+    if before == "" { return left }
+    let more = w.new_block()
+    let after = w.new_block()
+    if is_and { w.branch(left, more, after) } else { w.branch(left, after, more) }
+    w.begin(more)
+    let right = expr(w, right)
+    let incoming = <Incoming { if is_and { "false" } else { "true" }, before }>
+    if w^.code.block != "" { incoming.push(Incoming { right, w^.code.block }) }
+    w.jump(after)
+    w.begin(after)
+    phi(w, "i1", incoming)
+}
+
+fn phi(w ^Writer, ty str, incoming Incoming<>) str {
+    let values str<> = <>
+    for next in incoming { values.push("[ " .. next.value .. ", %" .. next.block .. " ]") }
+    w.result("phi " .. ty .. " " .. joined(values, ", "))
+}
+
+fn assign(
+    w ^Writer, position Position, operator Compound, overflow Overflow, target usize,
+    value usize
+) str {
+    let ty = ty_of(w, target)
+    let place = place(w, target)
+    let stored = match operator {
+        Compound::plain -> expr(w, value),
+        Compound::with(operator) -> {
+            let old = load(w, ty, address(w, place))
+            let added = operand(w, value)
+            binary(w, position, operator, overflow, Operand { ty, old }, added)
+        }
+    }
+    let address = address(w, place)
+    store(w, ty, stored, address)
+    stored
+}
+
+fn join_texts(w ^Writer, parts usize<>) str {
+    let values str<> = <>
+    for part in parts { values.push(expr(w, part)) }
+    let count = values.len()
+    let texts = w.reserve(w^.program.types.array(STR, count as u64))
+    for i in 0..count {
+        let place = item_address(w, STR, texts, i.to_str())
+        store(w, STR, values.<i>, place)
+    }
+    let out = w.reserve(STR)
+    w.declare("@astry_rt_join", "void @astry_rt_join(ptr, ptr, i64)")
+    w.emit(
+        "call void @astry_rt_join(ptr " .. out .. ", ptr " .. texts .. ", i64 " ..
+        count.to_str() .. ")"
+    )
+    load(w, STR, out)
+}
+
+fn at_root(root str) Place { Place { root, <> } }
+
+fn place(w ^Writer, at usize) Place {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::local(local) -> at_root(local_name(local)),
+        ExprKind::global(item) -> at_root(w.global_name(item)),
+        ExprKind::dereference(pointer) -> at_root(expr(w, pointer)),
+        ExprKind::field { base, field } -> {
+            let place = place(w, base)
+            place.steps.push(Step::field { owner = w.type_text(ty_of(w, base)), field = field })
+            place
+        },
+        ExprKind::array_index { base, index } -> {
+            let place = place(w, base)
+            place.steps.push(item_step(w, base, index))
+            place
+        },
+        ExprKind::vector_index { base, index } -> {
+            let place = place(w, base)
+            place.steps.push(item_step(w, base, index))
+            place
+        },
+        _ -> {
+            let memory = w.reserve(ty_of(w, at))
+            expr_into(w, at, memory)
+            at_root(memory)
+        }
+    }
+}
+
+fn item_step(w ^Writer, base usize, at usize) Step {
+    let position = position_of(w, at)
+    let is_known = match w^.program.exprs.<at>.kind {
+        ExprKind::constant(_) -> true,
+        _ -> false
+    }
+    let index = wide_index(w, ty_of(w, at), expr(w, at))
+    match w^.program.types.kinds.<ty_of(w, base)> {
+        Type::array { element, length } ->
+            Step::array_item { element, length, index, is_known, position },
+        _ -> Step::vector_item {
+            element = w.element_of(ty_of(w, base)), index = index, position = position
+        }
+    }
+}
+
+fn address(w ^Writer, place Place) str {
+    let address = place.root
+    for step in place.steps {
+        address = match step {
+            Step::field { owner, field } -> field_address(w, owner, address, field),
+            Step::array_item { element, length, index, is_known, position } -> {
+                if not is_known {
+                    let limit = length.to_str()
+                    let fits = w.result("icmp ult i64 " .. index .. ", " .. limit)
+                    w.demand(fits, position, "this index is outside this array of " .. limit)
+                }
+                item_address(w, element, address, index)
+            },
+            Step::vector_item { element, index, position } -> {
+                let vector = vector_at(w, address)
+                let fits = w.result("icmp ult i64 " .. index .. ", " .. vector.length)
+                w.demand(fits, position, "this index is outside this vector")
+                item_address(w, element, vector.items, index)
+            }
+        }
+    }
+    address
+}
+
+fn pop(w ^Writer, position Position, vector usize) str {
+    let place = place(w, vector)
+    let address = address(w, place)
+    let parts = vector_at(w, address)
+    let has_items = w.result("icmp ne i64 " .. parts.length .. ", 0")
+    w.demand(has_items, position, "this vector is empty")
+    let shorter = w.result("sub i64 " .. parts.length .. ", 1")
+    set_length(w, address, shorter)
+    item_address(w, w.element_of(ty_of(w, vector)), parts.items, shorter)
+}
+
+fn call(
+    w ^Writer, position Position, function usize, arguments usize<>, memory str
+) str {
+    let item = w^.declarations.functions.<function>.item
+    if w^.declarations.unit_of(item) + 1 == w^.declarations.units.len() {
+        return runtime_call(w, position, function, arguments, memory)
+    }
+    let called_function = w^.program.functions.<function>
+    let result = called_function.signature.result
+    let name = w^.function_names.<function>
+    let is_external = match called_function.body {
+        Maybe::some(_) -> false,
+        Maybe::none -> true
+    }
+    if is_external { declare_external(w, name, called_function) }
+
+    let values str<> = <>
+    if memory != "" { values.push("ptr " .. memory) }
+    for argument in arguments {
+        let value = expr(w, argument)
+        let ty = ty_of(w, argument)
+        let extended = if is_external { extension(ty) } else { "" }
+        values.push(w.passed_type(ty) .. extended .. " " .. value)
+    }
+    let start = if is_external { "call" .. space_first(extension(result)) } else { "call " }
+    if not is_external {
+        if takes_location(called_function) { values.push(w.location(position)) }
+        w.require_stack(name, position)
+    }
+    let result_type = if memory != "" { "void" } else { w.type_text(result) }
+    let words = start .. " " .. result_type .. " " .. name .. "(" .. joined(values, ", ") .. ")"
+    called(w, result_type, words)
+}
+
+fn space_first(extension str) str { if extension == "" { " " } else { extension } }
+
+fn declare_external(w ^Writer, name str, function Function) {
+    let parameters str<> = <>
+    for ty in function.signature.parameters {
+        parameters.push(w.type_text(ty) .. extension(ty))
+    }
+    let result = function.signature.result
+    let extended = match extension(result) {
+        " zeroext" -> "zeroext ",
+        " signext" -> "signext ",
+        _ -> ""
+    }
+    w.declare(
+        name, extended .. w.type_text(result) .. " " .. name .. "(" ..
+        joined(parameters, ", ") .. ")"
+    )
+}
+
+fn runtime_call(
+    w ^Writer, position Position, function usize, arguments usize<>, memory str
+) str {
+    let name = w^.declarations.signature(function).name.text
+    let values str<> = <>
+    let types str<> = <>
+    if memory != "" {
+        values.push("ptr " .. memory)
+        types.push("ptr")
+    }
+    for argument in arguments {
+        let value = expr(w, argument)
+        let address = ""
+        let length = ""
+        if ty_of(w, argument) == STR {
+            address = w.text_part(value, 0)
+            length = w.text_part(value, 1)
+        } else {
+            let vector = vector_parts(w, value)
+            address = vector.items
+            length = vector.length
+        }
+        if name == "run" {
+            let has_words = w.result("icmp ne i64 " .. length .. ", 0")
+            w.demand(has_words, position, "this names no program to run")
+        }
+        values.push("ptr " .. address .. ", i64 " .. length)
+        types.push("ptr, i64")
+    }
+
+    let result = w^.program.functions.<function>.signature.result
+    let returned = if memory != "" { "void" } else { w.type_text(result) }
+    let start = if memory != "" { "void" } else { extension(result) .. " " .. returned }
+    let start = start .. " @astry_rt_" .. name .. "("
+    w.declare("@astry_rt_" .. name, start .. joined(types, ", ") .. ")")
+    called(w, returned, "call " .. start .. joined(values, ", ") .. ")")
+}
+
+fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) str {
+    let receiver = arguments.<0>
+    match function {
+        Builtin::text_length -> {
+            let text = expr(w, receiver)
+            _ = w.text_part(text, 0)
+            w.text_part(text, 1)
+        },
+        Builtin::text_byte -> text_byte(w, receiver, arguments.<1>),
+        Builtin::to_text -> text_of(w, receiver),
+        Builtin::text_bytes -> text_bytes(w, receiver),
+        Builtin::text_from_bytes -> text_from_bytes(w, position, receiver),
+        Builtin::vector_length -> vector_parts(w, expr(w, receiver)).length,
+        Builtin::vector_copy -> copy_vector(w, receiver),
+        Builtin::vector_push -> {
+            let place = place(w, receiver)
+            let value = expr(w, arguments.<1>)
+            push(w, ty_of(w, arguments.<1>), value, address(w, place))
+            ""
+        },
+        Builtin::vector_pop -> {
+            let item = pop(w, position, receiver)
+            load(w, w.element_of(ty_of(w, receiver)), item)
+        },
+        Builtin::truncate -> rounded(w, "trunc", expr(w, receiver)),
+        Builtin::floor -> rounded(w, "floor", expr(w, receiver)),
+        Builtin::ceil -> rounded(w, "ceil", expr(w, receiver)),
+        Builtin::round -> rounded(w, "round", expr(w, receiver))
+    }
+}
+
+fn text_byte(w ^Writer, receiver usize, index usize) str {
+    let text = expr(w, receiver)
+    let at = wide_index(w, ty_of(w, index), expr(w, index))
+    let bytes = w.text_part(text, 0)
+    let length = w.text_part(text, 1)
+    let fits = w.result("icmp ult i64 " .. at .. ", " .. length)
+    w.demand(fits, position_of(w, index), "this index is outside this text")
+    load(w, U8, item_address(w, U8, bytes, at))
+}
+
+fn text_bytes(w ^Writer, receiver usize) str {
+    let text = expr(w, receiver)
+    let bytes = w.text_part(text, 0)
+    let length = w.text_part(text, 1)
+    let ty = w^.program.types.vector(U8)
+    let out = w.reserve(ty)
+    w.declare("@astry_rt_bytes", "void @astry_rt_bytes(ptr, ptr, i64)")
+    w.emit(
+        "call void @astry_rt_bytes(ptr " .. out .. ", ptr " .. bytes .. ", i64 " .. length .. ")"
+    )
+    load(w, ty, out)
+}
+
+fn text_from_bytes(w ^Writer, position Position, receiver usize) str {
+    let bytes = vector_parts(w, expr(w, receiver))
+    let out = w.reserve(STR)
+    w.declare("@astry_rt_text_from", "zeroext i1 @astry_rt_text_from(ptr, ptr, i64)")
+    let is_valid = w.result(
+        "call zeroext i1 @astry_rt_text_from(ptr " .. out .. ", ptr " .. bytes.items ..
+        ", i64 " .. bytes.length .. ")"
+    )
+    w.demand(is_valid, position, "these bytes are not valid UTF-8")
+    load(w, STR, out)
+}
+
+fn copy_vector(w ^Writer, vector usize) str {
+    let ty = ty_of(w, vector)
+    let copy = w.reserve(ty)
+    expr_into(w, vector, copy)
+    let name = copier(w, ty)
+    let location = w.location(position_of(w, vector))
+    w.emit("call void " .. name .. "(ptr " .. copy .. ", " .. location .. ")")
+    load(w, ty, copy)
+}
+
+fn text_of(w ^Writer, at usize) str {
+    let from = ty_of(w, at)
+    let ty = w.type_text(from)
+    let value = expr(w, at)
+    if from == BOOL {
+        let yes = w.text("true")
+        let no = w.text("false")
+        return w.result(
+            "select i1 " .. value .. ", " .. TEXT_TYPE .. " { ptr " .. yes .. ", i64 4 }, " ..
+            TEXT_TYPE .. " { ptr " .. no .. ", i64 5 }"
+        )
+    }
+    let wanted = if from == F64 { "double" } else if from == CHAR { "i32" } else { "i64" }
+    let kind = if from == F64 {
+        "f64"
+    } else if from == CHAR {
+        "char"
+    } else if is_signed(from) {
+        "i64"
+    } else {
+        "u64"
+    }
+    if ty != wanted {
+        let widen = if is_signed(from) { "sext " } else { "zext " }
+        value = w.result(widen .. ty .. " " .. value .. " to " .. wanted)
+    }
+    let name = "@astry_rt_" .. kind .. "_to_str"
+    w.declare(name, "void " .. name .. "(ptr, " .. wanted .. ")")
+    let out = w.reserve(STR)
+    w.emit("call void " .. name .. "(ptr " .. out .. ", " .. wanted .. " " .. value .. ")")
+    load(w, STR, out)
+}
+
+fn statement(w ^Writer, statement Statement) {
+    match statement.kind {
+        StatementKind::declare { local, value } -> {
+            w.reserve_local(local)
+            match value {
+                Maybe::none -> { },
+                Maybe::some(at) -> if w^.code.loops.len() == 0 {
+                    expr_into(w, at, local_name(local))
+                } else {
+                    store(w, ty_of(w, at), expr(w, at), local_name(local))
+                }
+            }
+        },
+        StatementKind::expr(at) -> { _ = expr(w, at) },
+        StatementKind::endless { id, body } -> {
+            let next = w.new_block()
+            let exit = w.new_block()
+            w.jump(next)
+            w.begin(next)
+            loop_body(w, id, next, exit, body)
+        },
+        StatementKind::repeat { id, condition, body } -> {
+            let next = w.new_block()
+            let inside = w.new_block()
+            let exit = w.new_block()
+            w.jump(next)
+            w.begin(next)
+            let condition = expr(w, condition)
+            w.branch(condition, inside, exit)
+            w.begin(inside)
+            loop_body(w, id, next, exit, body)
+        },
+        StatementKind::range { id, variable, start, end, inclusive, body } ->
+            count(w, Counting { id, variable, start, end, inclusive, body }),
+        StatementKind::each { id, variable, items, body } ->
+            each(w, id, variable, items, body),
+        StatementKind::leave(value) -> match value {
+            Maybe::none -> w.end("ret void"),
+            Maybe::some(value) -> return_value(w, value)
+        },
+        StatementKind::stop(id) -> w.jump(blocks_of(w, id).exit),
+        StatementKind::next(id) -> w.jump(blocks_of(w, id).next)
+    }
+}
+
+fn blocks_of(w ^const Writer, id usize) LoopBlocks {
+    let at = w^.code.loops.len() - 1
+    while w^.code.loops.<at>.id != id { at -= 1 }
+    w^.code.loops.<at>
+}
+
+fn loop_body(w ^Writer, id usize, next str, exit str, body usize) {
+    w^.code.loops.push(LoopBlocks { id, next, exit })
+    _ = expr(w, body)
+    _ = w^.code.loops.pop()
+    w.jump(next)
+    w.begin(exit)
+}
+
+fn count(w ^Writer, counting Counting) {
+    let kind = ty_of(w, counting.start)
+    let ty = w.type_text(kind)
+    let less = if is_signed(kind) { "icmp slt " } else { "icmp ult " }
+    let counter = match counting.variable {
+        Maybe::some(variable) -> {
+            w.reserve_local(variable)
+            local_name(variable)
+        },
+        Maybe::none -> w.reserve(kind)
+    }
+    let first = expr(w, counting.start)
+    let last = expr(w, counting.end)
+    w.emit("store " .. ty .. " " .. first .. ", ptr " .. counter)
+
+    let inside = w.new_block()
+    let next = w.new_block()
+    let step = w.new_block()
+    let exit = w.new_block()
+    let is_empty = if counting.inclusive {
+        w.result(less .. ty .. " " .. last .. ", " .. first)
+    } else {
+        let runs = w.result(less .. ty .. " " .. first .. ", " .. last)
+        w.result("xor i1 " .. runs .. ", true")
+    }
+    w.branch(is_empty, exit, inside)
+
+    w.begin(next)
+    let now = w.result("load " .. ty .. ", ptr " .. counter)
+    let added = w.result("add " .. ty .. " " .. now .. ", 1")
+    let reached = if counting.inclusive { now } else { added }
+    let is_last = w.result("icmp eq " .. ty .. " " .. reached .. ", " .. last)
+    w.branch(is_last, exit, step)
+    w.begin(step)
+    w.emit("store " .. ty .. " " .. added .. ", ptr " .. counter)
+    w.jump(inside)
+
+    w.begin(inside)
+    loop_body(w, counting.id, next, exit, counting.body)
+}
+
+fn each(w ^Writer, id usize, variable Maybe, items usize, body usize) {
+    let ty = ty_of(w, items)
+    let element = w.element_of(ty)
+    let place = place(w, items)
+    let at = w.reserve(USIZE)
+    w.emit("store i64 0, ptr " .. at)
+    let check = w.new_block()
+    let inside = w.new_block()
+    let next = w.new_block()
+    let exit = w.new_block()
+    w.jump(check)
+
+    w.begin(check)
+    let now = w.result("load i64, ptr " .. at)
+    let first = address(w, place)
+    let length = array_length(w, ty).to_str()
+    match w^.program.types.kinds.<ty> {
+        Type::vector(_) -> {
+            let vector = vector_at(w, first)
+            first = vector.items
+            length = vector.length
+        },
+        _ -> { }
+    }
+    let more = w.result("icmp ult i64 " .. now .. ", " .. length)
+    w.branch(more, inside, exit)
+
+    w.begin(next)
+    let before = w.result("load i64, ptr " .. at)
+    let after = w.result("add i64 " .. before .. ", 1")
+    w.emit("store i64 " .. after .. ", ptr " .. at)
+    w.jump(check)
+
+    w.begin(inside)
+    match variable {
+        Maybe::some(variable) -> {
+            w.reserve_local(variable)
+            let item = item_address(w, element, first, now)
+            copy_from(w, element, item, local_name(variable))
+        },
+        Maybe::none -> { }
+    }
+    loop_body(w, id, next, exit, body)
+}
+
+fn if_expression(
+    w ^Writer, ty usize, condition usize, then usize, otherwise Maybe, memory str
+) str {
+    let condition = expr(w, condition)
+    let yes = w.new_block()
+    let no = w.new_block()
+    let join = Join { after = w.new_block(), memory = memory, incoming = <> }
+    w.branch(condition, yes, no)
+    w.begin(yes)
+    arm(w, then, &join)
+    w.begin(no)
+    match otherwise {
+        Maybe::some(otherwise) -> arm(w, otherwise, &join),
+        Maybe::none -> {
+            join.incoming.push(Incoming { "", no })
+            w.jump(join.after)
+        }
+    }
+    joined_value(w, ty, join)
+}
+
+fn match_expression(w ^Writer, ty usize, value usize, arms Arm<>, memory str) str {
+    let from = ty_of(w, value)
+    let is_enum = w.is_in_memory(from)
+    let base = ""
+    let switched = if is_enum {
+        let place = place(w, value)
+        base = address(w, place)
+        w.result("load i64, ptr " .. base)
+    } else {
+        expr(w, value)
+    }
+
+    let join = Join { after = w.new_block(), memory = memory, incoming = <> }
+    let blocks str<> = <>
+    for _ in arms { blocks.push(w.new_block()) }
+    switch(w, if is_enum { "i64" } else { w.type_text(from) }, from, switched, arms, blocks)
+    for i in 0..arms.len() {
+        w.begin(blocks.<i>)
+        if is_enum and arms.<i>.patterns.len() == 1 {
+            match arms.<i>.patterns.<0> {
+                Pattern::variant { variant, fields } -> bind(w, from, variant, fields, base),
+                _ -> { }
+            }
+        }
+        arm(w, arms.<i>.value, &join)
+    }
+    joined_value(w, ty, join)
+}
+
+fn switch(
+    w ^Writer, value_type str, from usize, switched str, arms Arm<>, blocks str<>
+) {
+    let cases str<> = <>
+    let default = ""
+    for i in 0..arms.len() {
+        let block = blocks.<i>
+        for pattern in arms.<i>.patterns {
+            let case = match pattern {
+                Pattern::wildcard -> {
+                    default = block
+                    continue
+                },
+                Pattern::constant(constant) -> w.constant(constant),
+                Pattern::variant { variant, _ } -> variant.to_str()
+            }
+            if from == STR {
+                let same = same_text(w, switched, case)
+                let other = w.new_block()
+                w.branch(same, block, other)
+                w.begin(other)
+            } else {
+                cases.push(" " .. value_type .. " " .. case .. ", label %" .. block)
+            }
+        }
+    }
+    let missing = w.new_block()
+    let target = if default == "" { missing } else { default }
+    if from == STR {
+        w.jump(target)
+    } else {
+        w.end(
+            "switch " .. value_type .. " " .. switched .. ", label %" .. target .. " [" ..
+            joined(cases, "") .. " ]"
+        )
+    }
+    if default == "" {
+        w.begin(missing)
+        w.end("unreachable")
+    }
+}
+
+fn bind(w ^Writer, ty usize, variant usize, fields BoundField<>, base str) {
+    let owner = variant_name(w, ty, variant)
+    let payload = payload(w, base)
+    for bound in fields {
+        w.reserve_local(bound.local)
+        let from = field_address(w, owner, payload, bound.field)
+        copy_from(w, w^.program.locals.<bound.local>, from, local_name(bound.local))
+    }
+}
+
+fn arm(w ^Writer, at usize, join ^Join) {
+    let is_never = ty_of(w, at) == NEVER
+    let value = if join^.memory != "" and not is_never {
+        expr_into(w, at, join^.memory)
+        ""
+    } else {
+        expr(w, at)
+    }
+    if is_never {
+        w.end("unreachable")
+    } else if w^.code.block != "" {
+        join^.incoming.push(Incoming { value, w^.code.block })
+        w.jump(join^.after)
+    }
+}
+
+fn joined_value(w ^Writer, ty usize, join Join) str {
+    if join.incoming.len() == 0 { return "" }
+    w.begin(join.after)
+    if join.memory != "" or has_no_value(ty) { return "" }
+    phi(w, w.type_text(ty), join.incoming)
+}
