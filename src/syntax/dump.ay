@@ -147,6 +147,11 @@ fn show_signature(tree ^const Tree, signature Signature) {
     }
     print("]")
     maybe_type(tree, signature.result)
+    if signature.sources.len() > 0 {
+        print("(From ")
+        for source in signature.sources { name(source) }
+        print(")")
+    }
     print(")")
 }
 

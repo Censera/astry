@@ -1,0 +1,144 @@
+struct Point { x i32, y i32 }
+
+struct User { name str, tags str<>, home Point }
+
+enum Shape { circle(Point), named { name str, size i32 }, none }
+
+struct List { items i32<>, name str }
+
+fn expect(ok bool) require { ok } { }
+
+fn same(p ^i32) ^i32 { p }
+
+fn first(v ^i32<>) ^i32 { &v^.<0> }
+
+fn look(v ^const i32<>, at usize) ^const i32 { &v^.<at> }
+
+fn larger(a ^i32, b ^i32) ^i32 { if a^ > b^ { a } else { b } }
+
+fn named(a ^const str, b ^const str) ^const str from a {
+    if b^ == "" { return a }
+    a
+}
+
+fn find(v ^i32<>, key ^const i32) ^i32
+require { v^.len() > 0 }
+ensure { result^ == key^ or result^ == v^.<0> }
+{
+    for i in 0..v^.len() { if v^.<i> == key^ { return &v^.<i> } }
+    &v^.<0>
+}
+
+fn home(user ^User) ^Point { &user^.home }
+
+fn tag(user ^User, at usize) ^str { &user^.tags.<at> }
+
+fn chosen(shape ^const Shape, other ^const str) ^const str {
+    match shape^ {
+        Shape::named { name, size } -> if size > 0 { &name } else { other },
+        _ -> other
+    }
+}
+
+fn walked(p ^i32, q ^i32, n i32) ^i32 from p, q {
+    let now = p
+    for i in 0..n { now = if i % 2 == 0 { q } else { p } }
+    now
+}
+
+apply List {
+    fn last(self ^List) ^i32 { &self^.items.<self^.items.len() - 1> }
+
+    fn add(self ^List, value i32) ^List {
+        self^.items.push(value)
+        self
+    }
+
+    fn title(self ^const List) ^const str { &self^.name }
+}
+
+fn user() User { User { "Ada", <"a", "b">, Point { 1, 2 } } }
+
+![test]
+fn places_are_returned() {
+    let x = 1
+    same(&x)^ = 5
+    expect(x == 5)
+    let p = same(&x)
+    p^ += 1
+    same(same(p))^ *= 2
+    expect(x == 12)
+    let v = <1, 2, 3>
+    first(&v)^ = 9
+    let q = first(&v)
+    q^ += 1
+    expect(q^ == 10 and v.<0> == 10)
+    v.push(4)
+    expect(look(&v, 3)^ == 4 and first(&v)^ + v.<1> == 12)
+}
+
+![test]
+fn one_of_several_is_returned() {
+    let a = 1
+    let b = 2
+    larger(&a, &b)^ = 0
+    expect(a == 1 and b == 0)
+    let low = "low"
+    let high = "high"
+    let p = named(&low, &high)
+    high = "other"
+    expect(p^ == "low" and high == "other")
+    let v = <4, 5, 6>
+    let key = 5
+    let found = find(&v, &key)
+    key = 7
+    found^ = key
+    expect(v.<1> == 7 and find(&v, &a)^ == 4)
+    expect(walked(&a, &b, 0)^ == 1 and walked(&a, &b, 1)^ == 0)
+}
+
+![test]
+fn parts_are_returned() {
+    let u = user()
+    home(&u)^.x = 7
+    let x = &home(&u)^.x
+    x^ += 1
+    expect(u.home.x == 8)
+    tag(&u, 1)^ = "c" .. "d"
+    let copy = tag(&u, 1)^.copy()
+    tag(&u, 0)^ = copy
+    expect(u.tags.<0> == "cd" and tag(&u, 1)^.len() == 2)
+    let shape = Shape::named { name = "n" .. "m", size = 1 }
+    let other = "o" .. "p"
+    expect(chosen(&shape, &other)^ == "nm")
+    shape = Shape::none
+    expect(chosen(&shape, &other)^ == "op")
+    let text = chosen(&shape, &other)^.copy()
+    other = ""
+    expect(text == "op")
+}
+
+![test]
+fn methods_return_places() {
+    let list = List { <1>, "l" .. "ist" }
+    list.add(2).add(3).last()^ += 10
+    expect(list.items.len() == 3 and list.items.<2> == 13)
+    expect(list.title()^ == "list" and list.title()^.len() == 4)
+    for item in list.add(4)^.items { expect(item > 0) }
+    let name = match list.title()^ {
+        "list" -> 1,
+        _ -> 2
+    }
+    expect(name == 1)
+}
+
+![test]
+fn a_value_behind_a_result_is_replaced() {
+    let list = List { <1>, "a" .. "b" }
+    list.add(2)^ = List { <5, 6>, "c" .. "d" }
+    expect(list.items.len() == 2 and list.name == "cd")
+    list.add(7)^.items.push(8)
+    list.add(9)^.name = "e" .. list.name
+    expect(list.items.len() == 5 and list.name == "ecd")
+    expect(list.add(1)^.items.pop() == 1)
+}

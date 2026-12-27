@@ -78,7 +78,9 @@ apply Checker {
         }
         for _ in 0..c.declarations.functions.len() {
             c.signatures.push(
-                Signature { is_known = false, parameters = <>, kept = <>, result = FAILED }
+                Signature {
+                    is_known = false, parameters = <>, kept = <>, result = FAILED, sources = <>
+                }
             )
         }
         for at in 0..c.declarations.items.len() {

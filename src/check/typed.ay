@@ -51,7 +51,8 @@ pub struct Signature {
     is_known bool,
     parameters usize<>,
     kept bool<>,
-    result usize
+    result usize,
+    sources usize<>
 }
 
 pub struct Function {

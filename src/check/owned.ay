@@ -1,7 +1,7 @@
 use check/declarations { Declarations, Errors }
 use check/loans {
-    Broken, Loan, break_loans, can_move, end_loans, extended, is_broken, joined_loans,
-    overlaps, without_holder, without_pointer
+    Broken, Loan, break_loans, can_move, end_loans, extended, inside_of, is_broken,
+    joined_loans, overlaps, without_holder, without_pointer
 }
 use check/names { LocalKind, Names }
 use check/typed {
@@ -199,8 +199,11 @@ apply Owners {
     pri fn loans_at(self ^const Owners, place Place) Loan<> {
         if not self.has_root(place) { return <> }
         let root = place.root
+        if root >= self.first_expr() {
+            return inside_of(self.loans_of(root - self.first_expr()))
+        }
         let path = extended(place.path, "")
-        let loans = <Loan { 0, root, path.copy(), false, false, Broken::no }>
+        let loans = <Loan { 0, root, path.copy(), false, false, false, Broken::no }>
         let rest = path.copy()
         if root < self.first_global() and self.is_pointer_type(self^.program.locals.<root>) {
             if not starts_with(path, "^") { return <> }
@@ -211,8 +214,9 @@ apply Owners {
         }
         for loan in self^.state.loans {
             if loan.holder != root { continue }
+            let whole = if loan.is_inside { loan.path.copy() } else { extended(loan.path, rest) }
             loans.push(Loan {
-                0, loan.root, extended(loan.path, rest), false, false, loan.broken.copy()
+                0, loan.root, whole, false, false, loan.is_inside, loan.broken.copy()
             })
         }
         loans
@@ -222,6 +226,13 @@ apply Owners {
         match self^.program.exprs.<at>.kind {
             ExprKind::address_of(place) -> self.loans_at(self.place(place)),
             ExprKind::assign { _, _, place, _ } -> self.loans_of(place),
+            ExprKind::call { function, arguments } -> {
+                let all Loan<> = <>
+                for source in self^.program.functions.<function>.signature.sources {
+                    all = joined_loans(all, self.loans_of(arguments.<source>))
+                }
+                inside_of(all)
+            },
             ExprKind::condition { _, then, otherwise } -> {
                 let first = self.loans_of(then)
                 match otherwise {
@@ -275,7 +286,8 @@ apply Owners {
             for loan in loans {
                 if loan.root == holder { continue }
                 left.push(Loan {
-                    holder, loan.root, loan.path.copy(), writes, false, loan.broken.copy()
+                    holder, loan.root, loan.path.copy(), writes, false, loan.is_inside,
+                    loan.broken.copy()
                 })
             }
         }
@@ -297,6 +309,12 @@ apply Owners {
         let loans = self.loans_of(at)
         self.hold(holder, loans, false)
         if not can_move(loans) { self.set_waiting(holder, true) }
+    }
+
+    pri fn let_go(self ^Owners, at usize) {
+        let base = self.base_of(at)
+        if base < self.first_expr() { return }
+        self^.state.loans = without_holder(self^.state.loans, base)
     }
 
     pri fn set_waiting(self ^Owners, holder usize, waits bool) {
@@ -644,7 +662,7 @@ apply Owners {
                 Type::pointer { read_only, _ } -> {
                     let origin = self.first_origin() + local
                     self^.state.loans.push(
-                        Loan { local, origin, "", not read_only, false, Broken::no }
+                        Loan { local, origin, "", not read_only, false, false, Broken::no }
                     )
                 },
                 _ -> { }
@@ -664,6 +682,7 @@ apply Owners {
             if is_late { self.end_kept(function, Reach::held) }
         }
         self.take(body)
+        self.check_result(body)
         self.leave()
         for i in 0..function.parameters.len() {
             if function.signature.kept.<i> {
@@ -681,6 +700,66 @@ apply Owners {
             let local = function.parameters.<i>
             self^.places.<local>.reach = reach
         }
+    }
+
+    pri fn check_result(self ^Owners, at usize) {
+        if not self.is_pointer(at) { return }
+        match self^.program.exprs.<at>.kind.copy() {
+            ExprKind::block { _, value } -> match value {
+                Maybe::some(value) -> self.check_result(value),
+                Maybe::none -> { }
+            },
+            ExprKind::condition { _, then, otherwise } -> {
+                self.check_result(then)
+                match otherwise {
+                    Maybe::some(otherwise) -> self.check_result(otherwise),
+                    Maybe::none -> { }
+                }
+            },
+            ExprKind::choice { _, arms } -> {
+                for arm in arms { self.check_result(arm.value) }
+            },
+            _ -> {
+                let position = self^.program.exprs.<at>.position
+                for loan in self.loans_of(at) {
+                    if self.can_return(loan.root, loan.path, position) { continue }
+                    return
+                }
+            }
+        }
+    }
+
+    pri fn can_return(self ^Owners, root usize, path str, position Position) bool {
+        let function = self^.program.functions.<self^.current>.copy()
+        let name = self.name_of(root)
+        let message = "`" .. name .. "` ends with the function, so nothing can point to it later"
+        let help = ""
+        if root < self.first_global() {
+            if self.is_pointer_type(self^.program.locals.<root>) and starts_with(path, "^") {
+                return true
+            }
+            for i in 0..function.parameters.len() {
+                if function.parameters.<i> != root or function.signature.kept.<i> { continue }
+                if self.is_pointer_type(self^.program.locals.<root>) { continue }
+                message = "`" .. name ..
+                    "` is not a pointer, so a returned pointer cannot come from it"
+                help = "write `^` or `^const` before the type of `" .. name .. "`"
+            }
+        } else if root < self.first_origin() {
+            message = "a returned pointer must come from a parameter, not from `" .. name .. "`"
+        } else {
+            for source in function.signature.sources {
+                if function.parameters.<source> + self.first_origin() == root { return true }
+            }
+            let parameter = self^.names.locals.<root - self.first_origin()>.name.copy()
+            message = "the returned pointer cannot come from `" .. parameter ..
+                "`, it is not named after `from`"
+            help = "add `" .. parameter .. "` after `from`, or leave `from` out"
+        }
+        self.report_problem(
+            Problem::new(position, message).with_label("returned here").with_help(help)
+        )
+        false
     }
 
     pri fn leave(self ^Owners) {
@@ -774,7 +853,10 @@ apply Owners {
             StatementKind::leave(value) -> {
                 self^.exits += 1
                 match value {
-                    Maybe::some(value) -> self.take(value),
+                    Maybe::some(value) -> {
+                        self.take(value)
+                        self.check_result(value)
+                    },
                     Maybe::none -> { }
                 }
                 self.leave()
@@ -930,7 +1012,11 @@ apply Owners {
                 help = "write `.copy()`, or `own` before the type of `" .. name .. "` to keep it"
                 "`" .. name .. "` is only lent to this function"
             },
-            Reach::read_only -> "`" .. name .. "^` can only be read through this pointer",
+            Reach::read_only -> if name == "" {
+                "this can only be read through its pointer"
+            } else {
+                "`" .. name .. "^` can only be read through this pointer"
+            },
             Reach::unsure ->
                 "only a pointer that is a parameter can hand on what it points to",
             Reach::looped -> "the loop only lends `" .. name .. "`",
@@ -963,7 +1049,7 @@ apply Owners {
         match self^.program.exprs.<at>.kind {
             ExprKind::local(_) | ExprKind::global(_) | ExprKind::raw_index { _, _ } -> false,
             ExprKind::field { base, _ } -> self.is_in_temporary(base),
-            ExprKind::dereference(base) -> self.is_in_temporary(base),
+            ExprKind::dereference(_) -> false,
             ExprKind::array_index { base, _ } -> self.is_in_temporary(base),
             ExprKind::vector_index { base, _ } -> self.is_in_temporary(base),
             _ -> true
@@ -1010,7 +1096,7 @@ apply Owners {
             ExprKind::array_index { base, _ } -> self.inside(base),
             ExprKind::vector_index { base, _ } -> self.inside(base),
             ExprKind::raw_index { _, _ } -> Place { 0, "", Reach::manual },
-            _ -> Place { 0, "", Reach::unnamed }
+            _ -> Place { self.first_expr() + at, "", Reach::unnamed }
         }
     }
 
@@ -1109,8 +1195,10 @@ apply Owners {
         }
         self.inner(at)
         let position = self^.program.exprs.<at>.position
-        if not self^.state.is_reached or self.reads_gone(self.place(at), position) { return }
-        self.follow(self.base_of(at), position)
+        if self^.state.is_reached and not self.reads_gone(self.place(at), position) {
+            self.follow(self.base_of(at), position)
+        }
+        self.let_go(at)
     }
 
     pri fn look(self ^Owners, at usize) {
@@ -1252,8 +1340,11 @@ apply Owners {
                 Compound::plain -> self.assign(place, value),
                 _ -> {
                     self.visit(place)
+                    let base = self.base_of(place)
+                    if base >= self.first_expr() { self.hold_place(base - self.first_expr()) }
                     self.look(value)
                     self.change(place)
+                    self.let_go(place)
                 }
             },
             _ -> { }
@@ -1293,7 +1384,7 @@ apply Owners {
         } else if self^.effects.len() > 0 {
             for next in self^.effects.<function>.uses.copy() {
                 let root = self.first_global() + next.global
-                let loans = <Loan { 0, root, "", false, false, Broken::no }>
+                let loans = <Loan { 0, root, "", false, false, false, Broken::no }>
                 let broken = if next.writes {
                     changed.copy()
                 } else {
@@ -1370,7 +1461,12 @@ apply Owners {
     }
 
     pri fn inner_base(self ^Owners, base usize) {
-        if self.is_place(base) { self.inner(base) } else { self.look(base) }
+        if self.is_place(base) {
+            self.inner(base)
+            return
+        }
+        self.look(base)
+        if self.is_pointer(base) { self.hold_place(base) }
     }
 
     pri fn assign(self ^Owners, at usize, value usize) {
@@ -1394,8 +1490,8 @@ apply Owners {
             Reach::held | Reach::pointed -> self.renew(place.root, place.path),
             _ -> { }
         }
-        if not self^.state.is_reached or self.reads_gone(place, position) { return }
-        self.change(at)
+        if self^.state.is_reached and not self.reads_gone(place, position) { self.change(at) }
+        self.let_go(at)
     }
 
     pri fn choice(self ^Owners, at usize, value usize, arms Arm<>) {

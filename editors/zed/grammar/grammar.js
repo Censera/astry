@@ -40,9 +40,13 @@ module.exports = grammar({
       'fn',
       field('name', $.identifier),
       $.parameters,
-      optional($.type),
+      optional(seq($.type, optional($.sources))),
       repeat($.condition),
       optional($.block),
+    )),
+
+    sources: $ => prec.right(seq(
+      'from', $.identifier, repeat(seq(',', $.identifier)),
     )),
 
     parameters: $ => seq('(', list($.parameter), ')'),

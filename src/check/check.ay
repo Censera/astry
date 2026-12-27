@@ -14,7 +14,7 @@ use check/types {
     BOOL, CHAR, F32, F64, FAILED, I32, ISIZE, NEVER, NOTHING, STR, STRING, Type, U32, U8, USIZE,
     bits, builtin_name, is_builtin, is_float, is_integer, is_signed
 }
-use common/diagnostics { Position }
+use common/diagnostics { Position, Problem }
 use common/map { Maybe }
 use common/numbers { largest, number, smallest, whole }
 use common/text
@@ -1879,7 +1879,7 @@ pub fn signature(c ^Checker, function usize) Signature {
     let item = c^.declarations.functions.<function>.item
     let outer = c^.context
     c^.context = checker::empty_context(c^.declarations.unit_of(item))
-    let found = Signature { true, <>, <>, FAILED }
+    let found = Signature { true, <>, <>, FAILED, <> }
     if open(c, function * 3, written.name.position) {
         found = resolve_signature(c, written)
         if found.result != FAILED and written.has_receiver {
@@ -1912,7 +1912,7 @@ fn owner_type(c ^Checker, item usize) usize {
 }
 
 fn resolve_signature(c ^Checker, written ast::Signature) Signature {
-    let failed = Signature { true, <>, <>, FAILED }
+    let failed = Signature { true, <>, <>, FAILED, <> }
     let parameters usize<> = <>
     let kept bool<> = <>
     let is_fine = true
@@ -1924,17 +1924,80 @@ fn resolve_signature(c ^Checker, written ast::Signature) Signature {
     }
     let result = match written.result {
         Maybe::none -> NOTHING,
-        Maybe::some(at) -> {
-            let ty = resolve_type(c, at)
-            if c.is_pointer(ty) {
-                _ = c.fail(c.written_type(at).position, "Astry 0 cannot return a pointer")
-                return failed
-            }
-            ty
-        }
+        Maybe::some(at) -> resolve_type(c, at)
     }
     if result == FAILED or not is_fine { return failed }
-    Signature { true, parameters, kept, result }
+    let sources usize<> = <>
+    if not finds_sources(c, written, parameters, result, &sources) { return failed }
+    Signature { true, parameters, kept, result, sources }
+}
+
+fn finds_sources(
+    c ^Checker, written ast::Signature, parameters usize<>, result usize, sources ^usize<>
+) bool {
+    if not c.is_pointer(result) {
+        if written.sources.len() == 0 { return true }
+        _ = c.fail(
+            written.sources.<0>.position,
+            "`from` names where a returned pointer comes from, this function returns none"
+        )
+        return false
+    }
+    for name in written.sources {
+        let found = Maybe::none
+        for i in 0..parameters.len() {
+            if written.parameters.<i>.name.text == name.text { found = Maybe::some(i) }
+        }
+        let message = match found {
+            Maybe::none -> "this function has no parameter `" .. name.text .. "`",
+            Maybe::some(at) -> if not c.is_pointer(parameters.<at>) {
+                "`" .. name.text .. "` is not a pointer, so a returned pointer cannot come from it"
+            } else if not can_give(c, parameters.<at>, result) {
+                "`" .. name.text .. "` can only be read, so a `" .. c.type_name(result) ..
+                "` cannot come from it"
+            } else {
+                for known in sources^ {
+                    if known == at {
+                        _ = c.fail(name.position, "`" .. name.text .. "` is already named here")
+                        return false
+                    }
+                }
+                sources^.push(at)
+                continue
+            }
+        }
+        _ = c.fail(name.position, message)
+        return false
+    }
+    if written.sources.len() > 0 { return true }
+    for i in 0..parameters.len() {
+        if can_give(c, parameters.<i>, result) { sources^.push(i) }
+    }
+    if sources^.len() > 0 { return true }
+    let position = match written.result {
+        Maybe::some(at) -> c.written_type(at).position,
+        Maybe::none -> written.name.position
+    }
+    let problem = Problem::new(
+        position, "a returned pointer must come from a parameter, and none here can give one"
+    )
+    let help = "add a parameter with `" .. pointer_mark(c, result) .. "` before its type"
+    c^.errors.add_problem(c^.context.unit, problem.with_help(help))
+    false
+}
+
+fn can_give(c ^const Checker, from usize, result usize) bool {
+    match c^.types.kinds.<from> {
+        Type::pointer { read_only, _ } -> not read_only or pointer_mark(c, result) == "^const",
+        _ -> false
+    }
+}
+
+fn pointer_mark(c ^const Checker, ty usize) str {
+    match c^.types.kinds.<ty> {
+        Type::pointer { read_only, _ } -> if read_only { "^const" } else { "^" },
+        _ -> ""
+    }
 }
 
 fn dropping(c ^Checker, ty usize, open usize<>) Maybe {

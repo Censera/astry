@@ -16,6 +16,7 @@ pub struct Loan {
     path str,
     writes bool,
     waits bool,
+    is_inside bool,
     broken Broken
 }
 
@@ -42,11 +43,17 @@ pub fn extended(path str, rest str) str {
 
 pub fn can_move(loans Loan<>) bool {
     for loan in loans {
+        if loan.is_inside { return true }
         for byte in loan.path.bytes() {
             if byte == '[' as u8 or byte == ':' as u8 { return true }
         }
     }
     false
+}
+
+pub fn inside_of(loans own Loan<>) Loan<> {
+    for i in 0..loans.len() { loans.<i>.is_inside = true }
+    loans
 }
 
 pub fn without_holder(loans Loan<>, holder usize) Loan<> {
@@ -102,7 +109,8 @@ pub fn joined_loans(first own Loan<>, second Loan<>) Loan<> {
         let is_new = true
         for i in 0..count {
             let is_same = first.<i>.holder == next.holder and first.<i>.root == next.root and
-                first.<i>.writes == next.writes and first.<i>.path == next.path
+                first.<i>.writes == next.writes and first.<i>.path == next.path and
+                first.<i>.is_inside == next.is_inside
             if not is_same { continue }
             is_new = false
             if not is_broken(first.<i>.broken) { first.<i>.broken = next.broken.copy() }

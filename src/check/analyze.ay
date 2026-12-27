@@ -63,7 +63,8 @@ fn check_program(c ^Checker, functions ^Function<>) bool {
     let is_fine = true
     for _ in 0..c^.declarations.functions.len() {
         functions^.push(Function {
-            is_checked = false, signature = Signature { false, <>, <>, FAILED }, parameters = <>,
+            is_checked = false, signature = Signature { false, <>, <>, FAILED, <> },
+            parameters = <>,
             conditions = <>, body = Maybe::none
         })
     }
@@ -163,6 +164,10 @@ fn check_external(
 ) bool {
     let signature = signature(c, at)
     if signature.result == FAILED or not keeps_owners(c, written, signature) { return false }
+    if c.is_pointer(signature.result) {
+        _ = c.fail(written.name.position, "a C function can only return a `raw` pointer")
+        return false
+    }
     if c^.context.unit + 1 != c^.declarations.units.len() {
         for i in 0..written.parameters.len() {
             if not crosses_to_c(c, written.parameters.<i>.ty, signature.parameters.<i>) {

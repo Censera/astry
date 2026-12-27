@@ -3168,7 +3168,8 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 ext fn g() ^u8
 fn main() { }
 --- answer
-E [main.ay][2][12] Astry 0 cannot return a pointer
+E [main.ay][2][12] a returned pointer must come from a parameter, and none here can give one
+  help: add a parameter with `^` before its type
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3280,7 +3281,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn g(p ^i32) ^i32 { p }
 fn main() { }
 --- answer
-E [main.ay][2][14] Astry 0 cannot return a pointer
+accepted
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -8043,7 +8044,7 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn f(v ^i32<>) ^i32<> { v } fn main() { let v = <1> f(&v)^.push(1) }
 --- answer
-E [main.ay][8][16] Astry 0 cannot return a pointer
+accepted
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -10374,3 +10375,429 @@ E [main.ay][1][37] this divides by zero
 fn main() { let a f32 = 1.5 a AND= 1 }
 --- answer
 E [main.ay][1][36] a whole number does not become `f32` by itself, write `1.0`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f() ^i32 { let x = 1 &x } fn main() { }
+--- answer
+E [main.ay][2][8] a returned pointer must come from a parameter, and none here can give one
+  help: add a parameter with `^` before its type
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(p ^i32) ^i32 { let x = 1 &x } fn main() { }
+--- answer
+E [main.ay][2][31] `x` ends with the function, so nothing can point to it later
+  [2][31] returned here
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(p ^i32) ^i32 { let x = 1 let q = &x q } fn main() { }
+--- answer
+E [main.ay][2][42] `x` ends with the function, so nothing can point to it later
+  [2][42] returned here
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(p ^i32) ^i32 { let x = 1 if p^ > 0 { return &x } p } fn main() { }
+--- answer
+E [main.ay][2][50] `x` ends with the function, so nothing can point to it later
+  [2][50] returned here
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(v i32<>, p ^const i32) ^const i32 { &v.<0> } fn main() { }
+--- answer
+E [main.ay][2][42] `v` is not a pointer, so a returned pointer cannot come from it
+  [2][42] returned here
+  help: write `^` or `^const` before the type of `v`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(v own i32<>, p ^i32) ^i32 { first(&v) } fn main() { }
+--- answer
+E [main.ay][2][34] `v` ends with the function, so nothing can point to it later
+  [2][34] returned here
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+let G = 1 fn f(p ^i32) ^i32 { &G } fn main() { }
+--- answer
+E [main.ay][2][31] a returned pointer must come from a parameter, not from `G`
+  [2][31] returned here
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(a ^i32, b ^i32) ^i32 from a { if a^ > 0 { a } else { b } } fn main() { }
+--- answer
+E [main.ay][2][59] the returned pointer cannot come from `b`, it is not named after `from`
+  [2][59] returned here
+  help: add `b` after `from`, or leave `from` out
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(a ^i32, b ^i32) ^i32 from a { let q = b return q } fn main() { }
+--- answer
+E [main.ay][2][53] the returned pointer cannot come from `b`, it is not named after `from`
+  [2][53] returned here
+  help: add `b` after `from`, or leave `from` out
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(a ^i32, b ^i32) ^i32 from a { two(a, b) } fn main() { }
+--- answer
+E [main.ay][2][36] the returned pointer cannot come from `b`, it is not named after `from`
+  [2][36] returned here
+  help: add `b` after `from`, or leave `from` out
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(a ^i32, b ^i32) ^i32 from a { just(a, b) } fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(a ^const i32) ^i32 { a } fn main() { }
+--- answer
+E [main.ay][2][20] a returned pointer must come from a parameter, and none here can give one
+  help: add a parameter with `^` before its type
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(a ^const i32, b ^i32) ^i32 from a { b } fn main() { }
+--- answer
+E [main.ay][2][38] `a` can only be read, so a `^i32` cannot come from it
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(a ^i32, b i32) ^i32 from b { a } fn main() { }
+--- answer
+E [main.ay][2][31] `b` is not a pointer, so a returned pointer cannot come from it
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(a ^i32) ^i32 from c { a } fn main() { }
+--- answer
+E [main.ay][2][24] this function has no parameter `c`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(a ^i32) ^i32 from a, a { a } fn main() { }
+--- answer
+E [main.ay][2][27] `a` is already named here
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(a ^i32) i32 from a { 1 } fn main() { }
+--- answer
+E [main.ay][2][23] `from` names where a returned pointer comes from, this function returns none
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(a ^i32) ^i32 from { a } fn main() { }
+--- answer
+E [main.ay][2][24] expected the name of a parameter, found `{`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(a ^i32) ^i32 from a, { a } fn main() { }
+--- answer
+E [main.ay][2][27] expected the name of a parameter, found `{`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+ext fn f(a ^i32) ^i32 fn main() { }
+--- answer
+E [main.ay][2][8] a C function can only return a `raw` pointer
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let v = <1> let p = first(&v) v.push(2) print("{}", p^) }
+--- answer
+E [main.ay][2][43] `v` cannot change here, `p` still uses it
+  [2][43] changed here
+  [2][65] `p` uses it here
+  help: change it after the last use of `p`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let z = 0 let v = <1> let q = &(if z == 0 { &v.<0> } else { &v.<0> })^ v.push(3) print("{}", q^) }
+--- answer
+E [main.ay][2][84] `v` cannot change here, `q` still uses it
+  [2][84] changed here
+  [2][106] `q` uses it here
+  help: change it after the last use of `q`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let v = <1> use2(first(&v), { v.push(1) 1 }) }
+--- answer
+E [main.ay][2][43] `v` cannot change here, the same expression still uses it
+  [2][43] changed here
+  [2][30] the same expression uses it here
+  help: change it on a line of its own
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let v = <1> first(&v)^ = { v.push(1) 2 } }
+--- answer
+E [main.ay][2][40] `v` cannot change here, the same expression still uses it
+  [2][40] changed here
+  [2][25] the same expression uses it here
+  help: change it on a line of its own
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let v = <1> first(&v)^ += { v.push(1) 2 } }
+--- answer
+E [main.ay][2][41] `v` cannot change here, the same expression still uses it
+  [2][41] changed here
+  [2][25] the same expression uses it here
+  help: change it on a line of its own
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let a = 1 let b = 2 let p = two(&a, &b) b = 3 p^ = 1 }
+--- answer
+E [main.ay][2][53] `b` cannot change here, `p` still uses it
+  [2][53] changed here
+  [2][59] `p` uses it here
+  help: change it after the last use of `p`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let a = 1 let b = 2 let p = just(&a, &b) b = 3 p^ = 1 }
+--- answer
+accepted
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let a = 1 let p = same(&a) a = 3 p^ = 1 }
+--- answer
+E [main.ay][2][40] `a` cannot change here, `p` still uses it
+  [2][40] changed here
+  [2][46] `p` uses it here
+  help: change it after the last use of `p`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let a = 1 let p = see(&a) print("{a}") print("{}", p^) }
+--- answer
+accepted
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let a = 1 let p = same(&a) print("{a}") print("{}", p^) }
+--- answer
+E [main.ay][2][48] `a` cannot be read here, `p` can still change it
+  [2][48] read here
+  [2][65] `p` uses it here
+  help: if `p` only reads, make it a `^const`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let s = "a" let p = name(&s) keep(s) print("{}", p^) }
+--- answer
+E [main.ay][2][56] `s` was handed on, so it is gone here
+  [2][56] used here
+  [2][47] handed on here
+  help: to keep it, hand on a `.copy()`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let s = "a" keep(name(&s)^) }
+--- answer
+E [main.ay][2][30] only a pointer that is a parameter can hand on what it points to
+  [2][30] handed on here
+  help: to hand it on, write `.copy()`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let s = "a" let t = name(&s)^ }
+--- answer
+E [main.ay][2][33] only a pointer that is a parameter can hand on what it points to
+  [2][33] handed on here
+  help: to hand it on, write `.copy()`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let v = <1> let p = same(first(&v)) v.clear() v = <> p^ = 1 }
+--- answer
+E [main.ay][2][51] `i32<>` has no `clear`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let v = <1> let p = &first(&v)^ v = <> p^ = 1 }
+--- answer
+E [main.ay][2][45] `v` cannot change here, `p` still uses it
+  [2][45] changed here
+  [2][52] `p` uses it here
+  help: change it after the last use of `p`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let p = { let v = <1> first(&v) } p^ = 1 }
+--- answer
+E [main.ay][2][47] `v` has ended with its block, so nothing can point to it
+  [2][47] used here
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let v = <1> for i in 0..3 { let p = first(&v) v.push(i) p^ = 1 } }
+--- answer
+E [main.ay][2][59] `v` cannot change here, `p` still uses it
+  [2][59] changed here
+  [2][69] `p` uses it here
+  help: change it after the last use of `p`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let v = <1> let p = first(&v) for i in 0..3 { p^ = 1 v.push(i) } }
+--- answer
+E [main.ay][2][66] `v` cannot change here, `p` still uses it
+  [2][66] changed here
+  [2][59] `p` uses it here
+  help: change it after the last use of `p`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let v = <1> print("{}", first(&v)^ + { v.push(2) 1 }) }
+--- answer
+accepted
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let s = "ab" let same = name(&s)^ == { s = "x" "y" } }
+--- answer
+E [main.ay][2][52] `s` cannot change here, the same expression still uses it
+  [2][52] changed here
+  [2][37] the same expression uses it here
+  help: change it on a line of its own
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let s = User { "a" } match who(&s)^ { User { name } -> keep(name) } } struct User { name str } fn who(u ^User) ^User { u }
+--- answer
+E [main.ay][2][51] a pattern names a variant with its type, such as `Type::User`, and `_` matches anything
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { see(&1)^ = 2 }
+--- answer
+E [main.ay][2][18] this is a value and has no address
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let a = 1 see(&a)^ = 2 }
+--- answer
+E [main.ay][2][23] this is read-only and cannot change
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+struct S { p ^i32 } fn main() { let a = 1 let v = <same(&a)> }
+--- answer
+E [main.ay][2][14] Astry 0 cannot store a pointer here, store the position of an item in a vector
+E [main.ay][2][52] Astry 0 cannot store a pointer here, store the position of an item in a vector
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+let G i32[2] = [1, 2] fn grow() { G[0] = 5 } fn at(a ^i32[2]) ^i32 { &a^[0] } fn main() { let p = at(&G) grow() p^ = 1 }
+--- answer
+E [main.ay][2][106] `G` cannot change here, `p` still uses it
+  [2][106] changed here
+  [2][113] `p` uses it here
+  help: change it after the last use of `p`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+let G i32[2] = [1, 2] fn at(a ^i32[2]) ^i32 { &a^[0] } fn grow() { let p = at(&G) p^ = 2 } fn main() { for x in G { print("{x}") grow() } }
+--- answer
+E [main.ay][2][130] `G` cannot change here, the loop still uses it
+  [2][130] changed here
+  [2][113] the loop uses it here
+  help: to change it in every round, let the loop go over a `.copy()`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(p ^i32, n i32) ^i32 { if n == 0 { p } else { f(p, n - 1) } } fn main() { let a = 1 f(&a, 3)^ = 2 }
+--- answer
+accepted
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(p ^i32) ^i32 { p = same(p) p } fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(p ^i32, q ^i32) ^i32 from q { p = q p } fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(from ^i32) ^i32 from from { from } fn main() { let from = 1 f(&from)^ = from }
+--- answer
+accepted
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+enum E { a(str), b } fn who(u ^E) ^E { u } fn main() { let e = E::a("x" .. "y") match who(&e)^ { E::a(s) -> keep(s), E::b -> { } } }
+--- answer
+E [main.ay][2][114] only a pointer that is a parameter can hand on what it points to
+  [2][114] handed on here
+  help: to hand it on, write `.copy()`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+enum E { a(str), b } fn who(u ^E) ^E { u } fn main() { let e = E::a("x" .. "y") match who(&e)^ { E::a(s) -> { e = E::b print(s) }, E::b -> { } } }
+--- answer
+E [main.ay][2][111] `e` cannot change here, `s` still uses it
+  [2][111] changed here
+  [2][126] `s` uses it here
+  help: change it after the last use of `s`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let v = <1> for x in { first(&v) &v }^ { v.push(x) } }
+--- answer
+E [main.ay][2][54] `v` cannot change here, the loop still uses it
+  [2][54] changed here
+  [2][34] the loop uses it here
+  help: to change it in every round, let the loop go over a `.copy()`
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let a = 1 let p = same(&a) { let b = 2 p = two(p, &b) } p^ = 3 }
+--- answer
+E [main.ay][2][69] `b` has ended with its block, so nothing can point to it
+  [2][69] used here
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let v = <"a"> let p = at(&v) for i in 0..2 { p = at(&v) p^ = "b" } v.push("c") } fn at(v ^str<>) ^str { &v^.<0> }
+--- answer
+accepted
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(p ^i32) ^i32 { unsafe { let q = alloc i32<1> let q.<0> = 1 free q } p } fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn f(p ^i32) ^i32 ensure { result^ > 0 and p^ > 0 } { p } fn main() { let a = 0 f(&a)^ = 1 }
+--- answer
+accepted
+===
+--- main.ay
+fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
+fn main() { let s = "a" name(&s)^ = name(&s)^ .. "b" }
+--- answer
+E [main.ay][2][42] `s` cannot change here, the same expression still uses it
+  [2][42] changed here
+  [2][25] the same expression uses it here
+  help: change it on a line of its own

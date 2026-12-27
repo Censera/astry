@@ -98,6 +98,7 @@ pub struct Signature {
     name Name,
     parameters Parameter<>,
     result Maybe,
+    sources Name<>,
     has_receiver bool
 }
 
