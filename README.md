@@ -1,3 +1,4 @@
-<p><img src="/res/astry.svg" width="32">astry btw</p>
+<!-- Created on February 17, 2026 -->
+<!-- Compiled using Astry0 on December 27, 2026 -->
 
-<!-- Created at feb 17th, 2026 -->
+<p align=center><img src=/res/astry.svg width=256></p>
