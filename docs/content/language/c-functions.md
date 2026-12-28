@@ -20,7 +20,7 @@ $ astry run main.ay
 4.0 3
 ```
 
-Programs are linked with the C standard library and the C math library. Other libraries cannot be added yet. When a function does not exist, the build stops with an error at its declaration.
+Programs are linked with the C standard library and the C math library. A project can add other libraries in [`astry.toml`](@/compiler/projects.md#libraries). When a function does not exist, the build stops with an error at its declaration.
 
 ## Types
 
@@ -34,7 +34,7 @@ Programs are linked with the C standard library and the C math library. Other li
 | `^T` `raw ^T` | `T *` |
 | `^const T` `raw ^const T` | `const T *` |
 
-Pointers can point to the numbers and `bool` of this table. Text, vectors, structs, enums, and arrays cannot be passed directly. A C function can only return a `raw` pointer, because the compiler does not know what it points to.
+Pointers can point to the numbers and `bool` of this table. Text, vectors, structs, enums, and arrays cannot be passed directly, and neither can functions. A C function can only return a `raw` pointer, because the compiler does not know what it points to.
 
 The compiler trusts the declaration. When it does not match the C function, the behavior is undefined.
 

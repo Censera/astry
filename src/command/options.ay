@@ -1,5 +1,5 @@
 use common/text { starts_with }
-use project/settings { Building, usual_building }
+use project/settings { Building, Library, usual_building }
 
 pub struct Options {
     main str,
@@ -7,7 +7,9 @@ pub struct Options {
     checks_stack bool,
     building Building,
     emits_llvm bool,
-    output str
+    output str,
+    libraries Library<>,
+    settings str
 }
 
 pub enum Parsed {
@@ -18,7 +20,7 @@ pub enum Parsed {
 pub fn parse_options(words str<>) Parsed {
     let options = Options {
         main = "", is_release = false, checks_stack = true, building = usual_building(false),
-        emits_llvm = false, output = ""
+        emits_llvm = false, output = "", libraries = <>, settings = ""
     }
     let i usize = 1
     while i < words.len() {

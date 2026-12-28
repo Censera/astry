@@ -1,0 +1,114 @@
+use common/diagnostics { FileProblem, Problem }
+use common/files { exists, real_path }
+use common/map { Maybe }
+use common/text { contains, ends_with, filled, joined, last_of, part, starts_with }
+use project/settings { Library }
+
+pub fn linker_words(libraries Library<>, output str) str<> {
+    let words str<> = <>
+    if libraries.len() == 0 { return words }
+    let start = real_path(folder_of(output))
+    words.push("-Wl,--start-group")
+    for library in libraries {
+        if library.path == "" {
+            words.push("-l" .. library.name)
+            continue
+        }
+        if ends_with(library.path, ".a") {
+            words.push(real_path(library.path))
+            continue
+        }
+        let folder = real_path(folder_of(library.path))
+        words.push("-L" .. folder)
+        words.push("-l:" .. name_of(library.path))
+        for word in ["-rpath", "$ORIGIN" .. way(start, folder)] {
+            words.push("-Xlinker")
+            words.push(word.copy())
+        }
+    }
+    words.push("-Wl,--end-group")
+    words
+}
+
+pub fn missing_files(libraries Library<>, settings str) FileProblem<> {
+    let found FileProblem<> = <>
+    for library in libraries {
+        if library.path == "" or exists(library.path) { continue }
+        let problem = Problem::new(library.position, "there is no file `" .. library.path .. "`")
+        found.push(FileProblem { settings.copy(), problem })
+    }
+    found
+}
+
+pub fn not_installed(libraries Library<>, errors str, settings str) FileProblem<> {
+    let found FileProblem<> = <>
+    for library in libraries {
+        let word = "-l" .. library.name
+        let is_missing = contains(errors, "cannot find " .. word .. ":") or
+            contains(errors, "cannot find " .. word .. "\n") or
+            contains(errors, "unable to find library " .. word .. "\n")
+        if library.path != "" or not is_missing { continue }
+        let help = if starts_with(library.name, "lib") {
+            "write the name without `lib` in front"
+        } else {
+            "install it with its files for development, or write the path of a file"
+        }
+        let message = "the library `" .. library.name .. "` is not installed"
+        let problem = Problem::new(library.position, message).with_help(help)
+        found.push(FileProblem { settings.copy(), problem })
+    }
+    found
+}
+
+pub fn where_searched(libraries Library<>) str {
+    if libraries.len() == 0 {
+        return "check the name, or add the library that has it to `[libraries]` in `astry.toml`"
+    }
+    let names str<> = <>
+    for library in libraries { names.push("`" .. library.name .. "`") }
+    "check the name, it is not in the C library or in " .. joined(names, ", ")
+}
+
+fn folder_of(path str) str {
+    match last_of(path, '/' as u8) {
+        Maybe::some(at) -> part(path, 0, at + 1),
+        Maybe::none -> "."
+    }
+}
+
+fn name_of(path str) str {
+    match last_of(path, '/' as u8) {
+        Maybe::some(at) -> part(path, at + 1, path.len()),
+        Maybe::none -> path.copy()
+    }
+}
+
+fn way(start str, end str) str {
+    let from = if start == "/" { "" } else { start.copy() }
+    let to = if end == "/" { "" } else { end.copy() }
+    let shared usize = 0
+    let at usize = 0
+    loop {
+        let from_ends = at == from.len() or from.<at> == '/' as u8
+        let to_ends = at == to.len() or to.<at> == '/' as u8
+        if from_ends and to_ends { shared = at }
+        if at == from.len() or at == to.len() or from.<at> != to.<at> { break }
+        at += 1
+    }
+    let above usize = 0
+    for i in shared..from.len() { if from.<i> == '/' as u8 { above += 1 } }
+    filled("/..", above) .. part(to, shared, to.len())
+}
+
+fn expect(ok bool) require { ok } { }
+
+![test]
+fn ways_between_folders() {
+    expect(way("/a/b", "/a/b") == "")
+    expect(way("/a/b", "/a/b/c") == "/c")
+    expect(way("/a/target/debug", "/a/libs") == "/../../libs")
+    expect(way("/a/bc", "/a/bd") == "/../bd")
+    expect(way("/a/b", "/a/bc") == "/../bc")
+    expect(way("/", "/a") == "/a")
+    expect(way("/a/b", "/") == "/../..")
+}

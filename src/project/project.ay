@@ -1,12 +1,9 @@
 use common/diagnostics { FileProblem, Position, Problem }
-use common/files { LONGEST_PATH, c_path, make_folder }
+use common/files { current_folder, exists, make_folder }
 use common/map { Maybe }
-use common/text { is_utf8, last_of, part }
-use project/settings { Building, DEFAULT_MAIN, name_mistake, read_settings }
+use common/text { last_of, part }
+use project/settings { Building, DEFAULT_MAIN, Library, name_mistake, read_settings }
 use syntax/load { Source, read_source }
-
-ext fn access(path ^const u8, mode i32) i32
-ext fn getcwd(path ^u8, size usize) raw ^u8
 
 const SETTINGS_FILE = "astry.toml"
 const FIRST_PROGRAM = "fn main() {\n    println(\"Hello, world!\")\n}\n"
@@ -16,7 +13,9 @@ pub struct Project {
     name str,
     main str,
     debug Building,
-    release Building
+    release Building,
+    libraries Library<>,
+    settings str
 }
 
 pub enum Found {
@@ -59,12 +58,16 @@ fn project_in(folder str) Found {
         } else {
             "create it, or name another file, as in `main = \"src/other.ay\"`"
         }
-        problems.push(FileProblem { file = file, problem = problem.with_help(help) })
+        problems.push(FileProblem { file = file.copy(), problem = problem.with_help(help) })
     }
     if problems.len() > 0 { return Found::wrong(problems) }
+    let libraries = settings.libraries.copy()
+    for at in 0..libraries.len() {
+        if libraries.<at>.path != "" { libraries.<at>.path = folder .. libraries.<at>.path }
+    }
     Found::project(Project {
         folder = folder.copy(), name = settings.name, main = main, debug = settings.debug,
-        release = settings.release
+        release = settings.release, libraries = libraries, settings = file
     })
 }
 
@@ -117,23 +120,6 @@ fn fill_project(folder str, name str) str {
     }
     let file = folder .. SETTINGS_FILE
     if write_file(file, settings.bytes()) { "" } else { "cannot write " .. file }
-}
-
-fn exists(path str) bool {
-    if path.len() >= LONGEST_PATH { return false }
-    let bytes = c_path(path)
-    access(&bytes[0], 0) == 0
-}
-
-fn current_folder() str {
-    let bytes u8[LONGEST_PATH, 0]
-    if getcwd(&bytes[0], LONGEST_PATH) == None { return "" }
-    let found u8<> = <>
-    for byte in bytes {
-        if byte == 0 { break }
-        found.push(byte)
-    }
-    if is_utf8(found) { str::from(found) } else { "" }
 }
 
 fn last_name(path str) str {

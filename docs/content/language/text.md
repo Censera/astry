@@ -72,7 +72,7 @@ Reading works as for `str`. A `String` can be passed where a function borrows a 
 
 ## Showing values
 
-`print`, `println`, `eprint`, and `push` replace braces in their text:
+`print`, `println`, `eprint`, `eprintln`, and `push` replace braces in their text:
 
 | Form | Shows |
 | --- | --- |

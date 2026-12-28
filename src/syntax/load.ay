@@ -135,6 +135,7 @@ const PRELUDE =
     "pub ext fn print(s str)\n" ..
     "pub ext fn println(s str)\n" ..
     "pub ext fn eprint(s str)\n" ..
+    "pub ext fn eprintln(s str)\n" ..
     "pub ext fn read_file(path str) ReadResult\n" ..
     "pub ext fn write_file(path str, data u8<>) bool\n" ..
     "pub ext fn run(args str<>) i32\n"

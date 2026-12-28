@@ -106,7 +106,25 @@ def memory_results(compiler):
     with tempfile.TemporaryDirectory() as folder:
         Path(folder, "main.ay").write_text(source)
         found = run(compiler, folder, "test", "main.ay")
-    return [("mistakes with memory", (1, printed, reported), found)]
+    return [("mistakes with memory", (1, printed, reported), found)] + before_memory(compiler)
+
+
+def before_memory(compiler):
+    near = "this pointer is outside the memory from main.ay:1:30"
+    far = "this pointer is outside the memory from `alloc`"
+    found = []
+    for back, message in [(1, near), (4, near), (5, far), (1000000000, far)]:
+        for use in ("_ = q.<0>", "q.<0> = 1", "let q.<0> = 1"):
+            source = (
+                f"fn main() {{ unsafe {{ let p = alloc i32<2> let q = &p.<-{back}>\n"
+                f"{use} free p }} }}\n"
+            )
+            with tempfile.TemporaryDirectory() as folder:
+                Path(folder, "main.ay").write_text(source)
+                code, _, shown = run(compiler, folder, "run", "main.ay")
+            first = shown.split("error: ")[-1].split("\n")[0]
+            found.append((f"{use}, {back} before the memory", (101, message), (code, first)))
+    return found
 
 
 def results_of(compiler):
@@ -149,7 +167,7 @@ def results_of(compiler):
         missing = (
             "error: there is no C function `no_such`\n  main.ay:1:8\n"
             "  1 | ext fn no_such(x i32) i32\n    |        ^^^^^^^\n"
-            "  help: check the name, only functions of the C library can be used\n\n"
+            "  help: check the name, or add the library that has it to `[libraries]` in `astry.toml`\n\n"
             "1 error, nothing was built\n"
         )
         found.append(("no C function", (1, "", missing), run(compiler, folder, "run", "main.ay")))
@@ -306,24 +324,28 @@ def project_results(compiler):
             "    println()\n"
             '    println("")\n'
             '    print("end")\n'
+            '    eprintln("{s} {} {{}}", n + 1)\n'
+            "    eprintln(s)\n"
+            "    eprintln()\n"
             "}\n"
         )
         printed = "ab 4 {}\nab\n\n\nend"
-        check("println", (0, printed, ""), printing, "run", "main.ay")
-        check("println in release", (0, printed, ""), printing, "run", "main.ay", "--release")
+        check("println", (0, printed, "ab 4 {}\nab\n\n"), printing, "run", "main.ay")
+        check("println in release", (0, printed, "ab 4 {}\nab\n\n"), printing, "run", "main.ay", "--release")
         (printing / "own.ay").write_text(
             'fn println(n i32) { print("own {n}\\n") }\nfn main() { println(1) }\n'
         )
         check("own println", (0, "own 1\n", ""), printing, "run", "own.ay")
         (printing / "wrong.ay").write_text(
             "fn main() {\n    println(<1>)\n    println(\"{}\", <1>)\n"
-            "    eprint(\"{}\", <1>)\n    print()\n}\n"
+            "    eprint(\"{}\", <1>)\n    print()\n    eprintln(\"{}\", <1>)\n}\n"
         )
         _, _, mistakes = run(compiler, printing, "check", "wrong.ay")
         messages = [line for line in mistakes.splitlines() if line.startswith("error")]
         found.append(("println mistakes", [
             "error: expected `str`, found `i32<>`", "error: `println` cannot show `i32<>`",
             "error: `eprint` cannot show `i32<>`", "error: expected 1 argument, found 0",
+            "error: `eprintln` cannot show `i32<>`",
         ], messages))
 
         found.append(("init name", (1, True), (code, "`my old` does not fit" in shown)))
@@ -331,6 +353,81 @@ def project_results(compiler):
         written = [(old / name).read_text() for name in ("astry.toml", ".gitignore")]
         found.append(("init files", ['name = "old"\nmain = "main.ay"\n', "keep\n"], written))
         check("init run", (0, "old\n", ""), old, "run")
+    return found
+
+
+def library_results(compiler):
+    found = []
+
+    def check(name, wanted, folder, *words):
+        found.append((name, wanted, run(compiler, folder, *words)))
+
+    def build_c(folder, name, source, *options):
+        (folder / f"{name}.c").write_text(source)
+        command = ["clang", *options, str(folder / f"{name}.c"), "-o", str(folder / name)]
+        subprocess.run(command, check=True, timeout=60)
+
+    with tempfile.TemporaryDirectory() as start:
+        top = Path(start) / "a, b"
+        libs = top / "libs"
+        (top / "src").mkdir(parents=True)
+        libs.mkdir()
+        build_c(libs, "libtwice.so", "int twice(int x) { return 2 * x; }\n", "-shared", "-fPIC")
+        build_c(libs, "first.o", "int second(int); int first(int x) { return second(x) + 1; }\n", "-c")
+        build_c(libs, "second.o", "int second(int x) { return 10 * x; }\n", "-c")
+        for name in ("first", "second"):
+            command = ["ar", "rcs", str(libs / f"lib{name}.a"), str(libs / f"{name}.o")]
+            subprocess.run(command, check=True, timeout=60)
+        settings = top / "astry.toml"
+        both = 'second = "libs/libsecond.a"\nfirst = "libs/libfirst.a"\n'
+        shared = 'twice = "libs/libtwice.so"\nm = "system"\n'
+        settings.write_text(f'name = "app"\n\n[libraries]\n{both}{shared}')
+        main = top / "src/main.ay"
+        source = (
+            "ext fn first(x i32) i32\next fn twice(x i32) i32\next fn floor(x f64) f64\n"
+            'fn main() { println("{} {} {}", first(4), twice(21), floor(3.5)) }\n'
+            "![test] fn works() { if twice(1) != 2 { _ = <1>.<2> } }\n"
+        )
+        main.write_text(source)
+        wanted = (0, "41 42 3.0\n", "")
+        check("libraries", wanted, top, "run")
+        check("libraries below", wanted, top / "src", "run", "--release")
+        check("libraries in tests", (0, "ok      works\n1 passed, 0 failed in TIME\n", ""), top, "test")
+        check("build with libraries", (0, "", "Built target/debug/app in TIME\n"), top, "build")
+        check("build elsewhere", (0, "", "Built app in TIME\n"), top, "build", "-o", "app")
+        moved = Path(start) / "moved"
+        top.rename(moved)
+        for name in ("target/debug/app", "app"):
+            found.append((f"moved {name}", wanted, run(moved / name, start)))
+        moved.rename(top)
+
+        missing = (
+            "error: there is no C function `first`\n  src/main.ay:1:8\n"
+            "  1 | ext fn first(x i32) i32\n    |        ^^^^^\n"
+            "  help: check the name, it is not in the C library or in `twice`, `m`\n\n"
+            "1 error, nothing was built\n"
+        )
+        settings.write_text(f'name = "app"\n[libraries]\n{shared}')
+        check("not in the libraries", (1, "", missing), top, "build")
+        no_file = (
+            "error: there is no file `../libs/no.a`\n  ../astry.toml:4:6\n"
+            '  4 | no = "libs/no.a"\n    |      ^^^^^^^^^^^\n\n1 error, nothing was built\n'
+        )
+        settings.write_text(f'name = "app"\n[libraries]\n{both}no = "libs/no.a"\n'.replace(both, "\n"))
+        check("no library file", (1, "", no_file), top / "src", "run")
+        check("check needs no library", (0, "", "Checked 1 file in TIME\n"), top, "check")
+        not_installed = (
+            "error: the library `astry-no` is not installed\n  astry.toml:3:12\n"
+            '  3 | astry-no = "system"\n    |            ^^^^^^^^\n'
+            "  help: install it with its files for development, or write the path of a file\n\n"
+            "1 error, nothing was built\n"
+        )
+        settings.write_text('name = "app"\n[libraries]\nastry-no = "system"\n')
+        check("not installed", (1, "", not_installed), top, "run")
+        settings.write_text(f'name = "app"\n[libraries]\nfirst = "libs/libfirst.a"\n{shared}')
+        code, _, shown = run(compiler, top, "build")
+        needs = "error: a library needs functions of another library, add that one to `[libraries]` too"
+        found.append(("needs another", (1, True, True), (code, "second" in shown, needs in shown)))
     return found
 
 
@@ -398,7 +495,7 @@ def fix_results(compiler):
 def main():
     compiler = str(Path(sys.argv[1]).resolve())
     results = results_of(compiler) + memory_results(compiler) + feedback_results(compiler)
-    results += project_results(compiler) + fix_results(compiler)
+    results += project_results(compiler) + library_results(compiler) + fix_results(compiler)
     wrong = [result for result in results if result[1] != result[2]]
     for name, wanted, found in wrong:
         print(f"--- {name}\nwanted: {wanted}\nfound:  {found}")

@@ -302,7 +302,7 @@ apply Declarations {
         let place = self^.functions.<function>
         if self.unit_of(place.item) + 1 != self^.units.len() { return false }
         let name = self.signature(function).name.text
-        name == "print" or name == "println" or name == "eprint"
+        name == "print" or name == "println" or name == "eprint" or name == "eprintln"
     }
 
     pri fn own_names(self ^const Declarations, unit usize, first usize, errors ^Errors) Scope {

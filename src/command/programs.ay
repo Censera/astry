@@ -12,6 +12,8 @@ use common/map { Maybe }
 use common/text { contains, ends_with, last_of, part }
 use output/generate { generate }
 use output/writer { Profile }
+use project/libraries { linker_words, missing_files, not_installed, where_searched }
+use project/settings { Library }
 use syntax/ast { ItemKind }
 use syntax/load
 
@@ -102,14 +104,21 @@ pub fn test(options Options) i32 {
 fn linked(
     feedback ^const Feedback, options Options, program Program, folder str, output str
 ) bool {
+    let missing = missing_files(options.libraries, options.settings)
+    if missing.len() > 0 {
+        feedback.clear()
+        _ = report(missing, ", nothing was built")
+        return false
+    }
     let kind = if options.is_release { " (release)" } else { "" }
     feedback.step("Compiling", options.main .. kind)
-    let message = link(program.lines, options.building.optimize, folder, output)
+    let libraries = linker_words(options.libraries, output)
+    let message = link(program.lines, options.building.optimize, libraries, folder, output)
     feedback.clear()
     if message == "" { return true }
 
     let errors = errors_in(folder)
-    let missing FileProblem<> = <>
+    missing = not_installed(options.libraries, errors, options.settings)
     for external in program.externals {
         let is_missing = contains(errors, "undefined reference to `" .. external.name .. "'") or
             contains(errors, "undefined symbol: " .. external.name .. "\n")
@@ -117,6 +126,11 @@ fn linked(
     }
     if missing.len() > 0 {
         _ = report(missing, ", nothing was built")
+    } else if options.libraries.len() > 0 and contains(errors, "undefined ") {
+        show_errors(folder)
+        _ = stop(
+            "a library needs functions of another library, add that one to `[libraries]` too"
+        )
     } else {
         show_errors(folder)
         _ = stop(message)
@@ -124,7 +138,7 @@ fn linked(
     false
 }
 
-fn externals(declarations Declarations) External<> {
+fn externals(declarations Declarations, libraries Library<>) External<> {
     let found External<> = <>
     let prelude = declarations.units.len() - 1
     for item in 0..declarations.items.len() {
@@ -135,7 +149,7 @@ fn externals(declarations Declarations) External<> {
                 let name = written.name.text.copy()
                 let problem = Problem::new(
                     written.name.position, "there is no C function `" .. name .. "`"
-                ).with_help("check the name, only functions of the C library can be used")
+                ).with_help(where_searched(libraries))
                 let file = declarations.units.<unit>.file.copy()
                 found.push(External { name, FileProblem { file, problem } })
             },
@@ -164,7 +178,7 @@ fn compile(feedback ^const Feedback, options Options, is_testing bool) Compiled 
             let checks_stack = building.checks_stack and options.checks_stack
             let profile = Profile { building.has_checks, checks_stack, is_testing }
             let tests = if is_testing { test_names(declarations) } else { <> }
-            let externals = self::externals(declarations)
+            let externals = self::externals(declarations, options.libraries)
             Compiled::program(
                 Program { generate(program, declarations, profile), tests, externals }
             )

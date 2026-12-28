@@ -34,7 +34,7 @@ pub fn remove_folder(folder str) {
     }
 }
 
-pub fn link(lines str<>, optimize Optimize, folder str, output str) str {
+pub fn link(lines str<>, optimize Optimize, libraries str<>, folder str, output str) str {
     let program = folder .. "/program.ll"
     let runtime = folder .. "/astry.c"
     if not write_file(program, bytes_of(lines)) { return "cannot write " .. program }
@@ -47,10 +47,12 @@ pub fn link(lines str<>, optimize Optimize, folder str, output str) str {
         Optimize::speed -> "-O2",
         Optimize::size -> "-Os"
     }
-    let code = run_quietly(folder, <
-        "env", "LC_ALL=C", "clang", level, "-w", "-Wno-override-module", "-pthread", program, runtime,
-        "-o", output.copy(), "-lm"
-    >)
+    let words = <
+        "env", "LC_ALL=C", "clang", level, "-w", "-Wno-override-module", "-pthread", program, runtime
+    >
+    for word in libraries { words.push(word.copy()) }
+    for word in ["-o", output.copy(), "-lm"] { words.push(word.copy()) }
+    let code = run_quietly(folder, words)
     match code {
         0 -> "",
         -1 | 127 -> "`clang` is needed to build programs, install it",

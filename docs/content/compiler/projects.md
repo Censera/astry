@@ -56,4 +56,31 @@ checks = true
 - `stack-check` stops a program when its calls go too deep.
 - `optimize = "speed"` in `[debug]` gives a faster program that keeps its checks. Building it takes longer.
 
+## Libraries
+
+`[libraries]` names the C libraries that the program is linked with. Their functions are declared with [`ext fn`](@/language/c-functions.md).
+
+```toml
+[libraries]
+z = "system"
+"lua5.4" = "system"
+physics = "libs/libphysics.a"
+sound = "libs/libsound.so"
+```
+
+| Value | Library |
+| --- | --- |
+| `"system"` | Installed on the system. The name is the one that C uses, without `lib`: `z` stands for `libz` |
+| A path that ends in `.a` | Becomes part of the program |
+| A path that ends in `.so` | Loaded when the program starts |
+
+- Paths begin at the folder of `astry.toml`. For a library with a path, the name can be chosen freely.
+- Names with `.` or `+` need `"` around them.
+- The order does not matter. A library that needs another one does not add it, so both must be listed.
+- A program finds a `.so` file by its place relative to the program. When the program moves, the file must move with it.
+- `astry` links finished libraries and does not compile C.
+- A library with a missing file, or one that is not installed, is an error when the program is built. `astry check` does not look for libraries.
+
+## Format
+
 The file supports a part of TOML: comments, sections, and settings with a text, `true`, or `false`. Any other line is an error.

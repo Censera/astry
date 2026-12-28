@@ -812,7 +812,8 @@ fn call(c ^Checker, position Position, callee usize, written usize<>) usize {
     if signature.result == FAILED { return FAILED }
     let name = c^.declarations.signature(function).name.text.copy()
     let is_print = c^.declarations.prints(function)
-    if is_print and name == "println" and written.len() == 0 {
+    let ends_line = name == "println" or name == "eprintln"
+    if is_print and ends_line and written.len() == 0 {
         all.push(c.constant(STR, position, Constant::text("")))
     } else if is_print and written.len() > 0 {
         let parts = pieces_of(c, written, name)

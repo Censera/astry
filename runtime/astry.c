@@ -105,6 +105,11 @@ void astry_rt_eprint(const char *bytes, uint64_t length) {
     fwrite(bytes, 1, length, stderr);
 }
 
+void astry_rt_eprintln(const char *bytes, uint64_t length) {
+    astry_rt_eprint(bytes, length);
+    putc('\n', stderr);
+}
+
 bool astry_rt_same_text(const char *a, uint64_t a_length, const char *b, uint64_t b_length) {
     return a_length == b_length && (a_length == 0 || memcmp(a, b, a_length) == 0);
 }
@@ -546,6 +551,7 @@ enum { LOOK, PUT, REPLACE, TAKE };
 
 static uint64_t region;
 static uint64_t region_size;
+static uint64_t region_first;
 static uint64_t region_used;
 static uint64_t region_ready;
 static Block *blocks;
@@ -612,7 +618,10 @@ static Block *find_block(uint64_t address, LOCATION) {
                         &freed->freed, HERE);
         }
     }
-    if (address - region < region_used) {
+    if (after == 0 && block_count > 0 && blocks[0].is_alive && blocks[0].start - address <= GAP) {
+        stop_memory("this pointer is outside the memory from", &blocks[0].made, HERE);
+    }
+    if (address - region >= region_first && address - region < region_used) {
         stop_memory("this memory was already freed", NULL, HERE);
     }
     stop_memory("this pointer is outside the memory from `alloc`", NULL, HERE);
@@ -669,7 +678,7 @@ static void release_pages(uint64_t from, uint64_t to) {
 
 static void forget_dead_blocks(void) {
     uint64_t kept = 0;
-    uint64_t end = region;
+    uint64_t end = region + region_first;
     uint64_t at = 0;
     while (at < block_count) {
         if (blocks[at].is_alive) {
@@ -699,6 +708,9 @@ static void reserve_region(void) {
         if (memory != MAP_FAILED) {
             region = (uint64_t)memory;
             region_size = size;
+            region_first = size / 4;
+            region_used = region_first;
+            region_ready = region_first;
             return;
         }
     }

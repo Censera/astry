@@ -77,6 +77,8 @@ fn with_options(command str, given Options, for_program str<>) i32 {
         }
         options.main = project.main.copy()
         options.building = if options.is_release { project.release } else { project.debug }
+        options.libraries = project.libraries.copy()
+        options.settings = project.settings.copy()
         if command == "build" and options.output == "" {
             options.output = output_of(project, options.is_release)
         }

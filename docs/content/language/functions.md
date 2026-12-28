@@ -63,7 +63,7 @@ Numbers are copied into a parameter. Text and vectors are lent to the function, 
 | --- | --- |
 | `print(text)` | Writes to standard output |
 | `println(text)` | Writes to standard output and ends the line. Without a text, it writes an empty line |
-| `eprint(text)` | Writes to standard error |
+| `eprint(text)` `eprintln(text)` | The same as `print` and `println`, but writes to standard error |
 | `read_file(path)` | Reads a file. The result is `ReadResult::ok(bytes)` or `ReadResult::failed` |
 | `write_file(path, bytes)` | Writes a file. The result is `true` when it worked |
 | `run(words)` | Starts another program and waits for it. The result is its exit code |

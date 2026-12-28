@@ -1,5 +1,5 @@
 use common/diagnostics { Position, Problem }
-use common/text { character_end, ends_with, is_word_byte, part, starts_with }
+use common/text { character_end, contains, ends_with, is_word_byte, part, starts_with }
 
 pub const DEFAULT_MAIN = "src/main.ay"
 
@@ -21,7 +21,14 @@ pub struct Settings {
     main_position Position,
     debug Building,
     release Building,
+    libraries Library<>,
     problems Problem<>
+}
+
+pub struct Library {
+    name str,
+    path str,
+    position Position
 }
 
 struct Known {
@@ -54,7 +61,8 @@ pub fn usual_building(is_release bool) Building {
 pub fn read_settings(source str) Settings {
     let settings = Settings {
         name = "", main = DEFAULT_MAIN, main_position = Position { 0, 0 },
-        debug = usual_building(false), release = usual_building(true), problems = <>
+        debug = usual_building(false), release = usual_building(true), libraries = <>,
+        problems = <>
     }
     let r = Reader {
         source = source.copy(), at = 0, position = Position { 1, 1 }, section = "", known = <>,
@@ -90,6 +98,24 @@ fn main_mistake(main str) str {
     ""
 }
 
+fn library_mistake(name str) str {
+    let is_right = name.len() > 0 and name.len() <= 64 and is_word_byte(name.<0>)
+    for byte in name.bytes() {
+        let is_sign = byte == '-' as u8 or byte == '.' as u8 or byte == '+' as u8
+        if not is_word_byte(byte) and not is_sign { is_right = false }
+    }
+    if is_right { return "" }
+    "a library's name has English letters, digits, `_`, `-`, `.`, and `+`"
+}
+
+fn path_mistake(path str) str {
+    if starts_with(path, "/") {
+        return "the path of a library begins at the folder of `astry.toml`, without `/` in front"
+    }
+    if ends_with(path, ".a") or ends_with(path, ".so") or contains(path, ".so.") { return "" }
+    "a library is `\"system\"`, or a path that ends in `.a` or `.so`"
+}
+
 fn is_letter(byte u8) bool {
     byte >= 'a' as u8 and byte <= 'z' as u8 or byte >= 'A' as u8 and byte <= 'Z' as u8
 }
@@ -121,6 +147,10 @@ apply Reader {
             self.begin_section()
             return
         }
+        if self^.section == "libraries" {
+            self.library()
+            return
+        }
         let key = self.key()
         if key == "" {
             self.fail(position, "expected a setting, as in `name = \"hello\"`", "")
@@ -146,17 +176,55 @@ apply Reader {
         if value.is_right { self.set(key, value.text, place) }
     }
 
+    fn library(self ^Reader) {
+        let position = self^.position
+        let is_quoted = self.is('"' as u8)
+        let name = if is_quoted { self.quoted() } else { Value { self.key(), true } }
+        if not name.is_right { return }
+        let mistake = library_mistake(name.text)
+        if mistake != "" {
+            self.fail(position, mistake, "")
+            return
+        }
+        let shown = "`" .. name.text .. "`"
+        if not self.is_new(name.text .. " in libraries", shown, position) { return }
+        self.skip_blank()
+        if not self.is('=' as u8) {
+            let help = if is_quoted {
+                ""
+            } else {
+                "a name with `.` or `+` needs `\"` around it"
+            }
+            self.fail(self^.position, "expected `=` after " .. shown, help)
+            return
+        }
+        self.advance()
+        self.skip_blank()
+        let place = self^.position
+        let value = self.text()
+        if not value.is_right { return }
+        let is_system = value.text == "system"
+        let mistake = if is_system { "" } else { path_mistake(value.text) }
+        if mistake != "" {
+            let is_c = ends_with(value.text, ".c")
+            self.fail(place, mistake, if is_c { "`astry` does not compile C" } else { "" })
+            return
+        }
+        let path = if is_system { "" } else { value.text }
+        self^.settings.libraries.push(Library { name.text, path, place })
+    }
+
     fn begin_section(self ^Reader) {
         let position = self^.position
         self.advance()
         self.skip_blank()
         let name = self.key()
         self.skip_blank()
-        if name != "debug" and name != "release" {
+        if name != "debug" and name != "release" and name != "libraries" {
             self^.section = "?"
             self.fail(
                 position, "this section is not known",
-                "the sections are `[debug]` and `[release]`"
+                "the sections are `[debug]`, `[release]`, and `[libraries]`"
             )
             return
         }
@@ -282,6 +350,12 @@ apply Reader {
     }
 
     fn text(self ^Reader) Value {
+        let value = self.quoted()
+        if not value.is_right { return value }
+        Value { value.text, self.ends_here() }
+    }
+
+    fn quoted(self ^Reader) Value {
         let wrong = Value { "", false }
         if not self.is('"' as u8) {
             self.fail(self^.position, "expected text in `\"`", "")
@@ -303,7 +377,7 @@ apply Reader {
         }
         let text = part(self^.source, start, self^.at)
         self.advance()
-        Value { text, self.ends_here() }
+        Value { text, true }
     }
 }
 
@@ -355,6 +429,40 @@ fn builds_are_set() {
     expect(is_built(settings.release, "size", true, true))
     let settings = read_settings(name .. "[release]\nstack-check = false\nchecks = true")
     expect(is_built(settings.release, "speed", true, false))
+}
+
+![test]
+fn libraries_are_read() {
+    let found = read_settings(
+        "name = \"a\"\n[libraries]\nraylib = \"system\"\n\"lua5.4\" = \"system\" # x\n" ..
+        "name = \"../libs/lib.so.1\"\n[debug]\noptimize = \"size\"\n"
+    )
+    expect(found.problems.len() == 0 and found.name == "a" and found.libraries.len() == 3)
+    let first = found.libraries.<0>.copy()
+    expect(first.name == "raylib" and first.path == "" and first.position.line == 3)
+    expect(found.libraries.<1>.name == "lua5.4")
+    let last = found.libraries.<2>.copy()
+    expect(last.path == "../libs/lib.so.1" and last.position.column == 8)
+}
+
+![test]
+fn wrong_libraries_are_explained() {
+    let start = "name = \"a\"\n[libraries]\n"
+    let kinds = "a library is `\"system\"`, or a path that ends in `.a` or `.so`"
+    let letters = "a library's name has English letters, digits, `_`, `-`, `.`, and `+`"
+    expect_problem(start .. "a = \"a.c\"", 3, 5, kinds)
+    expect_problem(start .. "a = \"\"", 3, 5, kinds)
+    expect_problem(start .. "a = system", 3, 5, "expected text in `\"`")
+    expect_problem(start .. "lua5.4 = \"system\"", 3, 5, "expected `=` after `lua5`")
+    expect_problem(start .. "-a = \"system\"", 3, 1, letters)
+    expect_problem(start .. "\"a b\" = \"system\"", 3, 1, letters)
+    expect_problem(start .. "= \"system\"", 3, 1, letters)
+    expect_problem(start .. "a = \"system\"\na = \"a.so\"", 4, 1, "`a` is already set")
+    expect_problem(start .. "a = \"system\" b", 3, 14, "expected the end of the line")
+    expect_problem(
+        start .. "a = \"/a.so\"", 3, 5,
+        "the path of a library begins at the folder of `astry.toml`, without `/` in front"
+    )
 }
 
 ![test]
