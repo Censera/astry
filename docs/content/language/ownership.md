@@ -4,7 +4,7 @@ description = "Which part of a program frees a value, and when."
 weight = 10
 +++
 
-Text, vectors, and types that contain them use memory on the heap. Each such value has exactly one owner. The memory is freed when the owner ends. There is no garbage collector, and the rules are checked while compiling.
+Text, dynamic arrays, and types that contain them use memory on the heap. Each such value has exactly one owner. The memory is freed when the owner ends. There is no garbage collector, and the rules are checked while compiling.
 
 Numbers, `bool`, `char`, and types that contain only these are copied.
 

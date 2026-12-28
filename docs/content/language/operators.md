@@ -12,7 +12,7 @@ weight = 6
 | `%` | Remainder, with the sign of the left side |
 | `+=` `-=` `*=` `/=` `%=` | Calculate and assign |
 
-Both sides must have the same type. Division and remainder by zero stop the program.
+Both sides must have the same type. [Structs and enums](#operators-for-a-type) can have operators of their own. Division and remainder by zero stop the program.
 
 ## Overflow
 
@@ -45,7 +45,7 @@ A block does not change the functions that it calls. `unchecked` is a promise by
 
 ## Comparison
 
-`==` `!=` `<` `<=` `>` `>=` compare two values of the same type. `==` and `!=` also compare text. They do not work on structs, enums, arrays, and vectors.
+`==` `!=` `<` `<=` `>` `>=` compare two values of the same type. `==` and `!=` also compare text. They do not work on structs, enums, and arrays.
 
 Comparisons do not chain. Write `a < b and b < c`.
 
@@ -76,6 +76,40 @@ let marked = color OR 1
 - Each of these also has an assigning form, such as `AND=` and `SHL=`.
 - The shift count is an unsigned integer. A count that is known to be too large is an error, any other count is reduced to the width of the type.
 - `SHR` keeps the sign of a signed integer.
+
+## Operators for a type
+
+`operator` in an `apply` block gives a struct or an enum an operator.
+
+```astry
+struct Vec2 { x f32, y f32 }
+
+apply Vec2 {
+    operator +(a Vec2, b Vec2) Vec2 { Vec2 { a.x + b.x, a.y + b.y } }
+    operator *(a Vec2, n f32) Vec2 { Vec2 { a.x * n, a.y * n } }
+    operator *(n f32, a Vec2) Vec2 { a * n }
+    operator -(a Vec2) Vec2 { Vec2 { -a.x, -a.y } }
+}
+
+fn main() {
+    let place = Vec2 { 1.0, 2.0 }
+    let speed = Vec2 { 4.0, 0.0 }
+    place += speed * 0.5
+    println("{} {}", place.x, place.y)
+}
+```
+
+```terminal
+$ astry run main.ay
+3.0 2.0
+```
+
+- `+`, `-`, `*`, `/`, and `%` between two values can be written, and `-` before one value.
+- One operator can exist several times for different types. At least one of the values must have the type of the `apply` block.
+- `a += b` uses `operator +` and stores the result in `a`. The other assigning forms work in the same way.
+- The sides are never exchanged. `2.0 * v` needs an operator with the number first.
+- An operator reads its values and gives a new one. Its parameters cannot be pointers and cannot take `own`.
+- The order of operators stays the same.
 
 ## Order of operators
 

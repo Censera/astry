@@ -10,7 +10,7 @@ const MAX_DEPTH usize = 400
 
 pub const NO_POINTER_TO_POINTER = "there are no pointers to pointers"
 pub const NO_STORED_POINTER =
-    "a pointer cannot be stored here, store the position of an item in a vector"
+    "a pointer cannot be stored here, store the position of an item in a dynamic array"
 
 pub struct Context {
     unit usize,
@@ -158,9 +158,9 @@ apply Checker {
         }
     }
 
-    fn is_vector(self ^const Checker, ty usize) bool {
+    fn is_dynamic_array(self ^const Checker, ty usize) bool {
         match self^.types.kinds.<ty> {
-            Type::vector(_) -> true,
+            Type::dynamic_array(_) -> true,
             _ -> false
         }
     }
@@ -277,7 +277,7 @@ apply Checker {
                 (if read_only { "raw ^const " } else { "raw ^" }) .. self.describe(target, full),
             Type::array { element, length } ->
                 self.describe(element, full) .. "[" .. length.to_str() .. "]",
-            Type::vector(element) -> self.describe(element, full) .. "<>"
+            Type::dynamic_array(element) -> self.describe(element, full) .. "<>"
         }
     }
 
@@ -328,9 +328,9 @@ apply Checker {
         }
         if not self^.context.in_condition { return access }
         let ty = self.ty_of(at)
-        if self.is_vector(ty) or ty == STRING { return Access::read_only }
+        if self.is_dynamic_array(ty) or ty == STRING { return Access::read_only }
         match self^.exprs.<at>.kind {
-            ExprKind::vector_index { _, _ } | ExprKind::dereference(_) |
+            ExprKind::dynamic_array_index { _, _ } | ExprKind::dereference(_) |
             ExprKind::raw_index { _, _ } -> Access::read_only,
             _ -> access
         }
@@ -350,7 +350,7 @@ apply Checker {
             },
             ExprKind::field { base, _ } -> self.access(base),
             ExprKind::array_index { base, _ } -> self.access(base),
-            ExprKind::vector_index { base, _ } -> self.access(base),
+            ExprKind::dynamic_array_index { base, _ } -> self.access(base),
             ExprKind::dereference(pointer) -> match self.type_of(pointer) {
                 Type::pointer { read_only, _ } -> access_if(not read_only),
                 _ -> Access::read_only
@@ -388,7 +388,7 @@ apply Checker {
             ExprKind::local(local) -> self^.lent.<local>,
             ExprKind::field { base, _ } -> self.is_in_lent(base),
             ExprKind::array_index { base, _ } -> self.is_in_lent(base),
-            ExprKind::vector_index { base, _ } -> self.is_in_lent(base),
+            ExprKind::dynamic_array_index { base, _ } -> self.is_in_lent(base),
             _ -> false
         }
     }
@@ -431,7 +431,7 @@ apply Checker {
             ExprKind::raw_index { _, _ } -> true,
             ExprKind::field { base, _ } -> self.is_behind_raw(base),
             ExprKind::array_index { base, _ } -> self.is_behind_raw(base),
-            ExprKind::vector_index { base, _ } -> self.is_behind_raw(base),
+            ExprKind::dynamic_array_index { base, _ } -> self.is_behind_raw(base),
             _ -> false
         }
     }

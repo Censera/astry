@@ -178,3 +178,24 @@ fn text_goes_to_c() {
     number.push(0)
     expect(strtol((&number.<0>) as raw ^const u8, None, 10) == 1234)
 }
+
+ext fn strchr(text raw ^const u8, byte i32) raw ^u8
+
+![test]
+fn text_comes_from_c() {
+    unsafe {
+        let sent = "one, héllo".to_c()
+        let start = (&sent.<0>) as raw ^const u8
+        let second = str::from_c(strchr(start, 'h' as i32))
+        expect(str::from_c(start) == "one, héllo" and second == "héllo")
+        let found = str::from_c(strchr(start, 0))
+        sent.<0> = 'x' as u8
+        expect(found == "" and str::from_c(start).len() == 11)
+        let p = alloc u8<4>
+        p.<0..2> = 'a' as u8
+        let p.<2> = 0
+        let kept = str::from_c(p)
+        free p
+        expect(kept == "aa")
+    }
+}

@@ -33,7 +33,7 @@ This creates `main` and `main.ll`. `clang` translates the LLVM code and `runtime
 
 ## Runtime
 
-`runtime/astry.c` is the C code that is part of every program. It prints, grows vectors and texts, reads and writes files, and stops the program with a message when a check fails. In debug programs, it also contains the checks for memory from `alloc`.
+`runtime/astry.c` is the C code that is part of every program. It prints, grows dynamic arrays and texts, reads and writes files, and stops the program with a message when a check fails. In debug programs, it also contains the checks for memory from `alloc`.
 
 The compiler contains a copy of this file in `src/runtime.ay`. After a change to the C file, update the copy:
 

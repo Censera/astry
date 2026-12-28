@@ -527,7 +527,7 @@ fn main() { for i in 5 { } }
 --- lib.ay
 pub struct Q { x i32 }
 --- answer
-E [main.ay][1][22] `for` goes over a range, an array, or a vector, not `i32`
+E [main.ay][1][22] `for` goes over a range or an array, not `i32`
 ===
 --- main.ay
 mod main use a fn main() { }
@@ -969,7 +969,7 @@ mod main
 apply i32 { }
 fn main() { }
 --- answer
-E [main.ay][2][7] `i32` is not a type declared in this file
+E [main.ay][2][7] `i32` is not a struct or an enum
 ===
 --- main.ay
 mod main
@@ -1463,7 +1463,7 @@ E [main.ay][1][48] comparisons do not chain, join them with `and`
 mod main struct Point { x i32 } fn f() { s as u8<>
 }
 --- answer
-E [main.ay][1][49] `as` cannot convert to a vector
+E [main.ay][1][49] `as` cannot convert to a dynamic array
 ===
 --- main.ay
 mod main struct Point { x i32 } fn f() { return 1;
@@ -3218,14 +3218,14 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 enum E { a(^i32) }
 fn main() { }
 --- answer
-E [main.ay][2][12] a pointer cannot be stored here, store the position of an item in a vector
+E [main.ay][2][12] a pointer cannot be stored here, store the position of an item in a dynamic array
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
 fn g(x i32<3>) { }
 fn main() { }
 --- answer
-E [main.ay][2][12] only a `let` can set the size of a vector, write `<>`
+E [main.ay][2][12] only a `let` can set the size of a dynamic array, write `<>`
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3239,7 +3239,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 struct S { p ^i32 }
 fn main() { }
 --- answer
-E [main.ay][2][14] a pointer cannot be stored here, store the position of an item in a vector
+E [main.ay][2][14] a pointer cannot be stored here, store the position of an item in a dynamic array
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3337,7 +3337,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 struct Loop { next Loop }
 fn main() { }
 --- answer
-E [main.ay][2][15] `Loop` would contain itself without end, hold it in a vector
+E [main.ay][2][15] `Loop` would contain itself without end, hold it in a dynamic array
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3351,7 +3351,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 struct S { a i64[200000] }
 fn main() { }
 --- answer
-E [main.ay][2][12] this is larger than 1 MiB, hold it in a vector
+E [main.ay][2][12] this is larger than 1 MiB, hold it in a dynamic array
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3393,7 +3393,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 enum E { a { p ^const i32 } }
 fn main() { }
 --- answer
-E [main.ay][2][16] a pointer cannot be stored here, store the position of an item in a vector
+E [main.ay][2][16] a pointer cannot be stored here, store the position of an item in a dynamic array
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3449,7 +3449,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 struct A { b B[2] } enum B { a(A) }
 fn main() { }
 --- answer
-E [main.ay][2][32] `A` would contain itself without end, hold it in a vector
+E [main.ay][2][32] `A` would contain itself without end, hold it in a dynamic array
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3542,7 +3542,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 struct A { a i64[1000] } fn g(a A[1000]) { }
 fn main() { }
 --- answer
-E [main.ay][2][31] this is larger than 1 MiB, hold it in a vector
+E [main.ay][2][31] this is larger than 1 MiB, hold it in a dynamic array
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3584,7 +3584,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 struct T { a A[1000]<> } struct A { a i64[1000] }
 fn main() { }
 --- answer
-E [main.ay][2][12] this is larger than 1 MiB, hold it in a vector
+E [main.ay][2][12] this is larger than 1 MiB, hold it in a dynamic array
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3598,7 +3598,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 struct T { } apply T { fn g() i64[200000]<> { <> } }
 fn main() { }
 --- answer
-E [main.ay][2][27] this is larger than 1 MiB, hold it in a vector
+E [main.ay][2][27] this is larger than 1 MiB, hold it in a dynamic array
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3858,21 +3858,21 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = [&n] }
 fn main() { }
 --- answer
-E [main.ay][2][133] a pointer cannot be stored here, store the position of an item in a vector
+E [main.ay][2][133] a pointer cannot be stored here, store the position of an item in a dynamic array
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = v[0] }
 fn main() { }
 --- answer
-E [main.ay][2][132] a vector is indexed with `.<` and `>`
+E [main.ay][2][132] a dynamic array is indexed with `.<` and `>`
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = <&n> }
 fn main() { }
 --- answer
-E [main.ay][2][133] a pointer cannot be stored here, store the position of an item in a vector
+E [main.ay][2][133] a pointer cannot be stored here, store the position of an item in a dynamic array
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -4507,14 +4507,14 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32[1000000]<> }
 fn main() { }
 --- answer
-E [main.ay][2][132] this is larger than 1 MiB, hold it in a vector
+E [main.ay][2][132] this is larger than 1 MiB, hold it in a dynamic array
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x u8[1048577, 0] }
 fn main() { }
 --- answer
-E [main.ay][2][132] this is larger than 1 MiB, hold it in a vector
+E [main.ay][2][132] this is larger than 1 MiB, hold it in a dynamic array
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -4893,7 +4893,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let rows i32<><> let row = rows.<0> }
 fn main() { }
 --- answer
-E [main.ay][2][155] this belongs to the vector or array it is in
+E [main.ay][2][155] this belongs to the array it is in
   [2][155] handed on here
   help: to hand it on, write `.copy()`
 ===
@@ -5040,7 +5040,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x u8[18446744073709551615][18446744073709551615] }
 fn main() { }
 --- answer
-E [main.ay][2][132] this is larger than 1 MiB, hold it in a vector
+E [main.ay][2][132] this is larger than 1 MiB, hold it in a dynamic array
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -6827,7 +6827,7 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let a = <<1>, <2>> let b = a.<0> _ = b.len() }
 --- answer
-E [main.ay][8][40] this belongs to the vector or array it is in
+E [main.ay][8][40] this belongs to the array it is in
   [8][40] handed on here
   help: to hand it on, write `.copy()`
 ===
@@ -6865,7 +6865,7 @@ fn change(v ^i32<>) { v^.push(1) }
 fn text(s own str) P { P { s, <> } }
 fn main() { let a = [<1>, <2>] let b = a[0] _ = b.len() }
 --- answer
-E [main.ay][8][40] this belongs to the vector or array it is in
+E [main.ay][8][40] this belongs to the array it is in
   [8][40] handed on here
   help: to hand it on, write `.copy()`
 ===
@@ -9263,7 +9263,7 @@ fn eat(s own str) { }
 fn eatf(x own F) { }
 fn main() { let v = <f(1), f(2)> let a = v.<0> }
 --- answer
-E [main.ay][6][42] this belongs to the vector or array it is in
+E [main.ay][6][42] this belongs to the array it is in
   [6][42] handed on here
   help: to hand it on, write `.copy()`
 ===
@@ -9275,7 +9275,7 @@ fn eat(s own str) { }
 fn eatf(x own F) { }
 fn main() { let a = <f(1), f(2)>.<0> }
 --- answer
-E [main.ay][6][21] this belongs to the vector or array it is in
+E [main.ay][6][21] this belongs to the array it is in
 ===
 --- main.ay
 struct F { n i32, s str }
@@ -9905,7 +9905,7 @@ struct P { n i32, s str }
 fn change(p ^i32) { }
 fn main() { unsafe { let p = alloc i32<1> for x in p { } } }
 --- answer
-E [main.ay][5][52] `for` goes over a range, an array, or a vector, not `raw ^i32`
+E [main.ay][5][52] `for` goes over a range or an array, not `raw ^i32`
 ===
 --- main.ay
 use lib/mod
@@ -10170,7 +10170,7 @@ E [main.ay][1][12] `String` cannot cross to C, only integers, `bool`, `f32`, `f6
 --- main.ay
 fn main() { let a = String::new() for c in a { } }
 --- answer
-E [main.ay][1][44] `for` goes over a range, an array, or a vector, not `String`
+E [main.ay][1][44] `for` goes over a range or an array, not `String`
 ===
 --- main.ay
 fn main() { let a = String::new() let p ^str = &a }
@@ -10714,8 +10714,8 @@ E [main.ay][2][23] this is read-only and cannot change
 fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
 struct S { p ^i32 } fn main() { let a = 1 let v = <same(&a)> }
 --- answer
-E [main.ay][2][14] a pointer cannot be stored here, store the position of an item in a vector
-E [main.ay][2][52] a pointer cannot be stored here, store the position of an item in a vector
+E [main.ay][2][14] a pointer cannot be stored here, store the position of an item in a dynamic array
+E [main.ay][2][52] a pointer cannot be stored here, store the position of an item in a dynamic array
 ===
 --- main.ay
 fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
@@ -10891,7 +10891,7 @@ E [main.ay][2][20] `i32<>` cannot be in an `ext struct`, only integers, `bool`, 
 E [main.ay][2][29] `raw ^Plain` cannot be in an `ext struct`, only integers, `bool`, `f32`, `f64`, `raw` pointers, arrays, and `ext struct` types can
 E [main.ay][2][43] an array in an `ext struct` needs at least one item
 E [main.ay][2][52] `char` cannot be in an `ext struct`, only integers, `bool`, `f32`, `f64`, `raw` pointers, arrays, and `ext struct` types can
-E [main.ay][3][24] a pointer cannot be stored here, store the position of an item in a vector
+E [main.ay][3][24] a pointer cannot be stored here, store the position of an item in a dynamic array
 E [main.ay][5][18] an `ext struct` cannot have `drop`, put it in another struct
 E [main.ay][7][15] `Plain` can only cross to C when it is an `ext struct`
 E [main.ay][8][15] `Plain` can only cross to C when it is an `ext struct`
@@ -11132,7 +11132,7 @@ E [main.ay][1][32] expected a type, found `fn`
 type A = i32<3>
 fn main() { }
 --- answer
-E [main.ay][1][14] only a `let` can set the size of a vector, write `<>`
+E [main.ay][1][14] only a `let` can set the size of a dynamic array, write `<>`
 ===
 --- main.ay
 type Big = u8[2000000]
@@ -11149,10 +11149,10 @@ struct S { w W }
 fn f(w W) i32 { w^ }
 fn main() { let a = 1 _ = f(&a) }
 --- answer
-E [main.ay][2][10] a pointer cannot be stored here, store the position of an item in a vector
+E [main.ay][2][10] a pointer cannot be stored here, store the position of an item in a dynamic array
 E [main.ay][3][11] there are no pointers to pointers
 E [main.ay][4][15] there are no pointers to pointers
-E [main.ay][5][14] a pointer cannot be stored here, store the position of an item in a vector
+E [main.ay][5][14] a pointer cannot be stored here, store the position of an item in a dynamic array
 ===
 --- main.ay
 type W = ^i32
@@ -11214,3 +11214,335 @@ type C = D
 struct D { x i32 }
 --- answer
 E [main.ay][3][15] `C` is private in `lib`
+===
+--- main.ay
+ext fn a() raw ^u8 ext fn b() raw ^const u8 ext fn d() raw ^i32
+fn main() { unsafe { let x = str::from_c(a()) let y = str::from_c(b()) let z = str::from_c(d()) let w = str::from_c("a") _ = str::from_c() } }
+--- answer
+E [main.ay][2][92] expected `raw ^const u8`, found `raw ^i32`
+E [main.ay][2][117] expected `raw ^const u8`, found `str`
+E [main.ay][2][126] expected 1 argument, found 0
+===
+--- main.ay
+ext fn a() raw ^u8
+fn f(p ^const u8) str { unsafe { str::from_c(p as raw ^const u8) } }
+fn main() { let x = str::from_c(a()) let z = unsafe { str::from_c(None) } }
+--- answer
+E [main.ay][3][21] a `raw` pointer is used only inside `unsafe`
+  help: put this in an `unsafe { }` block
+===
+--- main.ay
+fn main() { let y = i32::from_c(1) let from_c = 1 let z = str::from_c }
+--- answer
+E [main.ay][1][26] this type has no `from_c`
+===
+--- main.ay
+use shapes { Point, Shape }
+use more
+fn main() { let p = Point::new(1, 2) p.move_by(3) let a = p.sum() + p.twice() let s = Shape::dot if s.is_dot() { } }
+--- shapes.ay
+pub struct Point { x i32, y i32 }
+apply Point { fn new(x i32, y i32) Point { Point { x, y } } }
+apply Point { fn sum(self Point) i32 { self.x + self.y } }
+pub enum Shape { dot, line }
+--- more.ay
+use shapes
+apply Point { fn move_by(self ^Point, n i32) { self^.x += n } pri fn hidden(self Point) i32 { 1 } }
+apply Shape { fn is_dot(self Shape) bool { match self { Shape::dot -> true, _ -> Shape::other() } } fn other() bool { false } }
+apply Point { fn twice(self Point) i32 { self.hidden() + self.sum() * 2 } }
+--- answer
+accepted
+===
+--- main.ay
+use shapes
+apply Shape { fn is_dot(self Shape) bool { match self { Shape::dot -> true, Shape::line -> Shape::other() } } fn other() bool { false } }
+fn main() { if Shape::dot.is_dot() { } let p = Point { 1 } _ = p.later() }
+apply Point { fn later(self Point) i32 { self.x } }
+--- shapes.ay
+pub enum Shape { dot, line }
+pub struct Point { x i32 }
+--- answer
+accepted
+===
+--- main.ay
+use shapes
+use a
+use b
+fn main() { let p = Point::new() _ = p.x _ = p.show() _ = p.quiet() _ = p.inner() }
+apply Point { fn sum(self Point) i32 { self.x + self.y } fn show(self Point) i32 { 1 } fn drop(self ^Point) { } fn copy(self Point) Point { self } }
+--- shapes.ay
+pub struct Point { pri x i32, y i32 }
+apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point) i32 { 1 } pri fn inner(self Point) i32 { 1 } }
+--- a.ay
+use shapes
+apply Point { fn show(self Point) i32 { 1 } fn show(self Point) i32 { 1 } pri fn quiet(self Point) i32 { 1 } }
+--- b.ay
+use shapes
+apply Point { fn show(self Point) i32 { 1 } pub fn y() { } fn wrong(self i32) { } }
+--- answer
+E [main.ay][5][18] `Point` already has `sum` in `shapes`
+E [main.ay][5][91] `drop` must be in the file that declares `Point`
+E [main.ay][5][116] `copy` must be in the file that declares `Point`
+E [a.ay][2][18] `Point` already has `show` in `main`
+E [a.ay][2][48] `Point` already has `show` in `main`
+E [b.ay][2][18] `Point` already has `show` in `main`
+===
+--- main.ay
+use shapes { Place }
+use shapes as s
+type Mine = s::Point
+struct Local { x i32 }
+fn free_function() { }
+apply Place { } apply Mine { } apply i32 { } apply str { } apply missing { } apply free_function { } apply ReadResult { } apply s { }
+apply Point { fn fine(self Point) i32 { self.x } } apply Local { fn drop(self ^Local) { } }
+fn main() { }
+--- shapes.ay
+pub struct Point { x i32 }
+pub type Place = Point
+struct Closed { x i32 }
+--- answer
+E [main.ay][6][7] `Place` is a second name, write `apply` with the first one
+E [main.ay][6][23] `Mine` is a second name, write `apply` with the first one
+E [main.ay][6][38] `i32` is not a struct or an enum
+E [main.ay][6][52] `str` is not a struct or an enum
+E [main.ay][6][66] `missing` does not exist
+E [main.ay][6][84] `free_function` is not a struct or an enum
+E [main.ay][6][108] `ReadResult` is a built-in type
+E [main.ay][6][129] `s` is a module, write `s::` and a name
+===
+--- main.ay
+use a
+use b
+use c { Node }
+apply Node { }
+apply Closed { }
+fn main() { let n = Node { 1 } }
+--- a.ay
+pub struct Node { x i32 }
+--- b.ay
+pub struct Node { x i32 }
+--- c.ay
+struct Closed { x i32 }
+pub struct Node { x i32 }
+--- answer
+E [main.ay][5][7] `Closed` does not exist
+===
+--- main.ay
+use a
+use b
+apply Node { }
+fn main() { }
+--- a.ay
+pub struct Node { x i32 }
+struct Closed { x i32 }
+--- b.ay
+pub struct Node { x i32 }
+--- answer
+E [main.ay][3][7] `Node` is in both `a` and `b`, write which one
+===
+--- main.ay
+use a
+use b
+apply Node { fn first(self Node) i32 { 1 } }
+fn main() { let n = Node { 1 } _ = n.first() + b::read() }
+--- a.ay
+pub struct Node { x i32 }
+--- b.ay
+use a as other
+struct Node { x i32 }
+apply Node { fn first(self Node) i32 { self.x } }
+pub fn read() i32 { let own_node = Node { 1 } let n = other::Node { 1 } own_node.first() + n.first() }
+--- answer
+accepted
+===
+--- main.ay
+use shapes
+use a
+fn main() { let p = Point::new() _ = p.x _ = p.show() _ = p.quiet() _ = p.inner() let q = Point { 1, 2 } }
+apply Point { fn sum(self Point) i32 { self.x + self.y } fn wrong(self i32) { } fn drop_it(self ^Point) { self^.drop() } }
+--- shapes.ay
+pub struct Point { pri x i32, y i32 }
+apply Point { fn new() Point { Point { 1, 2 } } pri fn inner(self Point) i32 { 1 } fn drop(self ^Point) { } }
+--- a.ay
+use shapes
+apply Point { fn show(self Point) i32 { self.quiet() } pri fn quiet(self Point) i32 { self.inner() } }
+--- answer
+E [main.ay][3][40] `x` is private
+E [main.ay][3][61] `quiet` is private
+E [main.ay][3][75] `inner` is private
+E [main.ay][3][91] the field `x` is private
+E [main.ay][4][45] `x` is private
+E [main.ay][4][72] `self` must have the type `Point`, `^Point`, or `^const Point`
+E [main.ay][4][113] `drop` runs by itself when the value ends, it cannot be called
+E [a.ay][2][92] `inner` is private
+===
+--- main.ay
+use shapes
+struct Hidden { x i32 }
+apply Hidden { pub fn a() { } fn b() { } }
+apply Point { pub fn c() Hidden { Hidden { 1 } } }
+fn main() { let p = Point { } }
+--- shapes.ay
+pub struct Point { }
+--- answer
+E [main.ay][3][23] `a` cannot be `pub`, because its type is private
+===
+--- main.ay
+struct Vec2 { x f32, y f32 }
+apply Vec2 { operator +(a Vec2, b Vec2) Vec2 { a } operator *(a Vec2, n f32) Vec2 { a } operator *(a Vec2, n i32) Vec2 { a } operator *(a Vec2, n i64) Vec2 { a } operator /(a Vec2, n u8) Vec2 { a } operator -(a Vec2) f32 { a.x } operator %(a Vec2, b Vec2) f32 { a.x } }
+fn main() { let v = Vec2 { 1, 2 } }
+fn uses(v Vec2, n f32, d f64, k i64) { _ = v + v _ = v * n _ = v * 2 _ = v * 2.0 _ = v * k _ = v / 3 _ = -v + 1.0 }
+fn wrong(v Vec2, n f32, d f64, p ^Vec2, r raw ^Vec2) { _ = v * d _ = n * v _ = 2 * v _ = v - v _ = v + 1 _ = v / 300 _ = v / 2.0 _ = p + v _ = v == v _ = v < v _ = not v _ = NOT v _ = v .. v _ = v SHL 1 _ = v AND v _ = v + r _ = v + v % v }
+fn change(v Vec2) { let w = v w += v w *= 2 w *= 2.0 w %= v let n f32 = 1.0 n *= w w -= w w += 1.0 v += w }
+--- answer
+E [main.ay][3][28] a whole number does not become `f32` by itself, write `1.0`
+E [main.ay][3][31] a whole number does not become `f32` by itself, write `2.0`
+E [main.ay][5][60] `*` cannot take `Vec2` and `f64`
+E [main.ay][5][70] `*` cannot take `f32` and `Vec2`
+E [main.ay][5][80] `*` cannot take `i32` and `Vec2`
+E [main.ay][5][90] `-` does not work on `Vec2`
+E [main.ay][5][100] `+` cannot take `Vec2` and `i32`
+E [main.ay][5][114] `300` does not fit in `u8`
+E [main.ay][5][122] `/` cannot take `Vec2` and `f64`
+E [main.ay][5][134] `+` cannot take `^Vec2` and `Vec2`
+E [main.ay][5][144] `==` does not work on `Vec2`
+E [main.ay][5][155] `<` does not work on `Vec2`
+E [main.ay][5][165] `not` does not work on `Vec2`
+E [main.ay][5][175] `NOT` does not work on `Vec2`
+E [main.ay][5][185] expected `str`, found `Vec2`
+E [main.ay][5][190] expected `str`, found `Vec2`
+E [main.ay][5][196] `SHL` does not work on `Vec2`
+E [main.ay][5][208] `AND` does not work on `Vec2`
+E [main.ay][5][220] `+` cannot take `Vec2` and `raw ^Vec2`
+E [main.ay][5][230] `+` cannot take `Vec2` and `f32`
+E [main.ay][6][54] `%` gives `f32` here, not `Vec2`
+E [main.ay][6][77] `*` cannot take `f32` and `Vec2`
+E [main.ay][6][84] `-` does not work on `Vec2`
+E [main.ay][6][91] `+` cannot take `Vec2` and `f64`
+===
+--- main.ay
+struct Vec2 { x f32, y f32 }
+apply Vec2 { operator +(a Vec2) Vec2 { a } operator -() Vec2 { Vec2 { 1.0, 1.0 } } operator *(a Vec2, b own Vec2) Vec2 { a } operator /(a ^Vec2, b f32) Vec2 { a^ } operator %(a Vec2, b raw ^Vec2) Vec2 { a } operator -(a Vec2, b Vec2, c Vec2) Vec2 { a } operator +(a i32, b i32) i32 { a } operator +(a Vec2, b Vec2) { } }
+fn main() { let v = Vec2 { 1.0, 2.0 } _ = v * v _ = v + v _ = v / v }
+--- answer
+E [main.ay][2][23] `operator +` takes two values
+E [main.ay][2][53] `operator -` takes one or two values
+E [main.ay][2][93] an operator only reads its values, remove `own`
+E [main.ay][2][135] an operator takes values, not pointers
+E [main.ay][2][174] an operator takes values, not pointers
+E [main.ay][2][217] `operator -` takes one or two values
+E [main.ay][2][263] one of the values must be a `Vec2`
+E [main.ay][2][298] an operator must give a value, write its type after `)`
+===
+--- main.ay
+struct Vec2 { x f32, y f32 }
+apply Vec2 { operator +(self Vec2, b Vec2) Vec2 { self } }
+fn main() { }
+--- answer
+E [main.ay][2][25] an operator has no `self`, write a name and a type for each value
+===
+--- main.ay
+struct Vec2 { x f32, y f32 }
+apply Vec2 { operator ==(a Vec2, b Vec2) bool { true } }
+fn main() { }
+--- answer
+E [main.ay][2][23] only `+`, `-`, `*`, `/`, and `%` can be written for a type
+===
+--- main.ay
+struct Vec2 { x f32, y f32 }
+apply Vec2 { operator (a Vec2, b Vec2) bool { true } }
+fn main() { }
+--- answer
+E [main.ay][2][23] only `+`, `-`, `*`, `/`, and `%` can be written for a type
+===
+--- main.ay
+struct Vec2 { x f32, y f32 }
+operator +(a Vec2, b Vec2) Vec2 { a }
+fn main() { }
+--- answer
+E [main.ay][2][1] expected a function, a type, `apply`, `let`, or `const`, found `operator`
+===
+--- main.ay
+pub struct Vec2 { x f32, y f32 }
+apply Vec2 { fn operator(self Vec2) i32 { 1 } operator +(a Vec2, b Vec2) Vec2 { a } pub operator -(a Vec2) Vec2 { a } }
+fn main() { let operator = 1 let v = Vec2 { 1.0, 2.0 } _ = v.operator() + operator _ = v + v }
+--- answer
+accepted
+===
+--- main.ay
+struct Name { text str }
+apply Name { operator +(a Name, b Name) Name { a } operator *(a Name, b Name) Name { Name { a.text .. b.text } } }
+fn take(n own Name) Name { n }
+fn main() { let a = Name { "a" } let b = a let c = a * b let d = b * b b *= take(b) let e = (b *= d) let l = <Name { "x" }> l.<0> *= l.pop() l.<0> *= change(&l) let g = take(b) b *= g }
+fn change(l ^Name<>) Name { l^.pop() }
+--- answer
+E [main.ay][2][48] `a` is only lent to this function
+  [2][48] handed on here
+  help: write `.copy()`, or `own` before the type of `a` to keep it
+E [main.ay][4][52] `a` was handed on, so it is gone here
+  [4][52] used here
+  [4][42] handed on here
+  help: to keep it, hand on a `.copy()`
+E [main.ay][4][72] `b` was handed on, so it is gone here
+  [4][72] used here
+  [4][82] handed on here
+  help: to keep it, hand on a `.copy()`
+E [main.ay][4][94] this value already belongs to the name before `=`, write `.copy()`
+E [main.ay][4][134] `l` cannot change here, the same expression still uses it
+  [4][134] changed here
+  [4][125] the same expression uses it here
+  help: change it on a line of its own
+E [main.ay][4][158] `l` cannot change here, the same expression still uses it
+  [4][158] changed here
+  [4][142] the same expression uses it here
+  help: change it on a line of its own
+E [main.ay][4][178] `b` was handed on, so it is gone here
+  [4][178] used here
+  [4][175] handed on here
+  help: to keep it, hand on a `.copy()`
+===
+--- main.ay
+struct Vec2 { x f32, y f32 }
+apply Vec2 { operator +(a Vec2, b Vec2) Vec2 { Vec2 { a.x + b.x, 0.0 } } }
+let sum = Vec2 { 1.0, 2.0 } + Vec2 { 1.0, 2.0 }
+fn main() { }
+--- answer
+E [main.ay][3][11] a value outside functions must be known while compiling
+===
+--- main.ay
+struct Vec2 { x f32, y f32 }
+apply Vec2 { operator +(a Vec2, b Vec2) Vec2 { Vec2 { a.x + b.x, 0.0 } } }
+fn main() { let v Vec2 v += Vec2 { 1.0, 2.0 } v + v let w = v v + w w.x += 1.0 let s = 0.0 s += v.x as f64 }
+--- answer
+E [main.ay][3][24] `v` may not have a value yet
+===
+--- main.ay
+use vec
+use more
+apply Vec2 { operator +(a Vec2, b Vec2) Vec2 { a } operator +(a Vec2, b Vec2) Vec2 { a } operator /(a Vec2, b Vec2) Vec2 { a } operator /(a Vec2, b Vec2) f32 { a.x } }
+fn main() { let v = Vec2 { 1.0, 2.0 } _ = v * v _ = v % v _ = v - v }
+--- vec.ay
+pub struct Mat { x f32 }
+pub struct Vec2 { x f32, y f32 }
+struct Local { x f32 }
+apply Vec2 { operator +(a Vec2, b Vec2) Vec2 { a } pri operator *(a Vec2, b Vec2) Vec2 { a } operator -(a Vec2, m Mat) Vec2 { a } }
+apply Local { operator +(a Local, b Local) Local { a } }
+--- more.ay
+use vec
+apply Mat { operator -(a Vec2, m Mat) Vec2 { a } }
+apply Vec2 { operator %(a Vec2, b Vec2) f32 { let c = a * b 1.0 } pri operator -(a Vec2, b Vec2) Vec2 { a } }
+--- answer
+E [main.ay][3][23] `operator +` for `Vec2` and `Vec2` is already in `vec`
+E [main.ay][3][61] `operator +` for `Vec2` and `Vec2` is already in `vec`
+E [main.ay][3][137] `operator /` for `Vec2` and `Vec2` is already in `main`
+E [main.ay][4][43] `operator *` is private
+E [main.ay][4][63] `operator -` is private
+E [more.ay][2][22] `operator -` for `Vec2` and `Mat` is already in `vec`
+E [more.ay][3][55] `operator *` is private
+===
+--- main.ay
+enum Turn { left, right }
+apply Turn { operator +(a Turn, b Turn) Turn { match a { Turn::left -> b, Turn::right -> Turn::left } } operator *(n i32, t Turn) i32 { n } operator +(t Turn, s str) str { s.copy() } operator +(t Turn, s String) str { "" } operator %(t Turn, v i32<>) i32 { v.<0> } }
+fn main() { let t = Turn::left + Turn::right t += Turn::left let n = 3 * t * 2 let s = t + "text" let k = 1 k *= t let o = t % <1, 2> }
+--- answer
+accepted

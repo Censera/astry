@@ -568,7 +568,7 @@ apply Parser {
                 return ExprKind::range_index { base = base, start = index, end = end }
             }
             self.expect(">")
-            return ExprKind::vector_index { base, index }
+            return ExprKind::dynamic_array_index { base, index }
         }
         let name = self.name("a field, a method, or `<` after `.`")
         if not self.is("(") { return ExprKind::member { base, name } }
@@ -650,7 +650,7 @@ apply Parser {
             },
             "<" -> {
                 self.advance()
-                ExprKind::vector(self.expressions_until(ANGLE, ">"))
+                ExprKind::dynamic_array(self.expressions_until(ANGLE, ">"))
             },
             "{" -> ExprKind::block(self.block()),
             "wrap" | "saturate" | "checked" | "unchecked" -> {
@@ -711,7 +711,7 @@ apply Parser {
         }
         let missing = "write how many items the memory has room for, as in `alloc i32<10>`"
         match self^.tree.types.<at>.kind {
-            TypeKind::vector { element, size, fill } -> match fill {
+            TypeKind::dynamic_array { element, size, fill } -> match fill {
                 Maybe::none -> match size {
                     Maybe::some(count) -> {
                         match outer {
@@ -1088,7 +1088,7 @@ apply Parser {
                 TypeKind::array { element = ty, size = found.size, fill = found.fill }
             } else if self.eat("<") {
                 let found = self.size(ANGLE, ">")
-                TypeKind::vector { element = ty, size = found.size, fill = found.fill }
+                TypeKind::dynamic_array { element = ty, size = found.size, fill = found.fill }
             } else {
                 break
             }
@@ -1103,7 +1103,7 @@ apply Parser {
         if self.begins_pointer() { return self.pointer(true) }
         let ty = self.named_type()
         if self.is("<") and spelling(self.kind_after(1)) == ">" {
-            self.fail("`as` cannot convert to a vector")
+            self.fail("`as` cannot convert to a dynamic array")
         }
         ty
     }

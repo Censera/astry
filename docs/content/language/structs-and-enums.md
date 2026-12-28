@@ -26,7 +26,7 @@ A value names all fields, or lists all values in order. The two forms do not mix
 
 ## Functions of a type
 
-`apply` adds functions to a type of the same file.
+`apply` adds functions to a struct or an enum.
 
 ```astry
 struct Counter { count i32 }
@@ -58,6 +58,39 @@ $ astry run main.ay
 | `self Counter` | Reads the value | `counter.total()` |
 | `self ^const Counter` | Reads the value through a pointer | `counter.total()` |
 | `self ^Counter` | Can change the value | `counter.add(2)` |
+
+### In several files
+
+A type can have any number of `apply` blocks, also in other files of the project. This program adds `sum` to a type of `point.ay`:
+
+```astry
+// point.ay
+pub struct Point { x i32, y i32 }
+```
+
+```astry
+use point
+
+apply Point {
+    fn sum(self Point) i32 { self.x + self.y }
+}
+
+fn main() {
+    let point = Point { 1, 2 }
+    println("{}", point.sum())
+}
+```
+
+```terminal
+$ astry run main.ay
+3
+```
+
+- The functions exist in the whole program, as soon as one file of it uses the file with the `apply` block.
+- An `apply` block in another file cannot use private fields and functions of the type.
+- Two functions of a type cannot have the same name, also in different files.
+- [Operators](@/language/operators.md#operators-for-a-type) are written in `apply` blocks too.
+- `drop` and `copy` must be in the file that declares the type, because they change what happens to every value of it.
 
 ## Enums
 

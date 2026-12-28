@@ -15,8 +15,8 @@ weight = 4
 | `promise` | Stops | Not checked |
 | Mistakes with memory managed by hand | Stops | Not checked |
 | `require` and `ensure` | Stops | Stops |
-| Index outside an array, vector, or text | Stops | Stops |
-| `pop()` of an empty vector | Stops | Stops |
+| Index outside an array or text | Stops | Stops |
+| `pop()` of an empty dynamic array | Stops | Stops |
 | Division by zero | Stops | Stops |
 | Conversion that does not keep the value | Stops | Stops |
 
@@ -32,7 +32,7 @@ fn main() {
 
 ```terminal
 $ astry run main.ay
-error: this index is outside this vector
+error: this index is outside this dynamic array
   main.ay:4:28
 ```
 

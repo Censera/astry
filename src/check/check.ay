@@ -3,7 +3,7 @@ use check/constants { Calculated, integer }
 use check/declarations { Entity, Lookup, inherited, is_open }
 use check/manual {
     allocation, distance, first_place, is_whole_place, manages, nowhere, pointer_cast, raw_place,
-    release, resizing, takes_filling, taking
+    release, resizing, takes_filling, taking, uses_raw
 }
 use check/placeholders { Piece, pieces }
 use check/typed {
@@ -140,14 +140,15 @@ fn infer_kind(c ^Checker, at usize, expected usize) usize {
             let ty = c^.types.array(done.element, done.found.len() as u64)
             c.add(ty, position, ExprKind::array(done.found))
         },
-        ast::ExprKind::vector(values) -> {
+        ast::ExprKind::dynamic_array(values) -> {
             let wanted = match c^.types.kinds.<expected> {
-                Type::vector(element) -> element,
+                Type::dynamic_array(element) -> element,
                 _ -> FAILED
             }
             let done = elements(c, position, values, wanted)
             if not done.is_fine { return FAILED }
-            c.add(c^.types.vector(done.element), position, ExprKind::vector(done.found))
+            let ty = c^.types.dynamic_array(done.element)
+            c.add(ty, position, ExprKind::dynamic_array(done.found))
         },
         ast::ExprKind::block(written) -> block(c, written, wants(expected)),
         ast::ExprKind::mode { mode, block } -> mode_block(c, mode, block, wants(expected)),
@@ -180,7 +181,7 @@ fn infer_kind(c ^Checker, at usize, expected usize) usize {
         ast::ExprKind::method_call { receiver, name, arguments } ->
             method_call(c, position, receiver, name, arguments),
         ast::ExprKind::member { _, _ } | ast::ExprKind::array_index { _, _ } |
-        ast::ExprKind::vector_index { _, _ } | ast::ExprKind::dereference(_) -> place(c, at),
+        ast::ExprKind::dynamic_array_index { _, _ } | ast::ExprKind::dereference(_) -> place(c, at),
         ast::ExprKind::cast { value, target } -> cast(c, position, value, target),
         ast::ExprKind::unary { operator, operand } -> match operator {
             UnaryOperator::address_of -> c.address_of_place(position, place(c, operand)),
@@ -369,7 +370,8 @@ fn place_kind(c ^Checker, at usize) usize {
             field(c, position, base, name)
         },
         ast::ExprKind::array_index { base, index } -> array_index(c, position, base, index),
-        ast::ExprKind::vector_index { base, index } -> vector_index(c, position, base, index),
+        ast::ExprKind::dynamic_array_index { base, index } ->
+            dynamic_array_index(c, position, base, index),
         ast::ExprKind::dereference(pointer) -> {
             let pointer = value(c, pointer, FAILED)
             if pointer == FAILED { return FAILED }
@@ -405,13 +407,15 @@ fn array_index(c ^Checker, position Position, written_base usize, written_index 
             }
             c.add(element, position, ExprKind::array_index { base, index })
         },
-        Type::vector(_) -> c.fail(position, "a vector is indexed with `.<` and `>`"),
+        Type::dynamic_array(_) -> c.fail(position, "a dynamic array is indexed with `.<` and `>`"),
         Type::untracked { _, _ } -> c.fail(position, "a pointer is indexed with `.<` and `>`"),
         _ -> c.fail(position, "`" .. c.name_of_type(base) .. "` cannot be indexed")
     }
 }
 
-fn vector_index(c ^Checker, position Position, written_base usize, written_index usize) usize {
+fn dynamic_array_index(
+    c ^Checker, position Position, written_base usize, written_index usize
+) usize {
     let base = place(c, written_base)
     if base == FAILED { return FAILED }
     let index = if c.is_raw(c.ty_of(base)) {
@@ -425,8 +429,8 @@ fn vector_index(c ^Checker, position Position, written_base usize, written_index
         return builtin(c, position, Builtin::text_byte, U8, <text, index>)
     }
     match c.type_of(base) {
-        Type::vector(element) ->
-            c.add(element, position, ExprKind::vector_index { base, index }),
+        Type::dynamic_array(element) ->
+            c.add(element, position, ExprKind::dynamic_array_index { base, index }),
         Type::untracked { _, _ } -> raw_place(c, position, base, index),
         Type::array { _, _ } -> c.fail(position, "an array is indexed with `[` and `]`"),
         _ -> c.fail(position, "`" .. c.name_of_type(base) .. "` cannot be indexed")
@@ -491,6 +495,7 @@ fn unary(
     let name = c.type_name(ty)
     let is_valid = match operator {
         UnaryOperator::negate -> {
+            if is_own(c, ty) { return own_operator(c, position, "-", <operand>) }
             if is_integer(ty) and not is_signed(ty) {
                 return c.fail(position, "`" .. name .. "` has no negative values")
             }
@@ -528,15 +533,18 @@ fn binary(
         let right = shift_count(c, c.ty_of(left), written_right)
         Pair { right != FAILED, left, right }
     } else if family == ARITHMETIC or family == BITS {
-        operands(c, written_left, written_right, expected)
+        operands(c, operator, written_left, written_right, expected)
     } else {
-        let pair = operands(c, written_left, written_right, FAILED)
+        let pair = operands(c, operator, written_left, written_right, FAILED)
         Pair { pair.is_fine, c.viewed(pair.left), c.viewed(pair.right) }
     }
     if not pair.is_fine { return FAILED }
     let left = pair.left
     let right = pair.right
     if family == TEXT { return c.join(position, <left, right>) }
+    if family == ARITHMETIC and (is_own(c, c.ty_of(left)) or is_own(c, c.ty_of(right))) {
+        return own_operator(c, position, ast::binary_symbol(operator), <left, right>)
+    }
     if not takes_operands(c, position, operator, left, right) { return FAILED }
 
     let operand = c.ty_of(left)
@@ -556,17 +564,134 @@ fn binary(
     c.add(ty, position, ExprKind::binary { operator, overflow, left, right })
 }
 
-fn operands(c ^Checker, written_left usize, written_right usize, expected usize) Pair {
+fn operands(
+    c ^Checker, operator BinaryOperator, written_left usize, written_right usize, expected usize
+) Pair {
     if firmness(c, written_left) < firmness(c, written_right) {
         let right = value(c, written_right, expected)
         if right == FAILED { return Pair { false, FAILED, FAILED } }
-        let left = value(c, written_left, c.ty_of(right))
+        let left = value(c, written_left, hint(c, operator, c.ty_of(right), false, written_left))
         return Pair { left != FAILED, left, right }
     }
     let left = value(c, written_left, expected)
     if left == FAILED { return Pair { false, FAILED, FAILED } }
-    let right = value(c, written_right, c.ty_of(left))
+    let right = value(c, written_right, hint(c, operator, c.ty_of(left), true, written_right))
     Pair { right != FAILED, left, right }
+}
+
+fn is_own(c ^const Checker, ty usize) bool {
+    match c^.types.kinds.<ty> {
+        Type::structure(_) | Type::enumeration(_) -> true,
+        _ -> false
+    }
+}
+
+fn hint(c ^Checker, operator BinaryOperator, ty usize, is_left bool, other usize) usize {
+    if family(operator) != ARITHMETIC or not is_own(c, ty) { return ty }
+    let name = ast::operator_name(ast::binary_symbol(operator))
+    let firmness = firmness(c, other)
+    let known usize = if is_left { 0 } else { 1 }
+    let found = FAILED
+    for function in c^.declarations.operators.copy() {
+        if c^.declarations.signature(function).name.text != name { continue }
+        let signature = signature(c, function)
+        if signature.result == FAILED or signature.parameters.len() != 2 { continue }
+        let wanted = signature.parameters.<1 - known>
+        let is_possible = signature.parameters.<known> == ty and
+            (firmness == TYPED or firmness == WHOLE and is_integer(wanted) or
+            firmness == FRACTION and is_float(wanted))
+        if not is_possible { continue }
+        if found != FAILED and found != wanted { return FAILED }
+        found = wanted
+    }
+    found
+}
+
+fn own_operator(c ^Checker, position Position, symbol str, operands own usize<>) usize {
+    let name = ast::operator_name(symbol)
+    let is_known = true
+    for function in c^.declarations.operators.copy() {
+        if c^.declarations.signature(function).name.text != name { continue }
+        let signature = signature(c, function)
+        if signature.result == FAILED { is_known = false }
+        if signature.result == FAILED or signature.parameters.len() != operands.len() { continue }
+        let fits = true
+        for i in 0..operands.len() {
+            if signature.parameters.<i> != c.ty_of(operands.<i>) { fits = false }
+        }
+        if not fits { continue }
+        if not c^.declarations.is_usable(function, c^.context.unit) {
+            return c.fail(position, "`" .. name .. "` is private")
+        }
+        let kind = ExprKind::call { function = function, arguments = operands }
+        return c.add(signature.result, position, kind)
+    }
+    if not is_known { return FAILED }
+    let first = c.type_name(c.ty_of(operands.<0>))
+    let last = c.type_name(c.ty_of(operands.<operands.len() - 1>))
+    let problem = if first == last {
+        "` does not work on `" .. first .. "`"
+    } else {
+        "` cannot take `" .. first .. "` and `" .. last .. "`"
+    }
+    c.fail(position, "`" .. symbol .. problem)
+}
+
+fn check_operator(c ^Checker, written ast::Signature, found Signature, owner usize) bool {
+    let name = "`" .. written.name.text .. "`"
+    let count = found.parameters.len()
+    let takes_one = written.name.text == ast::operator_name("-")
+    let has_owner = false
+    let problem = if count == 2 or count == 1 and takes_one {
+        ""
+    } else if takes_one {
+        name .. " takes one or two values"
+    } else {
+        name .. " takes two values"
+    }
+    for i in 0..count {
+        let ty = found.parameters.<i>
+        if ty == owner { has_owner = true }
+        if c.is_pointer(ty) or c.is_raw(ty) {
+            problem = "an operator takes values, not pointers"
+        } else if found.kept.<i> {
+            problem = "an operator only reads its values, remove `own`"
+        }
+    }
+    if problem == "" and not has_owner {
+        problem = "one of the values must be a `" .. c.type_name(owner) .. "`"
+    }
+    if problem == "" and found.result == NOTHING {
+        problem = "an operator must give a value, write its type after `)`"
+    }
+    if problem != "" { _ = c.fail(written.name.position, problem.copy()) }
+    problem == ""
+}
+
+pub fn is_first_operator(c ^Checker, function usize) bool {
+    let written = c^.declarations.signature(function)
+    if not written.is_operator { return true }
+    let mine = signature(c, function)
+    if mine.result == FAILED { return false }
+    for other in c^.declarations.operators.copy() {
+        if other == function { return true }
+        if c^.declarations.signature(other).name.text != written.name.text { continue }
+        let known = signature(c, other)
+        if known.result == FAILED or known.parameters.len() != mine.parameters.len() { continue }
+        let types = ""
+        let is_same = true
+        for i in 0..mine.parameters.len() {
+            if known.parameters.<i> != mine.parameters.<i> { is_same = false }
+            if i > 0 { types = types .. " and " }
+            types = types .. "`" .. c.type_name(mine.parameters.<i>) .. "`"
+        }
+        if not is_same { continue }
+        let message = "`" .. written.name.text .. "` for " .. types .. " is already in `" ..
+            c^.declarations.module_of(other) .. "`"
+        _ = c.fail(written.name.position, message)
+        return false
+    }
+    true
 }
 
 fn takes_operands(
@@ -697,15 +822,34 @@ fn assign(
             let value = if family(operator) == SHIFT {
                 shift_count(c, ty, written)
             } else {
-                value(c, written, ty)
+                value(c, written, hint(c, operator, ty, true, written))
             }
             if value == FAILED { return FAILED }
+            if family(operator) == ARITHMETIC and (is_own(c, ty) or is_own(c, c.ty_of(value))) {
+                return update(c, position, ast::binary_symbol(operator), place, value)
+            }
             if not takes_operands(c, position, operator, place, value) { return FAILED }
             value
         }
     }
     let overflow = c^.context.overflow
     c.add(ty, position, ExprKind::assign { operator, overflow, place, value })
+}
+
+fn update(c ^Checker, position Position, symbol str, place usize, value usize) usize {
+    let ty = c.ty_of(place)
+    let old = c.add(ty, c.position_of(place), c^.exprs.<place>.kind.copy())
+    let changed = own_operator(c, position, symbol, <old, value>)
+    if changed == FAILED { return FAILED }
+    let result = c.ty_of(changed)
+    if result != ty {
+        return c.fail(
+            position,
+            "`" .. symbol .. "` gives `" .. c.type_name(result) .. "` here, not `" ..
+            c.type_name(ty) .. "`"
+        )
+    }
+    c.add(ty, position, ExprKind::update { place = place, value = changed })
 }
 
 fn filling(
@@ -792,12 +936,18 @@ fn call(c ^Checker, position Position, callee usize, written usize<>) usize {
         },
         Entity::new_string -> {
             if not arguments(c, position, <>, 0, written, &all) { return FAILED }
-            return c.add(STRING, position, ExprKind::vector(<>))
+            return c.add(STRING, position, ExprKind::dynamic_array(<>))
         },
         Entity::text_from_bytes -> {
-            let wanted = <c^.types.vector(U8)>
+            let wanted = <c^.types.dynamic_array(U8)>
             if not arguments(c, position, wanted, 0, written, &all) { return FAILED }
             return builtin(c, position, Builtin::text_from_bytes, STR, all)
+        },
+        Entity::text_from_c -> {
+            if not uses_raw(c, position) { return FAILED }
+            let wanted = <c^.types.untracked(true, U8)>
+            if not arguments(c, position, wanted, 0, written, &all) { return FAILED }
+            return builtin(c, position, Builtin::text_from_c, STR, all)
         },
         _ -> {
             return c.fail(
@@ -915,16 +1065,16 @@ fn method_call(
     let ty = c.ty_of(place)
     let text = name.text.copy()
     match c^.types.kinds.<ty> {
-        Type::vector(element) -> if text == "push" or text == "pop" {
+        Type::dynamic_array(element) -> if text == "push" or text == "pop" {
             if not c.require_writable(place) { return FAILED }
             let all = <place>
             let is_push = text == "push"
             let wanted usize<> = if is_push { <element> } else { <> }
             if not arguments(c, name.position, wanted, 0, values, &all) { return FAILED }
             return if is_push {
-                builtin(c, position, Builtin::vector_push, NOTHING, all)
+                builtin(c, position, Builtin::dynamic_array_push, NOTHING, all)
             } else {
-                builtin(c, position, Builtin::vector_pop, element, all)
+                builtin(c, position, Builtin::dynamic_array_pop, element, all)
             }
         },
         _ -> { }
@@ -959,8 +1109,8 @@ fn method_call(
     if ty == STRING and text != "copy" { receiver = c.viewed(receiver) }
     let result = ty
     let function = Builtin::copy
-    if c.is_vector(ty) and text == "len" {
-        function = Builtin::vector_length
+    if c.is_dynamic_array(ty) and text == "len" {
+        function = Builtin::dynamic_array_length
         result = USIZE
     } else if text == "copy" and ty >= STR {
         match dropping(c, ty, <>) {
@@ -981,10 +1131,10 @@ fn method_call(
         result = USIZE
     } else if is_text and text == "bytes" {
         function = Builtin::text_bytes
-        result = c^.types.vector(U8)
+        result = c^.types.dynamic_array(U8)
     } else if is_text and text == "to_c" {
         function = Builtin::text_to_c
-        result = c^.types.vector(U8)
+        result = c^.types.dynamic_array(U8)
     } else if is_builtin(ty) and ty != STR and text == "to_str" {
         function = Builtin::to_text
         result = STR
@@ -1316,7 +1466,8 @@ fn ignored(c ^Checker, at usize) usize {
     if found == FAILED { return FAILED }
     match c^.exprs.<found>.kind {
         ExprKind::call { _, _ } | ExprKind::builtin { _, _ } |
-        ExprKind::assign { _, _, _, _ } | ExprKind::filling { _, _, _, _ } |
+        ExprKind::assign { _, _, _, _ } | ExprKind::update { _, _ } |
+        ExprKind::filling { _, _, _, _ } |
         ExprKind::release(_) | ExprKind::resizing { _, _ } -> found,
         _ -> c.fail(position, "this value is not used, write `_ =` to ignore it")
     }
@@ -1383,7 +1534,7 @@ fn statement(c ^Checker, written ast::Statement) Checked {
             let items = self::items(c, items)
             let variable = match c.type_of(items) {
                 Type::array { element, _ } -> c.declare(variable, element),
-                Type::vector(element) -> c.declare(variable, element),
+                Type::dynamic_array(element) -> c.declare(variable, element),
                 _ -> Maybe::none
             }
             let done = loop_body(c, ast::MaybeName::none, body)
@@ -1404,7 +1555,7 @@ fn statement(c ^Checker, written ast::Statement) Checked {
 }
 
 fn bounds(c ^Checker, start usize, end usize) Pair {
-    let found = operands(c, start, end, FAILED)
+    let found = operands(c, BinaryOperator::less, start, end, FAILED)
     if not found.is_fine { return found }
     let ty = c.ty_of(found.left)
     if is_integer(ty) and ty == c.ty_of(found.right) { return found }
@@ -1420,10 +1571,10 @@ fn items(c ^Checker, written usize) usize {
     let items = place(c, written)
     if items == FAILED { return FAILED }
     match c.type_of(items) {
-        Type::array { _, _ } | Type::vector(_) -> items,
+        Type::array { _, _ } | Type::dynamic_array(_) -> items,
         _ -> c.fail(
             c.position_of(items),
-            "`for` goes over a range, an array, or a vector, not `" .. c.name_of_type(items) ..
+            "`for` goes over a range or an array, not `" .. c.name_of_type(items) ..
             "`"
         )
     }
@@ -1529,7 +1680,7 @@ fn storage(c ^Checker, at usize) Bound {
                 return bound_to(c, c.add(ty, written.position, ExprKind::array_fill(value)))
             }
         },
-        ast::TypeKind::vector { element, size, fill } -> {
+        ast::TypeKind::dynamic_array { element, size, fill } -> {
             let element = stored_type(c, element)
             if element == FAILED { return failed }
             let length = match size {
@@ -1539,14 +1690,14 @@ fn storage(c ^Checker, at usize) Bound {
             }
             if length == FAILED { return failed }
             let kind = match fill {
-                Maybe::none -> ExprKind::vector_with_capacity(length),
+                Maybe::none -> ExprKind::dynamic_array_with_capacity(length),
                 Maybe::some(fill) -> {
                     let value = check(c, fill, element)
                     if value == FAILED { return failed }
-                    ExprKind::vector_fill { length, value }
+                    ExprKind::dynamic_array_fill { length, value }
                 }
             }
-            return bound_to(c, c.add(c^.types.vector(element), written.position, kind))
+            return bound_to(c, c.add(c^.types.dynamic_array(element), written.position, kind))
         },
         _ -> { }
     }
@@ -1596,11 +1747,11 @@ fn sized_value(c ^Checker, at usize, written usize) usize {
                 return c.coerce(found, hint)
             }
         },
-        ast::TypeKind::vector { element, size, fill } -> match size {
+        ast::TypeKind::dynamic_array { element, size, fill } -> match size {
             Maybe::none -> { },
             Maybe::some(size) -> match fill {
                 Maybe::some(_) -> { },
-                Maybe::none -> { return checked_vector(c, element, size, written) }
+                Maybe::none -> { return checked_dynamic_array(c, element, size, written) }
             }
         },
         _ -> { }
@@ -1617,20 +1768,20 @@ fn element_of(c ^const Checker, at usize) usize {
     }
 }
 
-fn checked_vector(c ^Checker, element usize, size usize, written usize) usize {
+fn checked_dynamic_array(c ^Checker, element usize, size usize, written usize) usize {
     let element = stored_type(c, element)
     if element == FAILED { return FAILED }
-    let ty = c^.types.vector(element)
+    let ty = c^.types.dynamic_array(element)
     let length = check(c, size, USIZE)
     if length == FAILED { return FAILED }
-    let vector = check(c, written, ty)
-    if vector == FAILED { return FAILED }
-    match c^.exprs.<vector>.kind {
-        ExprKind::vector(values) -> match c^.exprs.<length>.kind {
+    let dynamic_array = check(c, written, ty)
+    if dynamic_array == FAILED { return FAILED }
+    match c^.exprs.<dynamic_array>.kind {
+        ExprKind::dynamic_array(values) -> match c^.exprs.<length>.kind {
             ExprKind::constant(constant) -> match constant {
                 Constant::integer(wanted) -> if wanted.magnitude != values.len() as u64 {
                     return c.fail(
-                        c.value_position(vector),
+                        c.value_position(dynamic_array),
                         "expected " .. wanted.text() .. " values, found " ..
                         values.len().to_str()
                     )
@@ -1641,7 +1792,7 @@ fn checked_vector(c ^Checker, element usize, size usize, written usize) usize {
         },
         _ -> { }
     }
-    c.add(ty, c.position_of(vector), ExprKind::checked_length { vector, length })
+    c.add(ty, c.position_of(dynamic_array), ExprKind::checked_length { dynamic_array, length })
 }
 
 fn match_expression(c ^Checker, at usize, usage Usage) usize {
@@ -1911,6 +2062,9 @@ pub fn signature(c ^Checker, function usize) Signature {
                 )
             }
         }
+        if found.result != FAILED and written.is_operator {
+            if not check_operator(c, written, found, owner_type(c, item)) { found.result = FAILED }
+        }
         close(c)
     }
     c^.context = outer
@@ -1919,8 +2073,7 @@ pub fn signature(c ^Checker, function usize) Signature {
 }
 
 fn owner_type(c ^Checker, item usize) usize {
-    let target = c^.declarations.name(item).text
-    match c^.declarations.type_in_file(c^.declarations.unit_of(item), target) {
+    match c^.declarations.owner_of(item) {
         Maybe::none -> FAILED,
         Maybe::some(owner) -> match c^.declarations.kind(owner) {
             ast::ItemKind::structure { _, _ } -> c^.types.structure(owner),
@@ -2020,7 +2173,7 @@ fn pointer_mark(c ^const Checker, ty usize) str {
 
 fn dropping(c ^Checker, ty usize, open usize<>) Maybe {
     let item = match c^.types.kinds.<ty> {
-        Type::vector(element) -> { return dropping(c, element, open) },
+        Type::dynamic_array(element) -> { return dropping(c, element, open) },
         Type::array { element, _ } -> { return dropping(c, element, open) },
         Type::structure(item) -> item,
         Type::enumeration(item) -> item,
@@ -2056,7 +2209,7 @@ fn parts_of(c ^Checker, item usize) Part<> {
 
 pub fn owns(c ^Checker, ty usize, open usize<>) bool {
     match c^.types.kinds.<ty> {
-        Type::vector(_) -> true,
+        Type::dynamic_array(_) -> true,
         Type::array { element, _ } -> owns(c, element, open),
         Type::structure(owner) -> c^.declarations.has_drop(owner) or
             not is_open_type(open, owner) and {
@@ -2123,7 +2276,7 @@ pub fn measured(c ^Checker, position Position, ty usize) Measure {
             Measure { true, (bits(ty) / 8) as u64, (bits(ty) / 8) as u64 }
         },
         Type::pointer { _, _ } | Type::untracked { _, _ } -> Measure { true, 8, 8 },
-        Type::vector(_) -> Measure { true, 24, 8 },
+        Type::dynamic_array(_) -> Measure { true, 24, 8 },
         Type::array { element, length } -> {
             let inner = measured(c, position, element)
             if inner.size > 0 and length > MAX_SIZE / inner.size {
@@ -2260,17 +2413,17 @@ fn any_type(c ^Checker, at usize) usize {
                 }
             }
         },
-        ast::TypeKind::vector { element, size, fill } -> if has_fill(c, fill) {
+        ast::TypeKind::dynamic_array { element, size, fill } -> if has_fill(c, fill) {
             FAILED
         } else {
             match size {
                 Maybe::some(size) -> c.fail(
                     c.written(size).position,
-                    "only a `let` can set the size of a vector, write `<>`"
+                    "only a `let` can set the size of a dynamic array, write `<>`"
                 ),
                 Maybe::none -> {
                     let element = stored_type(c, element)
-                    if element == FAILED { FAILED } else { c^.types.vector(element) }
+                    if element == FAILED { FAILED } else { c^.types.dynamic_array(element) }
                 }
             }
         }

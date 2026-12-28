@@ -218,7 +218,7 @@ fn variants_are_matched_in_place() {
 }
 
 ![test]
-fn vectors_and_texts_live_in_memory() {
+fn dynamic_arrays_and_texts_live_in_memory() {
     unsafe {
         let p = alloc str<><2>
         let p.<0> = <text(1), text(2)>

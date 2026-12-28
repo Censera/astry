@@ -145,12 +145,12 @@ apply Flow {
             ExprKind::structure(fields) -> self.fields(fields),
             ExprKind::variant { _, fields } -> self.fields(fields),
             ExprKind::array(values) -> self.exprs(values),
-            ExprKind::vector(values) -> self.exprs(values),
+            ExprKind::dynamic_array(values) -> self.exprs(values),
             ExprKind::join(values) -> self.exprs(values),
             ExprKind::call { _, arguments } -> self.exprs(arguments),
             ExprKind::builtin { _, arguments } -> self.exprs(arguments),
             ExprKind::array_fill(value) -> self.expr(value),
-            ExprKind::vector_with_capacity(value) -> self.expr(value),
+            ExprKind::dynamic_array_with_capacity(value) -> self.expr(value),
             ExprKind::field { base, _ } -> self.expr(base),
             ExprKind::dereference(value) -> self.expr(value),
             ExprKind::viewed(value) -> self.expr(value),
@@ -166,9 +166,9 @@ apply Flow {
                 self.both(end, value)
             },
             ExprKind::unary { _, _, operand } -> self.expr(operand),
-            ExprKind::vector_fill { length, value } -> self.both(length, value),
-            ExprKind::checked_length { vector, length } -> self.both(length, vector),
-            ExprKind::vector_index { base, index } -> self.both(base, index),
+            ExprKind::dynamic_array_fill { length, value } -> self.both(length, value),
+            ExprKind::checked_length { dynamic_array, length } -> self.both(length, dynamic_array),
+            ExprKind::dynamic_array_index { base, index } -> self.both(base, index),
             ExprKind::array_index { base, index } ->
                 if not self.has_element(at) { self.both(base, index) },
             ExprKind::block { statements, value } -> {
@@ -204,6 +204,7 @@ apply Flow {
                 self.expr(right)
                 self^.state = joined(skipped, self^.state)
             },
+            ExprKind::update { _, value } -> self.expr(value),
             ExprKind::assign { operator, _, place, value } -> {
                 let is_plain = match operator {
                     Compound::plain -> true,

@@ -1,10 +1,10 @@
 use check/types { NOTHING, STRING, Type, U8, USIZE }
 use common/map { Maybe }
-use output/writer { LOCATION, VECTOR_TYPE, Writer, empty_code }
+use output/writer { DYNAMIC_ARRAY_TYPE, LOCATION, Writer, empty_code }
 
 enum Work { copy, drop }
 
-pub struct VectorParts {
+pub struct DynamicArrayParts {
     items str,
     length str,
     capacity str
@@ -89,19 +89,19 @@ pub fn fill(w ^Writer, ty usize, value str, items str, count str) {
     end_repeat(w, repeat)
 }
 
-pub fn vector_at(w ^Writer, address str) VectorParts {
-    vector_parts(w, w.result("load " .. VECTOR_TYPE .. ", ptr " .. address))
+pub fn dynamic_array_at(w ^Writer, address str) DynamicArrayParts {
+    dynamic_array_parts(w, w.result("load " .. DYNAMIC_ARRAY_TYPE .. ", ptr " .. address))
 }
 
-pub fn vector_parts(w ^Writer, vector str) VectorParts {
-    let start = "extractvalue " .. VECTOR_TYPE .. " " .. vector .. ", "
+pub fn dynamic_array_parts(w ^Writer, dynamic_array str) DynamicArrayParts {
+    let start = "extractvalue " .. DYNAMIC_ARRAY_TYPE .. " " .. dynamic_array .. ", "
     let items = w.result(start .. "0")
     let length = w.result(start .. "1")
-    VectorParts { items, length, w.result(start .. "2") }
+    DynamicArrayParts { items, length, w.result(start .. "2") }
 }
 
-pub fn new_vector(w ^Writer, items str, length str, capacity str) str {
-    let start = "insertvalue " .. VECTOR_TYPE .. " "
+pub fn new_dynamic_array(w ^Writer, items str, length str, capacity str) str {
+    let start = "insertvalue " .. DYNAMIC_ARRAY_TYPE .. " "
     let first = w.result(start .. "zeroinitializer, ptr " .. items .. ", 0")
     let second = w.result(start .. first .. ", i64 " .. length .. ", 1")
     w.result(start .. second .. ", i64 " .. capacity .. ", 2")
@@ -114,7 +114,7 @@ pub fn allocate(w ^Writer, element usize, count str) str {
 }
 
 pub fn push(w ^Writer, ty usize, value str, address str) {
-    let before = vector_at(w, address)
+    let before = dynamic_array_at(w, address)
     let is_full = w.result("icmp eq i64 " .. before.length .. ", " .. before.capacity)
     let grow = w.new_block()
     let ready = w.new_block()
@@ -126,14 +126,14 @@ pub fn push(w ^Writer, ty usize, value str, address str) {
     w.jump(ready)
 
     w.begin(ready)
-    let vector = vector_at(w, address)
-    let item = item_address(w, ty, vector.items, vector.length)
+    let dynamic_array = dynamic_array_at(w, address)
+    let item = item_address(w, ty, dynamic_array.items, dynamic_array.length)
     store(w, ty, value, item)
-    set_length(w, address, w.result("add i64 " .. vector.length .. ", 1"))
+    set_length(w, address, w.result("add i64 " .. dynamic_array.length .. ", 1"))
 }
 
-pub fn set_length(w ^Writer, vector str, length str) {
-    let place = field_address(w, VECTOR_TYPE, vector, 1)
+pub fn set_length(w ^Writer, dynamic_array str, length str) {
+    let place = field_address(w, DYNAMIC_ARRAY_TYPE, dynamic_array, 1)
     w.emit("store i64 " .. length .. ", ptr " .. place)
 }
 
@@ -174,7 +174,7 @@ fn helper(w ^Writer, work Work, ty usize) str {
         w.stop_unless(w.stack_fits(name), LOCATION, "this is nested too deeply to copy")
     }
     match w^.program.types.kinds.<ty> {
-        Type::vector(element) -> vector_work(w, work, element),
+        Type::dynamic_array(element) -> dynamic_array_work(w, work, element),
         Type::array { element, length } -> each_item(w, work, element, "%value", length.to_str()),
         Type::structure(item) -> {
             if not is_copy { start_drop(w, item, name) }
@@ -185,7 +185,7 @@ fn helper(w ^Writer, work Work, ty usize) str {
             each_variant(w, work, item)
         },
         _ -> if ty == STRING {
-            vector_work(w, work, U8)
+            dynamic_array_work(w, work, U8)
         } else {
             let function = if is_copy { "@astry_rt_copy_text" } else { "@astry_rt_free_text" }
             w.declare(function, "void " .. function .. "(ptr nocapture)")
@@ -236,7 +236,7 @@ fn holds(w ^const Writer, item usize, wanted usize, seen ^usize<>) bool {
     false
 }
 
-fn vector_work(w ^Writer, work Work, element usize) {
+fn dynamic_array_work(w ^Writer, work Work, element usize) {
     match work {
         Work::copy -> {
             let size = w.layout(element).size
@@ -246,14 +246,14 @@ fn vector_work(w ^Writer, work Work, element usize) {
         Work::drop -> { }
     }
     if w.owns(element) {
-        let vector = vector_at(w, "%value")
-        each_item(w, work, element, vector.items, vector.length)
+        let dynamic_array = dynamic_array_at(w, "%value")
+        each_item(w, work, element, dynamic_array.items, dynamic_array.length)
     }
     match work {
         Work::copy -> { },
         Work::drop -> {
             w.declare("@astry_rt_free", "void @astry_rt_free(ptr)")
-            w.emit("call void @astry_rt_free(ptr " .. vector_at(w, "%value").items .. ")")
+            w.emit("call void @astry_rt_free(ptr " .. dynamic_array_at(w, "%value").items .. ")")
         }
     }
 }

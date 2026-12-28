@@ -9,12 +9,12 @@ int32_t astry_main(void) {
 }
 
 static void grow_empty_items(void) {
-    Vector full = {NULL, half, half};
+    DynamicArray full = {NULL, half, half};
     astry_rt_grow(&full, 0);
 }
 
 static void grow_large_items(void) {
-    Vector full = {NULL, half / 4, half / 4};
+    DynamicArray full = {NULL, half / 4, half / 4};
     astry_rt_grow(&full, 8);
 }
 
@@ -24,12 +24,12 @@ static void join_too_much(void) {
 }
 
 static void add_too_much(void) {
-    Vector string = {NULL, 0, 0};
+    DynamicArray string = {NULL, 0, 0};
     astry_rt_add_texts(&string, huge, 2);
 }
 
 static void add_to_a_full_string(void) {
-    Vector string = {NULL, half, half};
+    DynamicArray string = {NULL, half, half};
     astry_rt_add_texts(&string, small, 1);
 }
 
@@ -44,11 +44,11 @@ static void resize_too_much(void) {
 static void small_values(void) {
     Text out;
     astry_rt_join(&out, small, 2);
-    Vector string = {NULL, 0, 0};
+    DynamicArray string = {NULL, 0, 0};
     for (int i = 0; i < 100; i++) {
         astry_rt_add_texts(&string, small, 2);
     }
-    Vector empty = {NULL, 0, 0};
+    DynamicArray empty = {NULL, 0, 0};
     astry_rt_grow(&empty, 0);
     bool is_right = out.length == 3 && memcmp(out.bytes, "abc", 3) == 0 &&
                     string.length == 300 && memcmp(string.items + 297, "abc", 3) == 0 &&

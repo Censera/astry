@@ -23,7 +23,7 @@ typedef struct {
     char *items;
     uint64_t length;
     uint64_t capacity;
-} Vector;
+} DynamicArray;
 
 extern char **environ;
 
@@ -163,26 +163,26 @@ void astry_rt_free_text(Text *text) {
     }
 }
 
-static void move_items(Vector *vector, uint64_t size, uint64_t capacity) {
+static void move_items(DynamicArray *dynamic_array, uint64_t size, uint64_t capacity) {
     char *items = astry_rt_allocate(capacity, size);
-    if (vector->length > 0) {
-        memcpy(items, vector->items, vector->length * size);
+    if (dynamic_array->length > 0) {
+        memcpy(items, dynamic_array->items, dynamic_array->length * size);
     }
-    vector->items = items;
-    vector->capacity = capacity;
+    dynamic_array->items = items;
+    dynamic_array->capacity = capacity;
 }
 
-void astry_rt_grow(Vector *vector, uint64_t size) {
-    uint64_t capacity = larger_room(vector->capacity, 4);
-    vector->items = resized(vector->items, capacity, size);
-    vector->capacity = capacity;
+void astry_rt_grow(DynamicArray *dynamic_array, uint64_t size) {
+    uint64_t capacity = larger_room(dynamic_array->capacity, 4);
+    dynamic_array->items = resized(dynamic_array->items, capacity, size);
+    dynamic_array->capacity = capacity;
 }
 
-void astry_rt_copy_items(Vector *vector, uint64_t size) {
-    move_items(vector, size, vector->length);
+void astry_rt_copy_items(DynamicArray *dynamic_array, uint64_t size) {
+    move_items(dynamic_array, size, dynamic_array->length);
 }
 
-void astry_rt_bytes(Vector *out, const char *bytes, uint64_t length) {
+void astry_rt_bytes(DynamicArray *out, const char *bytes, uint64_t length) {
     out->items = astry_rt_allocate(length, 1);
     if (length > 0) {
         memcpy(out->items, bytes, length);
@@ -259,9 +259,13 @@ bool astry_rt_text_from(Text *out, const char *bytes, uint64_t length) {
     return true;
 }
 
+bool astry_rt_text_from_c(Text *out, const char *text) {
+    return astry_rt_text_from(out, text, strlen(text));
+}
+
 typedef struct {
     int64_t variant;
-    Vector bytes;
+    DynamicArray bytes;
 } ReadResult;
 
 static char *system_text(const char *bytes, uint64_t length) {
@@ -276,7 +280,7 @@ static char *system_text(const char *bytes, uint64_t length) {
     return copy;
 }
 
-bool astry_rt_text_to_c(Vector *out, const char *bytes, uint64_t length) {
+bool astry_rt_text_to_c(DynamicArray *out, const char *bytes, uint64_t length) {
     out->items = system_text(bytes, length);
     out->length = length + 1;
     out->capacity = length + 1;
@@ -299,7 +303,7 @@ void astry_rt_read_file(ReadResult *out, const char *path, uint64_t path_length)
     if (file == NULL) {
         return;
     }
-    Vector bytes = {astry_rt_allocate(4096, 1), 0, 4096};
+    DynamicArray bytes = {astry_rt_allocate(4096, 1), 0, 4096};
     size_t got;
     while ((got = fread(bytes.items + bytes.length, 1, bytes.capacity - bytes.length, file)) > 0) {
         bytes.length += got;
@@ -355,7 +359,7 @@ int32_t astry_rt_run(const Text *words, uint64_t count) {
     return code;
 }
 
-void astry_rt_arguments(Vector *out) {
+void astry_rt_arguments(DynamicArray *out) {
     uint64_t count = argument_count > 0 ? (uint64_t)argument_count - 1 : 0;
     Text *texts = astry_rt_allocate(count, sizeof(Text));
     for (uint64_t i = 0; i < count; i++) {
@@ -483,7 +487,7 @@ void astry_rt_char_to_str(Text *out, uint32_t value) {
     copy_text(out, out->bytes, out->length);
 }
 
-void astry_rt_add_texts(Vector *string, const Text *texts, uint64_t count) {
+void astry_rt_add_texts(DynamicArray *string, const Text *texts, uint64_t count) {
     uint64_t length = string->length;
     for (uint64_t i = 0; i < count; i++) {
         length = sum(length, texts[i].length);
@@ -505,7 +509,7 @@ void astry_rt_add_texts(Vector *string, const Text *texts, uint64_t count) {
     free(full);
 }
 
-uint32_t astry_rt_pop_char(Vector *string) {
+uint32_t astry_rt_pop_char(DynamicArray *string) {
     const unsigned char *bytes = (const unsigned char *)string->items;
     uint64_t start = string->length - 1;
     while ((bytes[start] & 0xC0) == 0x80) {
@@ -885,6 +889,22 @@ void *astry_rt_fill_checked(char *base, int64_t start, uint64_t count, uint64_t 
         set_bits(block->filled, from, from + count * size, true);
     }
     return base + start * (int64_t)size;
+}
+
+void astry_rt_look_for_end(const char *text, LOCATION) {
+    if (!is_checked((uint64_t)text)) {
+        return;
+    }
+    const Block *block = find_block((uint64_t)text, HERE);
+    for (uint64_t at = (uint64_t)text - block->start; at < block->size; at++) {
+        if (has_bit(block->filled, at, at + 1, false)) {
+            break;
+        }
+        if (((const char *)block->start)[at] == 0) {
+            return;
+        }
+    }
+    stop_memory("this text has no zero byte at its end", NULL, HERE);
 }
 
 void astry_rt_let_c_write(void *memory, LOCATION) {

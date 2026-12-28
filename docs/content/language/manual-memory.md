@@ -4,7 +4,7 @@ description = "unsafe, raw pointers, and drop."
 weight = 13
 +++
 
-Most programs do not need this page. Vectors and text manage their memory automatically. Manual memory is for data structures that they cannot express, and for memory that comes from C.
+Most programs do not need this page. Dynamic arrays and text manage their memory automatically. Manual memory is for data structures that they cannot express, and for memory that comes from C.
 
 ## unsafe
 
@@ -85,7 +85,7 @@ $ astry run main.ay
 freed
 ```
 
-- A type with `drop` has one owner, like a vector.
+- A type with `drop` has one owner, like a dynamic array.
 - `copy()` works only when the type defines its own `copy`.
 - `drop` does not run when the program stops with an error, nor for values outside functions.
 

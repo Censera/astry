@@ -263,7 +263,7 @@ apply Resolver {
                 for field in fields { self.expr(field.value) }
             },
             ExprKind::array(values) -> self.exprs(values),
-            ExprKind::vector(values) -> self.exprs(values),
+            ExprKind::dynamic_array(values) -> self.exprs(values),
             ExprKind::block(block) -> self.block(block),
             ExprKind::mode { _, block } -> self.block(block),
             ExprKind::unsafe_block(block) -> self.block(block),
@@ -315,7 +315,7 @@ apply Resolver {
                 self.expr(base)
                 self.expr(index)
             },
-            ExprKind::vector_index { base, index } -> {
+            ExprKind::dynamic_array_index { base, index } -> {
                 self.expr(base)
                 self.expr(index)
             },
@@ -398,7 +398,7 @@ apply Resolver {
             },
             TypeKind::pointer { _, _, target } -> self.ty(target),
             TypeKind::array { element, size, fill } -> self.sized(element, size, fill),
-            TypeKind::vector { element, size, fill } -> self.sized(element, size, fill)
+            TypeKind::dynamic_array { element, size, fill } -> self.sized(element, size, fill)
         }
     }
 

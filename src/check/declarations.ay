@@ -21,6 +21,7 @@ pub enum Entity {
     smallest(usize),
     measure { is_align bool, is_builtin bool, at usize },
     text_from_bytes,
+    text_from_c,
     new_string,
     missing(usize)
 }
@@ -79,7 +80,9 @@ pub struct Declarations {
     functions FunctionPlace<>,
     scopes FileScope<>,
     members Scope<>,
-    drops Maybe<>
+    owners Maybe<>,
+    drops Maybe<>,
+    operators usize<>
 }
 
 apply Errors {
@@ -161,7 +164,8 @@ fn declared_twice(name Name) str { "`" .. name.text .. "` is already declared" }
 apply Declarations {
     fn collect(units own Unit<>, errors ^Errors) Declarations {
         let d = Declarations {
-            units = units, items = <>, functions = <>, scopes = <>, members = <>, drops = <>
+            units = units, items = <>, functions = <>, scopes = <>, members = <>, owners = <>,
+            drops = <>, operators = <>
         }
         d.number_items()
         let modules = Map::new()
@@ -184,9 +188,13 @@ apply Declarations {
             first += d.units.<unit>.items.len()
         }
         for at in 0..d.items.len() { d.collect_members(at, errors) }
-        for _ in d.items { d.drops.push(Maybe::none) }
-        for at in 0..d.items.len() { d.collect_methods(at, errors) }
         for unit in 0..d.units.len() { d.import(unit, errors) }
+        for at in 0..d.items.len() {
+            d.drops.push(Maybe::none)
+            d.owners.push(d.find_owner(at, errors))
+        }
+        for at in 0..d.items.len() { d.collect_methods(at, true, errors) }
+        for at in 0..d.items.len() { d.collect_methods(at, false, errors) }
         d.reject_cycles(errors)
         d
     }
@@ -385,37 +393,93 @@ apply Declarations {
         self^.members.push(members)
     }
 
-    pri fn collect_methods(self ^Declarations, at usize, errors ^Errors) {
-        let unit = self.unit_of(at)
-        match self.kind(at) {
-            ItemKind::methods { target, functions } -> {
-                let owner = match self.type_in_file(unit, target.text) {
-                    Maybe::some(owner) -> owner,
-                    Maybe::none -> {
-                        let message = "`" .. target.text .. if self.has_second_name(
-                            unit, target.text
-                        ) {
-                            "` is a second name, write `apply` with the first one"
-                        } else {
-                            "` is not a type declared in this file"
-                        }
-                        errors.add(unit, target.position, message)
-                        return
-                    }
-                }
-                let parent = self.visibility(owner)
-                let members = self^.members.<owner>.copy()
-                for i in 0..functions.len() {
-                    let name = functions.<i>.function.signature.name.copy()
-                    let function = self^.items.<at>.first_function + i
-                    let entity = Entity::function(function)
-                    if name.text == "drop" { self^.drops.<owner> = Maybe::some(function) }
-                    members.insert_once(name, entity, unit, errors)
-                    check_visibility(functions.<i>.visibility, parent, name, unit, errors)
-                }
-                self^.members.<owner> = members
+    pri fn find_owner(self ^const Declarations, item usize, errors ^Errors) Maybe {
+        let target = match self.kind(item) {
+            ItemKind::methods { target, _ } -> target,
+            _ -> { return Maybe::none }
+        }
+        let unit = self.unit_of(item)
+        let name = "`" .. target.text .. "`"
+        let found = match self.find(unit, Path { <target.copy()> }) {
+            Lookup::failed(problem) -> {
+                errors.add(unit, problem.position, problem.message)
+                return Maybe::none
             },
-            _ -> { }
+            Lookup::found(entity) -> match entity {
+                Entity::structure(at) -> Maybe::some(at),
+                Entity::enumeration(at) -> Maybe::some(at),
+                _ -> Maybe::none
+            }
+        }
+        let message = match found {
+            Maybe::some(at) -> if self.type_name(at) != target.text {
+                name .. " is a second name, write `apply` with the first one"
+            } else if self.unit_of(at) + 1 == self^.units.len() {
+                name .. " is a built-in type"
+            } else {
+                return found
+            },
+            Maybe::none -> name .. " is not a struct or an enum"
+        }
+        errors.add(unit, target.position, message)
+        Maybe::none
+    }
+
+    pri fn collect_methods(self ^Declarations, at usize, in_own_file bool, errors ^Errors) {
+        let owner = match self^.owners.<at> {
+            Maybe::some(owner) -> owner,
+            Maybe::none -> { return }
+        }
+        let unit = self.unit_of(at)
+        if (unit == self.unit_of(owner)) != in_own_file { return }
+        let functions = match self.kind(at) {
+            ItemKind::methods { _, functions } -> functions,
+            _ -> <>
+        }
+        let parent = self.visibility(owner)
+        let members = self^.members.<owner>.copy()
+        for i in 0..functions.len() {
+            let name = functions.<i>.function.signature.name.copy()
+            let function = self^.items.<at>.first_function + i
+            check_visibility(functions.<i>.visibility, parent, name, unit, errors)
+            if functions.<i>.function.signature.is_operator {
+                self^.operators.push(function)
+                continue
+            }
+            if not in_own_file {
+                let message = self.reject_member(owner, unit, members, name.text)
+                if message != "" {
+                    errors.add(unit, name.position, message)
+                    continue
+                }
+            }
+            if name.text == "drop" { self^.drops.<owner> = Maybe::some(function) }
+            members.insert_once(name, Entity::function(function), unit, errors)
+        }
+        self^.members.<owner> = members
+    }
+
+    pri fn reject_member(
+        self ^const Declarations, owner usize, unit usize, members Scope, name str
+    ) str {
+        let ty = "`" .. self.type_name(owner) .. "`"
+        if name == "drop" or name == "copy" {
+            return "`" .. name .. "` must be in the file that declares " .. ty
+        }
+        match members.find(name) {
+            Known::none -> "",
+            Known::entity(entity) -> {
+                let first = self.unit_of_member(owner, entity)
+                if first == unit { return "" }
+                ty .. " already has `" .. name .. "` in `" .. self^.units.<first>.module .. "`"
+            }
+        }
+    }
+
+    pri fn unit_of_member(self ^const Declarations, owner usize, member Entity) usize {
+        match member {
+            Entity::function(function) -> self.unit_of(self^.functions.<function>.item),
+            _ -> self.unit_of(owner)
         }
     }
 
@@ -493,15 +557,16 @@ apply Declarations {
         }
     }
 
-    pri fn has_second_name(self ^const Declarations, unit usize, name str) bool {
-        match self^.scopes.<unit>.declared.find(name) {
-            Known::entity(entity) -> match entity {
-                Entity::second_name(_) -> true,
-                _ -> false
-            },
-            Known::none -> false
-        }
+    fn is_usable(self ^const Declarations, function usize, unit usize) bool {
+        self.unit_of(self^.functions.<function>.item) == unit or
+            self.is_public(Entity::function(function))
     }
+
+    fn module_of(self ^const Declarations, function usize) str {
+        self^.units.<self.unit_of(self^.functions.<function>.item)>.module.copy()
+    }
+
+    fn owner_of(self ^const Declarations, item usize) Maybe { self^.owners.<item> }
 
     fn type_in_file(self ^const Declarations, unit usize, name str) Maybe {
         match self^.scopes.<unit>.declared.find(name) {
@@ -666,6 +731,8 @@ apply Declarations {
                     })
                 } else if ty == STR and text == "from" {
                     Lookup::found(Entity::text_from_bytes)
+                } else if ty == STR and text == "from_c" {
+                    Lookup::found(Entity::text_from_c)
                 } else if ty == STRING and text == "new" {
                     Lookup::found(Entity::new_string)
                 } else {
@@ -684,7 +751,7 @@ apply Declarations {
                 missing
             },
             Known::entity(entity) ->
-                if self.unit_of(at) != unit and not self.is_public(entity) {
+                if self.unit_of_member(at, entity) != unit and not self.is_public(entity) {
                     failed(name, "`" .. text .. "` is private")
                 } else {
                     Lookup::found(entity)
@@ -705,10 +772,8 @@ apply Declarations {
             Entity::function(function) -> {
                 let place = self^.functions.<function>
                 match self.kind(place.item) {
-                    ItemKind::methods { target, _ } -> {
-                        let parent = match self.type_in_file(
-                            self.unit_of(place.item), target.text
-                        ) {
+                    ItemKind::methods { _, _ } -> {
+                        let parent = match self^.owners.<place.item> {
                             Maybe::some(owner) -> self.visibility(owner),
                             Maybe::none -> Visibility::unwritten
                         }

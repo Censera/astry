@@ -109,7 +109,8 @@ pub struct Signature {
     parameters Parameter<>,
     result Maybe,
     sources Name<>,
-    has_receiver bool
+    has_receiver bool,
+    is_operator bool
 }
 
 pub struct Function {
@@ -175,7 +176,7 @@ pub enum TypeKind {
     named(Path),
     pointer { read_only bool, is_raw bool, target usize },
     array { element usize, size Maybe, fill Maybe },
-    vector { element usize, size Maybe, fill Maybe }
+    dynamic_array { element usize, size Maybe, fill Maybe }
 }
 
 pub struct Block {
@@ -227,7 +228,7 @@ pub enum ExprKind {
     positional { path Path, values usize<> },
     record { path Path, fields FieldValue<> },
     array(usize<>),
-    vector(usize<>),
+    dynamic_array(usize<>),
     block(Block),
     mode { mode OverflowMode, block Block },
     unsafe_block(Block),
@@ -237,7 +238,7 @@ pub enum ExprKind {
     method_call { receiver usize, name Name, arguments usize<> },
     member { base usize, name Name },
     array_index { base usize, index usize },
-    vector_index { base usize, index usize },
+    dynamic_array_index { base usize, index usize },
     range_index { base usize, start usize, end usize },
     dereference(usize),
     allocation { element usize, count usize },
@@ -298,6 +299,8 @@ pub fn unary_symbol(operator UnaryOperator) str {
         UnaryOperator::address_of -> "&"
     }
 }
+
+pub fn operator_name(symbol str) str { "operator " .. symbol }
 
 pub fn binary_symbol(operator BinaryOperator) str {
     match operator {

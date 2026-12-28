@@ -33,7 +33,7 @@ let size = if n > 3 { "large" } else { "small" }
 | `while condition { }` | As long as the condition is true |
 | `for i in 0..10 { }` | For 0 to 9 |
 | `for i in 0..=10 { }` | For 0 to 10 |
-| `for item in items { }` | For each item of an array or a vector |
+| `for item in items { }` | For each item of a fixed or dynamic array |
 
 `break` leaves a loop, and `continue` starts its next round. A label names an outer loop:
 
@@ -55,7 +55,7 @@ $ astry run main.ay
 5
 ```
 
-The variable of a `for` cannot change. A `for` reads the vector until its last round, so the body cannot change that vector:
+The variable of a `for` cannot change. A `for` reads the array until its last round, so the body cannot change that array:
 
 ```astry
 let numbers = <1, 2, 3>

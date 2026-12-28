@@ -82,9 +82,18 @@ module.exports = grammar({
       'apply',
       field('name', $.identifier),
       '{',
-      repeat(choice($._visibility, $.function)),
+      repeat(choice($._visibility, $.function, $.operator)),
       '}',
     ),
+
+    operator: $ => prec.right(seq(
+      'operator',
+      field('name', alias(choice('+', '-', '*', '/', '%'), $.symbol)),
+      $.parameters,
+      $.type,
+      repeat($.condition),
+      $.block,
+    )),
 
     _visibility: _ => choice('pub', 'pri'),
 

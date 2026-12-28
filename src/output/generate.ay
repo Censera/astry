@@ -21,7 +21,7 @@ use output/manual {
 }
 use output/memory {
     allocate, clear, copier, copy_from, drop_at, field_address, fill, item_address, load,
-    new_vector, payload, push, set_length, store, vector_at, vector_parts
+    new_dynamic_array, payload, push, set_length, store, dynamic_array_at, dynamic_array_parts
 }
 use output/writer {
     LOCATION, LoopBlocks, Profile, TEXT_TYPE, Writer, empty_code, extension, has_no_value,
@@ -41,7 +41,7 @@ struct Place {
 enum Step {
     field { owner str, field usize },
     array_item { element usize, length u64, index str, is_known bool, position Position },
-    vector_item { element usize, index str, position Position },
+    dynamic_array_item { element usize, index str, position Position },
     raw_item { element usize, index str, access Access, position Position }
 }
 
@@ -447,7 +447,7 @@ fn value(w ^Writer, at usize) str {
             if_expression(w, ty, condition, then, otherwise, ""),
         ExprKind::choice { value, arms } -> match_expression(w, ty, value, arms, ""),
         ExprKind::call { function, arguments } ->
-            call(w, position_of(w, at), function, arguments, ""),
+            call(w, position_of(w, at), function, arguments, "", ""),
         ExprKind::builtin { function, arguments } ->
             builtin(w, position_of(w, at), function, arguments),
         ExprKind::cast(value) -> {
@@ -468,36 +468,37 @@ fn value(w ^Writer, at usize) str {
             two_sided(w, position_of(w, at), operator, overflow, left, right),
         ExprKind::assign { operator, overflow, place, value } ->
             assign(w, position_of(w, at), operator, overflow, place, value),
+        ExprKind::update { place, value } -> update(w, place, value),
         ExprKind::join(parts) -> join_texts(w, parts),
-        ExprKind::vector(values) -> {
+        ExprKind::dynamic_array(values) -> {
             let element = w.element_of(ty)
             if values.len() == 0 { return "zeroinitializer" }
             if leaves_after(w, values, 0) { return pushed(w, ty, values) }
             let length = values.len().to_str()
             let items = allocate(w, element, length)
             items_into(w, element, values, items)
-            new_vector(w, items, length, length)
+            new_dynamic_array(w, items, length, length)
         },
-        ExprKind::vector_fill { length, value } -> {
+        ExprKind::dynamic_array_fill { length, value } -> {
             let length = expr(w, length)
             let element = ty_of(w, value)
             let items = allocate(w, element, length)
             fill(w, element, expr(w, value), items, length)
-            new_vector(w, items, length, length)
+            new_dynamic_array(w, items, length, length)
         },
-        ExprKind::vector_with_capacity(capacity) -> {
+        ExprKind::dynamic_array_with_capacity(capacity) -> {
             let capacity = expr(w, capacity)
             let items = allocate(w, w.element_of(ty), capacity)
-            new_vector(w, items, "0", capacity)
+            new_dynamic_array(w, items, "0", capacity)
         },
-        ExprKind::checked_length { vector, length } -> {
+        ExprKind::checked_length { dynamic_array, length } -> {
             let wanted = expr(w, length)
-            let vector = expr(w, vector)
-            let length = vector_parts(w, vector).length
+            let dynamic_array = expr(w, dynamic_array)
+            let length = dynamic_array_parts(w, dynamic_array).length
             let fits = w.result("icmp eq i64 " .. length .. ", " .. wanted)
-            let message = "this vector does not have the length that its type asks for"
+            let message = "this dynamic array does not have the length that its type asks for"
             w.demand(fits, position_of(w, at), message)
-            vector
+            dynamic_array
         },
         _ -> {
             let place = place(w, at)
@@ -551,7 +552,7 @@ fn value_into(w ^Writer, at usize, memory str) {
             _ = match_expression(w, ty, value, arms, memory)
         },
         ExprKind::call { function, arguments } -> {
-            _ = call(w, position_of(w, at), function, arguments, memory)
+            _ = call(w, position_of(w, at), function, arguments, memory, "")
         },
         ExprKind::builtin { function, arguments } -> match function {
             Builtin::copy -> copy_into(w, arguments.<0>, memory),
@@ -560,6 +561,7 @@ fn value_into(w ^Writer, at usize, memory str) {
                 store(w, ty, item, memory)
             }
         },
+        ExprKind::update { place, value } -> store(w, ty, update(w, place, value), memory),
         ExprKind::assign { operator, overflow, place, value } -> {
             let value = assign(w, position_of(w, at), operator, overflow, place, value)
             store(w, ty, value, memory)
@@ -608,12 +610,12 @@ fn release(w ^Writer, guards usize<>) {
 }
 
 fn pushed(w ^Writer, ty usize, values usize<>) str {
-    let vector = w.reserve(ty)
-    clear(w, ty, vector)
-    let guard = guard(w, ty, vector)
-    for value in values { push(w, w.element_of(ty), expr(w, value), vector) }
+    let dynamic_array = w.reserve(ty)
+    clear(w, ty, dynamic_array)
+    let guard = guard(w, ty, dynamic_array)
+    for value in values { push(w, w.element_of(ty), expr(w, value), dynamic_array) }
     release(w, <guard>)
-    load(w, ty, vector)
+    load(w, ty, dynamic_array)
 }
 
 fn fields_into(w ^Writer, owner str, fields FieldValue<>, memory str) {
@@ -697,6 +699,26 @@ fn assign(
             binary(w, position, operator, overflow, Operand { ty, old }, added)
         }
     }
+    replace(w, target, place, stored)
+}
+
+fn update(w ^Writer, target usize, value usize) str {
+    let place = place(w, target)
+    set_access(&place, Access::replace)
+    let ty = ty_of(w, target)
+    let old = load(w, ty, address(w, place))
+    let memory = if w.is_in_memory(ty) { w.reserve(ty) } else { "" }
+    let position = position_of(w, value)
+    let result = match w^.program.exprs.<value>.kind.copy() {
+        ExprKind::call { function, arguments } ->
+            call(w, position, function, arguments, memory, old),
+        _ -> ""
+    }
+    replace(w, target, place, if memory == "" { result } else { memory })
+}
+
+fn replace(w ^Writer, target usize, place own Place, stored own str) str {
+    let ty = ty_of(w, target)
     let address = address(w, place)
     if not w.drops(ty) {
         drop_at(w, ty, address)
@@ -765,7 +787,7 @@ fn place(w ^Writer, at usize) Place {
             place.steps.push(item_step(w, base, index))
             place
         },
-        ExprKind::vector_index { base, index } -> {
+        ExprKind::dynamic_array_index { base, index } -> {
             let place = place(w, base)
             place.steps.push(item_step(w, base, index))
             place
@@ -813,7 +835,7 @@ fn leave_unchecked(place ^Place) {
                 }
                 return
             },
-            Step::vector_item { _, _, _ } -> { return },
+            Step::dynamic_array_item { _, _, _ } -> { return },
             _ -> { }
         }
     }
@@ -852,7 +874,7 @@ fn item_step(w ^Writer, base usize, at usize) Step {
     match w^.program.types.kinds.<ty_of(w, base)> {
         Type::array { element, length } ->
             Step::array_item { element, length, index, is_known, position },
-        _ -> Step::vector_item {
+        _ -> Step::dynamic_array_item {
             element = w.element_of(ty_of(w, base)), index = index, position = position
         }
     }
@@ -871,11 +893,11 @@ fn address(w ^Writer, place Place) str {
                 }
                 item_address(w, element, address, index)
             },
-            Step::vector_item { element, index, position } -> {
-                let vector = vector_at(w, address)
-                let fits = w.result("icmp ult i64 " .. index .. ", " .. vector.length)
-                w.demand(fits, position, "this index is outside this vector")
-                item_address(w, element, vector.items, index)
+            Step::dynamic_array_item { element, index, position } -> {
+                let dynamic_array = dynamic_array_at(w, address)
+                let fits = w.result("icmp ult i64 " .. index .. ", " .. dynamic_array.length)
+                w.demand(fits, position, "this index is outside this dynamic array")
+                item_address(w, element, dynamic_array.items, index)
             },
             Step::raw_item { element, index, access, position } -> {
                 let base = w.result("load ptr, ptr " .. address)
@@ -886,19 +908,19 @@ fn address(w ^Writer, place Place) str {
     address
 }
 
-fn pop(w ^Writer, position Position, vector usize) str {
-    let place = place(w, vector)
+fn pop(w ^Writer, position Position, dynamic_array usize) str {
+    let place = place(w, dynamic_array)
     let address = address(w, place)
-    let parts = vector_at(w, address)
+    let parts = dynamic_array_at(w, address)
     let has_items = w.result("icmp ne i64 " .. parts.length .. ", 0")
-    w.demand(has_items, position, "this vector is empty")
+    w.demand(has_items, position, "this dynamic array is empty")
     let shorter = w.result("sub i64 " .. parts.length .. ", 1")
     set_length(w, address, shorter)
-    item_address(w, w.element_of(ty_of(w, vector)), parts.items, shorter)
+    item_address(w, w.element_of(ty_of(w, dynamic_array)), parts.items, shorter)
 }
 
 fn call(
-    w ^Writer, position Position, function usize, arguments usize<>, memory str
+    w ^Writer, position Position, function usize, arguments usize<>, memory str, first str
 ) str {
     let item = w^.declarations.functions.<function>.item
     if w^.declarations.unit_of(item) + 1 == w^.declarations.units.len() {
@@ -916,7 +938,8 @@ fn call(
     let guards usize<> = <>
     let pointers Passed<> = <>
     for i in 0..arguments.len() {
-        let value = expr(w, arguments.<i>)
+        let is_given = i == 0 and first != ""
+        let value = if is_given { first.copy() } else { expr(w, arguments.<i>) }
         let ty = ty_of(w, arguments.<i>)
         match w^.program.types.kinds.<called_function.signature.parameters.<i>> {
             Type::pointer { read_only, target } -> {
@@ -983,9 +1006,9 @@ fn runtime_call(
             address = w.text_part(value, 0)
             length = w.text_part(value, 1)
         } else {
-            let vector = vector_parts(w, value)
-            address = vector.items
-            length = vector.length
+            let dynamic_array = dynamic_array_parts(w, value)
+            address = dynamic_array.items
+            length = dynamic_array.length
         }
         if name == "run" {
             let has_words = w.result("icmp ne i64 " .. length .. ", 0")
@@ -1016,15 +1039,16 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
         Builtin::text_bytes -> text_bytes(w, receiver),
         Builtin::text_to_c -> text_to_c(w, position, receiver),
         Builtin::text_from_bytes -> text_from_bytes(w, position, receiver),
-        Builtin::vector_length -> vector_parts(w, expr(w, receiver)).length,
+        Builtin::text_from_c -> text_from_c(w, position, receiver),
+        Builtin::dynamic_array_length -> dynamic_array_parts(w, expr(w, receiver)).length,
         Builtin::copy -> copied(w, receiver),
-        Builtin::vector_push -> {
+        Builtin::dynamic_array_push -> {
             let place = place(w, receiver)
             let value = expr(w, arguments.<1>)
             push(w, ty_of(w, arguments.<1>), value, address(w, place))
             ""
         },
-        Builtin::vector_pop -> {
+        Builtin::dynamic_array_pop -> {
             let item = pop(w, position, receiver)
             load(w, w.element_of(ty_of(w, receiver)), item)
         },
@@ -1034,7 +1058,7 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
         },
         Builtin::string_pop -> {
             let address = address(w, place(w, receiver))
-            let has_text = w.result("icmp ne i64 " .. vector_at(w, address).length .. ", 0")
+            let has_text = w.result("icmp ne i64 " .. dynamic_array_at(w, address).length .. ", 0")
             w.demand(has_text, position, "this text is empty")
             w.declare("@astry_rt_pop_char", "i32 @astry_rt_pop_char(ptr nocapture)")
             w.result("call i32 @astry_rt_pop_char(ptr " .. address .. ")")
@@ -1070,7 +1094,7 @@ fn text_bytes(w ^Writer, receiver usize) str {
     let text = expr(w, receiver)
     let bytes = w.text_part(text, 0)
     let length = w.text_part(text, 1)
-    let ty = w^.program.types.vector(U8)
+    let ty = w^.program.types.dynamic_array(U8)
     let out = w.reserve(ty)
     w.declare("@astry_rt_bytes", "void @astry_rt_bytes(ptr nocapture, ptr, i64)")
     w.emit(
@@ -1083,7 +1107,7 @@ fn text_to_c(w ^Writer, position Position, receiver usize) str {
     let text = expr(w, receiver)
     let bytes = w.text_part(text, 0)
     let length = w.text_part(text, 1)
-    let ty = w^.program.types.vector(U8)
+    let ty = w^.program.types.dynamic_array(U8)
     let out = w.reserve(ty)
     w.declare(
         "@astry_rt_text_to_c", "zeroext i1 @astry_rt_text_to_c(ptr nocapture, ptr, i64)"
@@ -1097,7 +1121,7 @@ fn text_to_c(w ^Writer, position Position, receiver usize) str {
 }
 
 fn text_from_bytes(w ^Writer, position Position, receiver usize) str {
-    let bytes = vector_parts(w, expr(w, receiver))
+    let bytes = dynamic_array_parts(w, expr(w, receiver))
     let out = w.reserve(STR)
     w.declare(
         "@astry_rt_text_from", "zeroext i1 @astry_rt_text_from(ptr nocapture, ptr, i64)"
@@ -1107,6 +1131,24 @@ fn text_from_bytes(w ^Writer, position Position, receiver usize) str {
         ", i64 " .. bytes.length .. ")"
     )
     w.demand(is_valid, position, "these bytes are not valid UTF-8")
+    load(w, STR, out)
+}
+
+fn text_from_c(w ^Writer, position Position, receiver usize) str {
+    let bytes = expr(w, receiver)
+    let is_there = w.result("icmp ne ptr " .. bytes .. ", null")
+    w.demand(is_there, position, "this pointer is `None`, so it points to nothing")
+    if w^.profile.is_debug {
+        let name = "@astry_rt_look_for_end"
+        w.declare(name, "void " .. name .. "(ptr, " .. LOCATION .. ")")
+        w.emit("call void " .. name .. "(ptr " .. bytes .. ", " .. w.location(position) .. ")")
+    }
+    let out = w.reserve(STR)
+    w.declare("@astry_rt_text_from_c", "zeroext i1 @astry_rt_text_from_c(ptr nocapture, ptr)")
+    let is_valid = w.result(
+        "call zeroext i1 @astry_rt_text_from_c(ptr " .. out .. ", ptr " .. bytes .. ")"
+    )
+    w.demand(is_valid, position, "this text from C is not valid UTF-8")
     load(w, STR, out)
 }
 
@@ -1365,10 +1407,10 @@ fn each(w ^Writer, id usize, variable Maybe, items usize, body usize) {
     let first = address(w, place)
     let length = array_length(w, ty).to_str()
     match w^.program.types.kinds.<ty> {
-        Type::vector(_) -> {
-            let vector = vector_at(w, first)
-            first = vector.items
-            length = vector.length
+        Type::dynamic_array(_) -> {
+            let dynamic_array = dynamic_array_at(w, first)
+            first = dynamic_array.items
+            length = dynamic_array.length
         },
         _ -> { }
     }

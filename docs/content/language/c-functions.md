@@ -37,7 +37,7 @@ Programs are linked with the C standard library and the C math library. A projec
 | `^const T` `raw ^const T` | `const T *` |
 | An `ext struct` | The same struct in C |
 
-Pointers can point to the numbers, the `bool`, and the structs of this table. Text, vectors, other structs, enums, and arrays cannot be passed directly, and neither can functions. A C function can only return a `raw` pointer, because the compiler does not know what it points to.
+Pointers can point to the numbers, the `bool`, and the structs of this table. Text, arrays, other structs, and enums cannot be passed directly, and neither can functions. A C function can only return a `raw` pointer, because the compiler does not know what it points to.
 
 The compiler trusts the declaration. When it does not match the C function, the behavior is undefined.
 
@@ -142,6 +142,27 @@ $ astry run main.ay
 from C
 ```
 
-- The copy is freed at the end like any other vector, and the pointer is valid until then. C must not keep it.
+- The copy is freed at the end like any other dynamic array, and the pointer is valid until then. C must not keep it.
 - A `raw` parameter needs `(&text.<0>) as raw ^const u8`.
 - `to_c()` stops the program when the text has a zero byte inside, because C would end the text there.
+
+`str::from_c(p)` turns a text from C into a `str`. It copies the bytes up to the zero, so the result stays valid when C changes or frees its own text:
+
+```astry
+ext fn strerror(number i32) raw ^const u8
+
+fn reason(number i32) str {
+    unsafe { str::from_c(strerror(number)) }
+}
+
+fn main() { println(reason(2)) }
+```
+
+```terminal
+$ astry run main.ay
+No such file or directory
+```
+
+- It works only inside `unsafe`, because the compiler cannot know whether the text ends in a zero byte.
+- It stops the program when the pointer is `None`, or when the text is not valid UTF-8.
+- Some C functions return text that the program must free. Copy it first, then call the function of the library that frees it.

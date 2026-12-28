@@ -1,12 +1,13 @@
 +++
-title = "Arrays and vectors"
-description = "Lists with a fixed length and lists that grow."
+title = "Arrays"
+description = "Arrays with a fixed length and arrays that grow."
 weight = 8
+aliases = ["language/arrays-and-vectors"]
 +++
 
-## Arrays
+## Fixed arrays
 
-An array has a fixed length, which is part of its type.
+A fixed array has a fixed length, which is part of its type.
 
 ```astry
 let a i32[3] = [1, 2, 3]
@@ -20,9 +21,9 @@ let first = b[0]
 - `i32[3]` without a value has no items yet. The compiler makes sure that each one has a value before it is read.
 - An index outside the array stops the program. A constant index outside is an error.
 
-## Vectors
+## Dynamic arrays
 
-A vector is a list on the heap that can grow. Its brackets are `<` and `>`.
+A dynamic array is an array on the heap that can grow. Its brackets are `<` and `>`.
 
 ```astry
 fn main() {
@@ -41,18 +42,18 @@ $ astry run main.ay
 
 | Form | Description |
 | --- | --- |
-| `T<>` | The type of a vector with items of type `T` |
-| `<1, 2, 3>` | A vector with three items |
-| `let v i32<8, 0>` | A vector with 8 items that are all 0 |
-| `let v i32<100>` | An empty vector with room for 100 items |
+| `T<>` | The type of a dynamic array with items of type `T` |
+| `<1, 2, 3>` | A dynamic array with three items |
+| `let v i32<8, 0>` | A dynamic array with 8 items that are all 0 |
+| `let v i32<100>` | An empty dynamic array with room for 100 items |
 | `v.<i>` | The item at position `i` |
 | `v.push(x)` | Adds an item at the end |
-| `v.pop()` | Takes the last item. Stops when the vector is empty |
+| `v.pop()` | Takes the last item. Stops when the dynamic array is empty |
 | `v.len()` | The number of items, as `usize` |
-| `v.copy()` | A second vector with its own items |
+| `v.copy()` | A second dynamic array with its own items |
 
-An index outside the vector stops the program, in debug and in release.
+An index outside the dynamic array stops the program, in debug and in release.
 
 `>` ends an index. A comparison inside an index needs parentheses: `v.<(a > b)>`.
 
-A vector has one owner and is freed automatically, see [Ownership](@/language/ownership.md).
+A dynamic array has one owner and is freed automatically, see [Ownership](@/language/ownership.md).

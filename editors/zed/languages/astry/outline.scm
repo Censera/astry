@@ -1,4 +1,5 @@
 (function "fn" @context name: (_) @name) @item
+(operator "operator" @context name: (_) @name) @item
 (struct "struct" @context name: (_) @name) @item
 (field name: (_) @name) @item
 (second_name "type" @context name: (_) @name) @item

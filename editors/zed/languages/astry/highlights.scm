@@ -9,7 +9,7 @@
 
 [
   "mod" "use" "let" "const" "fn" "ext" "own" "return" "if" "else" "loop" "while" "for" "in"
-  "break" "continue" "match" "enum" "struct" "type" "apply" "pub" "pri" "as" "and" "or" "xor"
+  "break" "continue" "match" "enum" "struct" "type" "apply" "operator" "pub" "pri" "as" "and" "or" "xor"
   "not" "AND" "OR" "XOR" "NOT" "SHL" "SHR" "wrap" "saturate" "checked" "unchecked"
   "require" "ensure" "promise" "from" "unsafe" "raw" "alloc" "free" "resize" "None"
 ] @keyword
@@ -67,3 +67,4 @@
 (member name: (identifier) @property)
 (call name: (identifier) @function)
 (function name: (identifier) @function)
+(operator name: (symbol) @function)

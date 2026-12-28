@@ -22,8 +22,8 @@ These types combine into others:
 
 | Form | Description | Page |
 | --- | --- | --- |
-| `T[n]` | Array of `n` items | [Arrays and vectors](@/language/arrays-and-vectors.md) |
-| `T<>` | Vector, a list that can grow | [Arrays and vectors](@/language/arrays-and-vectors.md) |
+| `T[n]` | Fixed array of `n` items | [Arrays](@/language/arrays.md) |
+| `T<>` | Dynamic array, which can grow | [Arrays](@/language/arrays.md) |
 | `^T` `^const T` | Pointer | [Pointers](@/language/pointers.md) |
 | `raw ^T` | Pointer for memory managed by hand | [Manual memory](@/language/manual-memory.md) |
 

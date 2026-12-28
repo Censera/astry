@@ -97,7 +97,7 @@ fn measure(c ^Checker, at usize, sizes ^Sizes) bool {
                                 if c^.declarations.is_foreign(at) {
                                     "use a `raw` pointer to it"
                                 } else {
-                                    "hold it in a vector"
+                                    "hold it in a dynamic array"
                                 }
                             _ = c.fail_in(unit, field.position, message)
                             return false
@@ -152,7 +152,7 @@ fn size_of(c ^const Checker, ty usize, sizes ^const Sizes) u64 {
         Type::pointer { _, target } ->
             if size_of(c, target, sizes) > MAX_SIZE { too_much } else { 8 },
         Type::untracked { _, _ } -> 8,
-        Type::vector(element) ->
+        Type::dynamic_array(element) ->
             if size_of(c, element, sizes) > MAX_SIZE { too_much } else { 24 },
         Type::array { element, length } -> {
             let size = size_of(c, element, sizes)
@@ -167,6 +167,6 @@ fn size_of(c ^const Checker, ty usize, sizes ^const Sizes) u64 {
 }
 
 fn too_large(c ^Checker, unit usize, position Position) bool {
-    _ = c.fail_in(unit, position, "this is larger than 1 MiB, hold it in a vector")
+    _ = c.fail_in(unit, position, "this is larger than 1 MiB, hold it in a dynamic array")
     false
 }

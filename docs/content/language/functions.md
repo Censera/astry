@@ -55,7 +55,7 @@ $ astry run main.ay
 8
 ```
 
-Numbers are copied into a parameter. Text and vectors are lent to the function, see [Ownership](@/language/ownership.md).
+Numbers are copied into a parameter. Text and dynamic arrays are lent to the function, see [Ownership](@/language/ownership.md).
 
 ## Built-in functions
 

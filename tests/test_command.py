@@ -49,6 +49,20 @@ MISTAKES = [
         "alloc i32<2> free p p = None _ = p.<0>", 53,
         "this pointer is `None`, so it points to nothing",
     ),
+    ("alloc u8<1> let p^ = 1 _ = str::from_c(p) free p", 47, "this text has no zero byte at its end"),
+    ("alloc u8<2> let p^ = 1 _ = str::from_c(p) free p", 47, "this text has no zero byte at its end"),
+    (
+        "alloc u8<1> free p _ = str::from_c(p)", 43,
+        "this memory was already freed at main.ay:{line}:32",
+    ),
+    (
+        "alloc u8<1> free p p = None _ = str::from_c(p)", 52,
+        "this pointer is `None`, so it points to nothing",
+    ),
+    (
+        "alloc u8<2> let p^ = 255 let p.<1> = 0 _ = str::from_c(p) free p", 63,
+        "this text from C is not valid UTF-8",
+    ),
     (
         "alloc i32<1> let p^ = 1 two(p as ^i32, p as ^const i32) free p", 44,
         "two pointers in this call share a place, and one of them can change it",
@@ -148,7 +162,7 @@ def results_of(compiler):
     )
     reported = (
         "error: this call breaks the `require` at other.ay:2:24\n  main.ay:3:41\n"
-        "error: this vector is empty\n  main.ay:5:42\n"
+        "error: this dynamic array is empty\n  main.ay:5:42\n"
         "error: this text is empty\n  main.ay:7:41\n"
         "error: this text has a zero byte inside, where C would end it\n  main.ay:9:18\n"
     )
@@ -500,10 +514,34 @@ def fix_results(compiler):
     return found
 
 
+def apply_results(compiler):
+    files = {
+        "point.ay": "pub struct Point { x i32, names str<> }\n"
+        "apply Point { fn new(x i32) Point { Point { x, <\"a\"> } }\n"
+        "fn drop(self ^Point) { println(\"end {}\", self^.x) } }\n",
+        "more.ay": "use point\napply Point { fn grow(self ^Point) { self^.x = self^.next() }\n"
+        "pri fn next(self Point) i32 { self.x + 1 } }\n",
+        "node.ay": "struct Point { x i32 }\napply Point { fn next(self Point) i32 { self.x * 100 } }\n"
+        "pub fn node() i32 { let p = Point { 2 } p.next() }\n",
+        "main.ay": "use point\nuse more\nuse node\n"
+        "apply Point { fn both(self Point) i32 { self.x + node::node() } }\n"
+        "fn main() { let p = Point::new(4) p.grow() println(\"{}\", p.both()) }\n",
+    }
+    found = []
+    with tempfile.TemporaryDirectory() as folder:
+        for name, text in files.items():
+            Path(folder, name).write_text(text)
+        for mode in ([], ["--release"]):
+            result = run(compiler, folder, "run", "main.ay", *mode)
+            found.append((f"apply in other files {mode}", (0, "205\nend 5\n", ""), result))
+    return found
+
+
 def main():
     compiler = str(Path(sys.argv[1]).resolve())
     results = results_of(compiler) + memory_results(compiler) + feedback_results(compiler)
     results += project_results(compiler) + library_results(compiler) + fix_results(compiler)
+    results += apply_results(compiler)
     wrong = [result for result in results if result[1] != result[2]]
     for name, wanted, found in wrong:
         print(f"--- {name}\nwanted: {wanted}\nfound:  {found}")

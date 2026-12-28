@@ -28,6 +28,7 @@ apply Item {
     fn first(self ^Item) ^str { &self^.name }
     fn grow(self ^Item) { self^.parts.push("g" .. self^.name) }
     fn size(self ^const Item) usize { self^.parts.len() }
+    operator +(a Item, b Item) Item { Item { a.name .. "+", b.parts.copy() } }
 }
 let G str[2] = ["ga", "gb"]
 let H str = ""
@@ -79,6 +80,7 @@ MISTAKE = '''fn main() {
 FORMS = {
     "ownItem": ["make({number})", "{item}", "{item}", "{anyItem}.copy()", "pass({ownItem})",
                 "Item { {ownText}, {ownTexts} }", "{Items}.pop()", "{ {step} {ownItem} }",
+                "{ownItem} + {ownItem}", "{anyItem} + {anyItem}",
                 "if {condition} { {ownItem} } else { {ownItem} }"],
     "ownText": ['"t" .. {number}.to_str()', "{text}", "{text}", "{anyText}.copy()",
                 "{anyText} .. {anyText}", "eats({ownText})", "{ {step} {ownText} }",
@@ -109,6 +111,7 @@ FORMS = {
     "steps": ["{step}", "{step} {step}", "{step} {step} {step}"],
     "step": ["show({anyText})", "show({ownText})", "{item} = {ownItem}", "{text} = {ownText}",
              "{texts} = {ownTexts}", "{Items} = {ownItems}", "{Slot} = {ownSlot}",
+             "{item} += {ownItem}", "{item} += {anyItem}",
              "{Pair} = {ownPair}", "{texts}.push({ownText})", "{Items}.push({ownItem})",
              "_ = {Items}.pop()", "shrink()", "_ = global({number})", "eat({ownItem})",
              "_ = {ownItem}", "_ = {ownText}", "set({toText}, {anyText})",

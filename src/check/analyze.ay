@@ -1,4 +1,4 @@
-use check/check { body, condition, fields, global, owns, signature }
+use check/check { body, condition, fields, global, is_first_operator, owns, signature }
 use check/checker { Checker, empty_context }
 use check/declarations { Declarations, Errors }
 use check/foreign { crosses_to_c, has_c_fields, has_stated_sizes }
@@ -110,9 +110,8 @@ fn check_methods(c ^Checker, item usize, functions ^Function<>) bool {
     for at in c^.declarations.items.<item>.first_function..functions^.len() {
         if c^.declarations.functions.<at>.item != item { break }
         let written = c^.declarations.method(at).function
-        if not has_drop_form(c, at, written) or not check_function(c, at, written, functions) {
-            is_fine = false
-        }
+        let is_valid = has_drop_form(c, at, written) and is_first_operator(c, at)
+        if not is_valid or not check_function(c, at, written, functions) { is_fine = false }
     }
     is_fine
 }
@@ -235,7 +234,8 @@ fn check_main(c ^Checker) bool {
         let is_valid = if count == 0 {
             found.result == NOTHING or found.result == I32
         } else {
-            count == 1 and found.parameters.<0> == c^.types.vector(STR) and found.result == I32
+            count == 1 and found.parameters.<0> == c^.types.dynamic_array(STR) and
+                found.result == I32
         }
         if not is_valid {
             _ = c.fail(

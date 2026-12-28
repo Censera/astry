@@ -35,7 +35,7 @@ pub enum Type {
     pointer { read_only bool, target usize },
     untracked { read_only bool, target usize },
     array { element usize, length u64 },
-    vector(usize)
+    dynamic_array(usize)
 }
 
 pub struct Types {
@@ -73,8 +73,8 @@ apply Types {
         self.keep(key, Type::array { element, length })
     }
 
-    fn vector(self ^Types, element usize) usize {
-        self.keep("v" .. element.to_str(), Type::vector(element))
+    fn dynamic_array(self ^Types, element usize) usize {
+        self.keep("v" .. element.to_str(), Type::dynamic_array(element))
     }
 
     pri fn keep(self ^Types, key str, kind Type) usize {

@@ -226,6 +226,7 @@ apply Owners {
         match self^.program.exprs.<at>.kind {
             ExprKind::address_of(place) -> self.loans_at(self.place(place)),
             ExprKind::assign { _, _, place, _ } -> self.loans_of(place),
+            ExprKind::update { place, _ } -> self.loans_of(place),
             ExprKind::call { function, arguments } -> {
                 let all Loan<> = <>
                 for source in self^.program.functions.<function>.signature.sources {
@@ -469,7 +470,7 @@ apply Owners {
             ExprKind::dereference(base) -> self.base_of(base),
             ExprKind::viewed(base) -> self.base_of(base),
             ExprKind::array_index { base, _ } -> self.base_of(base),
-            ExprKind::vector_index { base, _ } -> self.base_of(base),
+            ExprKind::dynamic_array_index { base, _ } -> self.base_of(base),
             _ -> self.first_expr() + at
         }
     }
@@ -533,7 +534,7 @@ apply Owners {
 
     pri fn owns(self ^const Owners, ty usize) bool {
         match self^.program.types.kinds.<ty> {
-            Type::vector(_) -> true,
+            Type::dynamic_array(_) -> true,
             Type::structure(item) -> self^.program.owning.<item>,
             Type::enumeration(item) -> self^.program.owning.<item>,
             Type::array { element, _ } -> self.owns(element),
@@ -543,7 +544,7 @@ apply Owners {
 
     pri fn drops(self ^const Owners, ty usize) bool {
         match self^.program.types.kinds.<ty> {
-            Type::vector(element) -> self.drops(element),
+            Type::dynamic_array(element) -> self.drops(element),
             Type::structure(item) -> self^.program.dropping.<item>,
             Type::enumeration(item) -> self^.program.dropping.<item>,
             Type::array { element, _ } -> self.drops(element),
@@ -556,7 +557,7 @@ apply Owners {
         for known in seen^ { if known == ty { return } }
         seen^.push(ty)
         let item = match self^.program.types.kinds.<ty> {
-            Type::vector(element) -> {
+            Type::dynamic_array(element) -> {
                 self.find_drops(element, seen, found)
                 return
             },
@@ -954,7 +955,7 @@ apply Owners {
         }
         if self.is_place(at) { self.visit(at) } else { self.walk(at) }
         match self^.program.exprs.<at>.kind {
-            ExprKind::assign { _, _, _, _ } -> self.report(
+            ExprKind::assign { _, _, _, _ } | ExprKind::update { _, _ } -> self.report(
                 self^.program.exprs.<at>.position,
                 "this value already belongs to the name before `=`, write `.copy()`"
             ),
@@ -994,7 +995,7 @@ apply Owners {
             Reach::unnamed -> {
                 if not self.is_in_temporary(at) { return }
                 if self.is_item(at) and self.drops(self.ty_of(at)) {
-                    self.report(position, "this belongs to the vector or array it is in")
+                    self.report(position, "this belongs to the array it is in")
                 }
                 self^.program.uses.<at>.is_moved = true
                 return
@@ -1026,7 +1027,7 @@ apply Owners {
             Reach::unsure ->
                 "only a pointer that is a parameter can hand on what it points to",
             Reach::looped -> "the loop only lends `" .. name .. "`",
-            Reach::item -> "this belongs to the vector or array it is in",
+            Reach::item -> "this belongs to the array it is in",
             Reach::manual -> {
                 match self^.program.exprs.<at>.kind {
                     ExprKind::raw_index { _, _ } -> {
@@ -1046,7 +1047,7 @@ apply Owners {
     pri fn is_item(self ^const Owners, at usize) bool {
         match self^.program.exprs.<at>.kind {
             ExprKind::field { base, _ } -> self.is_item(base),
-            ExprKind::array_index { _, _ } | ExprKind::vector_index { _, _ } -> true,
+            ExprKind::array_index { _, _ } | ExprKind::dynamic_array_index { _, _ } -> true,
             _ -> false
         }
     }
@@ -1057,7 +1058,7 @@ apply Owners {
             ExprKind::field { base, _ } -> self.is_in_temporary(base),
             ExprKind::dereference(_) -> false,
             ExprKind::array_index { base, _ } -> self.is_in_temporary(base),
-            ExprKind::vector_index { base, _ } -> self.is_in_temporary(base),
+            ExprKind::dynamic_array_index { base, _ } -> self.is_in_temporary(base),
             _ -> true
         }
     }
@@ -1070,7 +1071,7 @@ apply Owners {
         match self^.program.exprs.<at>.kind {
             ExprKind::local(_) | ExprKind::global(_) | ExprKind::dereference(_) |
             ExprKind::viewed(_) | ExprKind::field { _, _ } | ExprKind::array_index { _, _ } |
-            ExprKind::vector_index { _, _ } | ExprKind::raw_index { _, _ } -> true,
+            ExprKind::dynamic_array_index { _, _ } | ExprKind::raw_index { _, _ } -> true,
             _ -> false
         }
     }
@@ -1100,7 +1101,7 @@ apply Owners {
                 Place { place.root, place.path .. "^", reach }
             },
             ExprKind::array_index { base, _ } -> self.inside(base),
-            ExprKind::vector_index { base, _ } -> self.inside(base),
+            ExprKind::dynamic_array_index { base, _ } -> self.inside(base),
             ExprKind::raw_index { _, _ } -> Place { 0, "", Reach::manual },
             _ -> Place { self.first_expr() + at, "", Reach::unnamed }
         }
@@ -1214,7 +1215,8 @@ apply Owners {
             return
         }
         self^.program.uses.<at>.is_temporary = match self^.program.exprs.<at>.kind {
-            ExprKind::constant(_) | ExprKind::assign { _, _, _, _ } -> false,
+            ExprKind::constant(_) | ExprKind::assign { _, _, _, _ } |
+            ExprKind::update { _, _ } -> false,
             _ -> self.owns(self.ty_of(at))
         }
         self.walk(at)
@@ -1234,7 +1236,7 @@ apply Owners {
             ExprKind::structure(fields) -> self.fields(fields),
             ExprKind::variant { _, fields } -> self.fields(fields),
             ExprKind::array(values) -> self.take_all(values),
-            ExprKind::vector(values) -> self.take_all(values),
+            ExprKind::dynamic_array(values) -> self.take_all(values),
             ExprKind::join(values) -> {
                 self.look_all(values)
                 for value in values { self.release(value) }
@@ -1255,7 +1257,7 @@ apply Owners {
                 }
             },
             ExprKind::builtin { function, arguments } -> match function {
-                Builtin::vector_push -> {
+                Builtin::dynamic_array_push -> {
                     self.visit(arguments.<0>)
                     self.hold_place(arguments.<0>)
                     self.take(arguments.<1>)
@@ -1273,7 +1275,7 @@ apply Owners {
                     self.release(arguments.<0>)
                     self.change(arguments.<0>)
                 },
-                Builtin::vector_pop | Builtin::string_pop | Builtin::string_clear -> {
+                Builtin::dynamic_array_pop | Builtin::string_pop | Builtin::string_clear -> {
                     self.visit(arguments.<0>)
                     self.change(arguments.<0>)
                 },
@@ -1283,7 +1285,7 @@ apply Owners {
                 }
             },
             ExprKind::array_fill(value) -> self.fill(value),
-            ExprKind::vector_with_capacity(value) -> self.look(value),
+            ExprKind::dynamic_array_with_capacity(value) -> self.look(value),
             ExprKind::address_of(value) -> self.visit(value),
             ExprKind::cast(value) -> self.look(value),
             ExprKind::allocation(count) -> self.look(count),
@@ -1297,13 +1299,13 @@ apply Owners {
             ExprKind::filling { base, start, end, value } ->
                 self.look_all(<base, start, end, value>),
             ExprKind::unary { _, _, operand } -> self.look(operand),
-            ExprKind::vector_fill { length, value } -> {
+            ExprKind::dynamic_array_fill { length, value } -> {
                 self.look(length)
                 self.fill(value)
             },
-            ExprKind::checked_length { vector, length } -> {
+            ExprKind::checked_length { dynamic_array, length } -> {
                 self.look(length)
-                self.take(vector)
+                self.take(dynamic_array)
             },
             ExprKind::block { statements, value } -> {
                 let depth = self^.declared.len()
@@ -1342,6 +1344,7 @@ apply Owners {
                 self.release(left)
                 self^.state = joined(skipped, self^.state)
             },
+            ExprKind::update { place, value } -> self.assign(place, value),
             ExprKind::assign { operator, _, place, value } -> match operator {
                 Compound::plain -> self.assign(place, value),
                 _ -> {
@@ -1429,7 +1432,7 @@ apply Owners {
         }
         match self^.program.exprs.<at>.kind {
             ExprKind::constant(_) -> true,
-            ExprKind::vector(values) -> values.len() == 0,
+            ExprKind::dynamic_array(values) -> values.len() == 0,
             ExprKind::array_fill(value) -> self.can_repeat(value),
             ExprKind::array(values) -> {
                 for value in values { if not self.can_repeat(value) { return false } }
@@ -1455,7 +1458,7 @@ apply Owners {
                 self.inner_base(base)
                 self.look(index)
             },
-            ExprKind::vector_index { base, index } -> {
+            ExprKind::dynamic_array_index { base, index } -> {
                 self.inner_base(base)
                 self.look(index)
             },

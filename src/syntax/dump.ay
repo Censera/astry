@@ -224,8 +224,8 @@ fn ty(tree ^const Tree, at usize) {
             print("(Array ")
             sized(tree, element, size, fill)
         },
-        TypeKind::vector { element, size, fill } -> {
-            print("(Vector ")
+        TypeKind::dynamic_array { element, size, fill } -> {
+            print("(DynamicArray ")
             sized(tree, element, size, fill)
         }
     }
@@ -341,7 +341,7 @@ fn expr(tree ^const Tree, at usize) {
             print("]")
         },
         ExprKind::array(values) -> { print("(Array ") exprs(tree, values) },
-        ExprKind::vector(values) -> { print("(Vector ") exprs(tree, values) },
+        ExprKind::dynamic_array(values) -> { print("(DynamicArray ") exprs(tree, values) },
         ExprKind::block(value) -> { print("(Block ") block(tree, value) },
         ExprKind::mode { mode, block } -> {
             match mode {
@@ -400,8 +400,8 @@ fn expr(tree ^const Tree, at usize) {
             expr(tree, base)
             expr(tree, index)
         },
-        ExprKind::vector_index { base, index } -> {
-            print("(VectorIndex ")
+        ExprKind::dynamic_array_index { base, index } -> {
+            print("(DynamicArrayIndex ")
             expr(tree, base)
             expr(tree, index)
         },

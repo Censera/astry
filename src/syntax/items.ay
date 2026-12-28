@@ -317,7 +317,7 @@ fn methods(p ^Parser) ItemKind {
     while not p.eat("}") and not p^.failed {
         if p.is("!") { p.fail("functions inside `apply` cannot have attributes") }
         let visibility = visibility(p)
-        if not p.is("fn") { p.fail_expected("`fn` or `}`") }
+        if not p.is("fn") and p.word() != "operator" { p.fail_expected("`fn` or `}`") }
         functions.push(Method { visibility = visibility, function = function(p, true) })
     }
     ItemKind::methods { target, functions }
@@ -354,13 +354,17 @@ fn conditions(p ^Parser) Condition<> {
 }
 
 fn signature(p ^Parser, in_apply bool) Signature {
-    p.expect("fn")
-    let name = p.name("a function name")
+    let is_operator = in_apply and p.eat_word("operator")
+    if not is_operator { p.expect("fn") }
+    let name = if is_operator { operator_name(p) } else { p.name("a function name") }
     p.expect("(")
     let has_receiver = false
     let parameters Parameter<> = <>
     while not p.is(")") {
         let name = if p.is("self") {
+            if is_operator {
+                p.fail("an operator has no `self`, write a name and a type for each value")
+            }
             if not in_apply or parameters.len() > 0 {
                 p.fail("`self` can only be the first parameter of a function in `apply`")
             }
@@ -386,7 +390,16 @@ fn signature(p ^Parser, in_apply bool) Signature {
             if not p.eat(",") { break }
         }
     }
-    Signature { name, parameters, result, sources, has_receiver }
+    Signature { name, parameters, result, sources, has_receiver, is_operator }
+}
+
+fn operator_name(p ^Parser) Name {
+    let position = p.position()
+    for symbol in ["+", "-", "*", "/", "%"] {
+        if p.eat(symbol) { return Name { ast::operator_name(symbol), position } }
+    }
+    p.fail("only `+`, `-`, `*`, `/`, and `%` can be written for a type")
+    Name { "", position }
 }
 
 fn fields(p ^Parser) Field<> {

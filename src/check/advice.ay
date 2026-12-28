@@ -70,6 +70,7 @@ apply Reads {
                 self.risk(place, 1)
             },
             ExprKind::assign { _, _, place, _ } -> self.change(place),
+            ExprKind::update { place, _ } -> self.change(place),
             ExprKind::taking(place) -> self.change(place),
             ExprKind::resizing { place, _ } -> self.change(place),
             ExprKind::call { function, arguments } -> {
@@ -77,7 +78,7 @@ apply Reads {
                 for i in 0..arguments.len() { self.give(arguments.<i>, wanted.<i>) }
             },
             ExprKind::builtin { function, arguments } -> match function {
-                Builtin::vector_push | Builtin::vector_pop | Builtin::string_push |
+                Builtin::dynamic_array_push | Builtin::dynamic_array_pop | Builtin::string_push |
                 Builtin::string_pop | Builtin::string_clear -> self.change(arguments.<0>),
                 _ -> { }
             },
@@ -128,7 +129,7 @@ apply Reads {
         match self^.program.exprs.<place>.kind {
             ExprKind::field { base, _ } -> self.pointer_of(base),
             ExprKind::array_index { base, _ } -> self.pointer_of(base),
-            ExprKind::vector_index { base, _ } -> self.pointer_of(base),
+            ExprKind::dynamic_array_index { base, _ } -> self.pointer_of(base),
             ExprKind::viewed(base) -> self.pointer_of(base),
             ExprKind::dereference(pointer) -> match self^.program.exprs.<pointer>.kind {
                 ExprKind::local(local) -> Maybe::some(local),

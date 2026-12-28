@@ -29,7 +29,7 @@ $ astry run main.ay
 
 `^T` and `^const T` always point to a value, there is no null for them. A `^T` can be passed where a `^const T` is expected, but not the other way around.
 
-The compiler knows where each pointer comes from. A pointer cannot be used after its value ended, and it cannot be stored in a struct, an enum, an array, or a vector.
+The compiler knows where each pointer comes from. A pointer cannot be used after its value ended, and it cannot be stored in a struct, an enum, or an array.
 
 ```astry
 let x = 1
@@ -55,7 +55,7 @@ println("{}", first^)
 `push` can move the items to other memory, and `first` would point to the old place. A pointer counts from its creation to its last use. Without the last line, the example is correct.
 
 - `^const T` reads, `^T` writes.
-- Different fields of a struct count as different values. All items of a vector or array count as one value.
+- Different fields of a struct count as different values. All items of a fixed or dynamic array count as one value.
 - The rule also holds in a call: two arguments cannot point to the same value when one of them can change it.
 
 ```astry

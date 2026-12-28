@@ -14,7 +14,7 @@ const SLOT u64 = 32
 const LARGE_FRAME u64 = 4096
 
 pub const TEXT_TYPE = "{ ptr, i64 }"
-pub const VECTOR_TYPE = "{ ptr, i64, i64 }"
+pub const DYNAMIC_ARRAY_TYPE = "{ ptr, i64, i64 }"
 pub const LOCATION = "ptr %file, i64 %file_length, i32 %line, i32 %column"
 
 pub struct Profile {
@@ -101,7 +101,9 @@ apply Writer {
             w.layouts.push(Layout { is_known = false, size = 0, align = 1 })
         }
         for at in 0..w.declarations.functions.len() {
-            let name = w.declarations.signature(at).name.text
+            let signature = w.declarations.signature(at)
+            let name = signature.name.text
+            if signature.is_operator { name = name .. at.to_str() }
             let item = w.declarations.functions.<at>.item
             w.function_names.push(match w.declarations.kind(item) {
                 ItemKind::external(_) -> "@" .. w.declarations.c_name(item),
@@ -309,7 +311,7 @@ apply Writer {
     fn element_of(self ^const Writer, ty usize) usize {
         match self^.program.types.kinds.<ty> {
             Type::array { element, _ } -> element,
-            Type::vector(element) -> element,
+            Type::dynamic_array(element) -> element,
             _ -> NOTHING
         }
     }
@@ -324,7 +326,7 @@ apply Writer {
                 Type::enumeration(item) -> self.type_name(item),
                 Type::array { element, length } ->
                     "[" .. length.to_str() .. " x " .. self.type_text(element) .. "]",
-                Type::vector(_) -> VECTOR_TYPE,
+                Type::dynamic_array(_) -> DYNAMIC_ARRAY_TYPE,
                 _ -> "void"
             }
             self^.type_texts.<ty> = text
@@ -400,7 +402,7 @@ apply Writer {
                 known_layout(size, size)
             },
             Type::pointer { _, _ } | Type::untracked { _, _ } -> known_layout(8, 8),
-            Type::vector(_) -> known_layout(24, 8),
+            Type::dynamic_array(_) -> known_layout(24, 8),
             Type::array { element, length } -> {
                 let inner = self.layout(element)
                 known_layout(inner.size * length, inner.align)
@@ -441,7 +443,7 @@ apply Writer {
 
     fn owns(self ^const Writer, ty usize) bool {
         match self^.program.types.kinds.<ty> {
-            Type::vector(_) -> true,
+            Type::dynamic_array(_) -> true,
             Type::array { element, _ } -> self.owns(element),
             Type::structure(item) -> self^.program.owning.<item>,
             Type::enumeration(item) -> self^.program.owning.<item>,
@@ -451,7 +453,7 @@ apply Writer {
 
     fn drops(self ^const Writer, ty usize) bool {
         match self^.program.types.kinds.<ty> {
-            Type::vector(element) -> self.drops(element),
+            Type::dynamic_array(element) -> self.drops(element),
             Type::array { element, _ } -> self.drops(element),
             Type::structure(item) -> self^.program.dropping.<item>,
             Type::enumeration(item) -> self^.program.dropping.<item>,
@@ -608,7 +610,7 @@ pub fn builtin_text(ty usize) str {
     } else if ty == STR {
         TEXT_TYPE
     } else if ty == STRING {
-        VECTOR_TYPE
+        DYNAMIC_ARRAY_TYPE
     } else {
         "i64"
     }

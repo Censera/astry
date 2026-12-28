@@ -1,0 +1,113 @@
+struct Vec2 { x f32, y f32 }
+
+apply Vec2 {
+    operator +(a Vec2, b Vec2) Vec2 { Vec2 { a.x + b.x, a.y + b.y } }
+    operator -(a Vec2, b Vec2) Vec2 { Vec2 { a.x - b.x, a.y - b.y } }
+    operator -(a Vec2) Vec2 { Vec2 { -a.x, -a.y } }
+    operator *(a Vec2, n f32) Vec2 { Vec2 { a.x * n, a.y * n } }
+    operator *(n f32, a Vec2) Vec2 { a * n }
+    operator /(a Vec2, n i32) Vec2 { a * (1.0 / n as f32) }
+    operator /(a Vec2, n f32) Vec2 { a * (1.0 / n) }
+    operator %(a Vec2, b Vec2) f32 { a.x * b.x + a.y * b.y }
+    fn is(self Vec2, x f32, y f32) bool { self.x == x and self.y == y }
+}
+
+struct Body { place Vec2, trail Vec2<> }
+
+enum Turn { left, right }
+
+apply Turn {
+    operator +(a Turn, b Turn) Turn {
+        match a { Turn::left -> b, Turn::right -> if b.is_left() { a } else { Turn::left } }
+    }
+    fn is_left(self Turn) bool { match self { Turn::left -> true, Turn::right -> false } }
+}
+
+struct Name { text str, count i32 }
+
+apply Name {
+    operator +(a Name, b Name) Name { Name { a.text .. b.text, a.count + b.count } }
+    operator *(a Name, n i32) Name {
+        let text = ""
+        for _ in 0..n { text = text .. a.text }
+        Name { text, a.count * n }
+    }
+    operator /(a Name, n i64) i64 { a.count as i64 / n }
+}
+
+fn expect(ok bool) require { ok } { }
+
+fn next(count ^usize) usize {
+    count^ += 1
+    count^ - 1
+}
+
+fn change(v ^Vec2) f32 {
+    v^.x = 100.0
+    2.0
+}
+
+fn add_to(v ^Vec2, by Vec2) { v^ += by }
+
+![test]
+fn operators_follow_the_usual_order() {
+    let a = Vec2 { 1.0, 2.0 }
+    let b = Vec2 { 3.0, 4.0 }
+    let sum = a + b * 2.0 - 0.5 * a
+    expect(sum.is(6.5, 9.0))
+    let turned = -a - -b
+    expect(turned.is(2.0, 2.0))
+    expect(a % b == 11.0)
+    let long = 2.0 * 3.0 * a
+    expect(long.is(6.0, 12.0))
+}
+
+![test]
+fn literals_take_the_type_that_fits() {
+    let a = Vec2 { 2.0, 4.0 }
+    let half = a / 2
+    let same = a / 0.5
+    let chosen = a * if a.x > 1.0 { 3.0 } else { 1.0 }
+    expect(half.is(1.0, 2.0) and same.is(4.0, 8.0) and chosen.is(6.0, 12.0))
+}
+
+![test]
+fn assignment_finds_its_place_once() {
+    let a = Vec2 { 1.0, 2.0 }
+    let body = Body { a, <a, a> }
+    body.place += body.trail.<1>
+    expect(body.place.is(2.0, 4.0))
+    let at usize = 0
+    body.trail.<next(&at)> -= body.place
+    expect(at == 1 and body.trail.<0>.is(-1.0, -2.0) and body.trail.<1>.is(1.0, 2.0))
+    let fixed = [a, a]
+    fixed[1] *= 0.5
+    expect(fixed[0].is(1.0, 2.0) and fixed[1].is(0.5, 1.0))
+    add_to(&body.place, a)
+    expect(body.place.is(3.0, 6.0))
+}
+
+![test]
+fn assignment_reads_the_old_value() {
+    let a = Vec2 { 1.0, 1.0 }
+    a *= change(&a)
+    expect(a.is(2.0, 2.0))
+    let result = (a *= 2.0)
+    result.x = 0.0
+    expect(a.is(4.0, 4.0))
+}
+
+![test]
+fn enums_and_types_with_memory_have_operators() {
+    let turn = Turn::left + Turn::right
+    turn += Turn::right
+    expect(turn.is_left())
+    let name = Name { "x", 1 } + Name { "y", 2 }
+    name += Name { "z", 3 }
+    name *= 2
+    expect(name.text == "xyzxyz" and name / 5 == 2)
+    let names = <Name { "p", 1 }, Name { "q", 1 }>
+    names.<0> += name
+    names.<1> += names.<0>
+    expect(names.<1>.text == "qpxyzxyz" and names.<0>.count == 13)
+}
