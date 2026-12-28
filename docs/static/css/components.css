@@ -4,9 +4,9 @@
 .skip { position: absolute; left: -100em; z-index: 3; padding: 0.5em 1em; background: var(--raised); }
 .skip:focus { left: 1em; top: 0.6em; }
 
-.brand { display: flex; align-items: center; gap: 0.6em; color: var(--heading); font-weight: 600; text-decoration: none; }
+.brand { display: flex; align-items: center; gap: 0.7em; color: var(--heading); font-weight: 600; text-decoration: none; }
 .brand:hover { color: var(--heading); }
-.brand img { width: 2em; }
+.brand img { width: 1.8em; height: 1.8em; }
 .header .brand { display: none; }
 .navigation .brand { height: var(--header-height); margin-bottom: 1em; font-size: calc(1em / 0.875); }
 .version { justify-self: start; color: var(--muted); font-size: 0.8em; text-decoration: none; }

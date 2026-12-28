@@ -68,6 +68,6 @@ The first two checks use random programs. They print a seed, and the same seed c
 
 The first Astry compiler, Astry 0, is written in Rust. `tests/origin.sh` starts from it and builds each later version of the compiler with the version before it. The final compiler is identical to the one that starts from the last release.
 
-This shows that the released compilers did not add anything that is missing from the source. Two steps need a small patch, because those versions were first built from source that is not in the history. The patches are in `tests/origin/`. All steps use the same `clang`, so the check does not cover mistakes in `clang`.
+This shows that the released compilers did not add anything that is missing from the source. Two steps apply a small patch from `tests/origin/`. All steps use the same `clang`, so the check does not cover mistakes in `clang`.
 
-This check runs by hand, because the repository of Astry 0 is not public.
+The check needs the Astry 0 compiler, which is not part of this repository. GitHub Actions does not run it.

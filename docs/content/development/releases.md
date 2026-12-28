@@ -1,19 +1,25 @@
 +++
 title = "Releases"
 description = "How a release is made and checked."
-weight = 4
+weight = 5
 +++
 
-A release is a Git tag, such as `v0.1.1`, with one file: `astry-linux-x86_64`.
+A release is a Git tag, such as `v0.1.2`, with one file: `astry-linux-x86_64`. The version is `VERSION` in `src/command/help.ay`.
 
-1. The version in the source changes, and the change is pushed.
-2. A tag is pushed for that version.
-3. GitHub Actions builds the compiler with the last release, and runs all checks.
-4. The release file is built on Ubuntu 22.04, so that it also works on older systems.
-5. When every check passes, GitHub Actions creates a draft with the file and its SHA-256 checksum.
-6. A person adds the release note and publishes the draft.
+A new tag that begins with `v` starts `.github/workflows/build.yml`:
 
-The documentation is published together with a release, so it describes the last released version.
+| Job | Work |
+| --- | --- |
+| `build` | Builds the compiler with the last release, compares the [bootstrap](@/compiler/bootstrap.md) results, and runs the tests |
+| `verify` | Runs the independent checks and the examples of the documentation |
+| `release-file` | Builds the file on Ubuntu 22.04, so that it also works on older systems, and tests it |
+| `draft-release` | Checks that the version of the file is the version of the tag, and creates a draft with the file and its SHA-256 checksum |
+
+The first three jobs also run for each push to the main branch and for each pull request. The draft becomes public when its release note is complete.
+
+## Documentation
+
+`.github/workflows/docs.yml` publishes these pages together with a release. It tests their examples with the released compiler first, so the pages describe the last released version.
 
 ## Versions
 

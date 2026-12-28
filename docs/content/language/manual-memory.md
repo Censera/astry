@@ -46,7 +46,7 @@ $ astry run main.ay
 | Form | Description |
 | --- | --- |
 | `p == None` | Whether `p` points to nothing |
-| `&p.<n>` | A pointer `n` items further |
+| `&p.<n>` | A pointer `n` items further, or `-n` items back when `n` is negative |
 | `q.distance(p)` | The number of items from `p` to `q` |
 | `p as raw ^u8` | The same memory as another type |
 | `(&x) as raw ^i32` | A raw pointer to a variable |

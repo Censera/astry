@@ -1,7 +1,7 @@
 +++
 title = "Tests"
 description = "What the tests cover and how to run them."
-weight = 2
+weight = 3
 +++
 
 ```sh
@@ -20,6 +20,28 @@ More checks run on their own:
 | `python3 -I tests/docs.py <compiler>` | The examples on these pages work as shown |
 
 GitHub Actions runs all of them for each push. [Bootstrap](@/compiler/bootstrap.md#independent-checks) explains what these checks show and what they do not.
+
+## Saved answers
+
+Most tests of the language are programs with the answer that the compiler must give:
+
+| File | Content |
+| --- | --- |
+| `tests/programs.txt` | Programs and their errors in a short form |
+| `tests/display.txt` | Programs and their errors as `astry` shows them |
+| `tests/damaged.txt` | Only answers. The test changes `tests/sample.ay` and `tests/shading.ay` in 4000 ways, always the same, and compares the errors |
+
+```text
+===
+--- main.ay
+mod main
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+```
+
+`===` starts a test, `---` starts a file or the answer. When an answer differs, the test fails and writes all new answers to `target/`, so that the files can be compared.
+
+Tests that run a program are functions with `![test]` in the other `.ay` files of `tests/`. `tests/test_command.py` tests the commands.
 
 ## Examples in the documentation
 

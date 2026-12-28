@@ -1,7 +1,7 @@
 +++
 title = "Benchmarks"
 description = "Comparing the speed with C and Rust."
-weight = 3
+weight = 4
 +++
 
 `bench/` holds seven programs, each written the same way in Astry, C, and Rust. This command builds and compares them:

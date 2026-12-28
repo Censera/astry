@@ -2,7 +2,9 @@
 title = "Astry"
 +++
 
-Astry is a compiled systems language. It frees memory automatically without a garbage collector, and gives access to raw memory where a program asks for it. Its compiler is written in Astry and uses LLVM.
+Astry is a compiled systems language. Each value has one owner, and its memory is freed when the owner ends, without a garbage collector. The compiler checks [ownership](@/language/ownership.md) and [pointers](@/language/pointers.md), so it reports the use of a value that was moved or freed before the program runs.
+
+Programs can also [manage memory](@/language/manual-memory.md) themselves inside `unsafe`, where debug builds look for mistakes. The compiler is written in Astry and uses LLVM.
 
 ```astry
 enum Shape {

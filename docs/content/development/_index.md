@@ -1,6 +1,6 @@
 +++
 title = "Development"
-description = "Building, testing, and releasing the compiler."
+description = "How the compiler works, and how it is built, tested, and released."
 sort_by = "weight"
 weight = 3
 +++
@@ -9,11 +9,14 @@ The compiler, its tests, and this documentation are in one [repository](https://
 
 | Folder | Content |
 | --- | --- |
+| `src/main.ay` | The entry point, which only starts the command |
 | `src/syntax` | Reads source files and builds the syntax tree |
 | `src/check` | Checks types, ownership, and pointers |
 | `src/output` | Writes the LLVM code |
-| `src/command` `src/project` | Commands, messages, and `astry.toml` |
+| `src/command` `src/project` | Commands and `astry.toml` |
+| `src/common` | Error messages, and helpers for text and numbers |
 | `runtime` | The C code that is part of every program |
 | `tests` `bench` | Tests and benchmarks |
 | `editors/zed` | The extension for the Zed editor |
 | `docs` | These pages |
+| `.github/workflows` | The checks on GitHub, the release, and publishing these pages |
