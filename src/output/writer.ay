@@ -286,8 +286,8 @@ apply Writer {
     }
 
     fn stack_fits(self ^Writer, function str) str {
-        self.declare("@llvm.stacksave.p0", "ptr @llvm.stacksave.p0()")
-        let saved = self.result("call ptr @llvm.stacksave.p0()")
+        self.declare("@llvm.stacksave", "ptr @llvm.stacksave()")
+        let saved = self.result("call ptr @llvm.stacksave()")
         let top = self.result("ptrtoint ptr " .. saved .. " to i64")
         let frame = self.result("load i64, ptr " .. related_name(function, "frame"))
         let limit = self.result("load i64, ptr @astry_rt_stack_limit")

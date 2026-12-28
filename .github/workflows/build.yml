@@ -1,0 +1,91 @@
+name: Build
+
+on:
+  push:
+    branches: [entry]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get the last released compiler
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --pattern astry-linux-x86_64 --output released
+          chmod +x released
+          ./released --version
+      - name: Build the compiler with itself
+        run: |
+          ./released build src/main.ay --release -o first
+          ./first build src/main.ay --release -o second
+          ./second build src/main.ay --release --emit-llvm -o third
+          cmp second third
+      - name: Test
+        run: tests/all.sh second
+      - uses: actions/upload-artifact@v7
+        with:
+          name: llvm
+          path: third.ll
+
+  release-file:
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: llvm
+      - name: Use a clang that reads the LLVM code
+        run: |
+          mkdir "$RUNNER_TEMP/bin"
+          ln -s "$(command -v clang-15)" "$RUNNER_TEMP/bin/clang"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Build for older systems
+        run: |
+          clang -O2 -w -Wno-override-module -pthread third.ll runtime/astry.c -o first -lm
+          ./first build src/main.ay --release -o second
+          ./second build src/main.ay --release -o astry-linux-x86_64
+          cmp second astry-linux-x86_64
+      - name: Test
+        run: tests/all.sh astry-linux-x86_64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: astry-linux-x86_64
+          path: astry-linux-x86_64
+
+  draft-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: release-file
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: astry-linux-x86_64
+      - name: Upload to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          chmod +x astry-linux-x86_64
+          test "$(./astry-linux-x86_64 --version)" = "astry ${TAG#v}"
+          {
+            echo 'SHA-256 of `astry-linux-x86_64`:'
+            echo
+            echo '```text'
+            sha256sum astry-linux-x86_64 | cut -d ' ' -f 1
+            echo '```'
+          } > note.md
+          gh release create "$TAG" astry-linux-x86_64 --draft --verify-tag --title "Astry $TAG" --notes-file note.md
