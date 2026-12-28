@@ -21,6 +21,12 @@ pub fn milliseconds() i64 {
     now[0] * 1000 + now[1] / 1000000
 }
 
+pub fn is_one_in_a_million() bool {
+    let now i64[2, 0]
+    _ = clock_gettime(STEADY_CLOCK, &now[0])
+    now[1] % 1000000 == 0
+}
+
 pub fn seconds_since(start i64) str { seconds(milliseconds() - start) }
 
 fn seconds(time i64) str {
