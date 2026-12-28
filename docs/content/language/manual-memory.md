@@ -16,7 +16,7 @@ fn main() {
         let p = alloc i32<4>
         p.<0..4> = 0
         p.<2> = 7
-        print("{} {}\n", p.<0>, p.<2>)
+        println("{} {}", p.<0>, p.<2>)
         free p
     }
 }
@@ -69,13 +69,13 @@ apply Pool {
 
     fn drop(self ^Pool) {
         unsafe { free self^.memory }
-        print("freed\n")
+        println("freed")
     }
 }
 
 fn main() {
     let pool = Pool::new(100)
-    print("{} items\n", pool.size)
+    println("{} items", pool.size)
 }
 ```
 
@@ -111,7 +111,7 @@ fn main() {
         let p = alloc i32<2>
         p.<0..2> = 1
         free p
-        print("{}\n", p.<0>)
+        println("{}", p.<0>)
     }
 }
 ```

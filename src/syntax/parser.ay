@@ -1,4 +1,4 @@
-use common/diagnostics { Position, Problem }
+use common/diagnostics { Around, Fix, Position, Problem }
 use common/map { Maybe }
 use syntax/ast
 use syntax/index { VisibleTypes, holds, spelling }
@@ -130,10 +130,14 @@ apply Parser {
     }
 
     fn fail_at(self ^Parser, position Position, message own str) {
+        self.fail_with(Problem::new(position, message))
+    }
+
+    fn fail_with(self ^Parser, problem own Problem) {
         if self^.failed { return }
         self^.failed = true
         self^.failed_at = self^.at
-        self^.problem = Problem::new(position, message)
+        self^.problem = problem
         self^.at = self^.tokens.len() - 1
     }
 
@@ -297,7 +301,10 @@ apply Parser {
         let kind = if word == "free" {
             ExprKind::release(place)
         } else {
-            self.reject_unclear_line()
+            if self.is("<") and not self^.context.enclosed and self.starts_line() {
+                let problem = Problem::new(self.position(), "this belongs to the `resize` above")
+                self.fail_with(problem.with_fix("write it on one line", self.one_line("<", Around::none)))
+            }
             self.expect("<")
             let count = self.expression_in(ANGLE)
             self.expect(">")
@@ -377,7 +384,7 @@ apply Parser {
                 Operator::found { operator, strength } -> {
                     if strength < loosest { return left }
                     self.grow()
-                    self.reject_unclear_line()
+                    self.reject_unclear_operator(left, strength)
                     if strength == COMPARISON and compared {
                         self.fail("comparisons do not chain, join them with `and`")
                     }
@@ -424,11 +431,58 @@ apply Parser {
         if self^.context.enclosed or not self.starts_line() { return }
         let symbol = spelling(self.kind())
         match symbol {
-            "-" | "(" | "[" | "<" -> self.fail(
-                "unclear if this continues the line above: if it does, move `" .. symbol ..
-                "` to the end of that line, if not, end that line with `;`"
-            ),
+            "(" -> self.fail_unclear("to call it, write it on one line", "(", Around::none),
+            "[" -> self.fail_unclear("to take an item, write it on one line", "[", Around::none),
             _ -> { }
+        }
+    }
+
+    pri fn reject_unclear_operator(self ^Parser, left usize, strength i32) {
+        if self^.context.enclosed or not self.starts_line() { return }
+        let symbol = spelling(self.kind())
+        if symbol != "-" and symbol != "<" { return }
+        let around = self.parentheses(left, strength)
+        let action = if symbol == "-" { "subtract" } else { "compare" }
+        let place = match around {
+            Around::none -> "on one line",
+            Around::parentheses { _, _ } -> "in parentheses"
+        }
+        self.fail_unclear("to " .. action .. ", write it " .. place, " " .. symbol .. " ", around)
+    }
+
+    pri fn parentheses(self ^Parser, left usize, strength i32) Around {
+        let start = self^.at
+        let open = self.position_of(left)
+        let first = start - 1
+        while first > 0 and self^.tokens.<first - 1>.position.line == open.line { first -= 1 }
+        let above = self^.tokens.<start - 1>.end.line
+        let line = self.position().line
+        self.advance()
+        _ = self.operators(strength + 1)
+        let close = self^.tokens.<self^.at - 1>.end
+        let is_whole = not self^.failed and close.line == line and open.line == above and
+            self^.tokens.<first>.position.column != open.column
+        self^.failed = false
+        self^.at = start
+        if is_whole { Around::parentheses { open = open.column, close = close.column } } else {
+            Around::none
+        }
+    }
+
+    pri fn fail_unclear(self ^Parser, meaning own str, joined own str, around Around) {
+        let new_statement = Fix::insert {
+            at = self^.tokens.<self^.at - 1>.end, text = ";"
+        }
+        let problem = Problem::new(
+            self.position(), "this can continue the line above or begin a new statement"
+        ).with_fix("to begin a new statement, end the line above with `;`", new_statement)
+        self.fail_with(problem.with_fix(meaning, self.one_line(joined, around)))
+    }
+
+    pri fn one_line(self ^const Parser, joined own str, around Around) Fix {
+        Fix::join {
+            at = self^.tokens.<self^.at - 1>.end, text = joined,
+            from = self^.tokens.<self^.at>.end, around = around
         }
     }
 

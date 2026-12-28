@@ -1,3 +1,6 @@
 .text pre { padding: 1em 1.2em; overflow-x: auto; border-radius: 4px; background: var(--surface); line-height: 1.6; tab-size: 4; }
 .text pre code { font-size: 0.875em; font-weight: 450; }
 .giallo-l { display: inline-block; min-height: 1lh; }
+.added, .removed { color: var(--background); }
+.added { background: #a8d77f; }
+.removed { background: #f07f72; }

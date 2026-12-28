@@ -2,9 +2,10 @@ use build { bytes_of }
 use check/analyze { Analysis, analyze }
 use common/diagnostics { FileProblem, Position, Problem }
 use common/display { drawn }
-use common/text { character_end, joined, part, starts_with }
+use common/text { character_end, ends_with, joined, part, starts_with }
 use output/generate { generate }
 use output/writer { Profile }
+use syntax/lexer { Kind, lex }
 use syntax/load { Files, Source, SourceFile, load_from, read_source }
 
 const MATH = "pub ext fn sqrt(x f64) f64"
@@ -70,7 +71,7 @@ fn line_of(found FileProblem) str {
     let lines = <"E [" .. found.file .. "]" .. place(problem.position) .. " " .. problem.message>
     if problem.label != "" { lines.push("  " .. place(problem.position) .. " " .. problem.label) }
     for note in problem.notes { lines.push("  " .. place(note.position) .. " " .. note.label) }
-    if problem.help != "" { lines.push("  help: " .. problem.help) }
+    for help in problem.helps { lines.push("  help: " .. help.text) }
     joined(lines, "\n")
 }
 
@@ -329,4 +330,53 @@ fn color_only_where_it_is_wanted() {
     let start = red .. "error" .. end .. escape .. "[1m: no" .. end
     expect(starts_with(drawn(found, "x", true), start))
     expect(starts_with(drawn(found, "x", false), "error: no\n  a.ay:1:1\n  1 | x\n    | ^\n"))
+}
+
+![test]
+fn block_comments_are_spaces() {
+    let plain = "fn main() { let a = 2 * 3 print(\"/* {a} */\") }"
+    let same = <
+        "/**/fn main() { let a = 2 * 3 print(\"/* {a} */\") }",
+        "fn/* a */main() { let a = 2 /* b\n * é // c\n */ * 3 print(\"/* {a} */\") }/* d */",
+        "fn main() { let a = 2 *// */ e\n3 print(\"/* {a} */\") } // /* f",
+        "fn main() { let a = 2 */* /* g */ /*/ h */ */ 3 print(\"/* {a} */\") }",
+        "/***/fn main() { let a /* \" */ = 2 * 3 print(\"/* {a} */\") }/* ** /*/ */ **/"
+    >
+    for source in same { expect(words_of(source) == words_of(plain)) }
+    stops_with("fn main() { }\n/* a /* b */ c\n\n", 1, "this comment has no `*/`")
+    stops_with("fn main() { }\n/* a /* b\n\n", 6, "this comment has no `*/`")
+    stops_with("fn main() { }\n/*/\n\n", 1, "this comment has no `*/`")
+    stops_with("fn main() { } */\n", 15, "this `*/` closes no comment")
+}
+
+fn words_of(source str) str {
+    let output = lex(source)
+    expect(output.problems.len() == 0)
+    let words = String::new()
+    for token in output.tokens {
+        words.push("{} ", match token.kind {
+            Kind::identifier(text) -> text.copy(),
+            Kind::keyword(text) -> text.copy(),
+            Kind::symbol(text) -> text.copy(),
+            Kind::text(text) -> text.copy(),
+            Kind::integer(number) -> number.to_str(),
+            _ -> "?"
+        })
+    }
+    words.to_str()
+}
+
+![test]
+fn only_changed_characters_have_color() {
+    let escape = str::from(<27>)
+    let end = escape .. "[0m"
+    let changed = escape .. "[7;32m"
+    let source = "fn main() {\nn = 5\n-1\n}"
+    let files = <SourceFile { "main.ay", source.copy() }>
+    let problem = load_from(Files::memory(files), "main.ay").problems.<0>.copy()
+    let shown = drawn(problem, source, true)
+    let added = escape .. "[1;32m  2 +" .. end .. " n = " .. changed .. "(" .. end .. "5" ..
+        changed .. " - 1)" .. end .. "\n"
+    let removed = escape .. "[1;31m  3 -" .. end .. " " .. escape .. "[7;31m-1" .. end .. "\n"
+    expect(ends_with(shown, removed .. added))
 }

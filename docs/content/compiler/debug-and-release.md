@@ -26,7 +26,7 @@ A program that stops shows the reason and the place:
 fn main() {
     let numbers = <1, 2, 3>
     let i usize = numbers.len()
-    print("{}\n", numbers.<i>)
+    println("{}", numbers.<i>)
 }
 ```
 

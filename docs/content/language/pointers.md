@@ -18,7 +18,7 @@ fn main() {
     let x = 5
     let p = &x
     p^ = p^ + 1
-    print("{x}\n")
+    println("{x}")
 }
 ```
 
@@ -38,7 +38,7 @@ let p = &x
     let y = 2
     p = &y
 }
-print("{}\n", p^)      // error: `y` has ended with its block, so nothing can point to it
+println("{}", p^)      // error: `y` has ended with its block, so nothing can point to it
 ```
 
 ## Many readers or one writer
@@ -49,7 +49,7 @@ A value has any number of readers or exactly one writer, never both at the same 
 let numbers = <1, 2, 3>
 let first = &numbers.<0>
 numbers.push(4)             // error: `numbers` cannot change here, `first` still uses it
-print("{}\n", first^)
+println("{}", first^)
 ```
 
 `push` can move the items to other memory, and `first` would point to the old place. A pointer counts from its creation to its last use. Without the last line, the example is correct.
@@ -84,7 +84,7 @@ fn main() {
     let x = "dragon"
     let y = "stone"
     let p = longer(&x, &y)
-    print("{}\n", p^)
+    println("{}", p^)
 }
 ```
 

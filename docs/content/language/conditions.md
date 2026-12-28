@@ -34,7 +34,7 @@ fn half(n i32) i32 require { n % 2 == 0 } {
 
 fn main() {
     let n = 3
-    print("{}\n", half(n))
+    println("{}", half(n))
 }
 ```
 

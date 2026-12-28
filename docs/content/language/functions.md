@@ -14,7 +14,7 @@ fn add(a i32, b i32) i32 {
 }
 
 fn greet(name str) {
-    print("Hello, {name}\n")
+    println("Hello, {name}")
 }
 ```
 
@@ -46,7 +46,7 @@ fn double(n ^i32) {
 fn main() {
     let count = 4
     double(&count)
-    print("{count}\n")
+    println("{count}")
 }
 ```
 
@@ -62,6 +62,7 @@ Numbers are copied into a parameter. Text and vectors are lent to the function, 
 | Function | Description |
 | --- | --- |
 | `print(text)` | Writes to standard output |
+| `println(text)` | Writes to standard output and ends the line. Without a text, it writes an empty line |
 | `eprint(text)` | Writes to standard error |
 | `read_file(path)` | Reads a file. The result is `ReadResult::ok(bytes)` or `ReadResult::failed` |
 | `write_file(path, bytes)` | Writes a file. The result is `true` when it worked |
@@ -70,8 +71,8 @@ Numbers are copied into a parameter. Text and vectors are lent to the function, 
 ```astry
 fn main() {
     match read_file("missing.txt") {
-        ReadResult::ok(bytes) -> print("{} bytes\n", bytes.len()),
-        ReadResult::failed -> print("cannot read the file\n")
+        ReadResult::ok(bytes) -> println("{} bytes", bytes.len()),
+        ReadResult::failed -> println("cannot read the file")
     }
 }
 ```

@@ -13,12 +13,28 @@ pub struct Note {
     label str
 }
 
+pub enum Around {
+    none,
+    parentheses { open i32, close i32 }
+}
+
+pub enum Fix {
+    none,
+    insert { at Position, text str },
+    join { at Position, text str, from Position, around Around }
+}
+
+pub struct Help {
+    text str,
+    fix Fix
+}
+
 pub struct Problem {
     position Position,
     message str,
     label str,
     notes Note<>,
-    help str
+    helps Help<>
 }
 
 pub struct FileProblem {
@@ -28,7 +44,7 @@ pub struct FileProblem {
 
 apply Problem {
     fn new(position Position, message own str) Problem {
-        Problem { position = position, message = message, label = "", notes = <>, help = "" }
+        Problem { position = position, message = message, label = "", notes = <>, helps = <> }
     }
 
     fn with_label(self own Problem, label own str) Problem {
@@ -41,8 +57,12 @@ apply Problem {
         self
     }
 
-    fn with_help(self own Problem, help own str) Problem {
-        self.help = help
+    fn with_help(self own Problem, text own str) Problem {
+        self.with_fix(text, Fix::none)
+    }
+
+    fn with_fix(self own Problem, text own str, fix own Fix) Problem {
+        if text != "" { self.helps.push(Help { text, fix }) }
         self
     }
 }

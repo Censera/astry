@@ -44,7 +44,7 @@ A function borrows its arguments. The caller still owns the value after the call
 struct Team { names str<> }
 
 fn show(names str<>) {
-    for name in names { print("{name}\n") }
+    for name in names { println("{name}") }
 }
 
 fn add(names ^str<>, name own str) {

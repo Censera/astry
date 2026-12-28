@@ -25,6 +25,7 @@ pub enum Kind {
 
 pub struct Token {
     position Position,
+    end Position,
     kind Kind
 }
 
@@ -58,7 +59,7 @@ pub fn lex(source str) Output {
             Kind::bad -> { continue },
             _ -> { }
         }
-        tokens.push(Token { position, kind.copy() })
+        tokens.push(Token { position, s.position, kind.copy() })
         match kind {
             Kind::end -> { break },
             _ -> { }
@@ -120,9 +121,37 @@ apply Scanner {
     fn skip_blank(self ^Scanner) {
         loop {
             while not self.is_done() and is_space(self.peek()) { self.advance() }
-            if not self.starts_with("//") { return }
-            while not self.is_done() and self.byte(0) != 10 { self.advance() }
+            if self.starts_with("/*") {
+                self.skip_block()
+            } else if self.starts_with("//") {
+                while not self.is_done() and self.byte(0) != 10 { self.advance() }
+            } else {
+                return
+            }
         }
+    }
+
+    fn skip_block(self ^Scanner) {
+        let open Position<> = <>
+        loop {
+            if self.starts_with("/*") {
+                open.push(self^.position)
+                self.advance()
+            } else if self.starts_with("*/") {
+                _ = open.pop()
+                self.advance()
+            }
+            self.advance()
+            if open.len() == 0 { return }
+            if self.is_done() {
+                _ = self.fail(open.<open.len() - 1>, "this comment has no `*/`")
+                return
+            }
+        }
+    }
+
+    fn closes_nothing(self ^const Scanner) bool {
+        self.starts_with("*/") and self.byte(2) != '/' as u8 and self.byte(2) != '*' as u8
     }
 
     fn skip_word(self ^Scanner) {
@@ -361,6 +390,8 @@ apply Scanner {
             "there is no `++`, write `+= 1`"
         } else if self.starts_with("--") {
             "there is no `--`, write `-= 1`, or `- -` to subtract a negative"
+        } else if self.closes_nothing() {
+            "this `*/` closes no comment"
         } else {
             ""
         }

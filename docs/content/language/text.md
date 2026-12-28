@@ -12,7 +12,7 @@ Astry has two types for text. `str` is finished and never changes. `String` can 
 fn main() {
     let name = "Astry"
     let line = "Hello, " .. name
-    print("{line}: {} bytes\n", line.len())
+    println("{line}: {} bytes", line.len())
 }
 ```
 
@@ -72,7 +72,7 @@ Reading works as for `str`. A `String` can be passed where a function borrows a 
 
 ## Showing values
 
-`print`, `eprint`, and `push` replace braces in their text:
+`print`, `println`, `eprint`, and `push` replace braces in their text:
 
 | Form | Shows |
 | --- | --- |
@@ -80,4 +80,4 @@ Reading works as for `str`. A `String` can be passed where a function borrows a 
 | `{}` | The next value after the text |
 | `{{` `}}` | `{` and `}` |
 
-Numbers, `bool`, `char`, `str`, and `String` can be shown. Between the braces stands only a name, so other values follow the text: `print("{}\n", a + b)`.
+Numbers, `bool`, `char`, `str`, and `String` can be shown. Between the braces stands only a name, so other values follow the text: `println("{}", a + b)`.

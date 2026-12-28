@@ -6,6 +6,8 @@
   .text { max-width: none; }
   .text pre { white-space: pre-wrap; }
   .text pre, .text pre * { color: #222 !important; background: var(--surface) !important; }
+  .text pre .added { font-weight: 700; text-decoration: underline; }
+  .text pre .removed { text-decoration: line-through; }
   h1, h2, h3, h4 { break-after: avoid; }
   pre, tr { break-inside: avoid; }
 }

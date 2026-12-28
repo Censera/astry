@@ -9,7 +9,7 @@ ext fn access(path ^const u8, mode i32) i32
 ext fn getcwd(path ^u8, size usize) raw ^u8
 
 const SETTINGS_FILE = "astry.toml"
-const FIRST_PROGRAM = "fn main() {\n    print(\"Hello, world!\\n\")\n}\n"
+const FIRST_PROGRAM = "fn main() {\n    println(\"Hello, world!\")\n}\n"
 
 pub struct Project {
     folder str,

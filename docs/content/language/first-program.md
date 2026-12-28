@@ -12,7 +12,7 @@ An Astry program starts at the function `main`. Save this file as `main.ay`:
 
 ```astry
 fn main() {
-    print("Hello, world!\n")
+    println("Hello, world!")
 }
 ```
 
@@ -21,7 +21,7 @@ $ astry run main.ay
 Hello, world!
 ```
 
-`print` does not add a line break, so the text ends in `\n`.
+`println` prints a text and ends the line. `print` does not end the line.
 
 ## A larger example
 
@@ -39,7 +39,7 @@ fn count_long(words str<>, limit usize) i32 {
 fn main() {
     let words = <"stone", "of", "dragon">
     let long = count_long(words, 3)
-    print("{long} of {} words are long\n", words.len())
+    println("{long} of {} words are long", words.len())
 }
 ```
 
@@ -56,7 +56,26 @@ $ astry run main.ay
 
 ## Comments
 
-`//` starts a comment that ends with the line.
+`//` starts a comment that ends with the line. `/*` starts a comment that ends with `*/`, on the same line or on a later one.
+
+```astry
+fn area(width i32, height i32) i32 { width * height }
+
+fn main() {
+    // the size of the window
+    println("{}", area(/* width */ 4, /* height */ 3))
+
+    /* println("old") /* a comment inside a comment */
+    println("older") */
+}
+```
+
+```terminal
+$ astry run main.ay
+12
+```
+
+Comments with `/*` can contain other comments, and each `/*` needs its own `*/`. This way, code that already has comments can be put in a comment. A comment counts as a space. Inside a text, `//` and `/*` are part of the text.
 
 ## main
 
@@ -72,25 +91,66 @@ $ astry run main.ay
 
 ## Statements and lines
 
-A line break has no meaning of its own. Four symbols can both continue a line and start a new statement: `-`, `(`, `[`, and `<`. A line that starts with one of them after a complete expression is an error:
+A line break does not end a statement. Usually the compiler sees where a statement ends. Four symbols can both continue a line and start a new statement: `-`, `(`, `[`, and `<`. When a line starts with one of them and both readings are possible, the compiler reports an error instead of choosing one.
+
+This function counts the failed searches and returns `-1` for them. The last two lines could also mean `misses += (1 - 1)`:
 
 ```astry
-let n = 5
-let total = n
--1
+let misses = 0
+
+fn find(names str<>, wanted str) i32 {
+    for i in 0..names.len() {
+        if names.<i> == wanted { return i as i32 }
+    }
+    misses += 1
+    -1
+}
 ```
 
 ```terminal
 $ astry check main.ay
-error: unclear if this continues the line above: if it does, move `-` to the end of that line, if not, end that line with `;`
-  main.ay:4:1
-  4 | -1
-    | ^
+error: this can continue the line above or begin a new statement
+  main.ay:8:5
+  8 |     -1
+    |     ^
+  help: to begin a new statement, end the line above with `;`
+  7 -     misses += 1
+  7 +     misses += 1;
+  help: to subtract, write it in parentheses
+  7 -     misses += 1
+  8 -     -1
+  7 +     misses += (1 - 1)
 
 1 error
 ```
 
-A symbol at the end of the line continues the calculation. A `;` ends the statement.
+Each `help` shows one meaning and the lines to change for it. Here, the first one is right:
+
+```astry
+let misses = 0
+
+fn find(names str<>, wanted str) i32 {
+    for i in 0..names.len() {
+        if names.<i> == wanted { return i as i32 }
+    }
+    misses += 1;
+    -1
+}
+
+fn main() {
+    let names = <"Ann", "Ben">
+    println("{} {}", find(names, "Ben"), find(names, "Eve"))
+    println("{misses} failed")
+}
+```
+
+```terminal
+$ astry run main.ay
+1 -1
+1 failed
+```
+
+A calculation in parentheses can stand on one line or on several. Its meaning stays the same.
 
 A calculated value that nothing uses is also an error. `_ =` discards a value on purpose:
 

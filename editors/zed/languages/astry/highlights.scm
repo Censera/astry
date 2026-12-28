@@ -1,4 +1,4 @@
-(line_comment) @comment
+[(line_comment) (block_comment)] @comment
 (string) @string
 (escape) @string.escape
 (character) @string

@@ -39,9 +39,9 @@ fn main() {
     let n = n + 1
     {
         let n = 10
-        print("{n}\n")
+        println("{n}")
     }
-    print("{n}\n")
+    println("{n}")
 }
 ```
 

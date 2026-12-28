@@ -42,7 +42,7 @@ fn main() {
     loop 'search {
         for i in 1..10 {
             if i * i > 20 {
-                print("{i}\n")
+                println("{i}")
                 break 'search
             }
         }

@@ -1,4 +1,4 @@
-use common/diagnostics { FileProblem }
+use common/diagnostics { Around, FileProblem, Fix }
 use common/text { character_end, filled, is_word_byte, joined, part }
 
 const WIDEST usize = 100
@@ -8,6 +8,8 @@ const YELLOW = "1;33"
 pub const GREEN = "1;32"
 pub const CYAN = "1;36"
 const BOLD = "1"
+const ON_RED = "7;31"
+const ON_GREEN = "7;32"
 
 struct Mark {
     line usize,
@@ -19,6 +21,11 @@ struct Mark {
 struct Shown {
     text str,
     starts usize<>
+}
+
+struct Span {
+    text str,
+    is_changed bool
 }
 
 struct Piece {
@@ -68,10 +75,137 @@ fn drawn_as(title str, color str, found FileProblem, source str, has_color bool)
         draw_line(&lines, line_at(source, line), group, width, color, has_color)
         at = end
     }
-    if problem.help != "" {
-        lines.push("  " .. painted("help", GREEN, has_color) .. ": " .. problem.help)
+    for help in problem.helps {
+        lines.push("  " .. painted("help", GREEN, has_color) .. ": " .. help.text)
+        draw_fix(&lines, source, help.fix, width, has_color)
     }
     joined(lines, "\n") .. "\n"
+}
+
+fn draw_fix(lines ^str<>, source str, fix Fix, width usize, has_color bool) {
+    match fix {
+        Fix::insert { at, text } -> {
+            let line = line_at(source, at.line as usize)
+            let cut = byte_of(line, at.column)
+            let kept = Span { line.copy(), false }
+            draw_change(lines, at.line, "-", <kept>, width, has_color)
+            let changed = <
+                Span { part(line, 0, cut), false }, Span { text.copy(), true },
+                Span { rest_of(line, cut), false }
+            >
+            draw_change(lines, at.line, "+", changed, width, has_color)
+        },
+        Fix::join { at, text, from, around } -> {
+            let line = line_at(source, at.line as usize)
+            let cut = byte_of(line, at.column)
+            let below = line_at(source, from.line as usize)
+            let start = byte_of(below, from.column)
+            while start < below.len() and is_blank(below.<start>) { start += 1 }
+            if has_block_comment(rest_of(line, cut)) or has_block_comment(below) { return }
+            draw_change(lines, at.line, "-", <Span { line.copy(), false }>, width, has_color)
+            let indent usize = 0
+            while indent < below.len() and is_blank(below.<indent>) { indent += 1 }
+            let removed = <
+                Span { part(below, 0, indent), false }, Span { rest_of(below, indent), true }
+            >
+            draw_change(lines, from.line, "-", removed, width, has_color)
+            let spans Span<> = <>
+            match around {
+                Around::none -> {
+                    spans.push(Span { part(line, 0, cut), false })
+                    spans.push(Span { text .. rest_of(below, start), true })
+                },
+                Around::parentheses { open, close } -> {
+                    let first = byte_of(line, open)
+                    let last = byte_of(below, close)
+                    spans.push(Span { part(line, 0, first), false })
+                    spans.push(Span { "(", true })
+                    spans.push(Span { part(line, first, cut), false })
+                    spans.push(Span {
+                        text .. part(below, start, last) .. ")" .. rest_of(below, last), true
+                    })
+                }
+            }
+            spans.push(Span { rest_of(line, cut), false })
+            draw_change(lines, at.line, "+", spans, width, has_color)
+        },
+        Fix::none -> { }
+    }
+}
+
+fn has_block_comment(text str) bool {
+    for i in 1..text.len() {
+        let pair = part(text, i - 1, i + 1)
+        if pair == "/*" or pair == "*/" { return true }
+    }
+    false
+}
+
+fn draw_change(
+    lines ^str<>, line i32, sign str, spans Span<>, width usize, has_color bool
+) {
+    let color = if sign == "+" { GREEN } else { RED }
+    let background = if sign == "+" { ON_GREEN } else { ON_RED }
+    let characters str<> = <>
+    let changes bool<> = <>
+    let first_change usize = 0
+    for span in spans {
+        if span.is_changed and first_change == 0 { first_change = characters.len() }
+        for character in characters_of(span.text) {
+            characters.push(character.copy())
+            changes.push(span.is_changed)
+        }
+    }
+    let first usize = 0
+    let last = characters.len()
+    if last > WIDEST {
+        if first_change > WIDEST / 2 { first = first_change - WIDEST / 2 }
+        if first + WIDEST < last { last = first + WIDEST }
+    }
+    let number = line.to_str()
+    let shown = painted(
+        "  " .. filled(" ", width - number.len()) .. number .. " " .. sign, color, has_color
+    ) .. " " .. if first > 0 { "..." } else { "" }
+    let at = first
+    while at < last {
+        let run = ""
+        let is_changed = changes.<at>
+        while at < last and changes.<at> == is_changed {
+            run = run .. visible(characters.<at>)
+            at += 1
+        }
+        shown = shown .. painted(run, background, has_color and is_changed)
+    }
+    lines^.push(shown .. if last < characters.len() { "..." } else { "" })
+}
+
+fn visible(character str) str {
+    let byte = character.<0>
+    if byte == '\t' as u8 { return "    " }
+    if byte < 32 or byte == 127 { "?" } else { character.copy() }
+}
+
+fn is_blank(byte u8) bool { byte == ' ' as u8 or byte == '\t' as u8 }
+
+fn rest_of(text str, start usize) str { part(text, start, text.len()) }
+
+fn byte_of(line str, column i32) usize {
+    let at usize = 0
+    for _ in 1..column {
+        if at < line.len() { at = character_end(line, at) }
+    }
+    at
+}
+
+fn characters_of(text str) str<> {
+    let characters str<> = <>
+    let next usize = 0
+    while next < text.len() {
+        let end = character_end(text, next)
+        characters.push(part(text, next, end))
+        next = end
+    }
+    characters
 }
 
 pub fn painted(text str, color str, has_color bool) str {
@@ -110,13 +244,7 @@ fn line_at(source str, line usize) str {
 fn draw_line(
     lines ^str<>, source str, marks Mark<>, width usize, color str, has_color bool
 ) {
-    let characters str<> = <>
-    let next usize = 0
-    while next < source.len() {
-        let end = character_end(source, next)
-        characters.push(part(source, next, end))
-        next = end
-    }
+    let characters = characters_of(source)
     let first usize = 0
     let last = characters.len()
     if last > WIDEST {
@@ -173,14 +301,8 @@ fn shown_part(characters str<>, first usize, last usize) Shown {
     }
     for i in first..last {
         starts.push(column)
-        let byte = characters.<i>.<0>
-        if byte == '\t' as u8 {
-            parts.push("    ")
-            column += 4
-        } else {
-            parts.push(if byte < 32 or byte == 127 { "?" } else { characters.<i>.copy() })
-            column += 1
-        }
+        parts.push(visible(characters.<i>))
+        column += if characters.<i>.<0> == '\t' as u8 { 4 } else { 1 }
     }
     starts.push(column)
     if last < characters.len() { parts.push("...") }

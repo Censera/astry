@@ -4653,7 +4653,9 @@ E [main.ay][3][44] expected a type, found `,`
 E [main.ay][9][25] expected a type, found `.`
 === 2 951
 E [main.ay][11][27] expected a whole number, found `Shape`
-E [main.ay][24][5] unclear if this continues the line above: if it does, move `[` to the end of that line, if not, end that line with `;`
+E [main.ay][24][5] this can continue the line above or begin a new statement
+  help: to begin a new statement, end the line above with `;`
+  help: to take an item, write it on one line
 === 2 952
 accepted
 === 2 953
@@ -7012,7 +7014,9 @@ E [main.ay][9][58] expected a value, found `ensure`
 === 3 938
 E [main.ay][12][53] this is never reached, `return` ends the block
 === 3 939
-E [main.ay][23][2] unclear if this continues the line above: if it does, move `<` to the end of that line, if not, end that line with `;`
+E [main.ay][23][2] this can continue the line above or begin a new statement
+  help: to begin a new statement, end the line above with `;`
+  help: to compare, write it in parentheses
 === 3 940
 accepted
 === 3 941

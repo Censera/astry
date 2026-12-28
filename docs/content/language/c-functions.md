@@ -11,7 +11,7 @@ ext fn sqrt(x f64) f64
 ext fn abs(n i32) i32
 
 fn main() {
-    print("{} {}\n", sqrt(16.0), abs(-3))
+    println("{} {}", sqrt(16.0), abs(-3))
 }
 ```
 

@@ -32,7 +32,7 @@ fn main() {
     let b u8 = 10
     let wrapped = wrap { a + b }
     let limited = saturate { a + b }
-    print("{wrapped} {limited}\n")
+    println("{wrapped} {limited}")
 }
 ```
 

@@ -29,7 +29,8 @@ error: `v` cannot change here, the loop still uses it
 - The first line says what is wrong.
 - The second line gives the file, the line, and the column.
 - `^` marks the error. `-` marks other places that explain it.
-- `help:` shows a usual way to fix the error.
+- `help:` shows a usual way to fix the error. When there are several, each one fits a different intention.
+- Below a `help:`, a line with `-` is removed and a line with `+` is written instead, see [Statements and lines](@/language/first-program.md#statements-and-lines) for an example.
 
 When a file has a syntax error, the other checks wait until it is fixed.
 
@@ -42,7 +43,7 @@ fn first(p ^i32<>) i32 { p^.<0> }
 
 fn main() {
     let v = <1, 2>
-    print("{}\n", first(&v))
+    println("{}", first(&v))
 }
 ```
 

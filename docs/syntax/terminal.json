@@ -67,6 +67,14 @@
       ]
     },
     {
+      "match": "^(\\s+\\d+ -)(?= |$)",
+      "name": "terminal.error"
+    },
+    {
+      "match": "^(\\s+\\d+ \\+)(?= |$)",
+      "name": "terminal.good"
+    },
+    {
       "begin": "^(\\s+\\d+ \\|)",
       "end": "$",
       "beginCaptures": {

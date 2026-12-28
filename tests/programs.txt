@@ -405,7 +405,9 @@ fn main() { let a = 5
 --- lib.ay
 pub struct Q { x i32 }
 --- answer
-E [main.ay][2][1] unclear if this continues the line above: if it does, move `-` to the end of that line, if not, end that line with `;`
+E [main.ay][2][1] this can continue the line above or begin a new statement
+  help: to begin a new statement, end the line above with `;`
+  help: to subtract, write it in parentheses
 ===
 --- main.ay
 use lib as 5 fn main() { }
@@ -456,7 +458,9 @@ fn main() { let a = 5
 --- lib.ay
 pub struct Q { x i32 }
 --- answer
-E [main.ay][2][1] unclear if this continues the line above: if it does, move `(` to the end of that line, if not, end that line with `;`
+E [main.ay][2][1] this can continue the line above or begin a new statement
+  help: to begin a new statement, end the line above with `;`
+  help: to call it, write it on one line
 ===
 --- main.ay
 use lib { 5 } fn main() { }
@@ -1260,7 +1264,9 @@ mod main struct Point { x i32 } fn f() { a
 (b)
 }
 --- answer
-E [main.ay][2][1] unclear if this continues the line above: if it does, move `(` to the end of that line, if not, end that line with `;`
+E [main.ay][2][1] this can continue the line above or begin a new statement
+  help: to begin a new statement, end the line above with `;`
+  help: to call it, write it on one line
 ===
 --- main.ay
 mod main
@@ -1281,7 +1287,9 @@ mod main struct Point { x i32 } fn f() { a
 [b]
 }
 --- answer
-E [main.ay][2][1] unclear if this continues the line above: if it does, move `[` to the end of that line, if not, end that line with `;`
+E [main.ay][2][1] this can continue the line above or begin a new statement
+  help: to begin a new statement, end the line above with `;`
+  help: to take an item, write it on one line
 ===
 --- main.ay
 mod main
@@ -1338,7 +1346,9 @@ mod main struct Point { x i32 } fn f() { a.b
 (c)
 }
 --- answer
-E [main.ay][2][1] unclear if this continues the line above: if it does, move `(` to the end of that line, if not, end that line with `;`
+E [main.ay][2][1] this can continue the line above or begin a new statement
+  help: to begin a new statement, end the line above with `;`
+  help: to call it, write it on one line
 ===
 --- main.ay
 mod main struct Point { x i32 } fn f() { return;
@@ -1564,7 +1574,9 @@ mod main struct Point { x i32 } fn f() { let a = b
 -c
 }
 --- answer
-E [main.ay][2][1] unclear if this continues the line above: if it does, move `-` to the end of that line, if not, end that line with `;`
+E [main.ay][2][1] this can continue the line above or begin a new statement
+  help: to begin a new statement, end the line above with `;`
+  help: to subtract, write it in parentheses
 ===
 --- main.ay
 mod main struct Point { x i32 } fn f() { if a { b } -1
@@ -1638,7 +1650,9 @@ mod main struct Point { x i32 } fn f() { wrap { a }
 - 1
 }
 --- answer
-E [main.ay][2][1] unclear if this continues the line above: if it does, move `-` to the end of that line, if not, end that line with `;`
+E [main.ay][2][1] this can continue the line above or begin a new statement
+  help: to begin a new statement, end the line above with `;`
+  help: to subtract, write it in parentheses
 ===
 --- main.ay
 mod main struct Point { x i32 } fn f() { if a { b } - 1

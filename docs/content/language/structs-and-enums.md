@@ -13,7 +13,7 @@ fn main() {
     let a = Point { 3.0, 4.0 }
     let b = Point { x = 1.0, y = 2.0 }
     b.y = a.y
-    print("{} {}\n", b.x, b.y)
+    println("{} {}", b.x, b.y)
 }
 ```
 
@@ -43,7 +43,7 @@ fn main() {
     let counter = Counter::new()
     counter.add(2)
     counter.add(3)
-    print("{}\n", counter.total())
+    println("{}", counter.total())
 }
 ```
 
@@ -79,7 +79,7 @@ fn area(shape Shape) f64 {
 }
 
 fn main() {
-    print("{}\n", area(Shape::rect { w = 2.0, h = 1.5 }))
+    println("{}", area(Shape::rect { w = 2.0, h = 1.5 }))
 }
 ```
 

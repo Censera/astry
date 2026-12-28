@@ -30,7 +30,7 @@ fn main() {
     numbers.push(4)
     numbers.<0> = 10
     let last = numbers.pop()
-    print("{} {last} {}\n", numbers.<0>, numbers.len())
+    println("{} {last} {}", numbers.<0>, numbers.len())
 }
 ```
 

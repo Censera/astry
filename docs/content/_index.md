@@ -20,7 +20,7 @@ fn area(shape Shape) f64 {
 fn main() {
     let shapes = <Shape::circle(1.0), Shape::rect { w = 2.0, h = 3.0 }>
     for shape in shapes {
-        print("{}\n", area(shape))
+        println("{}", area(shape))
     }
 }
 ```

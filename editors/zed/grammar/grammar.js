@@ -5,7 +5,9 @@ module.exports = grammar({
 
   word: $ => $.identifier,
 
-  extras: $ => [/\s/, $.line_comment],
+  extras: $ => [/\s/, $.line_comment, $.block_comment],
+
+  externals: $ => [$.block_comment, $._inside_text, $._recovery],
 
   rules: {
     source_file: $ => repeat(choice($._item, $._token)),
@@ -173,7 +175,7 @@ module.exports = grammar({
 
     string: $ => seq(
       '"',
-      repeat(choice(token.immediate(prec(1, /[^"\\\n]+/)), $.escape)),
+      repeat(choice(token.immediate(prec(1, /[^"\\\n]+/)), $.escape, $._inside_text)),
       token.immediate('"'),
     ),
 

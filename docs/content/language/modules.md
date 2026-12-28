@@ -25,7 +25,7 @@ pub fn is_large(r f64) bool { area(r) > 100.0 }
 use shapes/circle { area }
 
 fn main() {
-    print("{} {}\n", area(2.0), circle::is_large(2.0))
+    println("{} {}", area(2.0), circle::is_large(2.0))
 }
 ```
 

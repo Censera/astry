@@ -44,11 +44,60 @@ function copyButtons(block) {
   return buttons;
 }
 
+function showChanges(block) {
+  const rows = [...block.querySelectorAll(".giallo-l")].flatMap((line) => {
+    const found = line.textContent.match(/^(\s+(\d+) ([-+]))( [^\n]*)/);
+    return found ? [{ line, number: found[2], sign: found[3], text: found[4] }] : [];
+  });
+  let removed = [];
+  for (const row of rows) {
+    if (row.sign === "-") {
+      if (row.number === removed[0]?.number || removed.at(-1)?.isDone) removed = [];
+      removed.push(row);
+      continue;
+    }
+    for (const old of removed) {
+      if (old.number !== row.number) {
+        let isIndent = true;
+        mark(old.line, old.text, (character) => {
+          isIndent &&= character === " ";
+          return isIndent ? "" : "removed";
+        });
+      }
+      old.isDone = true;
+    }
+    const kept = removed.find((old) => old.number === row.number)?.text ?? "";
+    let at = 0;
+    mark(row.line, row.text, (character) => {
+      if (character !== kept[at]) return "added";
+      at += 1;
+      return "";
+    });
+  }
+}
+
+function mark(line, text, kindOf) {
+  const parts = [];
+  for (const character of text) {
+    const kind = kindOf(character);
+    if (parts.at(-1)?.className !== kind) {
+      const part = document.createElement("span");
+      part.className = kind;
+      parts.push(part);
+    }
+    parts.at(-1).textContent += character;
+  }
+  const start = line.firstElementChild;
+  const end = line.textContent.endsWith("\n") ? "\n" : "";
+  line.replaceChildren(start, ...parts, end);
+}
+
 for (const block of document.querySelectorAll(".text pre")) {
   const wrapper = document.createElement("div");
   wrapper.className = "code";
   block.replaceWith(wrapper);
   block.tabIndex = 0;
+  if (block.querySelector("[data-lang=terminal]")) showChanges(block);
   const buttons = document.createElement("div");
   buttons.className = "copies";
   buttons.append(...copyButtons(block));

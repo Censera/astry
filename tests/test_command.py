@@ -334,10 +334,71 @@ def project_results(compiler):
     return found
 
 
+def fixes_in(shown):
+    """The changed lines of each help: what to remove, by line, and what to write."""
+    fixes = []
+    for line in shown.splitlines():
+        row = re.match(r" +(\d+) ([-+]) (.*)", line)
+        if line.startswith("  help"):
+            fixes.append(({}, {}))
+        elif row and fixes:
+            fixes[-1][row[2] == "+"][int(row[1])] = row[3]
+    return fixes
+
+
+def fix_results(compiler):
+    """Applies each fix, and checks that the code means the same when it stands on one line."""
+    cases = [
+        ("n = 5", "-a", ["n = 5; -a", "n = (5 - a)"]),
+        ("f", "(a)", ["f; (a)", "f(a)"]),
+        ("n = a == b * 2", "-c * 3 + d", ["n = a == b * 2; -c * 3 + d", "n = a == (b * 2 - c * 3) + d"]),
+        ("n = a", "/* b */ -c", []),
+        ("n = a /* b", "c */ -d", []),
+        ("n = a", "-b /* c */", []),
+        ("f(b)", "-a", ["f(b); -a", "f(b) - a"]),
+        ("n = a", "[0]", ["n = a; [0]", "n = a[0]"]),
+        ("n = a", "< b", [None, "n = (a < b)"]),
+        ("n = a // why", "// more\n-b", ["n = a; -b", "n = (a - b)"]),
+    ]
+    found = []
+    with tempfile.TemporaryDirectory() as folder:
+        file = Path(folder, "main.ay")
+
+        def tree(code):
+            file.write_text(code)
+            return run(compiler, folder, "parse", "main.ay")
+
+        def places_gone(text):
+            return re.sub(r"\b\d+:\d+ ?", "", text)
+
+        for first, second, wanted in cases:
+            lines = f"fn main() {{\n{first}\n{second}\n}}".split("\n")
+            code, _, shown = tree("\n".join(lines))
+            fixes = fixes_in(shown)
+            found.append((f"fixes for {second!r}", (1, 2), (code, len(fixes))))
+            if not wanted:
+                shows_join = bool(fixes[-1][0] or fixes[-1][1])
+                found.append((f"no lines for {second!r}", False, shows_join))
+                continue
+            for number, (removed, added) in enumerate(fixes):
+                same = all(lines[at - 1] == text for at, text in removed.items())
+                fixed = {at: text for at, text in enumerate(lines, 1) if at not in removed} | added
+                fixed = [text for _, text in sorted(fixed.items())]
+                collapsed = " ".join(text.split("//")[0].strip() for text in fixed)
+                apart, together = tree("\n".join(fixed)), tree(collapsed)
+                if wanted[number] is None:
+                    continue
+                name = f"fix {number + 1} for {second!r}"
+                found.append((name, (True, 0, 0), (same, apart[0], together[0])))
+                meant = places_gone(tree("fn main() { " + wanted[number] + " }")[1])
+                found.append((name, (meant, meant), (places_gone(apart[1]), places_gone(together[1]))))
+    return found
+
+
 def main():
     compiler = str(Path(sys.argv[1]).resolve())
     results = results_of(compiler) + memory_results(compiler) + feedback_results(compiler)
-    results += project_results(compiler)
+    results += project_results(compiler) + fix_results(compiler)
     wrong = [result for result in results if result[1] != result[2]]
     for name, wanted, found in wrong:
         print(f"--- {name}\nwanted: {wanted}\nfound:  {found}")

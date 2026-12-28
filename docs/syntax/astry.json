@@ -10,11 +10,24 @@
     }
   ],
   "repository": {
+    "block-comment": {
+      "name": "comment.block.astry",
+      "begin": "/\\*",
+      "end": "\\*/",
+      "patterns": [
+        {
+          "include": "#block-comment"
+        }
+      ]
+    },
     "all": {
       "patterns": [
         {
           "name": "comment.line.astry",
           "match": "//.*$"
+        },
+        {
+          "include": "#block-comment"
         },
         {
           "name": "string.quoted.double.astry",

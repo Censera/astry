@@ -229,3 +229,43 @@ error: `v` was handed on, so it is gone here
     |                        ^ used here
   help: to keep it, hand on a `.copy()`
 
+===
+--- main.ay
+fn find(misses ^i32) i32 {
+    misses^ += 1 // one more
+    -1
+}
+fn main() { }
+--- answer
+error: this can continue the line above or begin a new statement
+  main.ay:3:5
+  3 |     -1
+    |     ^
+  help: to begin a new statement, end the line above with `;`
+  2 -     misses^ += 1 // one more
+  2 +     misses^ += 1; // one more
+  help: to subtract, write it in parentheses
+  2 -     misses^ += 1 // one more
+  3 -     -1
+  2 +     misses^ += (1 - 1) // one more
+
+===
+--- main.ay
+fn main() {
+    unsafe {
+        let p = alloc i32<2>
+        resize p
+        <4>
+        free p
+    }
+}
+--- answer
+error: this belongs to the `resize` above
+  main.ay:5:9
+  5 |         <4>
+    |         ^
+  help: write it on one line
+  4 -         resize p
+  5 -         <4>
+  4 +         resize p<4>
+
