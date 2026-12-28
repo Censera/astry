@@ -1,0 +1,132 @@
+{
+  "name": "astry",
+  "scopeName": "source.astry",
+  "fileTypes": [
+    "ay"
+  ],
+  "patterns": [
+    {
+      "include": "#all"
+    }
+  ],
+  "repository": {
+    "all": {
+      "patterns": [
+        {
+          "name": "comment.line.astry",
+          "match": "//.*$"
+        },
+        {
+          "name": "string.quoted.double.astry",
+          "begin": "\"",
+          "end": "\"|$",
+          "patterns": [
+            {
+              "name": "constant.character.escape.astry",
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.astry",
+          "match": "'(?:\\\\.|[^'\\\\])'"
+        },
+        {
+          "name": "entity.name.label.astry",
+          "match": "'[A-Za-z_]\\w*"
+        },
+        {
+          "name": "meta.attribute.astry",
+          "begin": "!\\[",
+          "end": "\\]",
+          "beginCaptures": {
+            "0": {
+              "name": "entity.other.attribute-name.astry"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "entity.other.attribute-name.astry"
+            }
+          },
+          "patterns": [
+            {
+              "name": "entity.other.attribute-name.astry",
+              "match": "[A-Za-z_]\\w*"
+            }
+          ]
+        },
+        {
+          "name": "constant.numeric.astry",
+          "match": "\\b(?:0x[0-9A-Fa-f_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)"
+        },
+        {
+          "name": "constant.language.astry",
+          "match": "\\b(?:true|false|None)\\b"
+        },
+        {
+          "match": "\\b(ext\\s+)?(fn)\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.astry"
+            },
+            "2": {
+              "name": "keyword.control.astry"
+            },
+            "3": {
+              "name": "entity.name.function.astry"
+            }
+          }
+        },
+        {
+          "match": "(?<=\\.)[a-z_]\\w*(?=\\s*\\()",
+          "name": "entity.name.function.astry"
+        },
+        {
+          "match": "(?<=\\.)[a-z_]\\w*",
+          "name": "variable.other.member.astry"
+        },
+        {
+          "name": "keyword.control.astry",
+          "match": "\\b(?:free|resize)(?=\\s+[A-Za-z_])"
+        },
+        {
+          "name": "entity.name.function.astry",
+          "match": "\\b(?!(?:let|const|fn|own|return|if|else|loop|while|for|in|break|continue|match|enum|struct|pub|pri|hid|as|and|or|xor|not|AND|OR|XOR|NOT|SHL|SHR|wrap|saturate|checked|unchecked|require|ensure|promise|unsafe|alloc)\\b)[a-z_]\\w*(?=\\()"
+        },
+        {
+          "name": "keyword.control.astry",
+          "match": "\\b(?:use|mod|let|const|fn|ext|own|return|if|else|loop|while|for|in|break|continue|match|enum|struct|apply|pub|pri|hid|as|and|or|xor|not|AND|OR|XOR|NOT|SHL|SHR|wrap|saturate|checked|unchecked|require|ensure|promise|from|unsafe|raw|alloc)\\b"
+        },
+        {
+          "name": "variable.language.astry",
+          "match": "\\bself\\b"
+        },
+        {
+          "name": "support.type.astry",
+          "match": "\\b(?:i8|i16|i32|i64|isize|u8|u16|u32|u64|usize|f32|f64|bool|char|str|String)\\b"
+        },
+        {
+          "name": "constant.other.astry",
+          "match": "\\b[A-Z][A-Z0-9_]+\\b"
+        },
+        {
+          "name": "entity.name.type.astry",
+          "match": "\\b[A-Z]\\w*\\b"
+        },
+        {
+          "name": "constant.other.variant.astry",
+          "match": "(?<=::)[a-z_]\\w*"
+        },
+        {
+          "name": "keyword.operator.astry",
+          "match": "->|\\.\\.=?|&&|\\|\\||~~|[-+*/%=!<>]=|\\+\\+|--|[-+*/%=^&|!]"
+        },
+        {
+          "name": "variable.other.astry",
+          "match": "\\b[a-z_]\\w*\\b"
+        }
+      ]
+    }
+  }
+}

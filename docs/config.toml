@@ -1,0 +1,26 @@
+base_url = "https://astry.censera.space"
+title = "Astry"
+description = "Documentation of the Astry programming language"
+default_language = "en"
+build_search_index = true
+skip_content_templating = ["**/*.md"]
+
+[markdown]
+insert_anchor_links = "right"
+bottom_footnotes = true
+
+[markdown.highlighting]
+theme = "astry-dark"
+style = "class"
+error_on_missing_language = true
+extra_grammars = ["syntax/astry.json", "syntax/terminal.json"]
+extra_themes = ["syntax/theme.json"]
+
+[search]
+index_format = "elasticlunr_javascript"
+include_title = true
+include_description = true
+include_content = true
+
+[extra]
+repository = "https://github.com/Censera/astry"

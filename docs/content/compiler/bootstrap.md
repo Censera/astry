@@ -1,6 +1,7 @@
 +++
 title = "Bootstrap"
 description = "How the compiler builds itself, and what a successful bootstrap shows."
+weight = 6
 +++
 
 The Astry compiler is written in Astry. Building it therefore needs an existing Astry compiler. This process is called a bootstrap.

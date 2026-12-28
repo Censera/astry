@@ -1,0 +1,65 @@
+name: Documentation
+
+on:
+  push:
+    branches: [entry]
+    paths: ["docs/**", ".github/workflows/docs.yml"]
+  pull_request:
+    paths: ["docs/**", ".github/workflows/docs.yml"]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ZOLA: v0.23.6
+  ZOLA_SHA256: 8f5132b3522412d04e395e0b25f6d68613ad272a873e54a2b3ebf664873024a4
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get Zola
+        run: |
+          file="zola-$ZOLA-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSLO "https://github.com/getzola/zola/releases/download/$ZOLA/$file"
+          echo "$ZOLA_SHA256  $file" | sha256sum --check
+          tar -xzf "$file" -C "$RUNNER_TEMP"
+      - name: Get the last released compiler
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --pattern astry-linux-x86_64 --output "$RUNNER_TEMP/astry"
+          chmod +x "$RUNNER_TEMP/astry"
+          echo "ASTRY_VERSION=v$("$RUNNER_TEMP/astry" --version | cut -d ' ' -f 2)" >> "$GITHUB_ENV"
+      - name: Build the site
+        run: |
+          "$RUNNER_TEMP/zola" --root docs build
+      - name: Test the examples with the released compiler
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        run: python3 -I tests/docs.py "$RUNNER_TEMP/astry"
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        with:
+          path: docs/public
+
+  publish:
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

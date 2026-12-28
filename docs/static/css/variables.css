@@ -1,0 +1,31 @@
+@font-face {
+  font-family: "Lilex";
+  src: url("../fonts/lilex.woff2") format("woff2");
+  font-weight: 100 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Lilex";
+  src: url("../fonts/lilex-italic.woff2") format("woff2");
+  font-weight: 100 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --background: #242120;
+  --surface: #2d2927;
+  --raised: #36312f;
+  --border: #48413d;
+  --text: #d2c8b5;
+  --heading: #e5dec9;
+  --secondary: #b6ab99;
+  --muted: #9b9285;
+  --code: #f0b16b;
+  --link: #98c6da;
+  --accent: #f07f72;
+  --header-height: 3.5em;
+}

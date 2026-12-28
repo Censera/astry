@@ -1,0 +1,23 @@
+{% set root = get_section(path="_index.md") -%}
+{% set here = current_path | default(value="/") -%}
+{% for path in root.subsections -%}
+{% set part = get_section(path=path) -%}
+<details open>
+  <summary>{{ part.title }}</summary>
+  <ul>
+    <li><a href="{{ part.permalink }}"{% if here == part.path %} aria-current="page"{% endif %}>Overview</a></li>
+    {% for entry in part.pages -%}
+    <li>
+      <a href="{{ entry.permalink }}"{% if here == entry.path %} aria-current="page"{% endif %}>{{ entry.title }}</a>
+      {% if here == entry.path and entry.toc | length > 1 -%}
+      <ul class="headings">
+        {% for heading in entry.toc -%}
+        <li><a href="#{{ heading.id }}">{{ heading.title }}</a></li>
+        {% endfor -%}
+      </ul>
+      {% endif -%}
+    </li>
+    {% endfor -%}
+  </ul>
+</details>
+{% endfor -%}

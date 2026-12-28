@@ -1,0 +1,69 @@
++++
+title = "Types"
+description = "Numbers, booleans, characters, and conversions."
+weight = 3
++++
+
+## Basic types
+
+| Type | Description |
+| --- | --- |
+| `i8` `i16` `i32` `i64` `isize` | Signed integers |
+| `u8` `u16` `u32` `u64` `usize` | Unsigned integers |
+| `f32` `f64` | Floating-point numbers |
+| `bool` | `true` or `false` |
+| `char` | One Unicode character |
+| `str` | Finished text, see [Text](@/language/text.md) |
+| `String` | Text that is being built, see [Text](@/language/text.md) |
+
+`isize` and `usize` have the size of a pointer. Lengths and indexes are `usize`. Astry supports 64-bit systems.
+
+These types combine into others:
+
+| Form | Description | Page |
+| --- | --- | --- |
+| `T[n]` | Array of `n` items | [Arrays and vectors](@/language/arrays-and-vectors.md) |
+| `T<>` | Vector, a list that can grow | [Arrays and vectors](@/language/arrays-and-vectors.md) |
+| `^T` `^const T` | Pointer | [Pointers](@/language/pointers.md) |
+| `raw ^T` | Pointer for memory managed by hand | [Manual memory](@/language/manual-memory.md) |
+
+## Number literals
+
+| Literal | Examples |
+| --- | --- |
+| Integer | `255` `1_000` `0xFF` |
+| Float | `2.5` `1e5` `2.5e-3` |
+
+A literal takes the type that its place needs. Without such a place, an integer is `i32` and a float is `f64`. A literal that does not fit its type is an error:
+
+```astry
+let small u8 = 255
+let large u8 = 256      // error: `256` does not fit in `u8`
+```
+
+`u8::max` and `u8::min` give the limits of an integer type.
+
+## Conversions
+
+The compiler never changes the type of a number by itself. `as` converts a value.
+
+```astry
+let count i32 = 7
+let wide = count as i64
+let ratio = count as f64 / 2.0
+let letter = 65 as char
+let digit = '7' as i32 - '0' as i32
+```
+
+`as` keeps the value or stops the program. It never changes the value silently.
+
+| Conversion | Result |
+| --- | --- |
+| `n as u8` | Stops when `n` does not fit |
+| `2.5 as i32` | An error, because `2.5` is not a whole number |
+| `x.trunc() as i32` | `x` without its decimals. `floor()`, `ceil()`, and `round()` also give a whole number |
+| `x as f32` | Stops when `f32` cannot hold the `f64` value exactly |
+| `x.to_f32()` | The nearest `f32` |
+| `(n AND 255) as u8` | Keeps only the low 8 bits |
+
+`as` binds tighter than arithmetic: `a + b as i64` converts only `b`.

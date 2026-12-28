@@ -1,0 +1,11 @@
+@media print {
+  :root { color-scheme: light; --background: #fff; --surface: #f4f2ee; --raised: #f4f2ee; --border: #bbb; --text: #222; --heading: #000; --secondary: #444; --muted: #555; --link: #222; --code: #222; }
+  .header, .navigation, .neighbors, .anchor, .copies, .skip { display: none !important; }
+  .page { display: block; }
+  .content { padding: 0; }
+  .text { max-width: none; }
+  .text pre { white-space: pre-wrap; }
+  .text pre, .text pre * { color: #222 !important; background: var(--surface) !important; }
+  h1, h2, h3, h4 { break-after: avoid; }
+  pre, tr { break-inside: avoid; }
+}

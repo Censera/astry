@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ section.title }} | {{ config.title }}{% endblock title %}
+{% block description %}{{ section.description or config.description }}{% endblock description %}
+{% block content %}
+<article class="text">
+  <h1>{{ section.title }}</h1>
+  {{ section.content | safe }}
+  <dl class="pages">
+    {% for entry in section.pages -%}
+    <dt><a href="{{ entry.permalink }}">{{ entry.title }}</a></dt>
+    <dd>{{ entry.description }}</dd>
+    {% endfor -%}
+  </dl>
+</article>
+{% endblock content %}

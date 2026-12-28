@@ -1,0 +1,6 @@
+*, *::before, *::after { box-sizing: border-box; }
+* { margin: 0; padding: 0; }
+img { display: block; max-width: 100%; height: auto; }
+button, input { font: inherit; color: inherit; }
+ul, ol { list-style: none; }
+table { border-collapse: collapse; }

@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Page not found | {{ config.title }}{% endblock title %}
+{% block content %}
+<article class="text">
+  <h1>Page not found</h1>
+  <p>This address has no page. Use the navigation or the search, or go to the <a href="{{ get_url(path='/') }}">start page</a>.</p>
+</article>
+{% endblock content %}

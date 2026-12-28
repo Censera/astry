@@ -47,6 +47,8 @@ jobs:
         run: python3 -I tests/results.py astry ${{ github.run_id }} 100
       - name: Look for memory mistakes
         run: python3 -I tests/memory_safety.py astry ${{ github.run_id }} 100
+      - name: Test the examples in the documentation
+        run: python3 -I tests/docs.py astry
 
   release-file:
     needs: build

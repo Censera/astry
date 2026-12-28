@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ config.title }}{% endblock title %}</title>
+  <meta name="description" content="{% block description %}{{ config.description }}{% endblock description %}">
+  <meta name="theme-color" content="#242120">
+  <link rel="icon" href="{{ get_url(path='images/astry.svg') }}" type="image/svg+xml">
+  <link rel="preload" href="{{ get_url(path='fonts/lilex.woff2') }}" as="font" type="font/woff2" crossorigin>
+  {% for name in ["reset", "variables", "typography", "layout", "markdown", "syntax", "components", "print"] -%}
+  <link rel="stylesheet" href="{{ get_url(path='css/' ~ name ~ '.css', cachebust=true) }}">
+  {% endfor -%}
+  <link rel="stylesheet" href="{{ get_url(path='giallo.css') }}">
+  <script>document.documentElement.classList.add("js")</script>
+  <script src="{{ get_url(path='js/site.js', cachebust=true) }}" defer></script>
+  <script src="{{ get_url(path='js/search.js', cachebust=true) }}" defer></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to the content</a>
+  <div class="page">
+  <header class="header">
+    {% include "brand.html" %}
+    {% set version = get_env(name="ASTRY_VERSION", default="") -%}
+    {% if version -%}
+    <a class="version" href="{{ config.extra.repository }}/releases/tag/{{ version }}">{{ version }}</a>
+    {% else -%}
+    <span class="version">development</span>
+    {% endif -%}
+    <div class="search" role="search" data-index="{{ get_url(path='search_index.en.js') }}" data-library="{{ get_url(path='elasticlunr.min.js') }}">
+      <input id="search" type="search" placeholder="Search" aria-label="Search the documentation" aria-controls="results" aria-expanded="false" role="combobox" aria-autocomplete="list" autocomplete="off" spellcheck="false">
+      <ul id="results" class="results" role="listbox" aria-label="Search results" hidden></ul>
+      <p id="search-state" class="visually-hidden" role="status"></p>
+    </div>
+    <a class="source" href="{{ config.extra.repository }}">GitHub</a>
+    <button class="menu" type="button" aria-controls="navigation" aria-expanded="false">Menu</button>
+  </header>
+    <nav id="navigation" class="navigation" aria-label="Documentation">
+      {% include "brand.html" %}
+      {% include "navigation.html" %}
+    </nav>
+    <main id="content" class="content" tabindex="-1">
+      {% block content %}{% endblock content %}
+    </main>
+  </div>
+</body>
+</html>
