@@ -1,0 +1,106 @@
+use check/check { fields, measured }
+use check/checker { Checker }
+use check/types { CHAR, NOTHING, STR, Type, is_builtin }
+use common/map { Maybe }
+use syntax/ast { ItemKind, StatedSize }
+
+pub fn crosses_to_c(c ^Checker, written usize, ty usize) bool {
+    let inner = c.target_of(ty)
+    while c.is_raw(inner) { inner = c.raw_target(inner) }
+    if ty == NOTHING or is_shared(c, inner) { return true }
+    let position = c.written_type(written).position
+    let name = "`" .. c.type_name(inner) .. "`"
+    _ = c.fail(position, match c^.types.kinds.<inner> {
+        Type::structure(_) -> name .. " can only cross to C when it is an `ext struct`",
+        _ -> "`" .. c.type_name(ty) .. "` cannot cross to C, only integers, `bool`, `f32`, " ..
+            "`f64`, `ext struct` types, and pointers to those can"
+    })
+    false
+}
+
+fn is_shared(c ^const Checker, ty usize) bool {
+    match c^.types.kinds.<ty> {
+        Type::structure(item) -> c^.declarations.is_foreign(item),
+        _ -> is_builtin(ty) and ty != CHAR and ty != STR
+    }
+}
+
+pub fn has_c_fields(c ^Checker, item usize) bool {
+    let part = fields(c, item, Maybe::none)
+    if part.is_failed { return false }
+    let name = c^.declarations.name(item)
+    if part.fields.len() == 0 {
+        _ = c.fail(name.position, "an `ext struct` needs a field, because C has no empty structs")
+        return false
+    }
+    let is_fine = true
+    match c^.declarations.drops.<item> {
+        Maybe::some(function) -> {
+            let position = c^.declarations.signature(function).name.position
+            _ = c.fail(position, "an `ext struct` cannot have `drop`, put it in another struct")
+            is_fine = false
+        },
+        Maybe::none -> { }
+    }
+    let written = match c^.declarations.kind(item) {
+        ItemKind::structure { _, fields } -> fields,
+        _ -> <>
+    }
+    for at in 0..part.fields.len() {
+        if fits_in_c(c, part.fields.<at>.ty) { continue }
+        let position = c.written_type(written.<at>.ty).position
+        is_fine = false
+        if has_no_items(c, part.fields.<at>.ty) {
+            _ = c.fail(position, "an array in an `ext struct` needs at least one item")
+            continue
+        }
+        _ = c.fail(
+            position,
+            "`" .. c.type_name(part.fields.<at>.ty) .. "` cannot be in an `ext struct`, only " ..
+            "integers, `bool`, `f32`, `f64`, `raw` pointers, arrays, and `ext struct` types can"
+        )
+    }
+    is_fine
+}
+
+fn has_no_items(c ^const Checker, ty usize) bool {
+    match c^.types.kinds.<ty> {
+        Type::array { element, length } -> length == 0 or has_no_items(c, element),
+        _ -> false
+    }
+}
+
+fn fits_in_c(c ^const Checker, ty usize) bool {
+    match c^.types.kinds.<ty> {
+        Type::array { element, length } -> length > 0 and fits_in_c(c, element),
+        Type::untracked { _, target } -> {
+            let inner = target
+            while c.is_raw(inner) { inner = c.raw_target(inner) }
+            is_shared(c, inner)
+        },
+        _ -> is_shared(c, ty)
+    }
+}
+
+pub fn has_stated_sizes(c ^Checker) bool {
+    let is_fine = true
+    for item in 0..c^.declarations.items.len() {
+        match c^.declarations.stated_size(item) {
+            StatedSize::stated { position, size } -> {
+                let ty = c^.types.structure(item)
+                let found = measured(c, position, ty).size
+                if found == size { continue }
+                _ = c.fail_in(
+                    c^.declarations.unit_of(item), position,
+                    "`" .. c.type_name(ty) .. "` has " .. counted(found) .. ", not " ..
+                    size.to_str()
+                )
+                is_fine = false
+            },
+            StatedSize::none -> { }
+        }
+    }
+    is_fine
+}
+
+fn counted(size u64) str { size.to_str() .. if size == 1 { " byte" } else { " bytes" } }

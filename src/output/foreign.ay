@@ -1,0 +1,203 @@
+use check/typed { Function }
+use check/types { Type, is_float }
+use common/diagnostics { Position }
+use common/text { joined }
+use output/memory { store }
+use output/writer { LOCATION, Writer, extension, round_up }
+
+const INTEGERS i32 = 6
+const FLOATS i32 = 8
+const LARGEST u64 = 16
+
+struct Piece {
+    ty str,
+    offset u64,
+    is_float bool
+}
+
+struct Place {
+    is_direct bool,
+    pieces Piece<>
+}
+
+struct Free {
+    integers i32,
+    floats i32
+}
+
+pub fn foreign_call(
+    w ^Writer, position Position, name str, function Function, values str<>, memory str
+) str {
+    let result = function.signature.result
+    let parameters = function.signature.parameters.copy()
+    if w^.profile.is_debug {
+        for i in 0..values.len() {
+            if is_written(w, parameters.<i>) { let_c_write(w, values.<i>, position) }
+        }
+    }
+    let back = pieces(w, result)
+    let is_hidden = w.is_in_memory(result) and back.len() == 0
+    let kept = if is_hidden { w.reserve(result) } else { "" }
+    let places = places(w, parameters, is_hidden)
+
+    let types str<> = <>
+    let given str<> = <>
+    if is_hidden {
+        let ty = "ptr sret(" .. w.type_text(result) .. ") align " .. alignment(w, result)
+        given.push(ty .. " " .. kept)
+        types.push(ty)
+    }
+    for i in 0..parameters.len() {
+        let ty = parameters.<i>
+        if places.<i>.is_direct {
+            let text = w.type_text(ty) .. extension(ty)
+            given.push(text .. " " .. values.<i>)
+            types.push(text)
+            continue
+        }
+        if places.<i>.pieces.len() == 0 {
+            let text = "ptr byval(" .. w.type_text(ty) .. ") align 8"
+            given.push(text .. " " .. values.<i>)
+            types.push(text)
+        }
+        for piece in places.<i>.pieces {
+            let address = w.result(
+                "getelementptr i8, ptr " .. values.<i> .. ", i64 " .. piece.offset.to_str()
+            )
+            let value = w.result(
+                "load " .. piece.ty .. ", ptr " .. address .. ", align " .. alignment(w, ty)
+            )
+            given.push(piece.ty .. " " .. value)
+            types.push(piece.ty.copy())
+        }
+    }
+    let returned = if is_hidden {
+        "void"
+    } else if back.len() == 0 {
+        w.type_text(result)
+    } else {
+        returned_pieces(back)
+    }
+    let extended = extended(result)
+    w.declare(name, extended .. returned .. " " .. name .. "(" .. joined(types, ", ") .. ")")
+    let call = "call " .. extended .. returned .. " " .. name .. "(" .. joined(given, ", ") .. ")"
+    if returned == "void" {
+        w.emit(call)
+        if is_hidden { store(w, result, kept, memory) }
+        return ""
+    }
+    let value = w.result(call)
+    for i in 0..back.len() {
+        let piece = back.<i>.copy()
+        let part = if back.len() == 1 {
+            value.copy()
+        } else {
+            w.result("extractvalue " .. returned .. " " .. value .. ", " .. i.to_str())
+        }
+        let address = w.result(
+            "getelementptr i8, ptr " .. memory .. ", i64 " .. piece.offset.to_str()
+        )
+        w.emit(
+            "store " .. piece.ty .. " " .. part .. ", ptr " .. address .. ", align " ..
+            alignment(w, result)
+        )
+    }
+    if back.len() == 0 { value } else { "" }
+}
+
+fn is_written(w ^const Writer, ty usize) bool {
+    match w^.program.types.kinds.<ty> {
+        Type::untracked { read_only, _ } -> not read_only,
+        _ -> false
+    }
+}
+
+fn let_c_write(w ^Writer, value str, position Position) {
+    let name = "@astry_rt_let_c_write"
+    w.declare(name, "void " .. name .. "(ptr, " .. LOCATION .. ")")
+    w.emit("call void " .. name .. "(ptr " .. value .. ", " .. w.location(position) .. ")")
+}
+
+fn extended(ty usize) str {
+    match extension(ty) {
+        " zeroext" -> "zeroext ",
+        " signext" -> "signext ",
+        _ -> ""
+    }
+}
+
+fn returned_pieces(pieces Piece<>) str {
+    if pieces.len() == 1 { return pieces.<0>.ty.copy() }
+    "{ " .. pieces.<0>.ty .. ", " .. pieces.<1>.ty .. " }"
+}
+
+fn alignment(w ^Writer, ty usize) str { w.layout(ty).align.to_str() }
+
+fn places(w ^Writer, parameters usize<>, is_hidden bool) Place<> {
+    let free = Free { if is_hidden { INTEGERS - 1 } else { INTEGERS }, FLOATS }
+    let places Place<> = <>
+    for ty in parameters {
+        if not w.is_in_memory(ty) {
+            if is_float(ty) { free.floats -= 1 } else { free.integers -= 1 }
+            places.push(Place { true, <> })
+            continue
+        }
+        let pieces = pieces(w, ty)
+        let floats i32 = 0
+        for piece in pieces { if piece.is_float { floats += 1 } }
+        let integers = pieces.len() as i32 - floats
+        let has_room = (integers == 0 or integers <= free.integers) and
+            (floats == 0 or floats <= free.floats)
+        if has_room {
+            free.integers -= integers
+            free.floats -= floats
+        } else {
+            pieces = <>
+        }
+        places.push(Place { false, pieces })
+    }
+    places
+}
+
+fn pieces(w ^Writer, ty usize) Piece<> {
+    let found Piece<> = <>
+    if not w.is_in_memory(ty) { return found }
+    let size = w.layout(ty).size
+    if size > LARGEST { return found }
+    let has_integers bool[2, false]
+    find_integers(w, ty, 0, &has_integers)
+    let offset u64 = 0
+    while offset < size {
+        let length = if size - offset < 8 { size - offset } else { 8 }
+        let is_float = not has_integers[(offset / 8) as usize]
+        let text = if not is_float {
+            "i" .. (length * 8).to_str()
+        } else if length == 4 {
+            "float"
+        } else {
+            "double"
+        }
+        found.push(Piece { text, offset, is_float })
+        offset += 8
+    }
+    found
+}
+
+fn find_integers(w ^Writer, ty usize, offset u64, found ^bool[2]) {
+    match w^.program.types.kinds.<ty> {
+        Type::array { element, length } -> {
+            let size = w.layout(element).size
+            for i in 0..length { find_integers(w, element, offset + i * size, found) }
+        },
+        Type::structure(item) -> {
+            let at = offset
+            for field in w^.program.parts.<w.part_of(item, 0)>.fields.copy() {
+                let layout = w.layout(field.ty)
+                at = round_up(at, layout.align)
+                find_integers(w, field.ty, at, found)
+                at += layout.size
+            }
+        },
+        _ -> if not is_float(ty) { found^[(offset / 8) as usize] = true }
+    }
+}

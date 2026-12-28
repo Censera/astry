@@ -79,6 +79,7 @@ fn visibility(shown Visibility) {
 fn show_item(tree ^const Tree, item Item) {
     print("(Item ")
     if item.is_test { print("test ") }
+    if item.is_foreign { print("ext ") }
     position(item.position)
     visibility(item.visibility)
     match item.kind {

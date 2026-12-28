@@ -3288,7 +3288,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 ext fn puts(s str) i32
 fn main() { }
 --- answer
-E [main.ay][2][15] `str` cannot cross to C, only integers, `bool`, `f32`, `f64`, and pointers to those can
+E [main.ay][2][15] `str` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, and pointers to those can
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -10165,7 +10165,7 @@ E [main.ay][1][8] `String` is a built-in type
 --- main.ay
 ext fn f(s String) fn main() { }
 --- answer
-E [main.ay][1][12] `String` cannot cross to C, only integers, `bool`, `f32`, `f64`, and pointers to those can
+E [main.ay][1][12] `String` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, and pointers to those can
 ===
 --- main.ay
 fn main() { let a = String::new() for c in a { } }
@@ -10873,3 +10873,93 @@ E [main.ay][1][69] `G` cannot be read here, the same expression can still change
   [1][69] read here
   [1][71] the same expression uses it here
   help: in the function, read it through the pointer
+===
+--- main.ay
+ext struct Empty { }
+ext struct Bad { v i32<>, p raw ^Plain, n u8[0], c char }
+ext struct Tracked { t ^i32 }
+ext struct Drops { x i32 }
+apply Drops { fn drop(self ^Drops) { } }
+struct Plain { x i32 }
+ext fn take(p Plain) i32
+ext fn give() Plain
+ext fn list(p ^i32[4])
+fn main() { }
+--- answer
+E [main.ay][1][12] an `ext struct` needs a field, because C has no empty structs
+E [main.ay][2][20] `i32<>` cannot be in an `ext struct`, only integers, `bool`, `f32`, `f64`, `raw` pointers, arrays, and `ext struct` types can
+E [main.ay][2][29] `raw ^Plain` cannot be in an `ext struct`, only integers, `bool`, `f32`, `f64`, `raw` pointers, arrays, and `ext struct` types can
+E [main.ay][2][43] an array in an `ext struct` needs at least one item
+E [main.ay][2][52] `char` cannot be in an `ext struct`, only integers, `bool`, `f32`, `f64`, `raw` pointers, arrays, and `ext struct` types can
+E [main.ay][3][24] a pointer cannot be stored here, store the position of an item in a vector
+E [main.ay][5][18] an `ext struct` cannot have `drop`, put it in another struct
+E [main.ay][7][15] `Plain` can only cross to C when it is an `ext struct`
+E [main.ay][8][15] `Plain` can only cross to C when it is an `ext struct`
+E [main.ay][9][15] `^i32[4]` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, and pointers to those can
+===
+--- main.ay
+ext struct Self { inner Self }
+fn main() { }
+--- answer
+E [main.ay][1][19] `Self` would contain itself without end, use a `raw` pointer to it
+===
+--- main.ay
+![size(8)]
+ext struct A { x i32, y u8 }
+![size(12)]
+ext struct B { a A, b bool }
+ext struct C { next raw ^C, all raw ^raw ^u8, names u8[3] }
+ext fn f(a A, b ^const B, c raw ^C) B
+fn main() { let c = C { None, None, [1, 2, 3] } let d = c d.names[0] = 4 }
+--- answer
+accepted
+===
+--- main.ay
+![size(7)]
+ext struct A { x i32, y u8 }
+fn main() { }
+--- answer
+E [main.ay][1][8] `A` has 8 bytes, not 7
+===
+--- main.ay
+![size(4), size(4)]
+ext struct A { x i32 }
+![test, size(4)]
+ext struct B { x i32 }
+![size(4)]
+struct D { x i32 }
+![size]
+ext struct E { x i32 }
+![size(-4)]
+ext struct F { x i32 }
+![size(4, 4)]
+ext struct G { x i32 }
+![size()]
+ext struct H { x i32 }
+![size = 4]
+ext struct I { x i32 }
+fn main() { let ext = 1 _ = ext }
+--- answer
+E [main.ay][1][12] `size` is already written here
+E [main.ay][3][1] `test` can only be written above a function
+E [main.ay][5][1] `size` can only be written above an `ext struct`
+E [main.ay][7][7] expected `(`, found `]`
+E [main.ay][9][8] expected the size in bytes, found `-`
+E [main.ay][11][9] expected `)`, found `,`
+E [main.ay][13][8] expected the size in bytes, found `)`
+E [main.ay][15][8] expected `(`, found `=`
+===
+--- main.ay
+use lib { Point }
+fn main() { let p = Point { 1, 2 } if p.x == 1 { p.y = 3 } }
+--- lib.ay
+pub ext struct Point { x i32, y i32 }
+--- answer
+accepted
+===
+--- main.ay
+ext struct A { x i32 } ext struct A { x i32 } ext enum B { a } ext A
+fn main() { }
+--- answer
+E [main.ay][1][51] expected `fn` or `struct`, found `enum`
+E [main.ay][1][68] expected `fn` or `struct`, found `A`

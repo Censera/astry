@@ -57,12 +57,13 @@ These checks use evidence from outside the compiler. They can find mistakes, but
 | --- | --- |
 | `tests/results.py` | The output of random programs with answers that Python calculates |
 | `tests/memory_safety.py` | Programs that the ownership analysis accepts, run with AddressSanitizer |
+| `tests/c_structs.py` | Random structs that are passed to C code compiled by `clang`, and returned from it |
 | `tests/runtime.sh` | Sizes that are too large, passed directly to the runtime |
 | `tests/origin.sh` | The compiler with one that starts from a different compiler |
 
 `tests/memory_safety.py` first runs a program with a memory mistake on purpose. If that mistake is not found, the check fails.
 
-The first two checks use random programs. They print a seed, and the same seed creates the same programs again.
+The first three checks use random programs. They print a seed, and the same seed creates the same programs again.
 
 ### Second origin
 

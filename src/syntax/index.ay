@@ -53,7 +53,8 @@ pub fn scan_types(tokens Token<>) TypeIndex {
         if word != "struct" and word != "enum" { continue }
         match tokens.<at + 1>.kind {
             Kind::identifier(name) -> {
-                let public = at > 0 and spelling(tokens.<at - 1>.kind) == "pub"
+                let first = if at > 0 and is_ext(tokens.<at - 1>.kind) { at - 1 } else { at }
+                let public = first > 0 and spelling(tokens.<first - 1>.kind) == "pub"
                 let is_enum = word == "enum"
                 let records = if is_enum { record_variants(tokens, at + 2) } else { <> }
                 index.add(TypeEntry { name.copy(), public, is_enum, records })
@@ -62,6 +63,14 @@ pub fn scan_types(tokens Token<>) TypeIndex {
         }
     }
     index
+}
+
+fn is_ext(kind Kind) bool {
+    match kind {
+        Kind::identifier(word) -> word == "ext",
+        Kind::keyword(word) -> word == "ext",
+        _ -> false
+    }
 }
 
 fn record_variants(tokens Token<>, start usize) str<> {

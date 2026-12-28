@@ -33,7 +33,7 @@ E [main.ay][3][1] expected `,` or `}`, found `enum`
 === 1 14
 E [main.ay][25][46] expected a character or a label after `'`
 === 1 15
-E [main.ay][8][7] expected `fn`, found `abs`
+E [main.ay][8][7] expected `fn` or `struct`, found `abs`
 E [main.ay][24][5] expected `,` or `)`, found `for`
 === 1 16
 E [main.ay][9][37] expected a value, found `require`
@@ -245,7 +245,7 @@ E [main.ay][24][14] expected `in`, found a number
 === 1 103
 accepted
 === 1 104
-E [main.ay][8][4] expected `fn`, found `-`
+E [main.ay][8][4] expected `fn` or `struct`, found `-`
 E [main.ay][9][1] expected `{`, found `fn`
 E [main.ay][9][25] expected a type, found `.`
 === 1 105
@@ -801,7 +801,7 @@ E [main.ay][18][14] expected `in`, found `list`
 E [main.ay][24][43] expected a value, found `}`
 === 1 339
 E [main.ay][1][13] expected a value, found `let`
-E [main.ay][8][5] expected `fn`, found `fnabs`
+E [main.ay][8][5] expected `fn` or `struct`, found `fnabs`
 E [main.ay][25][10] expected a value, found the label `'outer`
 === 1 340
 E [main.ay][27][79] expected `,` or `)`, found `&`
@@ -1651,7 +1651,7 @@ E [main.ay][21][12] expected a type or `=`, found `[`
 E [main.ay][5][8] expected a function name, found `(`
 E [main.ay][26][13] expected a field, a method, or `<` after `.`, found `&`
 === 1 698
-E [main.ay][8][5] expected `fn`, found `fnabs`
+E [main.ay][8][5] expected `fn` or `struct`, found `fnabs`
 E [main.ay][9][20] expected `,` or `)`, found `*`
 === 1 699
 E [main.ay][6][49] expected a value, found `)`
@@ -2202,7 +2202,7 @@ E [main.ay][11][32] expected `,` or `}`, found `r`
 E [main.ay][9][3] expected a function, a type, `apply`, `let`, or `const`, found `area`
 E [main.ay][17][40] expected `,` or `)`, found `name`
 === 1 931
-E [main.ay][8][6] expected `fn`, found `abs`
+E [main.ay][8][6] expected `fn` or `struct`, found `abs`
 === 1 932
 E [main.ay][24][23] expected a field, a method, or `<` after `.`, found `(`
 === 1 933
@@ -2329,7 +2329,7 @@ E [main.ay][19][1] expected a field, a method, or `<` after `.`, found `}`
 === 1 981
 E [main.ay][24][7] expected a name, found `for`
 === 1 982
-E [main.ay][8][5] expected `fn`, found `infn`
+E [main.ay][8][5] expected `fn` or `struct`, found `infn`
 === 1 983
 E [main.ay][18][24] this text has no closing `"`
 === 1 984
@@ -2607,7 +2607,7 @@ E [main.ay][23][26] expected `,` or `)`, found `]`
 === 2 95
 accepted
 === 2 96
-E [main.ay][8][5] expected `fn`, found `>`
+E [main.ay][8][5] expected `fn` or `struct`, found `>`
 E [main.ay][11][26] expected `->`, found `-`
 E [main.ay][26][9] expected a value, found `.`
 === 2 97
@@ -3156,7 +3156,7 @@ E [main.ay][11][26] expected `->`, found `-`
 === 2 328
 accepted
 === 2 329
-E [main.ay][8][5] expected `fn`, found `fnabs`
+E [main.ay][8][5] expected `fn` or `struct`, found `fnabs`
 === 2 330
 E [main.ay][6][2] expected `fn` or `}`, found `return`
 E [main.ay][14][2] expected `,` or `}`, found `args`
@@ -3717,7 +3717,7 @@ E [main.ay][9][81] expected a value, found `promise`
 === 2 556
 E [main.ay][9][3] expected a function, a type, `apply`, `let`, or `const`, found `area`
 === 2 557
-E [main.ay][8][5] expected `fn`, found `(`
+E [main.ay][8][5] expected `fn` or `struct`, found `(`
 E [main.ay][9][1] expected `{`, found `fn`
 E [main.ay][13][7] a pattern names a variant with its type, such as `Type::r`, and `_` matches anything
 === 2 558
@@ -3961,7 +3961,7 @@ E [main.ay][3][2] expected a function, a type, `apply`, `let`, or `const`, found
 === 2 657
 accepted
 === 2 658
-E [main.ay][8][5] expected `fn`, found `}`
+E [main.ay][8][5] expected `fn` or `struct`, found `}`
 E [main.ay][8][18] expected a type, found `)`
 E [main.ay][26][71] expected a value, found `else`
 === 2 659
@@ -5484,7 +5484,7 @@ E [main.ay][13][2] expected a pattern, found `=`
 E [main.ay][9][22] expected `,` or `)`, found `out`
 E [main.ay][21][53] expected a value, found `let`
 === 3 302
-E [main.ay][8][6] expected `fn`, found `abs`
+E [main.ay][8][6] expected `fn` or `struct`, found `abs`
 === 3 303
 E [main.ay][10][1] expected a value, found `^`
 E [main.ay][21][1] expected a value, found `fn`
@@ -6353,7 +6353,7 @@ accepted
 E [main.ay][11][18] `:` has no meaning here
 E [main.ay][20][4] `:` has no meaning here
 === 3 662
-E [main.ay][8][5] expected `fn`, found `fnabs`
+E [main.ay][8][5] expected `fn` or `struct`, found `fnabs`
 === 3 663
 E [main.ay][17][35] `\P` is not a known escape
 === 3 664
@@ -6681,7 +6681,7 @@ E [main.ay][27][6] expected a function, a type, `apply`, `let`, or `const`, foun
 === 3 799
 accepted
 === 3 800
-E [main.ay][8][6] expected `fn`, found `abs`
+E [main.ay][8][6] expected `fn` or `struct`, found `abs`
 E [main.ay][27][55] expected a value, found `}`
 === 3 801
 E [main.ay][22][57] `\)` is not a known escape
@@ -6698,7 +6698,7 @@ accepted
 === 3 807
 E [main.ay][9][54] `ext` cannot follow a number, numbers have no suffixes
 === 3 808
-E [main.ay][8][5] expected `fn`, found `fnstrabs`
+E [main.ay][8][5] expected `fn` or `struct`, found `fnstrabs`
 E [main.ay][20][15] expected a type, found `<`
 === 3 809
 E [main.ay][5][39] expected `=`, found `{`
@@ -6901,7 +6901,7 @@ E [main.ay][20][1] expected a value, found `fn`
 E [main.ay][17][12] expected `in`, found `list`
 E [main.ay][21][29] expected `,` or `]`, found a number
 === 3 892
-E [main.ay][8][5] expected `fn`, found `i64fn`
+E [main.ay][8][5] expected `fn` or `struct`, found `i64fn`
 === 3 893
 accepted
 === 3 894
@@ -7053,7 +7053,7 @@ E [main.ay][17][20] expected `{`, found `print`
 === 3 955
 E [main.ay][11][26] expected `->`, found `-`
 === 3 956
-E [main.ay][8][4] expected `fn`, found `{`
+E [main.ay][8][4] expected `fn` or `struct`, found `{`
 === 3 957
 E [main.ay][9][45] expected `{`, found `out`
 E [main.ay][20][18] expected `,` or `)`, found `>`

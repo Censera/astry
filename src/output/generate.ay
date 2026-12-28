@@ -14,6 +14,7 @@ use output/cleanup {
     close, drop_left, flag_of, free_down_to, free_later, free_root, free_unless, has_moved_part,
     renew, set_flag, start_root
 }
+use output/foreign { foreign_call }
 use output/manual {
     Access, allocate_raw, distance, filled_places, free_raw, is_raw, raw_place, raw_target,
     resize_raw
@@ -910,10 +911,8 @@ fn call(
         Maybe::some(_) -> false,
         Maybe::none -> true
     }
-    if is_external { declare_external(w, name, called_function) }
-
     let values str<> = <>
-    if memory != "" { values.push("ptr " .. memory) }
+    if memory != "" and not is_external { values.push("ptr " .. memory) }
     let guards usize<> = <>
     let pointers Passed<> = <>
     for i in 0..arguments.len() {
@@ -930,18 +929,15 @@ fn call(
             store(w, ty, value, kept)
             guards.push(guard(w, ty, kept))
         }
-        let extended = if is_external { extension(ty) } else { "" }
-        values.push(w.passed_type(ty) .. extended .. " " .. value)
+        values.push(if is_external { value } else { w.passed_type(ty) .. " " .. value })
     }
     release(w, guards)
-    let start = if is_external { "call" .. space_first(extension(result)) } else { "call " }
-    if not is_external {
-        if takes_location(called_function) { values.push(w.location(position)) }
-        if w^.profile.is_debug and w^.trusts_raw { keep_apart(w, pointers, position) }
-        w.require_stack(name, position)
-    }
+    if is_external { return foreign_call(w, position, name, called_function, values, memory) }
+    if takes_location(called_function) { values.push(w.location(position)) }
+    if w^.profile.is_debug and w^.trusts_raw { keep_apart(w, pointers, position) }
+    w.require_stack(name, position)
     let result_type = if memory != "" { "void" } else { w.type_text(result) }
-    let words = start .. " " .. result_type .. " " .. name .. "(" .. joined(values, ", ") .. ")"
+    let words = "call " .. result_type .. " " .. name .. "(" .. joined(values, ", ") .. ")"
     called(w, result_type, words)
 }
 
@@ -967,25 +963,6 @@ fn keep_apart(w ^Writer, pointers Passed<>, position Position) {
 fn ends_before(w ^Writer, first Passed, second Passed) str {
     let end = w.result("getelementptr i8, ptr " .. first.value .. ", i64 " .. first.size.to_str())
     w.result("icmp ule ptr " .. end .. ", " .. second.value)
-}
-
-fn space_first(extension str) str { if extension == "" { " " } else { extension.copy() } }
-
-fn declare_external(w ^Writer, name str, function Function) {
-    let parameters str<> = <>
-    for ty in function.signature.parameters {
-        parameters.push(w.type_text(ty) .. extension(ty))
-    }
-    let result = function.signature.result
-    let extended = match extension(result) {
-        " zeroext" -> "zeroext ",
-        " signext" -> "signext ",
-        _ -> ""
-    }
-    w.declare(
-        name, extended .. w.type_text(result) .. " " .. name .. "(" ..
-        joined(parameters, ", ") .. ")"
-    )
 }
 
 fn runtime_call(

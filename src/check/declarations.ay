@@ -2,7 +2,7 @@ use check/types { STR, STRING, builtin_named, is_integer }
 use common/diagnostics { FileProblem, Place, Position, Problem }
 use common/map { Map, Maybe }
 use common/text { comes_before, joined }
-use syntax/ast { Field, Import, ItemKind, Name, Path, Payload, Use, Visibility }
+use syntax/ast { Field, Import, ItemKind, Name, Path, Payload, StatedSize, Use, Visibility }
 use syntax/load { Unit }
 
 pub enum Entity {
@@ -273,6 +273,16 @@ apply Declarations {
     fn is_test(self ^const Declarations, function usize) bool {
         let place = self^.items.<self^.functions.<function>.item>
         self^.units.<place.unit>.items.<place.item>.is_test
+    }
+
+    fn is_foreign(self ^const Declarations, item usize) bool {
+        let place = self^.items.<item>
+        self^.units.<place.unit>.items.<place.item>.is_foreign
+    }
+
+    fn stated_size(self ^const Declarations, item usize) StatedSize {
+        let place = self^.items.<item>
+        self^.units.<place.unit>.items.<place.item>.size
     }
 
     fn tests(self ^const Declarations) usize<> {

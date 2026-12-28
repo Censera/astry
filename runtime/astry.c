@@ -880,6 +880,13 @@ void *astry_rt_fill_checked(char *base, int64_t start, uint64_t count, uint64_t 
     return base + start * (int64_t)size;
 }
 
+void astry_rt_let_c_write(void *memory, LOCATION) {
+    if (is_checked((uint64_t)memory)) {
+        Block *block = find_block((uint64_t)memory, HERE);
+        set_bits(block->filled, (uint64_t)memory - block->start, block->size, true);
+    }
+}
+
 void astry_rt_same_memory(const void *from, const void *to, LOCATION) {
     bool is_known = is_checked((uint64_t)from);
     if (is_known != is_checked((uint64_t)to) ||

@@ -1,12 +1,13 @@
 use check/check { body, condition, fields, global, owns, signature }
 use check/checker { Checker, empty_context }
 use check/declarations { Declarations, Errors }
+use check/foreign { crosses_to_c, has_c_fields, has_stated_sizes }
 use check/initialized { check_values }
 use check/names { Names, resolve }
 use check/owned { check_owners }
 use check/sizes { check_sizes }
 use check/typed { Function, Program, Signature }
-use check/types { BOOL, CHAR, FAILED, I32, NOTHING, STR, Type, is_builtin }
+use check/types { FAILED, I32, NOTHING, STR, Type }
 use common/diagnostics { FileProblem, Position }
 use common/map { Map, Maybe }
 use common/text { starts_with }
@@ -76,7 +77,7 @@ fn check_program(c ^Checker, functions ^Function<>) bool {
     if not compare_externals(c) { is_fine = false }
     if not is_fine or not check_sizes(c) { return false }
     for ty in c^.locals { if ty == FAILED { return false } }
-    true
+    has_stated_sizes(c)
 }
 
 fn check_item(c ^Checker, at usize, functions ^Function<>) bool {
@@ -84,7 +85,9 @@ fn check_item(c ^Checker, at usize, functions ^Function<>) bool {
     match c^.declarations.kind(at) {
         ItemKind::function(function) -> check_function(c, first, function, functions),
         ItemKind::external(written) -> check_external(c, first, written, functions),
-        ItemKind::structure { _, _ } -> {
+        ItemKind::structure { _, _ } -> if c^.declarations.is_foreign(at) {
+            has_c_fields(c, at)
+        } else {
             let part = fields(c, at, Maybe::none)
             not part.is_failed
         },
@@ -185,18 +188,6 @@ fn check_external(
         body = Maybe::none
     }
     true
-}
-
-fn crosses_to_c(c ^Checker, written usize, ty usize) bool {
-    let inner = c.target_of(ty)
-    while c.is_raw(inner) { inner = c.raw_target(inner) }
-    if ty == NOTHING or is_builtin(inner) and inner != CHAR and inner != STR { return true }
-    _ = c.fail(
-        c.written_type(written).position,
-        "`" .. c.type_name(ty) ..
-        "` cannot cross to C, only integers, `bool`, `f32`, `f64`, and pointers to those can"
-    )
-    false
 }
 
 fn keeps_owners(c ^Checker, written ast::Signature, signature Signature) bool {

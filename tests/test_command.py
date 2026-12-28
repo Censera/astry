@@ -20,6 +20,11 @@ MISTAKES = [
     ),
     ("alloc i32<2> let p.<2> = 1 free p", 37, "this place is outside the memory from main.ay:{line}:20"),
     ("alloc i32<2> p.<1..3> = 1 free p", 33, "this place is outside the memory from main.ay:{line}:20"),
+    ("alloc i32<2> free p _ = memset(p, 0, 8)", 44, "this memory was already freed at main.ay:{line}:33"),
+    (
+        "alloc i32<2> _ = memset(&p.<1>, 0, 4) _ = p.<0> free p", 62,
+        "this place is empty, put a value in it with `let` first",
+    ),
     ("alloc i32<2> _ = p.<1> free p", 37, "this place is empty, put a value in it with `let` first"),
     ("alloc i32<2> p.<1> = 1 free p", 33, "this place is empty, put a value in it with `let` first"),
     ("alloc str<2> _ = own p.<1> free p", 41, "this place is empty, put a value in it with `let` first"),
@@ -94,7 +99,8 @@ def shown_in_terminal(compiler, folder, *words, **variables):
 
 
 def memory_results(compiler):
-    source = "fn two(a ^i32, b ^const i32) { a^ = b^ } "
+    source = "ext fn memset(p raw ^i32, n i32, count usize) raw ^i32 "
+    source += "fn two(a ^i32, b ^const i32) { a^ = b^ } "
     printed = ""
     reported = ""
     for number, (words, column, message) in enumerate(MISTAKES, 1):

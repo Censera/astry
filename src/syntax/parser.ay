@@ -1055,7 +1055,12 @@ apply Parser {
     }
 
     fn begins_external(self ^const Parser) bool {
-        self.word() == "ext" and spelling(self.kind_after(1)) == "fn"
+        self.begins_foreign() or
+            self.word() == "ext" and spelling(self.kind_after(1)) == "fn"
+    }
+
+    fn begins_foreign(self ^const Parser) bool {
+        self.word() == "ext" and spelling(self.kind_after(1)) == "struct"
     }
 
     fn begins_apply(self ^const Parser) bool {

@@ -1,6 +1,6 @@
 +++
 title = "C functions"
-description = "Calling functions that are written in C."
+description = "Calling functions that are written in C, and sharing structs with them."
 weight = 15
 +++
 
@@ -33,10 +33,49 @@ Programs are linked with the C standard library and the C math library. A projec
 | `bool` | `bool` |
 | `^T` `raw ^T` | `T *` |
 | `^const T` `raw ^const T` | `const T *` |
+| An `ext struct` | The same struct in C |
 
-Pointers can point to the numbers and `bool` of this table. Text, vectors, structs, enums, and arrays cannot be passed directly, and neither can functions. A C function can only return a `raw` pointer, because the compiler does not know what it points to.
+Pointers can point to the numbers, the `bool`, and the structs of this table. Text, vectors, other structs, enums, and arrays cannot be passed directly, and neither can functions. A C function can only return a `raw` pointer, because the compiler does not know what it points to.
 
 The compiler trusts the declaration. When it does not match the C function, the behavior is undefined.
+
+## Structs
+
+An `ext struct` has the layout that C uses, so it can be passed to C functions and returned from them, by value or through a pointer:
+
+```astry
+ext struct Division { quotient i32, remainder i32 }
+
+ext fn div(number i32, by i32) Division
+
+fn main() {
+    let found = div(17, 5)
+    println("{} {}", found.quotient, found.remainder)
+}
+```
+
+```terminal
+$ astry run main.ay
+3 2
+```
+
+Only the types and the order of the fields must match the C struct. The names can differ.
+
+- Fields can be integers, `bool`, `f32`, `f64`, `raw` pointers, arrays, and other `ext struct` types.
+- `apply` works as for other structs, except for `drop`. To free something at the end, put the `ext struct` in another struct and write `drop` there.
+- A C enum is passed as `i32`, or as the type that the C compiler uses for it.
+- Unions and bit fields are not supported.
+
+`![size(8)]` states the size in bytes that the struct has in C. When the size in Astry differs, the compiler reports an error:
+
+```astry
+![size(8)] // error: `Division` has 12 bytes, not 8
+ext struct Division { quotient i32, remainder i32, rest i32 }
+```
+
+## Memory
+
+When a C function gets a `raw ^T` to memory from `alloc`, debug builds treat this memory as filled from that place on, because C can write to it. For a `raw ^const T`, nothing changes.
 
 ## Text
 

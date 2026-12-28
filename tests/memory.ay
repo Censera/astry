@@ -276,6 +276,20 @@ fn sizes_match_the_memory() {
     }
 }
 
+ext struct Pair { small u8, large i64 }
+ext fn memset(place raw ^u8, value i32, count usize) raw ^u8
+
+![test]
+fn c_can_fill_memory() {
+    unsafe {
+        let pairs = alloc Pair<2>
+        let second = &pairs.<1>
+        _ = memset(second as raw ^u8, 1, Pair::size)
+        expect(second^.small == 1 and second^.large == 0x0101010101010101)
+        free pairs
+    }
+}
+
 ![test]
 fn blocks_give_values_and_can_be_left() {
     let total = 0

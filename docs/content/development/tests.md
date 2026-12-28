@@ -17,6 +17,7 @@ More checks run on their own:
 | `tests/bootstrap.sh <compiler> <folder>` | The compiler builds itself with the same result every time |
 | `python3 -I tests/results.py <compiler>` | Random programs print what Python calculates |
 | `python3 -I tests/memory_safety.py <compiler>` | Accepted programs have no memory mistakes |
+| `python3 -I tests/c_structs.py <compiler>` | Random structs keep their values on the way to C and back |
 | `python3 -I tests/docs.py <compiler>` | The examples on these pages work as shown |
 
 GitHub Actions runs all of them for each push. [Bootstrap](@/compiler/bootstrap.md#independent-checks) explains what these checks show and what they do not.

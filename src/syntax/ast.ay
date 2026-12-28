@@ -81,8 +81,15 @@ pub enum Visibility {
 pub struct Item {
     position Position,
     is_test bool,
+    is_foreign bool,
+    size StatedSize,
     visibility Visibility,
     kind ItemKind
+}
+
+pub enum StatedSize {
+    none,
+    stated { position Position, size u64 }
 }
 
 pub enum ItemKind {

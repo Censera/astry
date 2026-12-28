@@ -548,7 +548,7 @@ fn known_layout(size u64, align u64) Layout {
     Layout { is_known = true, size = size, align = align }
 }
 
-fn round_up(size u64, step u64) u64 { (size + step - 1) / step * step }
+pub fn round_up(size u64, step u64) u64 { (size + step - 1) / step * step }
 
 fn known_struct(parts KnownValue<>) KnownValue {
     let types str<> = <>

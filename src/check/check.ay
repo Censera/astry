@@ -2093,7 +2093,7 @@ pub fn fields(c ^Checker, owner usize, variant Maybe) Part {
     part
 }
 
-fn measured(c ^Checker, position Position, ty usize) Measure {
+pub fn measured(c ^Checker, position Position, ty usize) Measure {
     while c^.measures.len() <= ty { c^.measures.push(UNKNOWN) }
     if c^.measures.<ty>.is_known { return c^.measures.<ty> }
     if not c.enter(1, position) { return UNKNOWN }

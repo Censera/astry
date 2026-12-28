@@ -57,7 +57,7 @@ module.exports = grammar({
 
     condition: $ => seq(choice('require', 'ensure', 'promise'), $.block),
 
-    struct: $ => seq('struct', field('name', $.identifier), $.fields),
+    struct: $ => seq(optional('ext'), 'struct', field('name', $.identifier), $.fields),
 
     fields: $ => seq('{', list($.field), '}'),
 

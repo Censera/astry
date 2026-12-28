@@ -93,7 +93,12 @@ fn measure(c ^Checker, at usize, sizes ^Sizes) bool {
                     for open in sizes^.open {
                         if open == item {
                             let message = "`" .. c.type_name(ty) ..
-                                "` would contain itself without end, hold it in a vector"
+                                "` would contain itself without end, " ..
+                                if c^.declarations.is_foreign(at) {
+                                    "use a `raw` pointer to it"
+                                } else {
+                                    "hold it in a vector"
+                                }
                             _ = c.fail_in(unit, field.position, message)
                             return false
                         }
