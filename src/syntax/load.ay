@@ -2,7 +2,7 @@ use common/diagnostics { FileProblem, Position, Problem }
 use common/map { Map, Maybe }
 use common/text { is_utf8, last_of, part }
 use syntax/ast { Header, Item, Module, Tree }
-use syntax/index { TypeIndex, VisibleTypes, scan_types }
+use syntax/index { TypeIndex, VisibleTypes, follow_names, scan_types }
 use syntax/items { parse_header, parse_items }
 use syntax/lexer { Token }
 
@@ -119,6 +119,9 @@ pub fn load_from(files Files, main str) Loaded {
     }
     if problems.len() > 0 { return Loaded { units = <>, problems = problems } }
 
+    let headers Header<> = <>
+    for unit in units { headers.push(unit.header.copy()) }
+    follow_names(&indexes, headers, &places)
     let parsed Unit<> = <>
     for i in 0..units.len() {
         let unit = units.<i>.copy()

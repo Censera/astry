@@ -146,7 +146,7 @@ fn externals(declarations Declarations, libraries Library<>) External<> {
         if unit == prelude { continue }
         match declarations.kind(item) {
             ItemKind::external(written) -> {
-                let name = written.name.text.copy()
+                let name = declarations.c_name(item)
                 let problem = Problem::new(
                     written.name.position, "there is no C function `" .. name .. "`"
                 ).with_help(where_searched(libraries))

@@ -1,4 +1,4 @@
-pub const RUNTIME str[907] = [
+pub const RUNTIME str[914] = [
     "#ifdef __linux__",
     "#define _GNU_SOURCE",
     "#include <pthread.h>",
@@ -275,6 +275,13 @@ pub const RUNTIME str[907] = [
     "    }",
     "    copy[length] = 0;",
     "    return copy;",
+    "}",
+    "",
+    "bool astry_rt_text_to_c(Vector *out, const char *bytes, uint64_t length) {",
+    "    out->items = system_text(bytes, length);",
+    "    out->length = length + 1;",
+    "    out->capacity = length + 1;",
+    "    return out->items != NULL;",
     "}",
     "",
     "static FILE *open_file(const char *path, uint64_t length, const char *mode) {",

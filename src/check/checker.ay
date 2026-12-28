@@ -104,6 +104,20 @@ apply Checker {
         self^.declarations.units.<self^.context.unit>.tree.exprs.<at>.copy()
     }
 
+    fn is_hidden(self ^const Checker, ty usize) bool {
+        match self^.types.kinds.<ty> {
+            Type::structure(item) -> self^.declarations.is_hidden(item),
+            _ -> false
+        }
+    }
+
+    fn fail_hidden(self ^Checker, position Position, ty usize) usize {
+        let name = self.type_name(ty)
+        self.fail(
+            position, "only C knows what is inside `" .. name .. "`, use `raw ^" .. name .. "`"
+        )
+    }
+
     fn written_type(self ^const Checker, at usize) ast::Type {
         self^.declarations.units.<self^.context.unit>.tree.types.<at>.copy()
     }

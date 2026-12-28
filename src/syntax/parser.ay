@@ -320,7 +320,7 @@ apply Parser {
             "require" | "ensure" | "promise" ->
                 spelling(self.kind_after(1)) == "{" and
                 not self^.types.takes_fields(<Name { self.word(), self.position() }>),
-            _ -> self.begins_external() or self.begins_apply()
+            _ -> self.begins_other_item()
         }
     }
 
@@ -1049,14 +1049,19 @@ apply Parser {
                 Kind::text(_) -> true,
                 _ -> next == "{"
             },
-            _ -> self.begins_external() or self.begins_apply()
+            _ -> self.begins_other_item()
         }
         self.begins_type() and not is_taken
     }
 
-    fn begins_external(self ^const Parser) bool {
-        self.begins_foreign() or
-            self.word() == "ext" and spelling(self.kind_after(1)) == "fn"
+    fn begins_other_item(self ^const Parser) bool {
+        let next = spelling(self.kind_after(1))
+        self.word() == "ext" and (next == "fn" or next == "struct") or
+            self.begins_apply() or self.begins_second_name()
+    }
+
+    fn begins_second_name(self ^const Parser) bool {
+        self.word() == "type" and self.is_name_after(1) and spelling(self.kind_after(2)) == "="
     }
 
     fn begins_foreign(self ^const Parser) bool {
@@ -1138,7 +1143,7 @@ apply Parser {
             "use" -> self.starts_line() and
                 (self.is_name_after(1) or spelling(self.kind_after(1)) == "{"),
             "!" -> spelling(self.kind_after(1)) == "[",
-            _ -> self.begins_external() or self.begins_apply()
+            _ -> self.begins_other_item()
         }
     }
 

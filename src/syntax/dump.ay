@@ -80,6 +80,7 @@ fn show_item(tree ^const Tree, item Item) {
     print("(Item ")
     if item.is_test { print("test ") }
     if item.is_foreign { print("ext ") }
+    if item.is_hidden { print("hidden ") }
     position(item.position)
     visibility(item.visibility)
     match item.kind {
@@ -96,6 +97,11 @@ fn show_item(tree ^const Tree, item Item) {
             print("[")
             for variant in variants { show_variant(tree, variant) }
             print("]")
+        },
+        ItemKind::second_name { name, ty } -> {
+            print("(Type ")
+            self::name(name)
+            self::ty(tree, ty)
         },
         ItemKind::methods { target, functions } -> {
             print("(Apply ")

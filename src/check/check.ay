@@ -335,6 +335,7 @@ fn path_value(c ^Checker, path Path) usize {
                     _ -> c^.types.enumeration(at)
                 }
             }
+            if c.is_hidden(ty) { return c.fail_hidden(position, ty) }
             let found = measured(c, position, ty)
             if not found.is_known { return FAILED }
             let size = whole(if is_align { found.align } else { found.size })
@@ -981,6 +982,9 @@ fn method_call(
     } else if is_text and text == "bytes" {
         function = Builtin::text_bytes
         result = c^.types.vector(U8)
+    } else if is_text and text == "to_c" {
+        function = Builtin::text_to_c
+        result = c^.types.vector(U8)
     } else if is_builtin(ty) and ty != STR and text == "to_str" {
         function = Builtin::to_text
         result = STR
@@ -1159,7 +1163,11 @@ fn needs_dereference(name Name) str { "this is a pointer, write `^." .. name.tex
 
 fn literal_target(c ^Checker, path Path) Target {
     match c.entity(path) {
-        Entity::structure(owner) -> Target { true, owner, Maybe::none },
+        Entity::structure(owner) -> {
+            let is_hidden = c^.declarations.is_hidden(owner)
+            if is_hidden { _ = c.fail_hidden(path.position(), c^.types.structure(owner)) }
+            Target { not is_hidden, owner, Maybe::none }
+        },
         Entity::variant { owner, variant } ->
             Target { has_form(c, path, owner, variant, RECORD), owner, Maybe::some(variant) },
         _ -> {
@@ -1889,10 +1897,15 @@ pub fn signature(c ^Checker, function usize) Signature {
         found = resolve_signature(c, written)
         if found.result != FAILED and written.has_receiver {
             let owner = owner_type(c, item)
-            if c.target_of(found.parameters.<0>) != owner {
+            let position = c.written_type(written.parameters.<0>.ty).position
+            if c.is_hidden(owner) {
+                found.result = c.fail(
+                    position, "a hidden struct has no `self`, write a parameter with another name"
+                )
+            } else if c.target_of(found.parameters.<0>) != owner {
                 let name = c.type_name(owner)
                 found.result = c.fail(
-                    c.written_type(written.parameters.<0>.ty).position,
+                    position,
                     "`self` must have the type `" .. name .. "`, `^" .. name ..
                     "`, or `^const " .. name .. "`"
                 )
@@ -2206,6 +2219,11 @@ fn resolve_fields(c ^Checker, written ast::Field<>, visibility ast::Visibility) 
 }
 
 fn resolve_type(c ^Checker, at usize) usize {
+    let ty = any_type(c, at)
+    if c.is_hidden(ty) { c.fail_hidden(c.written_type(at).position, ty) } else { ty }
+}
+
+fn any_type(c ^Checker, at usize) usize {
     let written = c.written_type(at)
     if not c.enter(1, written.position) { return FAILED }
     let ty = match written.kind {
@@ -2213,10 +2231,11 @@ fn resolve_type(c ^Checker, at usize) usize {
             Entity::builtin(ty) -> ty,
             Entity::structure(item) -> c^.types.structure(item),
             Entity::enumeration(item) -> c^.types.enumeration(item),
+            Entity::second_name(item) -> global(c, item, path.position()),
             _ -> FAILED
         },
         ast::TypeKind::pointer { read_only, is_raw, target } -> {
-            let ty = resolve_type(c, target)
+            let ty = if is_raw { any_type(c, target) } else { resolve_type(c, target) }
             if ty == FAILED {
                 FAILED
             } else if c.is_pointer(ty) {
@@ -2285,6 +2304,7 @@ pub fn global(c ^Checker, item usize, used_at Position) usize {
         c^.context = checker::empty_context(c^.declarations.unit_of(item))
         match c^.declarations.kind(item) {
             ast::ItemKind::binding(written) -> { found = resolve_global(c, written) },
+            ast::ItemKind::second_name { _, ty } -> { found.ty = any_type(c, ty) },
             _ -> { }
         }
         c^.context = outer

@@ -29,6 +29,8 @@ Programs are linked with the C standard library and the C math library. A projec
 | `i8` to `i64` | `int8_t` to `int64_t` |
 | `u8` to `u64` | `uint8_t` to `uint64_t` |
 | `isize` `usize` | `ptrdiff_t` `size_t` |
+| `u8` | `char` |
+| `i64` `u64` | `long` `unsigned long` |
 | `f32` `f64` | `float` `double` |
 | `bool` | `bool` |
 | `^T` `raw ^T` | `T *` |
@@ -73,25 +75,65 @@ Only the types and the order of the fields must match the C struct. The names ca
 ext struct Division { quotient i32, remainder i32, rest i32 }
 ```
 
+### Hidden structs
+
+Some C libraries only give out pointers to a struct, and do not say what is inside. An `ext struct` without fields declares such a struct:
+
+```astry
+ext struct FILE
+type File = raw ^FILE
+
+ext fn tmpfile() File
+ext fn fputs(text ^const u8, file File) i32
+ext fn ftell(file File) i64
+ext fn fclose(file File) i32
+
+fn main() {
+    let file = tmpfile()
+    let text = "hello".to_c()
+    _ = fputs(&text.<0>, file)
+    println("{} bytes", ftell(file))
+    _ = fclose(file)
+}
+```
+
+```terminal
+$ astry run main.ay
+5 bytes
+```
+
+Only `raw` pointers to a hidden struct are possible. Pointers to different hidden structs are different types, so they cannot be mixed up.
+
+## Other names
+
+`![name("..")]` states the name that a function has in C, so it can have another name in Astry:
+
+```astry
+![name("abs")]
+ext fn positive(n i32) i32
+
+fn main() { println("{}", positive(-3)) }
+```
+
+```terminal
+$ astry run main.ay
+3
+```
+
 ## Memory
 
 When a C function gets a `raw ^T` to memory from `alloc`, debug builds treat this memory as filled from that place on, because C can write to it. For a `raw ^const T`, nothing changes.
 
 ## Text
 
-C text ends in a zero byte, and a `str` does not. This function makes a copy with a zero at its end:
+C text ends in a zero byte, and a `str` does not. `to_c()` makes a copy with a zero at its end, as `u8<>`:
 
 ```astry
-ext fn puts(text raw ^const u8) i32
-
-fn show(text str) {
-    let bytes = text.bytes()
-    bytes.push(0)
-    _ = puts((&bytes.<0>) as raw ^const u8)
-}
+ext fn puts(text ^const u8) i32
 
 fn main() {
-    show("from C")
+    let text = "from C".to_c()
+    _ = puts(&text.<0>)
 }
 ```
 
@@ -100,4 +142,6 @@ $ astry run main.ay
 from C
 ```
 
-The pointer is valid until `bytes` changes or ends. C must not keep it.
+- The copy is freed at the end like any other vector, and the pointer is valid until then. C must not keep it.
+- A `raw` parameter needs `(&text.<0>) as raw ^const u8`.
+- `to_c()` stops the program when the text has a zero byte inside, because C would end the text there.

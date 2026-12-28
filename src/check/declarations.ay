@@ -2,7 +2,10 @@ use check/types { STR, STRING, builtin_named, is_integer }
 use common/diagnostics { FileProblem, Place, Position, Problem }
 use common/map { Map, Maybe }
 use common/text { comes_before, joined }
-use syntax/ast { Field, Import, ItemKind, Name, Path, Payload, StatedSize, Use, Visibility }
+use syntax/ast {
+    Field, Import, ItemKind, MaybeName, Name, Path, Payload, StatedSize, TypeKind, Use,
+    Visibility
+}
 use syntax/load { Unit }
 
 pub enum Entity {
@@ -11,6 +14,7 @@ pub enum Entity {
     global(usize),
     structure(usize),
     enumeration(usize),
+    second_name(usize),
     variant { owner usize, variant usize },
     builtin(usize),
     largest(usize),
@@ -280,6 +284,19 @@ apply Declarations {
         self^.units.<place.unit>.items.<place.item>.is_foreign
     }
 
+    fn is_hidden(self ^const Declarations, item usize) bool {
+        let place = self^.items.<item>
+        self^.units.<place.unit>.items.<place.item>.is_hidden
+    }
+
+    fn c_name(self ^const Declarations, item usize) str {
+        let place = self^.items.<item>
+        match self^.units.<place.unit>.items.<place.item>.c_name {
+            MaybeName::some(name) -> name.text.copy(),
+            MaybeName::none -> self.type_name(item)
+        }
+    }
+
     fn stated_size(self ^const Declarations, item usize) StatedSize {
         let place = self^.items.<item>
         self^.units.<place.unit>.items.<place.item>.size
@@ -324,6 +341,7 @@ apply Declarations {
                     Entity::function(self^.items.<at>.first_function),
                 ItemKind::structure { _, _ } -> Entity::structure(at),
                 ItemKind::enumeration { _, _ } -> Entity::enumeration(at),
+                ItemKind::second_name { _, _ } -> Entity::second_name(at),
                 ItemKind::binding(_) -> Entity::global(at),
                 ItemKind::methods { _, _ } -> { continue }
             }
@@ -374,7 +392,13 @@ apply Declarations {
                 let owner = match self.type_in_file(unit, target.text) {
                     Maybe::some(owner) -> owner,
                     Maybe::none -> {
-                        let message = "`" .. target.text .. "` is not a type declared in this file"
+                        let message = "`" .. target.text .. if self.has_second_name(
+                            unit, target.text
+                        ) {
+                            "` is a second name, write `apply` with the first one"
+                        } else {
+                            "` is not a type declared in this file"
+                        }
                         errors.add(unit, target.position, message)
                         return
                     }
@@ -469,6 +493,16 @@ apply Declarations {
         }
     }
 
+    pri fn has_second_name(self ^const Declarations, unit usize, name str) bool {
+        match self^.scopes.<unit>.declared.find(name) {
+            Known::entity(entity) -> match entity {
+                Entity::second_name(_) -> true,
+                _ -> false
+            },
+            Known::none -> false
+        }
+    }
+
     fn type_in_file(self ^const Declarations, unit usize, name str) Maybe {
         match self^.scopes.<unit>.declared.find(name) {
             Known::entity(entity) -> match entity {
@@ -481,6 +515,38 @@ apply Declarations {
     }
 
     fn find(self ^const Declarations, unit usize, path Path) Lookup {
+        self.find_within(unit, path, 0)
+    }
+
+    pri fn first_name(self ^const Declarations, found Entity, followed usize) Entity {
+        let at = match found {
+            Entity::second_name(at) -> at,
+            _ -> { return found }
+        }
+        if followed > self^.items.len() { return found }
+        let segments = self.path_behind(at)
+        if segments.len() == 0 { return found }
+        match self.find_within(self.unit_of(at), Path { segments }, followed + 1) {
+            Lookup::found(entity) -> entity,
+            Lookup::failed(_) -> found
+        }
+    }
+
+    pri fn path_behind(self ^const Declarations, item usize) Name<> {
+        let place = self^.items.<item>
+        let ty = match self^.units.<place.unit>.items.<place.item>.kind {
+            ItemKind::second_name { _, ty } -> ty,
+            _ -> { return <> }
+        }
+        match self^.units.<place.unit>.tree.types.<ty>.kind {
+            TypeKind::named(path) -> path.segments.copy(),
+            _ -> <>
+        }
+    }
+
+    pri fn find_within(
+        self ^const Declarations, unit usize, path Path, followed usize
+    ) Lookup {
         let segments = path.segments.copy()
         let first = segments.<0>.copy()
         let used usize = 1
@@ -501,10 +567,10 @@ apply Declarations {
             self.unqualified(unit, first)
         }
         let entity = match found {
-            Lookup::found(entity) -> entity,
+            Lookup::found(entity) -> self.first_name(entity, followed),
             Lookup::failed(_) -> { return found }
         }
-        if segments.len() == used { return found }
+        if segments.len() == used { return Lookup::found(entity) }
         if segments.len() == used + 1 { return self.member(unit, entity, segments.<used>) }
         let extra = segments.<used + 1>.copy()
         failed(extra, "nothing here contains `" .. extra.text .. "`")
@@ -631,6 +697,7 @@ apply Declarations {
             Entity::global(at) -> is_open(self.visibility(at)),
             Entity::structure(at) -> is_open(self.visibility(at)),
             Entity::enumeration(at) -> is_open(self.visibility(at)),
+            Entity::second_name(at) -> is_open(self.visibility(at)),
             Entity::variant { owner, variant } -> {
                 let declared = self.variants(owner).<variant>.visibility
                 is_open(inherited(declared, self.visibility(owner)))
@@ -661,6 +728,7 @@ pub fn name_of(kind ItemKind) Name {
         ItemKind::external(signature) -> signature.name.copy(),
         ItemKind::structure { name, _ } -> name.copy(),
         ItemKind::enumeration { name, _ } -> name.copy(),
+        ItemKind::second_name { name, _ } -> name.copy(),
         ItemKind::binding(binding) -> binding.name.copy(),
         ItemKind::methods { target, _ } -> target.copy()
     }

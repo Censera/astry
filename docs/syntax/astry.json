@@ -109,6 +109,10 @@
         },
         {
           "name": "keyword.control.astry",
+          "match": "\\btype(?=\\s+[A-Za-z_]\\w*\\s*=)"
+        },
+        {
+          "name": "keyword.control.astry",
           "match": "\\b(?:use|mod|let|const|fn|ext|own|return|if|else|loop|while|for|in|break|continue|match|enum|struct|apply|pub|pri|hid|as|and|or|xor|not|AND|OR|XOR|NOT|SHL|SHR|wrap|saturate|checked|unchecked|require|ensure|promise|from|unsafe|raw|alloc)\\b"
         },
         {

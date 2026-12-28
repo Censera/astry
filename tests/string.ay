@@ -162,3 +162,19 @@ fn joined_values_keep_their_text() {
     for i in 8..12 { kept.push((i - 10).to_str() .. "") }
     expect(kept.<0> == "-2" and kept.<1> == "-1" and kept.<2> == "0" and kept.<3> == "1")
 }
+
+ext fn strlen(text ^const u8) usize
+ext fn strtol(text raw ^const u8, end raw ^raw ^u8, base i32) i64
+
+![test]
+fn text_goes_to_c() {
+    let plain = "héllo".to_c()
+    expect(strlen(&plain.<0>) == 6 and plain.len() == 7 and plain.<6> == 0)
+    let empty = "".to_c()
+    expect(strlen(&empty.<0>) == 0 and empty.len() == 1)
+    let built = String::new()
+    for i in 1..5 { built.push("{i}") }
+    let number = built.to_c()
+    number.push(0)
+    expect(strtol((&number.<0>) as raw ^const u8, None, 10) == 1234)
+}

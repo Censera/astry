@@ -276,6 +276,13 @@ static char *system_text(const char *bytes, uint64_t length) {
     return copy;
 }
 
+bool astry_rt_text_to_c(Vector *out, const char *bytes, uint64_t length) {
+    out->items = system_text(bytes, length);
+    out->length = length + 1;
+    out->capacity = length + 1;
+    return out->items != NULL;
+}
+
 static FILE *open_file(const char *path, uint64_t length, const char *mode) {
     char *name = system_text(path, length);
     if (name == NULL) {

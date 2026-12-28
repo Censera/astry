@@ -104,7 +104,7 @@ apply Writer {
             let name = w.declarations.signature(at).name.text
             let item = w.declarations.functions.<at>.item
             w.function_names.push(match w.declarations.kind(item) {
-                ItemKind::external(_) -> "@" .. name,
+                ItemKind::external(_) -> "@" .. w.declarations.c_name(item),
                 ItemKind::methods { target, _ } ->
                     "@" .. w.item_name(item, target.text .. "." .. name),
                 _ -> "@" .. w.item_name(item, name)

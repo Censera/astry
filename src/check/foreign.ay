@@ -26,6 +26,7 @@ fn is_shared(c ^const Checker, ty usize) bool {
 }
 
 pub fn has_c_fields(c ^Checker, item usize) bool {
+    if c^.declarations.is_hidden(item) { return true }
     let part = fields(c, item, Maybe::none)
     if part.is_failed { return false }
     let name = c^.declarations.name(item)

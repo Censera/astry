@@ -82,7 +82,9 @@ pub struct Item {
     position Position,
     is_test bool,
     is_foreign bool,
+    is_hidden bool,
     size StatedSize,
+    c_name MaybeName,
     visibility Visibility,
     kind ItemKind
 }
@@ -97,6 +99,7 @@ pub enum ItemKind {
     external(Signature),
     structure { name Name, fields Field<> },
     enumeration { name Name, variants Variant<> },
+    second_name { name Name, ty usize },
     methods { target Name, functions Method<> },
     binding(Binding)
 }

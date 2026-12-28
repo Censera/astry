@@ -6,7 +6,13 @@ pub struct TypeEntry {
     name str,
     public bool,
     is_enum bool,
-    records str<>
+    records str<>,
+    behind Name<>
+}
+
+enum Found {
+    entry { entry TypeEntry, at usize },
+    nothing
 }
 
 pub struct TypeIndex {
@@ -29,16 +35,11 @@ apply TypeIndex {
         }
     }
 
-    pri fn takes_fields(self TypeIndex, path Name<>, start usize) bool {
-        let length = path.len() - start
-        if length == 0 { return false }
+    pri fn find(self TypeIndex, path Name<>, start usize) Found {
+        if path.len() == start { return Found::nothing }
         match self.names.find(path.<start>.text) {
-            Maybe::none -> false,
-            Maybe::some(at) -> {
-                let entry = self.entries.<at>.copy()
-                if not entry.is_enum { return length == 1 }
-                length == 2 and holds(entry.records, path.<start + 1>.text)
-            }
+            Maybe::none -> Found::nothing,
+            Maybe::some(at) -> Found::entry { self.entries.<at>.copy(), start }
         }
     }
 }
@@ -50,6 +51,17 @@ pub fn scan_types(tokens Token<>) TypeIndex {
         depth = depth_after(depth, tokens.<at>.kind)
         if depth != 0 { continue }
         let word = spelling(tokens.<at>.kind)
+        if names_type(tokens, at) {
+            match tokens.<at + 1>.kind {
+                Kind::identifier(name) -> index.add(TypeEntry {
+                    name = name.copy(), is_enum = true, records = <>,
+                    public = at > 0 and spelling(tokens.<at - 1>.kind) == "pub",
+                    behind = path_at(tokens, at + 3)
+                }),
+                _ -> { }
+            }
+            continue
+        }
         if word != "struct" and word != "enum" { continue }
         match tokens.<at + 1>.kind {
             Kind::identifier(name) -> {
@@ -57,12 +69,72 @@ pub fn scan_types(tokens Token<>) TypeIndex {
                 let public = first > 0 and spelling(tokens.<first - 1>.kind) == "pub"
                 let is_enum = word == "enum"
                 let records = if is_enum { record_variants(tokens, at + 2) } else { <> }
-                index.add(TypeEntry { name.copy(), public, is_enum, records })
+                index.add(TypeEntry { name.copy(), public, is_enum, records, <> })
             },
             _ -> { }
         }
     }
     index
+}
+
+fn names_type(tokens Token<>, at usize) bool {
+    let is_type = match tokens.<at>.kind {
+        Kind::identifier(word) -> word == "type",
+        _ -> false
+    }
+    if not is_type or at + 3 >= tokens.len() { return false }
+    let before = if at > 0 { spelling(tokens.<at - 1>.kind) } else { "" }
+    before != "let" and before != "const" and spelling(tokens.<at + 2>.kind) == "="
+}
+
+fn path_at(tokens Token<>, start usize) Name<> {
+    let path Name<> = <>
+    let at = start
+    loop {
+        let position = tokens.<at>.position
+        match tokens.<at>.kind {
+            Kind::identifier(name) -> path.push(Name { name.copy(), position }),
+            Kind::keyword(word) -> if word == "self" {
+                path.push(Name { "self", position })
+            } else {
+                return path
+            },
+            _ -> { return path }
+        }
+        if at + 2 >= tokens.len() or spelling(tokens.<at + 1>.kind) != "::" { return path }
+        at += 2
+    }
+}
+
+pub fn follow_names(indexes ^TypeIndex<>, headers Header<>, places ^const Map) {
+    loop {
+        let has_changed = false
+        for unit in 0..headers.len() {
+            let has_names = false
+            for entry in indexes^.<unit>.entries {
+                if entry.behind.len() > 0 { has_names = true }
+            }
+            if not has_names { continue }
+            let index = indexes^.<unit>.copy()
+            let visible = VisibleTypes::new(
+                index.copy(), headers.<unit>, places, indexes^.copy()
+            )
+            for at in 0..index.entries.len() {
+                if index.entries.<at>.behind.len() == 0 { continue }
+                match visible.find(index.entries.<at>.behind) {
+                    Found::entry { entry, _ } -> if entry.behind.len() == 0 {
+                        index.entries.<at>.is_enum = entry.is_enum
+                        index.entries.<at>.records = entry.records
+                        index.entries.<at>.behind = <>
+                        has_changed = true
+                    },
+                    Found::nothing -> { }
+                }
+            }
+            indexes^.<unit> = index
+        }
+        if not has_changed { return }
+    }
 }
 
 fn is_ext(kind Kind) bool {
@@ -147,18 +219,29 @@ apply VisibleTypes {
     }
 
     fn takes_fields(self ^const VisibleTypes, path Name<>) bool {
+        match self.find(path) {
+            Found::entry { entry, at } -> if entry.is_enum {
+                path.len() == at + 2 and holds(entry.records, path.<at + 1>.text)
+            } else {
+                path.len() == at + 1
+            },
+            Found::nothing -> false
+        }
+    }
+
+    pri fn find(self ^const VisibleTypes, path Name<>) Found {
         let first = path.<0>.text.copy()
-        if first == "self" { return self^.declared.takes_fields(path, 1) }
+        if first == "self" { return self^.declared.find(path, 1) }
         if path.len() > 1 {
             match self^.qualifiers.find(first) {
-                Maybe::some(at) -> { return self^.modules.<at>.takes_fields(path, 1) },
+                Maybe::some(at) -> { return self^.modules.<at>.find(path, 1) },
                 Maybe::none -> { }
             }
         }
         if self^.declared.names.has(first) {
-            self^.declared.takes_fields(path, 0)
+            self^.declared.find(path, 0)
         } else {
-            self^.imported.takes_fields(path, 0)
+            self^.imported.find(path, 0)
         }
     }
 }

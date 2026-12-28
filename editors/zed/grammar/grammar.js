@@ -14,6 +14,7 @@ module.exports = grammar({
 
     _item: $ => choice(
       $.attributes, $.module_line, $.use_line, $.function, $.struct, $.enum, $.apply,
+      $.second_name,
     ),
 
     attributes: $ => seq('![', list($.attribute), ']'),
@@ -57,7 +58,13 @@ module.exports = grammar({
 
     condition: $ => seq(choice('require', 'ensure', 'promise'), $.block),
 
-    struct: $ => seq(optional('ext'), 'struct', field('name', $.identifier), $.fields),
+    struct: $ => prec.right(seq(
+      optional('ext'), 'struct', field('name', $.identifier), optional($.fields),
+    )),
+
+    second_name: $ => prec.right(seq(
+      'type', field('name', $.identifier), '=', $.type, optional(';'),
+    )),
 
     fields: $ => seq('{', list($.field), '}'),
 

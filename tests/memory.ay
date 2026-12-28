@@ -276,6 +276,23 @@ fn sizes_match_the_memory() {
     }
 }
 
+ext struct FILE
+type File = raw ^FILE
+![name("tmpfile")]
+ext fn temporary_file() File
+![name("fputs")]
+ext fn put_text(text ^const u8, file File) i32
+ext fn ftell(file raw ^FILE) i64
+ext fn fclose(file File) i32
+
+![test]
+fn c_can_hide_a_struct() {
+    let file = temporary_file()
+    let files = <file>
+    let text = "hello".to_c()
+    expect(put_text(&text.<0>, files.<0>) >= 0 and ftell(file) == 5 and fclose(file) == 0)
+}
+
 ext struct Pair { small u8, large i64 }
 ext fn memset(place raw ^u8, value i32, count usize) raw ^u8
 

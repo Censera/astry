@@ -66,6 +66,19 @@ fn words_name_variables() {
     expect(use == 6 and resize == 7 and ext[0] == 7)
 }
 
+type Count = i32
+type Steps = Count<>
+type Move = Step
+
+![test]
+fn type_names_types_and_variables() {
+    let type Count = 4
+    let steps Steps = <type, 5>
+    type = steps.<1>
+    let move = Move::resize { type }
+    expect(type == 5 and act(move) == 5 and Count::max == i32::max)
+}
+
 ![test]
 fn memory_words_keep_their_meaning() {
     unsafe {

@@ -139,16 +139,18 @@ def results_of(compiler):
         "![test,] fn second() { print(\"hello\\n\") other::expect(1 > 2) }\n"
         "![test]\nfn third() { let v = <1> _ = v.pop() _ = v.pop() }\n"
         "![test]\nfn fourth() { let s = String::new() _ = s.pop() }\n"
+        "![test]\nfn fifth() { _ = \"a\\0b\".to_c() }\n"
     )
     other = "mod other\n" + EXPECT + "![test] pub fn inner() require { true } { }\n"
     printed = (
-        "ok      first\nhello\nfailed  second\nfailed  third\nfailed  fourth\n"
-        "ok      inner\n2 passed, 3 failed in TIME\n"
+        "ok      first\nhello\nfailed  second\nfailed  third\nfailed  fourth\nfailed  fifth\n"
+        "ok      inner\n2 passed, 4 failed in TIME\n"
     )
     reported = (
         "error: this call breaks the `require` at other.ay:2:24\n  main.ay:3:41\n"
         "error: this vector is empty\n  main.ay:5:42\n"
         "error: this text is empty\n  main.ay:7:41\n"
+        "error: this text has a zero byte inside, where C would end it\n  main.ay:9:18\n"
     )
     found = []
     with tempfile.TemporaryDirectory() as folder:

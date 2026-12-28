@@ -150,6 +150,7 @@ pub enum Builtin {
     text_length,
     text_byte,
     text_bytes,
+    text_to_c,
     to_text,
     vector_length,
     copy,

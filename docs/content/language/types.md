@@ -27,6 +27,33 @@ These types combine into others:
 | `^T` `^const T` | Pointer | [Pointers](@/language/pointers.md) |
 | `raw ^T` | Pointer for memory managed by hand | [Manual memory](@/language/manual-memory.md) |
 
+## Second names
+
+`type` gives a type a second name. Both names stand for the same type, so their values need no conversion:
+
+```astry
+struct Point { x i32, y i32 }
+
+type Place = Point
+type Path = Place<>
+
+fn length(path Path) usize { path.len() }
+
+fn main() {
+    let start = Place { 1, 2 }
+    println("{}", length(<start, Point { x = 3, y = 4 }>))
+}
+```
+
+```terminal
+$ astry run main.ay
+2
+```
+
+- A second name can be used in every place where the first one can, except after `apply`.
+- `pub type` makes the name visible in other modules.
+- Error messages show the first name.
+
 ## Number literals
 
 | Literal | Examples |

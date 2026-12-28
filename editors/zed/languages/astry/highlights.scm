@@ -9,7 +9,7 @@
 
 [
   "mod" "use" "let" "const" "fn" "ext" "own" "return" "if" "else" "loop" "while" "for" "in"
-  "break" "continue" "match" "enum" "struct" "apply" "pub" "pri" "as" "and" "or" "xor"
+  "break" "continue" "match" "enum" "struct" "type" "apply" "pub" "pri" "as" "and" "or" "xor"
   "not" "AND" "OR" "XOR" "NOT" "SHL" "SHR" "wrap" "saturate" "checked" "unchecked"
   "require" "ensure" "promise" "from" "unsafe" "raw" "alloc" "free" "resize" "None"
 ] @keyword
@@ -57,6 +57,7 @@
 (attribute name: (identifier) @attribute)
 (struct name: (identifier) @type)
 (enum name: (identifier) @type)
+(second_name name: (identifier) @type)
 (apply name: (identifier) @type)
 (variant name: (identifier) @constant @variant)
 (field name: (identifier) @property)

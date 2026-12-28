@@ -28,6 +28,7 @@ Hello, Astry: 12 bytes
 | `s.len()` | The length in bytes |
 | `s.<i>` | The byte at position `i`, as `u8` |
 | `s.bytes()` | A copy of the bytes, as `u8<>` |
+| `s.to_c()` | A copy for [C functions](@/language/c-functions.md#text), with a zero byte at its end |
 | `str::from(bytes)` | A text from bytes. Stops when they are not valid UTF-8 |
 | `s.copy()` | A second text |
 | `x.to_str()` | The text of a number, `bool`, or `char` |

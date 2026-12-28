@@ -28,6 +28,8 @@ pub fn uses_raw(c ^Checker, position Position) bool {
 
 pub fn raw_place(c ^Checker, position Position, base usize, index usize) usize {
     if not uses_raw(c, position) { return FAILED }
+    let target = c.raw_target(c.ty_of(base))
+    if c.is_hidden(target) { return c.fail_hidden(position, target) }
     c.add(c.raw_target(c.ty_of(base)), position, ExprKind::raw_index { base, index })
 }
 
@@ -126,6 +128,7 @@ pub fn distance(c ^Checker, position Position, from usize, to usize, name Name) 
             "expected `" .. c.type_name(ty) .. "`, found `" .. c.type_name(found) .. "`"
         )
     }
+    if c.is_hidden(c.raw_target(ty)) { return c.fail_hidden(name.position, c.raw_target(ty)) }
     let kind = ExprKind::builtin { function = Builtin::distance, arguments = <from, to> }
     c.add(ISIZE, name.position, kind)
 }

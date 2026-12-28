@@ -1014,6 +1014,7 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
         Builtin::text_byte -> text_byte(w, receiver, arguments.<1>),
         Builtin::to_text -> text_of(w, receiver),
         Builtin::text_bytes -> text_bytes(w, receiver),
+        Builtin::text_to_c -> text_to_c(w, position, receiver),
         Builtin::text_from_bytes -> text_from_bytes(w, position, receiver),
         Builtin::vector_length -> vector_parts(w, expr(w, receiver)).length,
         Builtin::copy -> copied(w, receiver),
@@ -1075,6 +1076,23 @@ fn text_bytes(w ^Writer, receiver usize) str {
     w.emit(
         "call void @astry_rt_bytes(ptr " .. out .. ", ptr " .. bytes .. ", i64 " .. length .. ")"
     )
+    load(w, ty, out)
+}
+
+fn text_to_c(w ^Writer, position Position, receiver usize) str {
+    let text = expr(w, receiver)
+    let bytes = w.text_part(text, 0)
+    let length = w.text_part(text, 1)
+    let ty = w^.program.types.vector(U8)
+    let out = w.reserve(ty)
+    w.declare(
+        "@astry_rt_text_to_c", "zeroext i1 @astry_rt_text_to_c(ptr nocapture, ptr, i64)"
+    )
+    let is_whole = w.result(
+        "call zeroext i1 @astry_rt_text_to_c(ptr " .. out .. ", ptr " .. bytes .. ", i64 " ..
+        length .. ")"
+    )
+    w.demand(is_whole, position, "this text has a zero byte inside, where C would end it")
     load(w, ty, out)
 }
 

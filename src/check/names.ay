@@ -85,6 +85,7 @@ apply Resolver {
                 self^.scope = <>
             },
             ItemKind::structure { _, fields } -> self.fields(fields),
+            ItemKind::second_name { _, ty } -> self.ty(ty),
             ItemKind::enumeration { _, variants } -> {
                 for variant in variants {
                     match variant.payload {
@@ -456,7 +457,8 @@ apply Resolver {
 
 fn is_type(entity Entity) bool {
     match entity {
-        Entity::structure(_) | Entity::enumeration(_) | Entity::builtin(_) -> true,
+        Entity::structure(_) | Entity::enumeration(_) | Entity::builtin(_) |
+            Entity::second_name(_) -> true,
         _ -> false
     }
 }

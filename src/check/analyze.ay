@@ -100,7 +100,8 @@ fn check_item(c ^Checker, at usize, functions ^Function<>) bool {
             is_fine
         },
         ItemKind::methods { _, _ } -> check_methods(c, at, functions),
-        ItemKind::binding(binding) -> global(c, at, binding.name.position) != FAILED
+        ItemKind::binding(binding) -> global(c, at, binding.name.position) != FAILED,
+        ItemKind::second_name { name, _ } -> global(c, at, name.position) != FAILED
     }
 }
 
@@ -260,17 +261,18 @@ fn compare_externals(c ^Checker) bool {
         let function = c^.declarations.items.<at>.first_function
         let found = signature(c, function)
         if found.result == FAILED { continue }
-        if name.text == "main" or starts_with(name.text, "astry_") {
-            let message = "the runtime uses the C name `" .. name.text .. "` itself"
+        let text = c^.declarations.c_name(at)
+        if text == "main" or starts_with(text, "astry_") {
+            let message = "the runtime uses the C name `" .. text .. "` itself"
             _ = c.fail_in(unit, name.position, message)
             is_fine = false
             continue
         }
-        match known.find(name.text) {
-            Maybe::none -> known.set(name.text, function),
+        match known.find(text) {
+            Maybe::none -> known.set(text, function),
             Maybe::some(first) -> if not is_same_signature(signature(c, first), found) {
-                let message = "another file declares the C function `" .. name.text ..
-                    "` with other types"
+                let message = "the C function `" .. text ..
+                    "` is already declared with other types"
                 _ = c.fail_in(unit, name.position, message)
                 is_fine = false
             }
