@@ -1,0 +1,140 @@
+use check/declarations { Declarations }
+use check/typed { Builtin, ExprKind, Function, Program, StatementKind }
+use check/types { Type }
+use common/diagnostics { FileProblem, Problem }
+use common/map { Maybe }
+
+struct Reads {
+    program Program,
+    uses i32<>,
+    risks i32<>,
+    changed bool<>
+}
+
+pub fn advice(program own Program, declarations Declarations) FileProblem<> {
+    let r = Reads { program = program, uses = <>, risks = <>, changed = <> }
+    for _ in r.program.locals {
+        r.uses.push(0)
+        r.risks.push(0)
+        r.changed.push(false)
+    }
+    for at in 0..r.program.exprs.len() { r.note(at) }
+
+    let found FileProblem<> = <>
+    for at in 0..r.program.functions.len() {
+        let written = declarations.signature(at)
+        if written.name.text == "drop" and written.has_receiver { continue }
+        let function = r.program.functions.<at>.copy()
+        let unit = declarations.unit_of(declarations.functions.<at>.item)
+        for i in 0..function.parameters.len() {
+            if not r.is_only_read(function, i) { continue }
+            let name = written.parameters.<i>.name.copy()
+            let problem = Problem::new(
+                name.position, "`" .. name.text .. "` is only read, so `^const` is enough"
+            )
+            found.push(FileProblem {
+                declarations.units.<unit>.file.copy(),
+                problem.with_help("with `^const`, others can read the value at the same time")
+            })
+        }
+    }
+    found
+}
+
+apply Reads {
+    pri fn is_only_read(self ^const Reads, function Function, parameter usize) bool {
+        let local = function.parameters.<parameter>
+        self.points(self^.program.locals.<local>, false) and self^.uses.<local> > 0 and
+            self^.risks.<local> == 0 and not self^.changed.<local>
+    }
+
+    pri fn points(self ^const Reads, ty usize, reads bool) bool {
+        match self^.program.types.kinds.<ty> {
+            Type::pointer { read_only, _ } -> read_only == reads,
+            _ -> false
+        }
+    }
+
+    pri fn note(self ^Reads, at usize) {
+        if self^.program.uses.<at>.is_moved { self.change(at) }
+        match self^.program.exprs.<at>.kind.copy() {
+            ExprKind::local(local) -> {
+                self^.uses.<local> += 1
+                self^.risks.<local> += 1
+            },
+            ExprKind::dereference(pointer) -> match self^.program.exprs.<pointer>.kind {
+                ExprKind::local(local) -> { self^.risks.<local> -= 1 },
+                _ -> { }
+            },
+            ExprKind::address_of(place) -> if self.points(self^.program.exprs.<at>.ty, false) {
+                self.risk(place, 1)
+            },
+            ExprKind::assign { _, _, place, _ } -> self.change(place),
+            ExprKind::taking(place) -> self.change(place),
+            ExprKind::resizing { place, _ } -> self.change(place),
+            ExprKind::call { function, arguments } -> {
+                let wanted = self^.program.functions.<function>.signature.parameters.copy()
+                for i in 0..arguments.len() { self.give(arguments.<i>, wanted.<i>) }
+            },
+            ExprKind::builtin { function, arguments } -> match function {
+                Builtin::vector_push | Builtin::vector_pop | Builtin::string_push |
+                Builtin::string_pop | Builtin::string_clear -> self.change(arguments.<0>),
+                _ -> { }
+            },
+            ExprKind::block { statements, _ } -> {
+                for statement in statements { self.statement(statement.kind) }
+            },
+            _ -> { }
+        }
+    }
+
+    pri fn statement(self ^Reads, kind StatementKind) {
+        match kind {
+            StatementKind::put { place, _ } -> self.change(place),
+            StatementKind::declare { local, value } -> match value {
+                Maybe::some(value) -> self.give(value, self^.program.locals.<local>),
+                Maybe::none -> { }
+            },
+            _ -> { }
+        }
+    }
+
+    pri fn give(self ^Reads, value usize, wanted usize) {
+        if not self.points(wanted, true) or self.points(self^.program.exprs.<value>.ty, true) {
+            return
+        }
+        match self^.program.exprs.<value>.kind.copy() {
+            ExprKind::local(local) -> { self^.risks.<local> -= 1 },
+            ExprKind::address_of(place) -> self.risk(place, -1),
+            _ -> { }
+        }
+    }
+
+    pri fn risk(self ^Reads, place usize, amount i32) {
+        match self.pointer_of(place) {
+            Maybe::some(local) -> { self^.risks.<local> += amount },
+            Maybe::none -> { }
+        }
+    }
+
+    pri fn change(self ^Reads, place usize) {
+        match self.pointer_of(place) {
+            Maybe::some(local) -> { self^.changed.<local> = true },
+            Maybe::none -> { }
+        }
+    }
+
+    pri fn pointer_of(self ^const Reads, place usize) Maybe {
+        match self^.program.exprs.<place>.kind {
+            ExprKind::field { base, _ } -> self.pointer_of(base),
+            ExprKind::array_index { base, _ } -> self.pointer_of(base),
+            ExprKind::vector_index { base, _ } -> self.pointer_of(base),
+            ExprKind::viewed(base) -> self.pointer_of(base),
+            ExprKind::dereference(pointer) -> match self^.program.exprs.<pointer>.kind {
+                ExprKind::local(local) -> Maybe::some(local),
+                _ -> Maybe::none
+            },
+            _ -> Maybe::none
+        }
+    }
+}

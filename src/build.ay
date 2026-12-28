@@ -2,6 +2,7 @@ use common/files { LONGEST_PATH, c_path, make_folder_for }
 use common/text
 use project/settings { Optimize }
 use runtime { RUNTIME }
+use syntax/load { Source, read_source }
 
 ext fn getpid() i32
 ext fn remove(path ^const u8) i32
@@ -47,8 +48,8 @@ pub fn link(lines str<>, optimize Optimize, folder str, output str) str {
         Optimize::size -> "-Os"
     }
     let code = run_quietly(folder, <
-        "clang", level, "-w", "-Wno-override-module", "-pthread", program, runtime, "-o",
-        output.copy(), "-lm"
+        "env", "LC_ALL=C", "clang", level, "-w", "-Wno-override-module", "-pthread", program, runtime,
+        "-o", output.copy(), "-lm"
     >)
     match code {
         0 -> "",
@@ -61,6 +62,13 @@ pub fn run_quietly(folder str, words str<>) i32 {
     let command = <"sh", "-c", "errors=$0; exec \"$@\" 2>>\"$errors\"", folder .. "/errors">
     for word in words { command.push(word.copy()) }
     run(command)
+}
+
+pub fn errors_in(folder str) str {
+    match read_source(folder .. "/errors") {
+        Source::text(errors) -> errors,
+        Source::failed(_) -> ""
+    }
 }
 
 pub fn show_errors(folder str) {

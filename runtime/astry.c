@@ -102,16 +102,20 @@ bool astry_rt_same_text(const char *a, uint64_t a_length, const char *b, uint64_
     return a_length == b_length && (a_length == 0 || memcmp(a, b, a_length) == 0);
 }
 
-void *astry_rt_allocate(uint64_t count, uint64_t size) {
+static void *resized(void *memory, uint64_t count, uint64_t size) {
     uint64_t total;
-    void *memory = __builtin_mul_overflow(count, size, &total) ? NULL
-                                                               : malloc(total > 0 ? total : 1);
+    memory = __builtin_mul_overflow(count, size, &total) ? NULL
+                                                         : realloc(memory, total > 0 ? total : 1);
     if (memory == NULL) {
         fflush(stdout);
         fputs("error: out of memory\n", stderr);
         _Exit(101);
     }
     return memory;
+}
+
+void *astry_rt_allocate(uint64_t count, uint64_t size) {
+    return resized(NULL, count, size);
 }
 
 void astry_rt_free(void *memory) {
@@ -134,9 +138,9 @@ static void move_items(Vector *vector, uint64_t size, uint64_t capacity) {
 }
 
 void astry_rt_grow(Vector *vector, uint64_t size) {
-    char *full = vector->items;
-    move_items(vector, size, vector->capacity > 0 ? vector->capacity * 2 : 4);
-    free(full);
+    uint64_t capacity = vector->capacity > 0 ? vector->capacity * 2 : 4;
+    vector->items = resized(vector->items, capacity, size);
+    vector->capacity = capacity;
 }
 
 void astry_rt_copy_items(Vector *vector, uint64_t size) {
@@ -331,16 +335,24 @@ uint64_t astry_rt_chosen_test(void) {
 
 #define SHORT_TEXT 40
 
-void astry_rt_i64_write(Text *out, char *buffer, int64_t value) {
-    int length = snprintf(buffer, SHORT_TEXT, "%lld", (long long)value);
-    out->bytes = buffer;
-    out->length = (uint64_t)length;
+void astry_rt_u64_write(Text *out, char *buffer, uint64_t value) {
+    char *end = buffer + SHORT_TEXT;
+    char *start = end;
+    do {
+        *--start = (char)('0' + value % 10);
+        value /= 10;
+    } while (value > 0);
+    out->bytes = start;
+    out->length = (uint64_t)(end - start);
 }
 
-void astry_rt_u64_write(Text *out, char *buffer, uint64_t value) {
-    int length = snprintf(buffer, SHORT_TEXT, "%llu", (unsigned long long)value);
-    out->bytes = buffer;
-    out->length = (uint64_t)length;
+void astry_rt_i64_write(Text *out, char *buffer, int64_t value) {
+    astry_rt_u64_write(out, buffer, value < 0 ? -(uint64_t)value : (uint64_t)value);
+    if (value < 0) {
+        out->bytes -= 1;
+        *(char *)out->bytes = '-';
+        out->length += 1;
+    }
 }
 
 static void finish_float(Text *out, char *buffer, int length) {

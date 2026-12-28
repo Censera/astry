@@ -67,6 +67,21 @@ pub fn starts_with(text str, start str) bool {
     true
 }
 
+pub fn contains(text str, wanted str) bool {
+    if wanted.len() > text.len() { return false }
+    for start in 0..=text.len() - wanted.len() {
+        let is_here = true
+        for i in 0..wanted.len() {
+            if text.<start + i> != wanted.<i> {
+                is_here = false
+                break
+            }
+        }
+        if is_here { return true }
+    }
+    false
+}
+
 pub fn comes_before(a str, b str) bool {
     let shorter = if a.len() < b.len() { a.len() } else { b.len() }
     for i in 0..shorter {

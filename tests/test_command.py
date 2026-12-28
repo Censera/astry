@@ -51,6 +51,16 @@ MISTAKES = [
 ]
 
 
+ONLY_READ = """fn reads(p ^i32<>) i32 { p^.<0> }
+fn grows(p ^i32<>) { p^.push(1) }
+fn lends(p ^i32<>) { grows(p) }
+fn gives(p ^i32<>) ^i32 { &p^.<0> }
+fn keeps(p ^i32<>) { let q = p q^.push(2) }
+fn unused(p ^i32<>) { }
+fn main() { let v = <1> grows(&v) lends(&v) gives(&v)^ = 3 keeps(&v) unused(&v) _ = reads(&v) }
+"""
+
+
 def run(compiler, folder, *words):
     command = [compiler, *words]
     result = subprocess.run(command, cwd=folder, capture_output=True, text=True, timeout=60)
@@ -135,6 +145,24 @@ def results_of(compiler):
         _, _, _ = run(compiler, folder, "build", "main.ay", "--emit-llvm")
         text = Path(folder, "main.ll").read_text()
         found.append(("left out", False, "main::first" in text or "other::inner" in text))
+        main.write_text("ext fn no_such(x i32) i32\nfn main() { _ = no_such(1) }")
+        missing = (
+            "error: there is no C function `no_such`\n  main.ay:1:8\n"
+            "  1 | ext fn no_such(x i32) i32\n    |        ^^^^^^^\n"
+            "  help: check the name, only functions of the C library can be used\n\n"
+            "1 error, nothing was built\n"
+        )
+        found.append(("no C function", (1, "", missing), run(compiler, folder, "run", "main.ay")))
+        main.write_text(ONLY_READ)
+        advice = (
+            "advice: `p` is only read, so `^const` is enough\n  main.ay:1:10\n"
+            "  1 | fn reads(p ^i32<>) i32 { p^.<0> }\n    |          ^\n"
+            "  help: with `^const`, others can read the value at the same time\n\n"
+        )
+        code, printed, shown = run(compiler, folder, "check", "main.ay")
+        found.append(("advice", (0, "", advice), (code, printed, shown.split("Checked")[0])))
+        code, _, shown = run(compiler, folder, "build", "main.ay")
+        found.append(("no advice", (0, False), (code, "advice" in shown)))
         main.write_text("fn main() { }")
         none = (0, "There are no tests.\n", "")
         found.append(("no tests", none, run(compiler, folder, "test", "main.ay")))
@@ -197,7 +225,7 @@ def project_results(compiler):
             "error: there is no `astry.toml` in this folder or above it\n"
             "write the file, as in `astry run main.ay`, or make a project with `astry init`\n"
         )
-        check("version", (0, "astry 0.1.0\n", ""), top, "--version")
+        check("version", (0, "astry 0.1.1\n", ""), top, "--version")
         code, shown, errors = run(compiler, top)
         found.append(("help", (0, True, ""), (code, "\nCommands:\n" in shown, errors)))
         found.append(("help has no color", False, "\x1b" in shown))

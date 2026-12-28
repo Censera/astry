@@ -1,6 +1,7 @@
+use check/advice { advice }
 use check/analyze { Analysis, analyze }
 use command/feedback { Feedback }
-use command/report { counted, report }
+use command/report { advise, counted, report }
 use common/diagnostics { FileProblem, Position, Problem }
 use syntax/dump { show_unit }
 use syntax/lexer { Kind }
@@ -21,7 +22,10 @@ pub fn check(file str) i32 {
             _ = report(problems, "")
             1
         },
-        Analysis::fine { _, _ } -> {
+        Analysis::fine { program, declarations } -> {
+            let found = advice(program, declarations)
+            feedback.clear()
+            advise(found)
             feedback.finish("Checked", files)
             0
         }

@@ -186,9 +186,9 @@ fn external(p ^Parser) ItemKind {
     p.advance()
     let signature = signature(p, false)
     match p.word() {
-        "in" | "{" -> p.fail("in Astry 0 an `ext fn` has no `in` and no body"),
+        "in" | "{" -> p.fail("an `ext fn` has no `in` and no body"),
         "require" | "ensure" | "promise" ->
-            p.fail("in Astry 0 an `ext fn` cannot have conditions"),
+            p.fail("an `ext fn` cannot have conditions"),
         _ -> { }
     }
     _ = p.eat(";")

@@ -8,9 +8,9 @@ use syntax/ast { ItemKind, MaybeName, Name, OverflowMode, Path }
 
 const MAX_DEPTH usize = 400
 
-pub const NO_POINTER_TO_POINTER = "Astry 0 has no pointers to pointers"
+pub const NO_POINTER_TO_POINTER = "there are no pointers to pointers"
 pub const NO_STORED_POINTER =
-    "Astry 0 cannot store a pointer here, store the position of an item in a vector"
+    "a pointer cannot be stored here, store the position of an item in a vector"
 
 pub struct Context {
     unit usize,

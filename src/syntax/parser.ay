@@ -807,7 +807,7 @@ apply Parser {
     pri fn pattern_names(self ^Parser, close str) Name<> {
         let names Name<> = <>
         while not self.is(close) {
-            let what = "a name, because Astry 0 has no patterns inside patterns"
+            let what = "a name, because a pattern cannot stand inside a pattern"
             names.push(self.name_or_underscore(what))
             if not self.eat(",") { break }
         }
@@ -967,9 +967,9 @@ apply Parser {
     fn binding(self ^Parser) Binding {
         let mutable = self.is("let")
         self.advance()
-        if self.is("{") { self.fail("Astry 0 has no grouped declarations, write one per name") }
+        if self.is("{") { self.fail("declarations cannot be grouped, write one per name") }
         let name = self.name("a name")
-        if self.is(",") { self.fail("Astry 0 declares one name at a time") }
+        if self.is(",") { self.fail("one name is declared at a time") }
         let has_type = self.begins_type()
         let ty = if has_type { Maybe::some(self.ty()) } else { Maybe::none }
         let has_value = self.eat("=")

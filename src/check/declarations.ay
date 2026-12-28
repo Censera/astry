@@ -554,7 +554,7 @@ apply Declarations {
             Maybe::none -> { }
         }
         failed(name, if text == "typeid" or text == "anytype" {
-            "`" .. text .. "` is not part of Astry 0"
+            "`" .. text .. "` is not part of Astry yet"
         } else if self^.scopes.<unit>.qualifiers.has(text) {
             "`" .. text .. "` is a module, write `" .. text .. "::` and a name"
         } else {

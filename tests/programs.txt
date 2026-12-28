@@ -475,7 +475,7 @@ fn main() { let i = 1 --i }
 --- lib.ay
 pub struct Q { x i32 }
 --- answer
-E [main.ay][1][23] `--` is not part of Astry 0, write `-= 1`, or `- -` to subtract a negative
+E [main.ay][1][23] there is no `--`, write `-= 1`, or `- -` to subtract a negative
 ===
 --- main.ay
 struct P { } apply P { let }
@@ -1557,7 +1557,7 @@ E [main.ay][1][53] put `( )` around the whole `if` to use its value here, or end
 mod main struct Point { x i32 } fn f() { let a, b = 1
 }
 --- answer
-E [main.ay][1][47] Astry 0 declares one name at a time
+E [main.ay][1][47] one name is declared at a time
 ===
 --- main.ay
 mod main struct Point { x i32 } fn f() { let a = b
@@ -1604,7 +1604,7 @@ E [main.ay][1][30] this enum has private variants, so `_` is needed
 mod main struct Point { x i32 } fn f() { let { a = 1 }
 }
 --- answer
-E [main.ay][1][46] Astry 0 has no grouped declarations, write one per name
+E [main.ay][1][46] declarations cannot be grouped, write one per name
 ===
 --- main.ay
 fn main() { loop { match 1 { 1 -> return, _ -> { } } } }
@@ -1831,7 +1831,7 @@ enum E { a(i32) } fn main() { match E::a(1) { E::a(1) -> { } } }
 --- lib.ay
 pub struct Q { x i32 }
 --- answer
-E [main.ay][1][52] expected a name, because Astry 0 has no patterns inside patterns, found a number
+E [main.ay][1][52] expected a name, because a pattern cannot stand inside a pattern, found a number
 ===
 --- main.ay
 use lib
@@ -2022,7 +2022,7 @@ fn d() { }
 --- answer
 E [main.ay][2][14] expected a name, found `}`
 E [main.ay][3][6] `self` can only be the first parameter of a function in `apply`
-E [main.ay][4][16] in Astry 0 an `ext fn` has no `in` and no body
+E [main.ay][4][16] an `ext fn` has no `in` and no body
 E [main.ay][5][1] `use` lines must come before everything else
 ===
 --- main.ay
@@ -3183,7 +3183,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn g(p ^^i32) { }
 fn main() { }
 --- answer
-E [main.ay][2][9] Astry 0 has no pointers to pointers
+E [main.ay][2][9] there are no pointers to pointers
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3204,7 +3204,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 enum E { a(^i32) }
 fn main() { }
 --- answer
-E [main.ay][2][12] Astry 0 cannot store a pointer here, store the position of an item in a vector
+E [main.ay][2][12] a pointer cannot be stored here, store the position of an item in a vector
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3225,7 +3225,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 struct S { p ^i32 }
 fn main() { }
 --- answer
-E [main.ay][2][14] Astry 0 cannot store a pointer here, store the position of an item in a vector
+E [main.ay][2][14] a pointer cannot be stored here, store the position of an item in a vector
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3379,7 +3379,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 enum E { a { p ^const i32 } }
 fn main() { }
 --- answer
-E [main.ay][2][16] Astry 0 cannot store a pointer here, store the position of an item in a vector
+E [main.ay][2][16] a pointer cannot be stored here, store the position of an item in a vector
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3407,7 +3407,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 ext fn g(n i32) require { n > 0 }
 fn main() { }
 --- answer
-E [main.ay][2][17] in Astry 0 an `ext fn` cannot have conditions
+E [main.ay][2][17] an `ext fn` cannot have conditions
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3823,7 +3823,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = &to }
 fn main() { }
 --- answer
-E [main.ay][2][132] Astry 0 has no pointers to pointers
+E [main.ay][2][132] there are no pointers to pointers
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3844,7 +3844,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = [&n] }
 fn main() { }
 --- answer
-E [main.ay][2][133] Astry 0 cannot store a pointer here, store the position of an item in a vector
+E [main.ay][2][133] a pointer cannot be stored here, store the position of an item in a vector
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3858,7 +3858,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = <&n> }
 fn main() { }
 --- answer
-E [main.ay][2][133] Astry 0 cannot store a pointer here, store the position of an item in a vector
+E [main.ay][2][133] a pointer cannot be stored here, store the position of an item in a vector
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -9808,7 +9808,7 @@ struct P { n i32, s str }
 fn change(p ^i32) { }
 fn main() { let s raw ^^i32 = None }
 --- answer
-E [main.ay][5][24] Astry 0 has no pointers to pointers
+E [main.ay][5][24] there are no pointers to pointers
 ===
 --- main.ay
 struct D { n i32, s str }
@@ -9988,7 +9988,7 @@ fn main() { for x of y { } }
 E [main.ay][1][12] expected a parameter name, found `{`
 E [main.ay][2][1] `mod` must be the first thing in a file
 E [main.ay][3][1] `use` lines must come before everything else
-E [main.ay][6][12] in Astry 0 an `ext fn` has no `in` and no body
+E [main.ay][6][12] an `ext fn` has no `in` and no body
 E [main.ay][7][19] expected `in`, found `of`
 ===
 --- main.ay
@@ -10700,8 +10700,8 @@ E [main.ay][2][23] this is read-only and cannot change
 fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
 struct S { p ^i32 } fn main() { let a = 1 let v = <same(&a)> }
 --- answer
-E [main.ay][2][14] Astry 0 cannot store a pointer here, store the position of an item in a vector
-E [main.ay][2][52] Astry 0 cannot store a pointer here, store the position of an item in a vector
+E [main.ay][2][14] a pointer cannot be stored here, store the position of an item in a vector
+E [main.ay][2][52] a pointer cannot be stored here, store the position of an item in a vector
 ===
 --- main.ay
 fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }

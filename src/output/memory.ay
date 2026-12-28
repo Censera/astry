@@ -120,7 +120,7 @@ pub fn push(w ^Writer, ty usize, value str, address str) {
     let ready = w.new_block()
     w.branch(is_full, grow, ready)
     w.begin(grow)
-    w.declare("@astry_rt_grow", "void @astry_rt_grow(ptr, i64)")
+    w.declare("@astry_rt_grow", "void @astry_rt_grow(ptr nocapture, i64)")
     let size = w.layout(ty).size
     w.emit("call void @astry_rt_grow(ptr " .. address .. ", i64 " .. size.to_str() .. ")")
     w.jump(ready)
@@ -188,7 +188,7 @@ fn helper(w ^Writer, work Work, ty usize) str {
             vector_work(w, work, U8)
         } else {
             let function = if is_copy { "@astry_rt_copy_text" } else { "@astry_rt_free_text" }
-            w.declare(function, "void " .. function .. "(ptr)")
+            w.declare(function, "void " .. function .. "(ptr nocapture)")
             w.emit("call void " .. function .. "(ptr %value)")
         }
     }
@@ -240,7 +240,7 @@ fn vector_work(w ^Writer, work Work, element usize) {
     match work {
         Work::copy -> {
             let size = w.layout(element).size
-            w.declare("@astry_rt_copy_items", "void @astry_rt_copy_items(ptr, i64)")
+            w.declare("@astry_rt_copy_items", "void @astry_rt_copy_items(ptr nocapture, i64)")
             w.emit("call void @astry_rt_copy_items(ptr %value, i64 " .. size.to_str() .. ")")
         },
         Work::drop -> { }

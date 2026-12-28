@@ -4,6 +4,7 @@ use common/text { character_end, filled, is_word_byte, joined, part }
 const WIDEST usize = 100
 pub const RED = "1;31"
 const BLUE = "1;34"
+const YELLOW = "1;33"
 pub const GREEN = "1;32"
 pub const CYAN = "1;36"
 const BOLD = "1"
@@ -24,13 +25,21 @@ struct Piece {
     column usize,
     width usize,
     label str,
-    color str
+    is_main bool
 }
 
 pub fn drawn(found FileProblem, source str, has_color bool) str {
+    drawn_as("error", RED, found, source, has_color)
+}
+
+pub fn drawn_advice(found FileProblem, source str, has_color bool) str {
+    drawn_as("advice", YELLOW, found, source, has_color)
+}
+
+fn drawn_as(title str, color str, found FileProblem, source str, has_color bool) str {
     let problem = found.problem.copy()
     let lines = <
-        painted("error", RED, has_color) .. painted(": " .. problem.message, BOLD, has_color)
+        painted(title, color, has_color) .. painted(": " .. problem.message, BOLD, has_color)
     >
     let position = problem.position
     lines.push(
@@ -56,7 +65,7 @@ pub fn drawn(found FileProblem, source str, has_color bool) str {
         if at > 0 and line > marks.<at - 1>.line + 1 {
             lines.push(painted("  ...", BLUE, has_color))
         }
-        draw_line(&lines, line_at(source, line), group, width, has_color)
+        draw_line(&lines, line_at(source, line), group, width, color, has_color)
         at = end
     }
     if problem.help != "" {
@@ -98,7 +107,9 @@ fn line_at(source str, line usize) str {
     part(source, start, end)
 }
 
-fn draw_line(lines ^str<>, source str, marks Mark<>, width usize, has_color bool) {
+fn draw_line(
+    lines ^str<>, source str, marks Mark<>, width usize, color str, has_color bool
+) {
     let characters str<> = <>
     let next usize = 0
     while next < source.len() {
@@ -130,7 +141,7 @@ fn draw_line(lines ^str<>, source str, marks Mark<>, width usize, has_color bool
         let column_end = column_of(shown, until, first)
         let piece = Piece {
             column = from, width = if column_end > from { column_end - from } else { 1 },
-            label = mark.label.copy(), color = if mark.is_main { RED } else { BLUE }
+            label = mark.label.copy(), is_main = mark.is_main
         }
         if pieces.len() > 0 and pieces.<pieces.len() - 1>.column == from {
             add_label(&pieces.<pieces.len() - 1>, piece)
@@ -139,11 +150,11 @@ fn draw_line(lines ^str<>, source str, marks Mark<>, width usize, has_color bool
         }
     }
     let row = painted(edge, BLUE, has_color)
-    draw_pieces(lines, row, pieces, has_color)
+    draw_pieces(lines, row, pieces, color, has_color)
 }
 
 fn add_label(piece ^Piece, other Piece) {
-    if other.color == RED { piece^.color = RED }
+    if other.is_main { piece^.is_main = true }
     if other.label == "" { return }
     piece^.label = if piece^.label == "" {
         other.label.copy()
@@ -202,42 +213,46 @@ fn word_end(characters str<>, start usize) usize {
     if end > start { end } else { start + 1 }
 }
 
-fn draw_pieces(lines ^str<>, row str, pieces Piece<>, has_color bool) {
+fn draw_pieces(lines ^str<>, row str, pieces Piece<>, color str, has_color bool) {
     let marks = row .. " "
     let column usize = 0
     for piece in pieces {
         if piece.column < column { continue }
-        let sign = if piece.color == RED { "^" } else { "-" }
+        let sign = if piece.is_main { "^" } else { "-" }
         marks = marks .. filled(" ", piece.column - column) ..
-            painted(filled(sign, piece.width), piece.color, has_color)
+            painted(filled(sign, piece.width), color_of(piece, color), has_color)
         column = piece.column + piece.width
     }
     let last = pieces.len() - 1
     if pieces.<last>.label != "" {
-        marks = marks .. " " .. painted(pieces.<last>.label, pieces.<last>.color, has_color)
+        marks = marks .. " " .. painted(
+            pieces.<last>.label, color_of(pieces.<last>, color), has_color
+        )
     }
     lines^.push(marks)
     let left = last
     while left > 0 {
         left -= 1
         if pieces.<left>.label == "" { continue }
-        lines^.push(row .. bars(pieces, left + 1, has_color).text)
-        let before = bars(pieces, left, has_color)
+        lines^.push(row .. bars(pieces, left + 1, color, has_color).text)
+        let before = bars(pieces, left, color, has_color)
         lines^.push(
             row .. before.text ..
             filled(" ", pieces.<left>.column + 1 - before.starts.<0>) ..
-            painted(pieces.<left>.label, pieces.<left>.color, has_color)
+            painted(pieces.<left>.label, color_of(pieces.<left>, color), has_color)
         )
     }
 }
 
-fn bars(pieces Piece<>, count usize, has_color bool) Shown {
+fn color_of(piece Piece, main str) str { if piece.is_main { main.copy() } else { BLUE } }
+
+fn bars(pieces Piece<>, count usize, color str, has_color bool) Shown {
     let text = ""
     let column usize = 0
     for i in 0..count {
         if pieces.<i>.label == "" { continue }
         text = text .. filled(" ", pieces.<i>.column + 1 - column) ..
-            painted("|", pieces.<i>.color, has_color)
+            painted("|", color_of(pieces.<i>, color), has_color)
         column = pieces.<i>.column + 2
     }
     Shown { text, <column> }

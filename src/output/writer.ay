@@ -246,7 +246,7 @@ apply Writer {
         self^.code.storage.push("  " .. name .. " = alloca " .. self.type_text(ty) .. "\n")
     }
 
-    fn finish(self ^Writer, header str) str<> {
+    fn finish(self ^const Writer, header str) str<> {
         let stays_apart = self^.profile.checks_stack and self^.code.frame > LARGE_FRAME
         let lines = <header .. if stays_apart { " noinline" } else { "" } .. " {\nstart:\n">
         for line in self^.code.storage { lines.push(line.copy()) }

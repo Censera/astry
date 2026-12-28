@@ -148,3 +148,17 @@ fn long_text_is_built_quickly() {
     for i in 0..200000 { out.push("{} ", i % 10) }
     expect(out.len() == 400000 and out.<399998> == 57)
 }
+
+![test]
+fn joined_values_keep_their_text() {
+    let low i64 = -9223372036854775807 - 1
+    let high u64 = 18446744073709551615
+    let zero i32 = 0
+    let joined = low.to_str() .. " " .. high.to_str() .. " " .. zero.to_str() .. " " ..
+        1.5.to_str() .. " " .. 'é'.to_str() .. " " .. true.to_str()
+    expect(joined == "-9223372036854775808 18446744073709551615 0 1.5 é true")
+
+    let kept str<> = <>
+    for i in 8..12 { kept.push((i - 10).to_str() .. "") }
+    expect(kept.<0> == "-2" and kept.<1> == "-1" and kept.<2> == "0" and kept.<3> == "1")
+}

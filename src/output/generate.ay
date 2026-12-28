@@ -723,10 +723,12 @@ fn assign(
 
 fn join_texts(w ^Writer, parts usize<>) str {
     let values str<> = <>
-    for part in parts { values.push(expr(w, part)) }
+    for part in parts { values.push(short_text(w, part)) }
     let texts = texts_in_memory(w, values)
     let out = w.reserve(STR)
-    w.declare("@astry_rt_join", "void @astry_rt_join(ptr, ptr, i64)")
+    w.declare(
+        "@astry_rt_join", "void @astry_rt_join(ptr nocapture, ptr nocapture readonly, i64)"
+    )
     w.emit(
         "call void @astry_rt_join(ptr " .. out .. ", ptr " .. texts .. ", i64 " ..
         values.len().to_str() .. ")"
@@ -1056,7 +1058,7 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
             let address = address(w, place(w, receiver))
             let has_text = w.result("icmp ne i64 " .. vector_at(w, address).length .. ", 0")
             w.demand(has_text, position, "this text is empty")
-            w.declare("@astry_rt_pop_char", "i32 @astry_rt_pop_char(ptr)")
+            w.declare("@astry_rt_pop_char", "i32 @astry_rt_pop_char(ptr nocapture)")
             w.result("call i32 @astry_rt_pop_char(ptr " .. address .. ")")
         },
         Builtin::string_clear -> {
@@ -1092,7 +1094,7 @@ fn text_bytes(w ^Writer, receiver usize) str {
     let length = w.text_part(text, 1)
     let ty = w^.program.types.vector(U8)
     let out = w.reserve(ty)
-    w.declare("@astry_rt_bytes", "void @astry_rt_bytes(ptr, ptr, i64)")
+    w.declare("@astry_rt_bytes", "void @astry_rt_bytes(ptr nocapture, ptr, i64)")
     w.emit(
         "call void @astry_rt_bytes(ptr " .. out .. ", ptr " .. bytes .. ", i64 " .. length .. ")"
     )
@@ -1102,7 +1104,9 @@ fn text_bytes(w ^Writer, receiver usize) str {
 fn text_from_bytes(w ^Writer, position Position, receiver usize) str {
     let bytes = vector_parts(w, expr(w, receiver))
     let out = w.reserve(STR)
-    w.declare("@astry_rt_text_from", "zeroext i1 @astry_rt_text_from(ptr, ptr, i64)")
+    w.declare(
+        "@astry_rt_text_from", "zeroext i1 @astry_rt_text_from(ptr nocapture, ptr, i64)"
+    )
     let is_valid = w.result(
         "call zeroext i1 @astry_rt_text_from(ptr " .. out .. ", ptr " .. bytes.items ..
         ", i64 " .. bytes.length .. ")"
@@ -1133,7 +1137,7 @@ fn add_texts(w ^Writer, arguments usize<>) {
     let values str<> = <>
     for i in 1..arguments.len() { values.push(short_text(w, arguments.<i>)) }
     let texts = texts_in_memory(w, values)
-    w.declare("@astry_rt_add_texts", "void @astry_rt_add_texts(ptr, ptr, i64)")
+    w.declare("@astry_rt_add_texts", "void @astry_rt_add_texts(ptr nocapture, ptr, i64)")
     w.emit(
         "call void @astry_rt_add_texts(ptr " .. address(w, place) .. ", ptr " .. texts ..
         ", i64 " .. values.len().to_str() .. ")"
@@ -1183,7 +1187,7 @@ fn written_text(w ^Writer, at usize, buffer str, work str) str {
         value = w.result(widen .. ty .. " " .. value .. " to " .. wanted)
     }
     let name = "@astry_rt_" .. kind .. "_" .. work
-    let start = if buffer == "" { "(ptr, " } else { "(ptr, ptr, " }
+    let start = if buffer == "" { "(ptr nocapture, " } else { "(ptr nocapture, ptr, " }
     w.declare(name, "void " .. name .. start .. wanted .. ")")
     let out = w.reserve(STR)
     w.emit(

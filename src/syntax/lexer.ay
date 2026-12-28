@@ -171,7 +171,7 @@ apply Scanner {
         }
         match word {
             "comptime" | "typeof" | "model" | "construct" |
-            "hid" -> self.fail(position, "`" .. word .. "` is not part of Astry 0"),
+            "hid" -> self.fail(position, "`" .. word .. "` is not part of Astry"),
 
             _ -> if is_keyword(word) { Kind::keyword(word) } else { Kind::identifier(word) }
         }
@@ -209,7 +209,7 @@ apply Scanner {
         self.skip_word()
         if self^.at > suffix_start {
             let suffix = self.text_from(suffix_start)
-            let message = "`" .. suffix .. "` cannot follow a number: Astry 0 has no suffixes"
+            let message = "`" .. suffix .. "` cannot follow a number, numbers have no suffixes"
             return self.fail(position, message)
         }
         if digits.len() == 0 {
@@ -356,11 +356,11 @@ apply Scanner {
         let position = self^.position
 
         let refused = if self.starts_with("...") {
-            "`...` is not part of Astry 0"
+            "`...` is not part of Astry yet"
         } else if self.starts_with("++") {
-            "`++` is not part of Astry 0, write `+= 1`"
+            "there is no `++`, write `+= 1`"
         } else if self.starts_with("--") {
-            "`--` is not part of Astry 0, write `-= 1`, or `- -` to subtract a negative"
+            "there is no `--`, write `-= 1`, or `- -` to subtract a negative"
         } else {
             ""
         }
