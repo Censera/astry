@@ -87,11 +87,18 @@ _Noreturn void astry_rt_stop(const char *file, uint64_t file_length, uint32_t li
     _Exit(101);
 }
 
+_Noreturn static void stop_no_output(void) {
+    fputs("error: cannot write to standard output\n", stderr);
+    _Exit(101);
+}
+
 void astry_rt_print(const char *bytes, uint64_t length) {
-    if (fwrite(bytes, 1, length, stdout) != length) {
-        fputs("error: cannot write to standard output\n", stderr);
-        _Exit(101);
-    }
+    if (fwrite(bytes, 1, length, stdout) != length) stop_no_output();
+}
+
+void astry_rt_println(const char *bytes, uint64_t length) {
+    astry_rt_print(bytes, length);
+    if (putc('\n', stdout) == EOF) stop_no_output();
 }
 
 void astry_rt_eprint(const char *bytes, uint64_t length) {

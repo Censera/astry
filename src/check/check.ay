@@ -810,8 +810,12 @@ fn call(c ^Checker, position Position, callee usize, written usize<>) usize {
     if c^.declarations.is_drop(function) { return c.fail(position, called_drop(path.text())) }
     let signature = signature(c, function)
     if signature.result == FAILED { return FAILED }
-    if written.len() > 0 and c^.declarations.prints(function) {
-        let parts = pieces_of(c, written, "print")
+    let name = c^.declarations.signature(function).name.text.copy()
+    let is_print = c^.declarations.prints(function)
+    if is_print and name == "println" and written.len() == 0 {
+        all.push(c.constant(STR, position, Constant::text("")))
+    } else if is_print and written.len() > 0 {
+        let parts = pieces_of(c, written, name)
         if not parts.is_fine { return FAILED }
         all.push(c.join(c.written(written.<0>).position, parts.found))
     } else if not arguments(c, position, signature.parameters, 0, written, &all) {

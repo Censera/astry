@@ -295,6 +295,37 @@ def project_results(compiler):
         (old / "main.ay").write_text('fn main() { print("old\\n") }\n')
         (old / ".gitignore").write_text("keep\n")
         code, _, shown = run(compiler, old, "init")
+        printing = top / "printing"
+        printing.mkdir()
+        (printing / "main.ay").write_text(
+            "fn main() {\n"
+            '    let s = "a" .. "b"\n'
+            "    let n = 3\n"
+            '    println("{s} {} {{}}", n + 1)\n'
+            "    println(s)\n"
+            "    println()\n"
+            '    println("")\n'
+            '    print("end")\n'
+            "}\n"
+        )
+        printed = "ab 4 {}\nab\n\n\nend"
+        check("println", (0, printed, ""), printing, "run", "main.ay")
+        check("println in release", (0, printed, ""), printing, "run", "main.ay", "--release")
+        (printing / "own.ay").write_text(
+            'fn println(n i32) { print("own {n}\\n") }\nfn main() { println(1) }\n'
+        )
+        check("own println", (0, "own 1\n", ""), printing, "run", "own.ay")
+        (printing / "wrong.ay").write_text(
+            "fn main() {\n    println(<1>)\n    println(\"{}\", <1>)\n"
+            "    eprint(\"{}\", <1>)\n    print()\n}\n"
+        )
+        _, _, mistakes = run(compiler, printing, "check", "wrong.ay")
+        messages = [line for line in mistakes.splitlines() if line.startswith("error")]
+        found.append(("println mistakes", [
+            "error: expected `str`, found `i32<>`", "error: `println` cannot show `i32<>`",
+            "error: `eprint` cannot show `i32<>`", "error: expected 1 argument, found 0",
+        ], messages))
+
         found.append(("init name", (1, True), (code, "`my old` does not fit" in shown)))
         check("init", (0, "", "Created astry.toml\n"), old, "init", "old")
         written = [(old / name).read_text() for name in ("astry.toml", ".gitignore")]
