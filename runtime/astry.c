@@ -102,14 +102,37 @@ bool astry_rt_same_text(const char *a, uint64_t a_length, const char *b, uint64_
     return a_length == b_length && (a_length == 0 || memcmp(a, b, a_length) == 0);
 }
 
-static void *resized(void *memory, uint64_t count, uint64_t size) {
+_Noreturn static void stop_out_of_memory(void) {
+    fflush(stdout);
+    fputs("error: out of memory\n", stderr);
+    _Exit(101);
+}
+
+static uint64_t sum(uint64_t a, uint64_t b) {
     uint64_t total;
-    memory = __builtin_mul_overflow(count, size, &total) ? NULL
-                                                         : realloc(memory, total > 0 ? total : 1);
+    if (__builtin_add_overflow(a, b, &total)) {
+        stop_out_of_memory();
+    }
+    return total;
+}
+
+static uint64_t product(uint64_t a, uint64_t b) {
+    uint64_t total;
+    if (__builtin_mul_overflow(a, b, &total)) {
+        stop_out_of_memory();
+    }
+    return total;
+}
+
+static uint64_t larger_room(uint64_t room, uint64_t first) {
+    return room > 0 ? product(room, 2) : first;
+}
+
+static void *resized(void *memory, uint64_t count, uint64_t size) {
+    uint64_t total = product(count, size);
+    memory = realloc(memory, total > 0 ? total : 1);
     if (memory == NULL) {
-        fflush(stdout);
-        fputs("error: out of memory\n", stderr);
-        _Exit(101);
+        stop_out_of_memory();
     }
     return memory;
 }
@@ -138,7 +161,7 @@ static void move_items(Vector *vector, uint64_t size, uint64_t capacity) {
 }
 
 void astry_rt_grow(Vector *vector, uint64_t size) {
-    uint64_t capacity = vector->capacity > 0 ? vector->capacity * 2 : 4;
+    uint64_t capacity = larger_room(vector->capacity, 4);
     vector->items = resized(vector->items, capacity, size);
     vector->capacity = capacity;
 }
@@ -202,7 +225,7 @@ void astry_rt_copy_text(Text *text) {
 void astry_rt_join(Text *out, const Text *parts, uint64_t count) {
     uint64_t length = 0;
     for (uint64_t i = 0; i < count; i++) {
-        length += parts[i].length;
+        length = sum(length, parts[i].length);
     }
     char *all = astry_rt_allocate(length, 1);
     char *end = all;
@@ -233,7 +256,7 @@ static char *system_text(const char *bytes, uint64_t length) {
     if (length > 0 && memchr(bytes, 0, length) != NULL) {
         return NULL;
     }
-    char *copy = astry_rt_allocate(length + 1, 1);
+    char *copy = astry_rt_allocate(sum(length, 1), 1);
     if (length > 0) {
         memcpy(copy, bytes, length);
     }
@@ -444,11 +467,11 @@ void astry_rt_char_to_str(Text *out, uint32_t value) {
 void astry_rt_add_texts(Vector *string, const Text *texts, uint64_t count) {
     uint64_t length = string->length;
     for (uint64_t i = 0; i < count; i++) {
-        length += texts[i].length;
+        length = sum(length, texts[i].length);
     }
     char *full = NULL;
     if (length > string->capacity) {
-        uint64_t capacity = string->capacity > 0 ? string->capacity * 2 : 16;
+        uint64_t capacity = larger_room(string->capacity, 16);
         full = string->items;
         move_items(string, 1, length > capacity ? length : capacity);
     }
@@ -479,16 +502,7 @@ uint32_t astry_rt_pop_char(Vector *string) {
 }
 
 void *astry_rt_resize(void *memory, uint64_t count, uint64_t size) {
-    uint64_t total;
-    void *moved = __builtin_mul_overflow(count, size, &total)
-                      ? NULL
-                      : realloc(memory, total > 0 ? total : 1);
-    if (moved == NULL) {
-        fflush(stdout);
-        fputs("error: out of memory\n", stderr);
-        _Exit(101);
-    }
-    return moved;
+    return resized(memory, count, size);
 }
 
 #define LOCATION const char *file, uint64_t file_length, uint32_t line, uint32_t column
@@ -543,12 +557,6 @@ static _Noreturn void stop_memory(const char *message, const Location *other, LO
                                 (int)(other->file_length < 4096 ? other->file_length : 4096),
                                 other->file, other->line, other->column);
     astry_rt_stop(HERE, text, (uint64_t)length);
-}
-
-static _Noreturn void stop_out_of_memory(void) {
-    fflush(stdout);
-    fputs("error: out of memory\n", stderr);
-    _Exit(101);
 }
 
 static bool is_checked(uint64_t address) {
@@ -691,12 +699,12 @@ static void reserve_region(void) {
 }
 
 static Block *new_block(uint64_t count, uint64_t size, Location made) {
-    uint64_t total;
+    uint64_t total = product(count, size);
     if (region == 0) {
         reserve_region();
     }
-    if (__builtin_mul_overflow(count, size, &total) ||
-        total > region_size - region_used - 2 * GAP) {
+    uint64_t left = region_size - region_used;
+    if (left < 2 * GAP || total > left - 2 * GAP) {
         stop_out_of_memory();
     }
     uint64_t end = region_used + (total + GAP - 1) / GAP * GAP + GAP;
@@ -711,11 +719,8 @@ static Block *new_block(uint64_t count, uint64_t size, Location made) {
         region_ready = ready;
     }
     if (block_count == block_room) {
-        block_room = block_room > 0 ? block_room * 2 : 64;
-        blocks = realloc(blocks, block_room * sizeof(Block));
-        if (blocks == NULL) {
-            stop_out_of_memory();
-        }
+        block_room = larger_room(block_room, 64);
+        blocks = resized(blocks, block_room, sizeof(Block));
     }
     Block *block = &blocks[block_count];
     *block = (Block){region + region_used, total, new_bits(total), NULL, made, true};

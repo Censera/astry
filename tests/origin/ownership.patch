@@ -1,0 +1,440 @@
+diff --git a/src/check/analyze.ay b/src/check/analyze.ay
+index bbbd6a4..e16fd6b 100644
+--- a/src/check/analyze.ay
++++ b/src/check/analyze.ay
+@@ -56,7 +56,7 @@ fn check_program(c ^Checker, functions ^Function<>) bool {
+     let is_fine = true
+     for _ in 0..c^.declarations.functions.len() {
+         functions^.push(Function {
+-            is_checked = false, signature = Signature { false, <>, FAILED }, parameters = <>,
++            is_checked = false, signature = Signature { false, <>, <>, FAILED }, parameters = <>,
+             conditions = <>, body = Maybe::none
+         })
+     }
+diff --git a/src/check/check.ay b/src/check/check.ay
+index 6e76242..1b0c6a3 100644
+--- a/src/check/check.ay
++++ b/src/check/check.ay
+@@ -778,25 +778,27 @@ fn method_call(
+         },
+         _ -> { }
+     }
+-    match c^.types.kinds.<c.target_of(ty)> {
+-        Type::structure(owner) -> {
+-            return own_method(c, position, owner, place, name, values)
+-        },
+-        Type::enumeration(owner) -> {
++    let owner = match c^.types.kinds.<c.target_of(ty)> {
++        Type::structure(owner) -> Maybe::some(owner),
++        Type::enumeration(owner) -> Maybe::some(owner),
++        _ -> Maybe::none
++    }
++    match owner {
++        Maybe::some(owner) -> if text != "copy" or c^.declarations.has_member(owner, name) {
+             return own_method(c, position, owner, place, name, values)
+         },
+-        _ -> { }
++        Maybe::none -> { }
+     }
+     let receiver = c.known_value(place)
+     if c.is_pointer(ty) { return c.fail(name.position, needs_dereference(name)) }
+ 
+     let result = ty
+-    let function = Builtin::vector_copy
++    let function = Builtin::copy
+     if c.is_vector(ty) and text == "len" {
+         function = Builtin::vector_length
+         result = USIZE
+-    } else if c.is_vector(ty) and text == "copy" {
+-        function = Builtin::vector_copy
++    } else if text == "copy" and ty >= STR {
++        function = Builtin::copy
+     } else if ty == STR and text == "len" {
+         function = Builtin::text_length
+         result = USIZE
+@@ -1666,7 +1668,7 @@ pub fn signature(c ^Checker, function usize) Signature {
+     let item = c^.declarations.functions.<function>.item
+     let outer = c^.context
+     c^.context = checker::empty_context(c^.declarations.unit_of(item))
+-    let found = Signature { true, <>, FAILED }
++    let found = Signature { true, <>, <>, FAILED }
+     if open(c, function * 3, written.name.position) {
+         found = resolve_signature(c, written)
+         if found.result != FAILED and written.has_receiver {
+@@ -1699,10 +1701,12 @@ fn owner_type(c ^Checker, item usize) usize {
+ }
+ 
+ fn resolve_signature(c ^Checker, written ast::Signature) Signature {
+-    let failed = Signature { true, <>, FAILED }
++    let failed = Signature { true, <>, <>, FAILED }
+     let parameters usize<> = <>
++    let kept bool<> = <>
+     let is_fine = true
+     for parameter in written.parameters {
++        kept.push(parameter.is_kept)
+         let ty = resolve_type(c, parameter.ty)
+         if ty == FAILED { is_fine = false }
+         parameters.push(ty)
+@@ -1719,7 +1723,7 @@ fn resolve_signature(c ^Checker, written ast::Signature) Signature {
+         }
+     }
+     if result == FAILED or not is_fine { return failed }
+-    Signature { true, parameters, result }
++    Signature { true, parameters, kept, result }
+ }
+ 
+ pub fn fields(c ^Checker, owner usize, variant Maybe) Part {
+diff --git a/src/check/checker.ay b/src/check/checker.ay
+index 0b5d4f5..de682ff 100644
+--- a/src/check/checker.ay
++++ b/src/check/checker.ay
+@@ -73,7 +73,7 @@ apply Checker {
+         }
+         for _ in 0..declarations.functions.len() {
+             c.signatures.push(
+-                Signature { is_known = false, parameters = <>, result = FAILED }
++                Signature { is_known = false, parameters = <>, kept = <>, result = FAILED }
+             )
+         }
+         for at in 0..declarations.items.len() {
+diff --git a/src/check/declarations.ay b/src/check/declarations.ay
+index 19c3f59..f878187 100644
+--- a/src/check/declarations.ay
++++ b/src/check/declarations.ay
+@@ -34,7 +34,7 @@ struct Scope {
+ }
+ 
+ struct FileScope {
+-    own Scope,
++    declared Scope,
+     selected Scope,
+     open usize<>,
+     qualifiers Map,
+@@ -149,7 +149,7 @@ apply Declarations {
+ 
+         let first usize = 0
+         for unit in 0..units.len() {
+-            let own = d.own_names(unit, first, errors)
++            let declared = d.own_names(unit, first, errors)
+             let imports Imported<> = <>
+             for line in units.<unit>.header.uses {
+                 match modules.find(line.module.module()) {
+@@ -158,7 +158,7 @@ apply Declarations {
+                 }
+             }
+             d.scopes.push(FileScope {
+-                own = own, selected = Scope::new(), open = <>, qualifiers = Map::new(),
++                declared = declared, selected = Scope::new(), open = <>, qualifiers = Map::new(),
+                 imports = imports
+             })
+             first += units.<unit>.items.len()
+@@ -256,7 +256,7 @@ apply Declarations {
+     }
+ 
+     pri fn own_names(self ^const Declarations, unit usize, first usize, errors ^Errors) Scope {
+-        let own = Scope::new()
++        let declared = Scope::new()
+         for i in 0..self^.units.<unit>.items.len() {
+             let at = first + i
+             let entity = match self.kind(at) {
+@@ -275,9 +275,9 @@ apply Declarations {
+                 },
+                 Maybe::none -> { }
+             }
+-            own.insert_once(name, entity, unit, errors)
++            declared.insert_once(name, entity, unit, errors)
+         }
+-        own
++        declared
+     }
+ 
+     pri fn collect_members(self ^Declarations, at usize, errors ^Errors) {
+@@ -354,7 +354,7 @@ apply Declarations {
+                 match self.exported(unit, imported.target, name) {
+                     Lookup::failed(problem) ->
+                         errors.add(unit, problem.position, problem.message),
+-                    Lookup::found(entity) -> if scope.own.names.has(name.text) {
++                    Lookup::found(entity) -> if scope.declared.names.has(name.text) {
+                         errors.add(unit, name.position, declared_twice(name))
+                     } else {
+                         scope.selected.insert_once(name, entity, unit, errors)
+@@ -408,7 +408,7 @@ apply Declarations {
+     }
+ 
+     fn type_in_file(self ^const Declarations, unit usize, name str) Maybe {
+-        let scope = self^.scopes.<unit>.own
++        let scope = self^.scopes.<unit>.declared
+         match scope.find(name) {
+             Known::entity(entity) -> match entity {
+                 Entity::structure(at) -> Maybe::some(at),
+@@ -427,7 +427,7 @@ apply Declarations {
+         let found = if segments.len() > 1 and first.text == "self" {
+             used = 2
+             let name = segments.<1>
+-            match scope.own.find(name.text) {
++            match scope.declared.find(name.text) {
+                 Known::entity(entity) -> Lookup::found(entity),
+                 Known::none -> failed(name, "`" .. name.text .. "` is not in this file")
+             }
+@@ -452,7 +452,7 @@ apply Declarations {
+ 
+     pri fn exported(self ^const Declarations, from usize, target usize, name Name) Lookup {
+         let module = self^.units.<target>.module
+-        let scope = self^.scopes.<target>.own
++        let scope = self^.scopes.<target>.declared
+         match scope.find(name.text) {
+             Known::none -> failed(name, "`" .. module .. "` has no `" .. name.text .. "`"),
+             Known::entity(entity) -> if from != target and not self.is_public(entity) {
+@@ -466,7 +466,7 @@ apply Declarations {
+     pri fn unqualified(self ^const Declarations, unit usize, name Name) Lookup {
+         let scope = self^.scopes.<unit>
+         let text = name.text
+-        match scope.own.find(text) {
++        match scope.declared.find(text) {
+             Known::entity(entity) -> { return Lookup::found(entity) },
+             Known::none -> { }
+         }
+@@ -478,8 +478,8 @@ apply Declarations {
+         let found = Lookup::failed(Problem { name.position, "" })
+         let first = ""
+         for target in scope.open {
+-            let own = self^.scopes.<target>.own
+-            match own.find(text) {
++            let declared = self^.scopes.<target>.declared
++            match declared.find(text) {
+                 Known::entity(entity) -> if self.is_public(entity) {
+                     let module = self^.units.<target>.module
+                     if first != "" {
+@@ -497,7 +497,7 @@ apply Declarations {
+         }
+         if first != "" { return found }
+ 
+-        let prelude = self^.scopes.<self^.scopes.len() - 1>.own
++        let prelude = self^.scopes.<self^.scopes.len() - 1>.declared
+         match prelude.find(text) {
+             Known::entity(entity) -> { return Lookup::found(entity) },
+             Known::none -> { }
+@@ -519,6 +519,11 @@ apply Declarations {
+         self.member(unit, Entity::structure(owner), name)
+     }
+ 
++    fn has_member(self ^const Declarations, owner usize, name Name) bool {
++        let members = self^.members.<owner>
++        members.names.has(name.text)
++    }
++
+     pri fn member(self ^const Declarations, unit usize, owner Entity, name Name) Lookup {
+         let text = name.text
+         let missing = failed(name, "this type has no `" .. text .. "`")
+@@ -556,8 +561,8 @@ apply Declarations {
+             Entity::structure(at) -> is_open(self.item(at).visibility),
+             Entity::enumeration(at) -> is_open(self.item(at).visibility),
+             Entity::variant { owner, variant } -> {
+-                let own = self.variants(owner).<variant>.visibility
+-                is_open(inherited(own, self.item(owner).visibility))
++                let declared = self.variants(owner).<variant>.visibility
++                is_open(inherited(declared, self.item(owner).visibility))
+             },
+             Entity::function(function) -> {
+                 let place = self^.functions.<function>
+@@ -594,10 +599,10 @@ fn failed(name Name, message str) Lookup {
+     Lookup::failed(Problem { name.position, message })
+ }
+ 
+-pub fn inherited(own Visibility, parent Visibility) Visibility {
+-    match own {
++pub fn inherited(declared Visibility, parent Visibility) Visibility {
++    match declared {
+         Visibility::unwritten -> parent,
+-        _ -> own
++        _ -> declared
+     }
+ }
+ 
+@@ -624,9 +629,9 @@ fn check_fields(fields Field<>, parent Visibility, unit usize, errors ^Errors) {
+ }
+ 
+ fn check_visibility(
+-    own Visibility, parent Visibility, name Name, unit usize, errors ^Errors
++    declared Visibility, parent Visibility, name Name, unit usize, errors ^Errors
+ ) {
+-    if is_open(own) and not is_open(parent) {
++    if is_open(declared) and not is_open(parent) {
+         let message = "`" .. name.text .. "` cannot be `pub`, because its type is private"
+         errors.add(unit, name.position, message)
+     }
+diff --git a/src/check/typed.ay b/src/check/typed.ay
+index 53fb325..6e00283 100644
+--- a/src/check/typed.ay
++++ b/src/check/typed.ay
+@@ -31,6 +31,7 @@ pub struct Program {
+ pub struct Signature {
+     is_known bool,
+     parameters usize<>,
++    kept bool<>,
+     result usize
+ }
+ 
+@@ -117,7 +118,7 @@ pub enum Builtin {
+     text_bytes,
+     to_text,
+     vector_length,
+-    vector_copy,
++    copy,
+     vector_push,
+     vector_pop,
+     truncate,
+diff --git a/src/output/generate.ay b/src/output/generate.ay
+index 051c185..9971c5a 100644
+--- a/src/output/generate.ay
++++ b/src/output/generate.ay
+@@ -407,9 +407,12 @@ fn expr_into(w ^Writer, at usize, memory str) {
+         ExprKind::call { function, arguments } -> {
+             _ = call(w, position_of(w, at), function, arguments, memory)
+         },
+-        ExprKind::builtin { _, arguments } -> {
+-            let item = pop(w, position_of(w, at), arguments.<0>)
+-            store(w, ty, item, memory)
++        ExprKind::builtin { function, arguments } -> match function {
++            Builtin::copy -> copy_into(w, arguments.<0>, memory),
++            _ -> {
++                let item = pop(w, position_of(w, at), arguments.<0>)
++                store(w, ty, item, memory)
++            }
+         },
+         ExprKind::assign { operator, overflow, place, value } -> {
+             let value = assign(w, position_of(w, at), operator, overflow, place, value)
+@@ -711,7 +714,7 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
+         Builtin::text_bytes -> text_bytes(w, receiver),
+         Builtin::text_from_bytes -> text_from_bytes(w, position, receiver),
+         Builtin::vector_length -> vector_parts(w, expr(w, receiver)).length,
+-        Builtin::vector_copy -> copy_vector(w, receiver),
++        Builtin::copy -> copied(w, receiver),
+         Builtin::vector_push -> {
+             let place = place(w, receiver)
+             let value = expr(w, arguments.<1>)
+@@ -764,16 +767,23 @@ fn text_from_bytes(w ^Writer, position Position, receiver usize) str {
+     load(w, STR, out)
+ }
+ 
+-fn copy_vector(w ^Writer, vector usize) str {
+-    let ty = ty_of(w, vector)
++fn copied(w ^Writer, at usize) str {
++    let ty = ty_of(w, at)
++    if not w.holds_vector(ty) { return expr(w, at) }
+     let copy = w.reserve(ty)
+-    expr_into(w, vector, copy)
+-    let name = copier(w, ty)
+-    let location = w.location(position_of(w, vector))
+-    w.emit("call void " .. name .. "(ptr " .. copy .. ", " .. location .. ")")
++    copy_into(w, at, copy)
+     load(w, ty, copy)
+ }
+ 
++fn copy_into(w ^Writer, at usize, memory str) {
++    let ty = ty_of(w, at)
++    expr_into(w, at, memory)
++    if not w.holds_vector(ty) { return }
++    let name = copier(w, ty)
++    let location = w.location(position_of(w, at))
++    w.emit("call void " .. name .. "(ptr " .. memory .. ", " .. location .. ")")
++}
++
+ fn text_of(w ^Writer, at usize) str {
+     let from = ty_of(w, at)
+     let ty = w.type_text(from)
+diff --git a/src/syntax/ast.ay b/src/syntax/ast.ay
+index 332e8e8..96d37b2 100644
+--- a/src/syntax/ast.ay
++++ b/src/syntax/ast.ay
+@@ -126,6 +126,7 @@ pub struct Method {
+ 
+ pub struct Parameter {
+     name Name,
++    is_kept bool,
+     ty usize
+ }
+ 
+diff --git a/src/syntax/dump.ay b/src/syntax/dump.ay
+index f702807..186378e 100644
+--- a/src/syntax/dump.ay
++++ b/src/syntax/dump.ay
+@@ -141,6 +141,7 @@ fn show_signature(tree ^const Tree, signature Signature) {
+     for parameter in signature.parameters {
+         print("(Parameter ")
+         name(parameter.name)
++        if parameter.is_kept { print("own ") }
+         ty(tree, parameter.ty)
+         print(")")
+     }
+diff --git a/src/syntax/index.ay b/src/syntax/index.ay
+index f970c69..a829677 100644
+--- a/src/syntax/index.ay
++++ b/src/syntax/index.ay
+@@ -106,16 +106,16 @@ pub fn holds(texts str<>, wanted str) bool {
+ }
+ 
+ pub struct VisibleTypes {
+-    own TypeIndex,
++    declared TypeIndex,
+     imported TypeIndex,
+     qualifiers Map,
+     modules TypeIndex<>
+ }
+ 
+ apply VisibleTypes {
+-    fn new(own TypeIndex, header Header, places ^const Map, indexes TypeIndex<>) VisibleTypes {
++    fn new(declared TypeIndex, header Header, places ^const Map, indexes TypeIndex<>) VisibleTypes {
+         let visible = VisibleTypes {
+-            own = own, imported = TypeIndex::new(), qualifiers = Map::new(), modules = <>
++            declared = declared, imported = TypeIndex::new(), qualifiers = Map::new(), modules = <>
+         }
+         for line in header.uses {
+             let place = match places^.find(line.module.module()) {
+@@ -137,7 +137,7 @@ apply VisibleTypes {
+ 
+     fn takes_fields(self ^const VisibleTypes, path Name<>) bool {
+         let first = path.<0>.text
+-        if first == "self" { return self^.own.takes_fields(path, 1) }
++        if first == "self" { return self^.declared.takes_fields(path, 1) }
+         if path.len() > 1 {
+             match self^.qualifiers.find(first) {
+                 Maybe::some(at) -> {
+@@ -147,8 +147,8 @@ apply VisibleTypes {
+                 Maybe::none -> { }
+             }
+         }
+-        if self^.own.names.has(first) {
+-            self^.own.takes_fields(path, 0)
++        if self^.declared.names.has(first) {
++            self^.declared.takes_fields(path, 0)
+         } else {
+             self^.imported.takes_fields(path, 0)
+         }
+diff --git a/src/syntax/items.ay b/src/syntax/items.ay
+index 8de58aa..d1e8e1a 100644
+--- a/src/syntax/items.ay
++++ b/src/syntax/items.ay
+@@ -253,7 +253,8 @@ fn signature(p ^Parser, in_apply bool) Signature {
+         } else {
+             p.name("a parameter name")
+         }
+-        parameters.push(Parameter { name = name, ty = p.ty() })
++        let is_kept = p.eat("own")
++        parameters.push(Parameter { name = name, is_kept = is_kept, ty = p.ty() })
+         if not p.eat(",") { break }
+     }
+     p.end_list(")")
+diff --git a/src/syntax/lexer.ay b/src/syntax/lexer.ay
+index 0b78d08..12fe768 100644
+--- a/src/syntax/lexer.ay
++++ b/src/syntax/lexer.ay
+@@ -459,7 +459,7 @@ pub fn is_keyword(word str) bool {
+         "loop" | "while" | "for" | "in" | "break" | "continue" | "match" | "enum" |
+         "struct" | "apply" | "pub" | "pri" | "as" | "and" | "or" | "xor" | "not" |
+         "AND" | "OR" | "XOR" | "NOT" | "SHL" | "SHR" | "wrap" | "checked" |
+-        "require" | "ensure" | "promise" | "true" | "false" | "self" | "_" -> true,
++        "require" | "ensure" | "promise" | "own" | "true" | "false" | "self" | "_" -> true,
+         _ -> false
+     }
+ }

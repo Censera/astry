@@ -1,0 +1,22 @@
+diff --git a/src/project/project.ay b/src/project/project.ay
+index 69cfcb2..7b522cf 100644
+--- a/src/project/project.ay
++++ b/src/project/project.ay
+@@ -6,7 +6,7 @@ use project/settings { DEFAULT_MAIN, name_mistake, read_settings }
+ use syntax/load { Source, read_source }
+ 
+ ext fn access(path ^const u8, mode i32) i32
+-ext fn getcwd(path ^u8, size usize) raw ^u8
++ext fn getcwd(path ^u8, size usize) usize
+ 
+ const SETTINGS_FILE = "astry.toml"
+ const FIRST_PROGRAM = "fn main() {\n    print(\"Hello, world!\\n\")\n}\n"
+@@ -122,7 +122,7 @@ fn exists(path str) bool {
+ 
+ fn current_folder() str {
+     let bytes u8[LONGEST_PATH, 0]
+-    if getcwd(&bytes[0], LONGEST_PATH) == None { return "" }
++    if getcwd(&bytes[0], LONGEST_PATH) == 0 { return "" }
+     let found u8<> = <>
+     for byte in bytes {
+         if byte == 0 { break }

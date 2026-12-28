@@ -1,0 +1,72 @@
++++
+title = "Bootstrap"
+description = "How the compiler builds itself, and what a successful bootstrap shows."
++++
+
+The Astry compiler is written in Astry. Building it therefore needs an existing Astry compiler. This process is called a bootstrap.
+
+## Steps
+
+1. The last released compiler builds the source. The result is compiler 1.
+2. Compiler 1 builds the same source. The result is compiler 2.
+3. Compiler 2 builds the same source. The result is compiler 3.
+
+Compiler 1 contains code that the older release generated. Compilers 2 and 3 both contain code that the current source generates, so they can be compared.
+
+## Conditions
+
+A bootstrap is successful when all of these conditions are met:
+
+- The last release builds the source.
+- Compilers 2 and 3 are identical, byte for byte.
+- Compilers 2 and 3 write identical LLVM code.
+- A repeated build, and a build from another folder, give the same LLVM code.
+- A compiler that is built in debug writes the same LLVM code as one that is built in release.
+- Compiler 3 passes all tests, in debug and in release.
+
+For each push, GitHub Actions checks these conditions on Ubuntu 24.04. It repeats them on Ubuntu 22.04 and compares the LLVM code of both systems. A release file is made only when every check passes.
+
+To check the conditions, except for the tests:
+
+```sh
+tests/bootstrap.sh <compiler> <folder for the results>
+```
+
+To run the tests:
+
+```sh
+tests/all.sh <compiler>
+```
+
+## What it does not show
+
+A successful bootstrap shows that the compiler builds itself in a stable and repeatable way. It does not show that the compiler is correct. A compiler can repeat its own mistake in every round, and all results still match.
+
+It does not prove:
+
+- memory safety of compiled programs
+- soundness of the ownership analysis
+- correct output for every program
+
+## Independent checks
+
+These checks use evidence from outside the compiler. They can find mistakes, but cannot prove that there are none.
+
+| Check | What it compares |
+| --- | --- |
+| `tests/results.py` | The output of random programs with answers that Python calculates |
+| `tests/memory_safety.py` | Programs that the ownership analysis accepts, run with AddressSanitizer |
+| `tests/runtime.sh` | Sizes that are too large, passed directly to the runtime |
+| `tests/origin.sh` | The compiler with one that starts from a different compiler |
+
+`tests/memory_safety.py` first runs a program with a memory mistake on purpose. If that mistake is not found, the check fails.
+
+The first two checks use random programs. They print a seed, and the same seed creates the same programs again.
+
+### Second origin
+
+The first Astry compiler, Astry 0, is written in Rust. `tests/origin.sh` starts from it and builds each later version of the compiler with the version before it. The final compiler is identical to the one that starts from the last release.
+
+This shows that the released compilers did not add anything that is missing from the source. Two steps need a small patch, because those versions were first built from source that is not in the history. The patches are in `tests/origin/`. All steps use the same `clang`, so the check does not cover mistakes in `clang`.
+
+This check runs by hand, because the repository of Astry 0 is not public.

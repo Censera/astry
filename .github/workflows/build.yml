@@ -24,16 +24,29 @@ jobs:
           ./released --version
       - name: Build the compiler with itself
         run: |
-          ./released build src/main.ay --release -o first
-          ./first build src/main.ay --release -o second
-          ./second build src/main.ay --release --emit-llvm -o third
-          cmp second third
+          tests/bootstrap.sh released made
       - name: Test
-        run: tests/all.sh second
+        run: tests/all.sh made/three
       - uses: actions/upload-artifact@v7
         with:
           name: llvm
-          path: third.ll
+          path: made/three.ll
+
+  verify:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: llvm
+      - name: Build the compiler from its LLVM code
+        run: clang -O2 -w -Wno-override-module -pthread three.ll runtime/astry.c -o astry -lm
+      - name: Compare results with Python
+        run: python3 -I tests/results.py astry ${{ github.run_id }} 100
+      - name: Look for memory mistakes
+        run: python3 -I tests/memory_safety.py astry ${{ github.run_id }} 100
 
   release-file:
     needs: build
@@ -51,10 +64,10 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Build for older systems
         run: |
-          clang -O2 -w -Wno-override-module -pthread third.ll runtime/astry.c -o first -lm
-          ./first build src/main.ay --release -o second
-          ./second build src/main.ay --release -o astry-linux-x86_64
-          cmp second astry-linux-x86_64
+          clang -O2 -w -Wno-override-module -pthread three.ll runtime/astry.c -o first -lm
+          tests/bootstrap.sh first made
+          cmp made/three.ll three.ll
+          cp made/three astry-linux-x86_64
       - name: Test
         run: tests/all.sh astry-linux-x86_64
       - uses: actions/upload-artifact@v7
@@ -64,7 +77,7 @@ jobs:
 
   draft-release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: release-file
+    needs: [release-file, verify]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
