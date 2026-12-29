@@ -330,10 +330,10 @@ def project_results(compiler):
         settings = hello / "astry.toml"
         settings.write_text('name = "hello"\n\n[debug]\noptimize = "speed"\n')
         check("fast debug", (101, "", stopped), hello, "run")
-        check("usual release", (0, "4\n", ""), hello, "run", "--release")
+        check("usual release", (101, "", stopped), hello, "run", "--release")
         settings.write_text('name = "hello"\n\n[release]\nchecks = true\noptimize = "size"\n')
         check("checked release", (101, "", stopped), hello, "run", "--release")
-        check("file without settings", (0, "4\n", ""), hello, "run", "src/main.ay", "--release")
+        check("file without settings", (101, "", stopped), hello, "run", "src/main.ay", "--release")
         settings.write_text('name = "hello"\n\n[debug]\nchecks = false\n')
         unchecked = (
             "error: a debug program always has its checks\n  astry.toml:4:10\n"
@@ -570,6 +570,14 @@ fn main() { let f = plus unsafe { _ = f(0) } }
         ):
             Path(folder, "main.ay").write_text(text)
             found.append((f"callbacks: {name}", wanted, run(compiler, folder, "run", "main.ay")))
+        for name, room in ("small", 1), ("large", 250000):
+            Path(folder, "main.ay").write_text(
+                "fn deep(n i32) i32 {\n    let room i32[%d, 0]\n    room[0] = n\n"
+                "    if n == 0 { 0 } else { deep(n - 1) + room[(n %% %d) as usize] }\n}\n"
+                'fn main() { println("{}", deep(100000000)) }\n' % (room, room)
+            )
+            deep = (101, "", "error: calls are nested too deeply\n")
+            found.append((f"deep calls: {name}", deep, run(compiler, folder, "run", "main.ay", "--release")))
     return found
 
 

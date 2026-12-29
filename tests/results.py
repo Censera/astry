@@ -37,13 +37,13 @@ def wrapped(value, ty):
     return value - (1 << bits) if kind == "i" and value >> bits - 1 else value
 
 
-def fitted(value, ty, mode, release):
+def fitted(value, ty, mode):
     low, high = limits(ty)
     if low <= value <= high:
         return value
     if mode == "saturate":
         return max(low, min(high, value))
-    if mode == "wrap" or mode == "" and release:
+    if mode == "wrap":
         return wrapped(value, ty)
     raise Overflows
 
@@ -62,7 +62,7 @@ def rounded(value, ty):
     return value
 
 
-def calculated(operator, a, b, ty, mode, release):
+def calculated(operator, a, b, ty, mode):
     if ty in FLOATS:
         if operator == "/" and b == 0 or operator == "%":
             raise Stops
@@ -73,13 +73,13 @@ def calculated(operator, a, b, ty, mode, release):
             raise Stops
         quotient = abs(a) // abs(b) * (1 if (a < 0) == (b < 0) else -1)
         if operator == "/":
-            return fitted(quotient, ty, mode, release)
+            return fitted(quotient, ty, mode)
         if quotient > limits(ty)[1]:
-            fitted(quotient, ty, mode, release)
+            fitted(quotient, ty, mode)
             return 0
         return a - quotient * b
     done = {"+": a + b, "-": a - b, "*": a * b}
-    return fitted(done[operator], ty, mode, release)
+    return fitted(done[operator], ty, mode)
 
 
 class Expression:
@@ -104,29 +104,29 @@ class Expression:
     def leaf(self, ty, same):
         if same:
             name = self.r.choice(same)
-            return name, lambda values, release: values[name]
+            return name, lambda values: values[name]
         value = self.r.randint(1, 100)
         if ty in FLOATS:
-            return f"same_{ty}({value}.5)", lambda values, release: value + 0.5
-        return f"same_{ty}({value})", lambda values, release: value
+            return f"same_{ty}({value}.5)", lambda values: value + 0.5
+        return f"same_{ty}({value})", lambda values: value
 
     def binary(self, ty, depth, mode):
         operator = self.r.choice("+-*/" if ty in FLOATS else "+-*/%")
         a, first = self.make(ty, depth, mode)
         b, second = self.make(ty, depth, mode)
 
-        def work(values, release):
-            left = first(values, release)
-            return calculated(operator, left, second(values, release), ty, mode, release)
+        def work(values):
+            left = first(values)
+            return calculated(operator, left, second(values), ty, mode)
 
         return f"({a} {operator} {b})", work
 
     def negative(self, ty, depth, mode):
         a, value = self.make(ty, depth, mode)
 
-        def work(values, release):
-            result = -value(values, release)
-            return result if ty in FLOATS else fitted(result, ty, mode, release)
+        def work(values):
+            result = -value(values)
+            return result if ty in FLOATS else fitted(result, ty, mode)
 
         return f"(-{a})", work
 
@@ -135,8 +135,8 @@ class Expression:
         a, first = self.make(ty, depth, mode)
         b, second = self.make(ty, depth, mode)
 
-        def work(values, release):
-            left, right = first(values, release), second(values, release)
+        def work(values):
+            left, right = first(values), second(values)
             done = {"AND": left & right, "OR": left | right, "XOR": left ^ right}
             return done[operator]
 
@@ -151,9 +151,9 @@ class Expression:
             return a, value
         name = self.r.choice(same)
 
-        def work(values, release):
+        def work(values):
             count = values[name] % WHOLE[ty][1]
-            left = value(values, release)
+            left = value(values)
             return wrapped(left << count, ty) if operator == "SHL" else left >> count
 
         return f"({a} {operator} {name})", work
@@ -164,8 +164,8 @@ class Expression:
         start = self.r.choice(list(WHOLE))
         a, value = self.make(start, depth, mode)
 
-        def work(values, release):
-            result = value(values, release)
+        def work(values):
+            result = value(values)
             if not limits(ty)[0] <= result <= limits(ty)[1]:
                 raise Stops
             return result
@@ -180,13 +180,13 @@ class Expression:
         yes, then = self.make(ty, depth, mode)
         no, otherwise = self.make(ty, depth, mode)
 
-        def work(values, release):
-            left, right = first(values, release), second(values, release)
+        def work(values):
+            left, right = first(values), second(values)
             done = {
                 "<": left < right, "<=": left <= right, ">": left > right,
                 ">=": left >= right, "==": left == right, "!=": left != right,
             }
-            return (then if done[operator] else otherwise)(values, release)
+            return (then if done[operator] else otherwise)(values)
 
         return f"(if {a} {operator} {b} {{ {yes} }} else {{ {no} }})", work
 
@@ -226,7 +226,7 @@ def arithmetic(r, release):
             given = ", ".join(written(values[name], ty) for name, ty in types.items())
             call = f'print("{{}}\\n", work{at}({given}))'
             try:
-                answers.append((result, work(values, release)))
+                answers.append((result, work(values)))
                 calls.append(call)
             except Overflows:
                 if not (release and "trusted" in text):

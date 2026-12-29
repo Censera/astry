@@ -343,7 +343,7 @@ class Maker:
 def run(command, folder, seconds=30, **variables):
     return subprocess.run(
         command, cwd=folder, capture_output=True, text=True, errors="replace",
-        stdin=subprocess.DEVNULL, timeout=seconds, env={**os.environ, **variables},
+        stdin=subprocess.DEVNULL, timeout=seconds, env={**os.environ, "DEBUGINFOD_URLS": "", **variables},
     )
 
 
@@ -462,7 +462,7 @@ def mistake_in(compiler, folder, runtime, is_compared):
     code = (folder / "fast.ll").read_text()
     slow = None
     for kind, (flags, options) in SANITIZERS.items():
-        marked = re.sub(r"^(define .*\)) \{$", rf"\1 sanitize_{kind} {{", code, flags=re.M)
+        marked = re.sub(r"^(define .*\)[^{]*)\{$", rf"\1sanitize_{kind} {{", code, flags=re.M)
         (folder / "slow.ll").write_text(marked)
         clang = ["clang", "-O0", "-w", "-Wno-override-module", "-pthread", *flags]
         library = str(runtime.with_name(f"{kind}.o"))

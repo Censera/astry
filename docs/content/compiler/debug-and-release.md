@@ -9,9 +9,9 @@ weight = 4
 | | Debug | Release |
 | --- | --- | --- |
 | Optimized by LLVM | No | Yes |
-| Integer result that does not fit | Stops | Wraps around |
+| Integer result that does not fit | Stops | Stops |
 | Float result that is infinite or not a number | Stops | Keeps that result |
-| Calls that go too deep | Stops | Not checked |
+| Calls that go too deep | Stops and shows the place | Stops |
 | Mistakes with memory managed by hand | Stops | Not checked |
 | `require` and `ensure` | Stops | Stops |
 | Index outside an array or text | Stops | Stops |

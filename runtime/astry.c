@@ -5,6 +5,7 @@
 #endif
 
 #include <errno.h>
+#include <signal.h>
 #include <spawn.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -13,6 +14,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
+#include <unistd.h>
 
 typedef struct {
     const char *bytes;
@@ -69,6 +71,49 @@ void astry_rt_enter(void) {
     }
 }
 
+#ifdef __linux__
+static uint64_t stack_bottom = 0;
+
+static void stop_deep_calls(int signal_number, siginfo_t *info, void *context) {
+    (void)context;
+    const uint64_t near = 2 << 20;
+    uint64_t place = (uint64_t)info->si_addr;
+    if (place < stack_bottom + near && place + near > stack_bottom) {
+        static const char message[] = "error: calls are nested too deeply\n";
+        ssize_t written = write(STDERR_FILENO, message, sizeof message - 1);
+        (void)written;
+        _Exit(101);
+    }
+    signal(signal_number, SIG_DFL);
+}
+
+__attribute__((noinline)) static void watch_stack(void) {
+    static char room[64 << 10];
+    struct sigaction before;
+    struct rlimit limit;
+    pthread_attr_t attributes;
+    void *lowest;
+    size_t size;
+    if (sigaction(SIGSEGV, NULL, &before) != 0 || before.sa_handler != SIG_DFL ||
+        getrlimit(RLIMIT_STACK, &limit) != 0 || limit.rlim_cur == RLIM_INFINITY ||
+        pthread_getattr_np(pthread_self(), &attributes) != 0) {
+        return;
+    }
+    bool is_known = pthread_attr_getstack(&attributes, &lowest, &size) == 0;
+    pthread_attr_destroy(&attributes);
+    stack_t other = {.ss_sp = room, .ss_size = sizeof room};
+    if (!is_known || sigaltstack(&other, NULL) != 0) {
+        return;
+    }
+    stack_bottom = (uint64_t)lowest;
+    struct sigaction action = {.sa_sigaction = stop_deep_calls, .sa_flags = SA_SIGINFO | SA_ONSTACK};
+    sigemptyset(&action.sa_mask);
+    sigaction(SIGSEGV, &action, NULL);
+}
+#else
+static void watch_stack(void) {}
+#endif
+
 static int argument_count;
 static char **argument_words;
 
@@ -76,6 +121,7 @@ int main(int count, char **words) {
     argument_count = count;
     argument_words = words;
     find_stack_limit();
+    watch_stack();
     int32_t code = astry_main();
     finish_output();
     report_kept_memory();

@@ -16,12 +16,12 @@ Both sides must have the same type. [Structs and enums](#operators-for-a-type) c
 
 ## Overflow
 
-A result that does not fit its type stops a debug program. In a release program it wraps around. A block chooses the behavior for the arithmetic written inside it:
+An integer result that does not fit its type stops the program, in debug and in release. A block chooses the behavior for the arithmetic written inside it:
 
 | Block | Result that does not fit |
 | --- | --- |
-| none | Stops in debug, wraps around in release |
-| `checked { }` | Stops in debug and in release |
+| none | Stops |
+| `checked { }` | Stops, also inside another block. In release, it also stops for a float result that is infinite or not a number |
 | `wrap { }` | Wraps around |
 | `saturate { }` | Becomes the smallest or largest value of the type |
 | `trusted { }`, only inside `unsafe` | Stops in debug, undefined in release |
