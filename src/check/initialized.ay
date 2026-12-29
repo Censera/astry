@@ -140,7 +140,7 @@ apply Flow {
     pri fn expr(self ^Flow, at usize) {
         match self^.program.exprs.<at>.kind.copy() {
             ExprKind::failed | ExprKind::nowhere | ExprKind::constant(_) |
-            ExprKind::global(_) -> { },
+            ExprKind::global(_) | ExprKind::function(_) -> { },
             ExprKind::local(local) -> self.read(local, self^.program.exprs.<at>.position),
             ExprKind::structure(fields) -> self.fields(fields),
             ExprKind::variant { _, fields } -> self.fields(fields),
@@ -148,6 +148,10 @@ apply Flow {
             ExprKind::dynamic_array(values) -> self.exprs(values),
             ExprKind::join(values) -> self.exprs(values),
             ExprKind::call { _, arguments } -> self.exprs(arguments),
+            ExprKind::call_pointer { callee, arguments } -> {
+                self.expr(callee)
+                self.exprs(arguments)
+            },
             ExprKind::builtin { _, arguments } -> self.exprs(arguments),
             ExprKind::array_fill(value) -> self.expr(value),
             ExprKind::dynamic_array_with_capacity(value) -> self.expr(value),

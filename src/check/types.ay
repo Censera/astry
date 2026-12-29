@@ -35,11 +35,18 @@ pub enum Type {
     pointer { read_only bool, target usize },
     untracked { read_only bool, target usize },
     array { element usize, length u64 },
-    dynamic_array(usize)
+    dynamic_array(usize),
+    function(usize)
+}
+
+pub struct FunctionType {
+    parameters usize<>,
+    result usize
 }
 
 pub struct Types {
     kinds Type<>,
+    functions FunctionType<>,
     known Map
 }
 
@@ -47,7 +54,7 @@ apply Types {
     fn new() Types {
         let kinds = <Type::failed, Type::nothing, Type::never>
         for _ in BUILTINS { kinds.push(Type::builtin) }
-        Types { kinds = kinds, known = Map::new() }
+        Types { kinds = kinds, functions = <>, known = Map::new() }
     }
 
     fn structure(self ^Types, item usize) usize {
@@ -75,6 +82,15 @@ apply Types {
 
     fn dynamic_array(self ^Types, element usize) usize {
         self.keep("v" .. element.to_str(), Type::dynamic_array(element))
+    }
+
+    fn function(self ^Types, parameters own usize<>, result usize) usize {
+        let key = "f"
+        for parameter in parameters { key = key .. parameter.to_str() .. "," }
+        key = key .. result.to_str()
+        let at = self^.functions.len()
+        if not self^.known.has(key) { self^.functions.push(FunctionType { parameters, result }) }
+        self.keep(key, Type::function(at))
     }
 
     pri fn keep(self ^Types, key str, kind Type) usize {

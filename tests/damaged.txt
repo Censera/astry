@@ -528,6 +528,7 @@ E [main.ay][9][32] expected `,` or `)`, found `i32`
 E [main.ay][22][5] expected `]`, found `let`
 === 1 224
 E [main.ay][16][32] `main` is a function, call it with `( )`
+  help: to give it to C, declare it with `ext fn`
 === 1 225
 E [main.ay][21][40] expected `,` or `]`, found a number
 === 1 226
@@ -1354,7 +1355,7 @@ E [main.ay][23][1] expected a type or `=`, found `<`
 === 1 568
 E [main.ay][25][26] expected a value, found `else`
 === 1 569
-E [main.ay][26][52] `abs` is a function, call it with `( )`
+E [main.ay][26][52] this is a value, not a place that can change
 === 1 570
 accepted
 === 1 571
@@ -4253,6 +4254,7 @@ accepted
 E [main.ay][6][21] expected a type, found `,`
 === 2 785
 E [main.ay][21][41] `area` is a function, call it with `( )`
+  help: to give it to C, declare it with `ext fn`
 E [main.ay][26][8] this is a value, not a place that can change
 E [main.ay][27][61] only a function can be called
 === 2 786
@@ -6457,7 +6459,7 @@ E [main.ay][16][30] expected `{`, found a number
 === 3 704
 E [main.ay][12][51] `wrap` cannot follow a number, numbers have no suffixes
 === 3 705
-E [main.ay][9][1] an `ext fn` has no `in` and no body
+E [main.ay][9][1] an `ext fn` has no `in`
 E [main.ay][24][11] expected `in`, found `fn`
 === 3 706
 E [main.ay][24][76] expected a value, found `.`
@@ -6892,7 +6894,7 @@ E [main.ay][18][22] `?` has no meaning here
 === 3 887
 E [main.ay][27][72] `:` has no meaning here
 === 3 888
-E [main.ay][8][22] an `ext fn` has no `in` and no body
+E [main.ay][8][23] expected a value, found `fn`
 === 3 889
 accepted
 === 3 890

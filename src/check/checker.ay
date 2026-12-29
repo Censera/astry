@@ -4,6 +4,7 @@ use check/typed { Constant, ExprKind, Global, Measure, Overflow, Part, Signature
 use check/types { FAILED, NEVER, NOTHING, STR, STRING, Type, Types, builtin_name }
 use common/diagnostics { Place, Position, Problem }
 use common/map { Maybe }
+use common/text { joined }
 use syntax/ast { ItemKind, MaybeName, Name, OverflowMode, Path }
 
 const MAX_DEPTH usize = 400
@@ -151,6 +152,13 @@ apply Checker {
         }
     }
 
+    fn is_function(self ^const Checker, ty usize) bool {
+        match self^.types.kinds.<ty> {
+            Type::function(_) -> true,
+            _ -> false
+        }
+    }
+
     fn raw_target(self ^const Checker, ty usize) usize {
         match self^.types.kinds.<ty> {
             Type::untracked { _, target } -> target,
@@ -277,7 +285,17 @@ apply Checker {
                 (if read_only { "raw ^const " } else { "raw ^" }) .. self.describe(target, full),
             Type::array { element, length } ->
                 self.describe(element, full) .. "[" .. length.to_str() .. "]",
-            Type::dynamic_array(element) -> self.describe(element, full) .. "<>"
+            Type::dynamic_array(element) -> self.describe(element, full) .. "<>",
+            Type::function(at) -> {
+                let shape = self^.types.functions.<at>.copy()
+                let names str<> = <>
+                for parameter in shape.parameters { names.push(self.describe(parameter, full)) }
+                "raw fn(" .. joined(names, ", ") .. ")" .. if shape.result == NOTHING {
+                    ""
+                } else {
+                    " " .. self.describe(shape.result, full)
+                }
+            }
         }
     }
 

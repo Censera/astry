@@ -38,7 +38,7 @@ static void finish_output(void) {
     }
 }
 
-uint64_t astry_rt_stack_limit = 0;
+_Thread_local uint64_t astry_rt_stack_limit = 0;
 
 static void find_stack_limit(void) {
 #ifdef __linux__
@@ -61,6 +61,12 @@ static void find_stack_limit(void) {
     }
     pthread_attr_destroy(&attributes);
 #endif
+}
+
+void astry_rt_enter(void) {
+    if (astry_rt_stack_limit == 0) {
+        find_stack_limit();
+    }
 }
 
 static int argument_count;
@@ -572,6 +578,14 @@ static uint64_t dead_blocks;
 static uint64_t last_block;
 static Freed freed_blocks[REMEMBERED];
 static uint64_t freed_count;
+static pthread_mutex_t memory_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void unlock_memory(const int *held) {
+    (void)held;
+    pthread_mutex_unlock(&memory_lock);
+}
+
+#define LOCK_MEMORY __attribute__((cleanup(unlock_memory))) int held = pthread_mutex_lock(&memory_lock)
 
 static _Noreturn void stop_memory(const char *message, const Location *other, LOCATION) {
     char text[4600];
@@ -782,10 +796,12 @@ static Block *whole_block(uint64_t start, const char *message, LOCATION) {
 }
 
 void *astry_rt_allocate_checked(uint64_t count, uint64_t size, LOCATION) {
+    LOCK_MEMORY;
     return (void *)new_block(count, size, (Location){HERE})->start;
 }
 
 void astry_rt_free_checked(void *memory, LOCATION) {
+    LOCK_MEMORY;
     if (!is_checked((uint64_t)memory)) {
         free(memory);
         return;
@@ -800,8 +816,9 @@ void astry_rt_free_checked(void *memory, LOCATION) {
 }
 
 void *astry_rt_resize_checked(void *memory, uint64_t count, uint64_t size, LOCATION) {
+    LOCK_MEMORY;
     if (memory == NULL) {
-        return astry_rt_allocate_checked(count, size, HERE);
+        return (void *)new_block(count, size, (Location){HERE})->start;
     }
     if (!is_checked((uint64_t)memory)) {
         return astry_rt_resize(memory, count, size);
@@ -848,6 +865,7 @@ static Block *block_with(const char *base, int64_t index, uint64_t count, uint64
 
 void *astry_rt_place(char *base, int64_t index, uint64_t size, int32_t access, bool owns,
                      LOCATION) {
+    LOCK_MEMORY;
     uint64_t from;
     char *place = base + index * (int64_t)size;
     Block *block = block_with(base, index, 1, size, &from, HERE);
@@ -879,6 +897,7 @@ void *astry_rt_place(char *base, int64_t index, uint64_t size, int32_t access, b
 }
 
 void *astry_rt_fill_checked(char *base, int64_t start, uint64_t count, uint64_t size, LOCATION) {
+    LOCK_MEMORY;
     uint64_t from;
     Block *block = count == 0 ? NULL : block_with(base, start, count, size, &from, HERE);
     if (block != NULL) {
@@ -892,6 +911,7 @@ void *astry_rt_fill_checked(char *base, int64_t start, uint64_t count, uint64_t 
 }
 
 void astry_rt_look_for_end(const char *text, LOCATION) {
+    LOCK_MEMORY;
     if (!is_checked((uint64_t)text)) {
         return;
     }
@@ -908,6 +928,7 @@ void astry_rt_look_for_end(const char *text, LOCATION) {
 }
 
 void astry_rt_let_c_write(void *memory, LOCATION) {
+    LOCK_MEMORY;
     if (is_checked((uint64_t)memory)) {
         Block *block = find_block((uint64_t)memory, HERE);
         set_bits(block->filled, (uint64_t)memory - block->start, block->size, true);
@@ -915,6 +936,7 @@ void astry_rt_let_c_write(void *memory, LOCATION) {
 }
 
 void astry_rt_same_memory(const void *from, const void *to, LOCATION) {
+    LOCK_MEMORY;
     bool is_known = is_checked((uint64_t)from);
     if (is_known != is_checked((uint64_t)to) ||
         (is_known && find_block((uint64_t)from, HERE) != find_block((uint64_t)to, HERE))) {

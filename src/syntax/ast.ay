@@ -176,7 +176,8 @@ pub enum TypeKind {
     named(Path),
     pointer { read_only bool, is_raw bool, target usize },
     array { element usize, size Maybe, fill Maybe },
-    dynamic_array { element usize, size Maybe, fill Maybe }
+    dynamic_array { element usize, size Maybe, fill Maybe },
+    function { parameters Parameter<>, result Maybe }
 }
 
 pub struct Block {

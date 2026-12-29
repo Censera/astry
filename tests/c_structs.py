@@ -149,8 +149,51 @@ class Writer:
         for path, ty, item in [*self.leaves("back", result, back),
                                *self.leaves("changed", changed, second)]:
             lines.append(f'if {path} != {self.in_astry(ty, item)} {{ println("{name}: {path}") }}')
+        lines.append(f"back{number}()")
+        self.callback(number, types, pool)
         self.astry.append(f"fn try{number}() {{\n    " + "\n    ".join(lines) + "\n}")
         self.body.append(f"try{number}()")
+
+    def callback(self, number, types, pool):
+        name = f"offer{number}"
+        parameters = [self.r.choice(pool) for _ in range(self.r.randint(0, 12))]
+        values = [self.value(ty) for ty in parameters]
+        result = self.r.choice(types)
+        back = self.value(result)
+        written = ", ".join(f"a{at} {ty}" for at, ty in enumerate(parameters))
+        lines = [f'if {path} != {self.in_astry(kind, item)} {{ println("{name}: {path}") }}'
+                 for at, (ty, value) in enumerate(zip(parameters, values))
+                 for path, kind, item in self.leaves(f"a{at}", ty, value)]
+        lines += [f"let back {result} = {self.in_astry(result, back)}", "back"]
+        self.astry.append(
+            f"ext fn {name}({written}) {result} {{\n    " + "\n    ".join(lines) + "\n}"
+        )
+        in_c = NUMBERS.get(result, result)
+        types_in_c = ", ".join(NUMBERS.get(ty, ty) for ty in parameters) or "void"
+        given = [f"{NUMBERS.get(ty, ty)} a{at} = {self.in_c(ty, value)};"
+                 for at, (ty, value) in enumerate(zip(parameters, values))]
+        checks = [f"if ({path} != {self.in_c(kind, item)}) wrong += 1;"
+                  for path, kind, item in self.leaves("back", result, back)]
+        names = ", ".join(f"a{at}" for at in range(len(parameters)))
+        self.c.append(
+            f"{in_c} {name}({types_in_c});\n"
+            f"int ask{number}({in_c} (*call)({types_in_c})) {{\n    int wrong = 0;\n    "
+            + "\n    ".join([*given, f"{in_c} back = call({names});", *checks])
+            + f"\n    return call == {name} ? wrong : -1;\n}}\n"
+            f"void *find{number}(void) {{ return (void *){name}; }}"
+        )
+        self.astry.append(f"type Offer{number} = raw fn({written}) {result}")
+        self.astry.append(f"ext fn ask{number}(call Offer{number}) i32")
+        self.astry.append(f"ext fn find{number}() Offer{number}")
+        lines = [f"let a{at} {ty} = {self.in_astry(ty, value)}"
+                 for at, (ty, value) in enumerate(zip(parameters, values))]
+        lines += [
+            f'if ask{number}({name}) != 0 {{ println("{name}: C got wrong values") }}',
+            f"let found = find{number}()", f"let back = unsafe {{ found({names}) }}",
+        ]
+        lines += [f'if {path} != {self.in_astry(ty, item)} {{ println("{name} again: {path}") }}'
+                  for path, ty, item in self.leaves("back", result, back)]
+        self.astry.append(f"fn back{number}() {{\n    " + "\n    ".join(lines) + "\n}")
 
     def program(self):
         for name, fields in {**FLOATS, **INTEGERS}.items():

@@ -1,9 +1,10 @@
 use check/checker { Checker, NO_POINTER_TO_POINTER, NO_STORED_POINTER, OpenLoop }
 use check/constants { Calculated, integer }
+use check/crossing { is_safe_for_c }
 use check/declarations { Entity, Lookup, inherited, is_open }
 use check/manual {
-    allocation, distance, first_place, is_whole_place, manages, nowhere, pointer_cast, raw_place,
-    release, resizing, takes_filling, taking, uses_raw
+    allocation, distance, first_place, is_unsafe, is_whole_place, manages, nowhere, pointer_cast,
+    raw_place, release, resizing, takes_filling, taking, uses_raw
 }
 use check/placeholders { Piece, pieces }
 use check/typed {
@@ -349,7 +350,36 @@ fn path_value(c ^Checker, path Path) usize {
             c.add(c^.types.enumeration(owner), position, kind)
         },
         Entity::missing(at) -> c.fail(position, c^.names.missing.<at>.copy()),
+        Entity::function(function) -> function_value(c, position, path, function),
         _ -> c.fail(position, "`" .. path.text() .. "` is a function, call it with `( )`")
+    }
+}
+
+fn function_value(c ^Checker, position Position, path Path, function usize) usize {
+    let item = c^.declarations.functions.<function>.item
+    let is_in_c = match c^.declarations.kind(item) {
+        ast::ItemKind::external(_) ->
+            c^.declarations.unit_of(item) + 1 != c^.declarations.units.len(),
+        _ -> c^.declarations.is_foreign(item)
+    }
+    if not is_in_c {
+        let message = "`" .. path.text() .. "` is a function, call it with `( )`"
+        let help = "to give it to C, declare it with `ext fn`"
+        c^.errors.add_problem(c^.context.unit, Problem::new(position, message).with_help(help))
+        return FAILED
+    }
+    let signature = signature(c, function)
+    if signature.result == FAILED { return FAILED }
+    let parameters usize<> = <>
+    for ty in signature.parameters { parameters.push(untracked(c, ty)) }
+    let ty = c^.types.function(parameters, signature.result)
+    c.add(ty, position, ExprKind::function(function))
+}
+
+fn untracked(c ^Checker, ty usize) usize {
+    match c^.types.kinds.<ty> {
+        Type::pointer { read_only, target } -> c^.types.untracked(read_only, target),
+        _ -> ty
     }
 }
 
@@ -448,7 +478,7 @@ fn is_index(c ^Checker, at usize) bool {
 fn cast(c ^Checker, position Position, written usize, target usize) usize {
     let ty = resolve_type(c, target)
     if ty == FAILED { return FAILED }
-    if c.is_raw(ty) or c.is_pointer(ty) {
+    if c.is_raw(ty) or c.is_pointer(ty) or c.is_function(ty) {
         let found = match c.written(written).kind {
             ast::ExprKind::nowhere -> { return nowhere(c, position, ty) },
             _ -> value(c, written, FAILED)
@@ -727,7 +757,7 @@ fn takes_operands(
         return false
     }
 
-    let is_valid = if c.is_pointer(ty) or is_raw {
+    let is_valid = if c.is_pointer(ty) or is_raw or c.is_function(ty) {
         family == EQUALITY
     } else if not is_builtin(ty) {
         false
@@ -923,9 +953,7 @@ fn builtin(
 fn call(c ^Checker, position Position, callee usize, written usize<>) usize {
     let path = match c.written(callee).kind {
         ast::ExprKind::path(path) -> path,
-        _ -> {
-            return c.fail(c.written(callee).position, "only a function can be called")
-        }
+        _ -> { return pointer_call(c, position, callee, "only a function can be called", written) }
     }
     let all usize<> = <>
     let function = match c.entity(path) {
@@ -950,9 +978,8 @@ fn call(c ^Checker, position Position, callee usize, written usize<>) usize {
             return builtin(c, position, Builtin::text_from_c, STR, all)
         },
         _ -> {
-            return c.fail(
-                position, "`" .. path.text() .. "` is a value and cannot be called"
-            )
+            let message = "`" .. path.text() .. "` is a value and cannot be called"
+            return pointer_call(c, position, callee, message, written)
         }
     }
     if c^.declarations.is_test(function) {
@@ -1057,6 +1084,33 @@ fn arguments(
     is_fine
 }
 
+fn pointer_call(
+    c ^Checker, position Position, callee usize, message str, written usize<>
+) usize {
+    let function = value(c, callee, FAILED)
+    if function == FAILED { return FAILED }
+    let shape = match c.type_of(function) {
+        Type::function(at) -> c^.types.functions.<at>.copy(),
+        _ -> { return c.fail(c.position_of(function), message.copy()) }
+    }
+    if not is_unsafe(c, position, "a `raw fn` is called only inside `unsafe`") { return FAILED }
+    let all usize<> = <>
+    if not arguments(c, position, shape.parameters, 0, written, &all) { return FAILED }
+    c.add(shape.result, position, ExprKind::call_pointer { callee = function, arguments = all })
+}
+
+fn is_function_field(c ^Checker, owner usize, name Name) bool {
+    match c^.declarations.kind(owner) {
+        ast::ItemKind::structure { _, _ } -> { },
+        _ -> { return false }
+    }
+    if c^.declarations.has_member(owner, name) { return false }
+    for field in fields(c, owner, Maybe::none).fields {
+        if field.name == name.text { return c.is_function(field.ty) }
+    }
+    false
+}
+
 fn method_call(
     c ^Checker, position Position, written usize, name Name, values usize<>
 ) usize {
@@ -1088,7 +1142,11 @@ fn method_call(
         _ -> Maybe::none
     }
     match owner {
-        Maybe::some(owner) -> if text != "copy" or c^.declarations.has_member(owner, name) {
+        Maybe::some(owner) -> if is_function_field(c, owner, name) {
+            return c.fail(
+                name.position, "`" .. text .. "` is a field, call it as `(value." .. text .. ")( )`"
+            )
+        } else if text != "copy" or c^.declarations.has_member(owner, name) {
             return own_method(c, position, owner, place, name, values)
         },
         Maybe::none -> { }
@@ -1465,7 +1523,7 @@ fn ignored(c ^Checker, at usize) usize {
     let found = infer(c, at, FAILED)
     if found == FAILED { return FAILED }
     match c^.exprs.<found>.kind {
-        ExprKind::call { _, _ } | ExprKind::builtin { _, _ } |
+        ExprKind::call { _, _ } | ExprKind::call_pointer { _, _ } | ExprKind::builtin { _, _ } |
         ExprKind::assign { _, _, _, _ } | ExprKind::update { _, _ } |
         ExprKind::filling { _, _, _, _ } |
         ExprKind::release(_) | ExprKind::resizing { _, _ } -> found,
@@ -2426,10 +2484,30 @@ fn any_type(c ^Checker, at usize) usize {
                     if element == FAILED { FAILED } else { c^.types.dynamic_array(element) }
                 }
             }
-        }
+        },
+        ast::TypeKind::function { parameters, result } -> function_type(c, parameters, result)
     }
     c^.depth -= 1
     ty
+}
+
+fn function_type(c ^Checker, parameters ast::Parameter<>, result Maybe) usize {
+    let types usize<> = <>
+    let is_fine = true
+    for parameter in parameters {
+        let ty = resolve_type(c, parameter.ty)
+        if ty == FAILED or not is_safe_for_c(c, parameter.ty, ty) { is_fine = false }
+        types.push(ty)
+    }
+    let found = match result {
+        Maybe::none -> NOTHING,
+        Maybe::some(at) -> {
+            let ty = resolve_type(c, at)
+            if ty == FAILED or not is_safe_for_c(c, at, ty) { FAILED } else { ty }
+        }
+    }
+    if found == FAILED or not is_fine { return FAILED }
+    c^.types.function(types, found)
 }
 
 fn has_fill(c ^Checker, fill Maybe) bool {
@@ -2490,7 +2568,7 @@ fn resolve_global(c ^Checker, written ast::Binding) typed::Global {
 
 fn unknown_part(c ^const Checker, at usize) usize {
     match c^.exprs.<at>.kind {
-        ExprKind::constant(_) | ExprKind::nowhere -> FAILED,
+        ExprKind::constant(_) | ExprKind::nowhere | ExprKind::function(_) -> FAILED,
         ExprKind::global(item) -> if c.is_readable_global(item) { FAILED } else { at },
         ExprKind::structure(fields) -> unknown_field(c, fields),
         ExprKind::variant { _, fields } -> unknown_field(c, fields),

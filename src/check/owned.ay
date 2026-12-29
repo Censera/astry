@@ -114,7 +114,7 @@ pub fn check_owners(
         o.starts.push(Position { 0, 0 })
     }
     if o.has_changing_global() {
-        for _ in 0..o.program.functions.len() { o.effects.push(Effects { <>, <> }) }
+        o.start_effects()
         o.is_silent = true
         o.functions()
         while o.spreads() { }
@@ -145,6 +145,23 @@ apply Owners {
     pri fn has_changing_global(self ^const Owners) bool {
         for global in self^.program.globals { if global.mutable { return true } }
         false
+    }
+
+    pri fn start_effects(self ^Owners) {
+        let offered usize<> = <>
+        for at in 0..self^.program.functions.len() {
+            if self^.declarations.is_offered(at) { offered.push(at) }
+        }
+        let runtime = self^.declarations.units.len() - 1
+        for at in 0..self^.program.functions.len() {
+            let is_in_c = match self^.program.functions.<at>.body {
+                Maybe::none ->
+                    self^.declarations.unit_of(self^.declarations.functions.<at>.item) != runtime,
+                Maybe::some(_) -> false
+            }
+            self^.effects.push(Effects { <>, if is_in_c { offered.copy() } else { <> } })
+        }
+        self^.effects.push(Effects { <>, offered })
     }
 
     pri fn spreads(self ^Owners) bool {
@@ -1255,6 +1272,15 @@ apply Owners {
                 for i in 0..arguments.len() {
                     if not kept.<i> { self.release(arguments.<i>) }
                 }
+            },
+            ExprKind::call_pointer { callee, arguments } -> {
+                self.look(callee)
+                self.look_all(arguments)
+                let position = self^.program.exprs.<at>.position
+                self.affect(
+                    self^.program.functions.len(), position, self.first_expr() + at,
+                    Broken::changed(position)
+                )
             },
             ExprKind::builtin { function, arguments } -> match function {
                 Builtin::dynamic_array_push -> {

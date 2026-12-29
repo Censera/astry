@@ -1,6 +1,6 @@
 +++
 title = "C functions"
-description = "Calling functions that are written in C, and sharing structs with them."
+description = "Calling C functions, being called by C, and sharing structs."
 weight = 15
 +++
 
@@ -36,8 +36,9 @@ Programs are linked with the C standard library and the C math library. A projec
 | `^T` `raw ^T` | `T *` |
 | `^const T` `raw ^const T` | `const T *` |
 | An `ext struct` | The same struct in C |
+| `raw fn(a T) R` | `R (*)(T)`, see [Callbacks](#callbacks) |
 
-Pointers can point to the numbers, the `bool`, and the structs of this table. Text, arrays, other structs, and enums cannot be passed directly, and neither can functions. A C function can only return a `raw` pointer, because the compiler does not know what it points to.
+Pointers can point to the numbers, the `bool`, and the structs of this table. Text, arrays, other structs, and enums cannot be passed directly. A C function can only return a `raw` pointer, because the compiler does not know what it points to.
 
 The compiler trusts the declaration. When it does not match the C function, the behavior is undefined.
 
@@ -63,7 +64,7 @@ $ astry run main.ay
 
 Only the types and the order of the fields must match the C struct. The names can differ.
 
-- Fields can be integers, `bool`, `f32`, `f64`, `raw` pointers, arrays, and other `ext struct` types.
+- Fields can be integers, `bool`, `f32`, `f64`, `raw` pointers, `raw fn`, arrays, and other `ext struct` types.
 - `apply` works as for other structs, except for `drop`. To free something at the end, put the `ext struct` in another struct and write `drop` there.
 - A C enum is passed as `i32`, or as the type that the C compiler uses for it.
 - Unions and bit fields are not supported.
@@ -104,9 +105,67 @@ $ astry run main.ay
 
 Only `raw` pointers to a hidden struct are possible. Pointers to different hidden structs are different types, so they cannot be mixed up.
 
+## Callbacks
+
+Some C functions take another function and call it later. An `ext fn` with a body is written in Astry, and C can call it:
+
+```astry
+ext fn qsort(items raw ^i32, count usize, size usize, order raw fn(a raw ^const i32, b raw ^const i32) i32)
+
+ext fn compare(a raw ^const i32, b raw ^const i32) i32 {
+    unsafe { a^ - b^ }
+}
+
+fn main() {
+    let list = <5, 3, 9>
+    qsort((&list.<0>) as raw ^i32, list.len(), 4, compare)
+    println("{} {} {}", list.<0>, list.<1>, list.<2>)
+}
+```
+
+```terminal
+$ astry run main.ay
+3 5 9
+```
+
+- The name of an `ext fn` without `( )` is its address. Other functions have no address.
+- The body follows all rules of Astry, and Astry code can call the function too.
+- C sees the function under its own name, so this name can exist only once in the program.
+- Its parameters and its result have the types of the [table above](#types), and its pointers are `raw`.
+
+`raw fn(a T) R` is the type of such an address. The names of the parameters are only for the reader. `type` gives the type a shorter name, and `None` means that there is no function:
+
+```astry
+type OnKey = raw fn(key i32)
+
+ext struct Events { on_key OnKey, on_close raw fn() }
+
+ext fn show_key(key i32) { println("key {key}") }
+
+fn main() {
+    let events = Events { show_key, None }
+    if events.on_close == None { println("nothing on close") }
+    unsafe { (events.on_key)(32) }
+}
+```
+
+```terminal
+$ astry run main.ay
+nothing on close
+key 32
+```
+
+- A call through a `raw fn` needs `unsafe`, because the compiler cannot know whether the address is valid. Debug builds stop when it is `None`.
+- A function in a field is called with parentheses around the field.
+- `as` converts between `raw fn` types and `raw` pointers.
+
+During a call to a C function, C can call every `ext fn` that has a body. The compiler takes this into account: when one of them changes a value outside functions, no pointer to that value can be in use during the call.
+
+Some libraries call back from another thread, for example to fill a sound buffer. The compiler does not check that two threads use the same value at the same time. Such a function must not use values outside functions that the rest of the program changes.
+
 ## Other names
 
-`![name("..")]` states the name that a function has in C, so it can have another name in Astry:
+`![name("..")]` above an `ext fn` states the name that the function has in C, so it can have another name in Astry:
 
 ```astry
 ![name("abs")]

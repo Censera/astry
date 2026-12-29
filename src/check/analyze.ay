@@ -1,7 +1,8 @@
 use check/check { body, condition, fields, global, is_first_operator, owns, signature }
 use check/checker { Checker, empty_context }
+use check/crossing { crosses_to_c, is_safe_for_c }
 use check/declarations { Declarations, Errors }
-use check/foreign { crosses_to_c, has_c_fields, has_stated_sizes }
+use check/foreign { has_c_fields, has_stated_sizes }
 use check/initialized { check_values }
 use check/names { Names, resolve }
 use check/owned { check_owners }
@@ -83,7 +84,11 @@ fn check_program(c ^Checker, functions ^Function<>) bool {
 fn check_item(c ^Checker, at usize, functions ^Function<>) bool {
     let first = c^.declarations.items.<at>.first_function
     match c^.declarations.kind(at) {
-        ItemKind::function(function) -> check_function(c, first, function, functions),
+        ItemKind::function(function) -> {
+            let is_fine = not c^.declarations.is_foreign(at) or
+                can_be_offered(c, first, function.signature)
+            is_fine and check_function(c, first, function, functions)
+        },
         ItemKind::external(written) -> check_external(c, first, written, functions),
         ItemKind::structure { _, _ } -> if c^.declarations.is_foreign(at) {
             has_c_fields(c, at)
@@ -160,6 +165,21 @@ fn check_function(
         conditions = conditions, body = Maybe::some(body)
     }
     true
+}
+
+fn can_be_offered(c ^Checker, at usize, written ast::Signature) bool {
+    let signature = signature(c, at)
+    if signature.result == FAILED { return false }
+    let is_fine = true
+    for i in 0..written.parameters.len() {
+        if not is_safe_for_c(c, written.parameters.<i>.ty, signature.parameters.<i>) {
+            is_fine = false
+        }
+    }
+    match written.result {
+        Maybe::some(ty) -> is_safe_for_c(c, ty, signature.result) and is_fine,
+        Maybe::none -> is_fine
+    }
 }
 
 fn check_external(
@@ -256,6 +276,10 @@ fn compare_externals(c ^Checker) bool {
         if unit + 1 == c^.declarations.units.len() { break }
         let name = match c^.declarations.kind(at) {
             ItemKind::external(written) -> written.name,
+            ItemKind::function(written) -> {
+                if not c^.declarations.is_foreign(at) { continue }
+                written.signature.name
+            },
             _ -> { continue }
         }
         let function = c^.declarations.items.<at>.first_function
@@ -270,7 +294,13 @@ fn compare_externals(c ^Checker) bool {
         }
         match known.find(text) {
             Maybe::none -> known.set(text, function),
-            Maybe::some(first) -> if not is_same_signature(signature(c, first), found) {
+            Maybe::some(first) -> if c^.declarations.is_offered(function) or
+                c^.declarations.is_offered(first) {
+                let message = "the C name `" .. text .. "` is already used in `" ..
+                    c^.declarations.module_of(first) .. "`"
+                _ = c.fail_in(unit, name.position, message)
+                is_fine = false
+            } else if not is_same_signature(signature(c, first), found) {
                 let message = "the C function `" .. text ..
                     "` is already declared with other types"
                 _ = c.fail_in(unit, name.position, message)

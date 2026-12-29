@@ -1,9 +1,9 @@
-use check/typed { Function }
+use check/typed { Signature }
 use check/types { Type, is_float }
 use common/diagnostics { Position }
 use common/text { joined }
 use output/memory { store }
-use output/writer { LOCATION, Writer, extension, round_up }
+use output/writer { LOCATION, Writer, empty_code, extension, round_up }
 
 const INTEGERS i32 = 6
 const FLOATS i32 = 8
@@ -25,51 +25,31 @@ struct Free {
     floats i32
 }
 
-pub fn foreign_call(
-    w ^Writer, position Position, name str, function Function, values str<>, memory str
-) str {
-    let result = function.signature.result
-    let parameters = function.signature.parameters.copy()
-    if w^.profile.is_debug {
-        for i in 0..values.len() {
-            if is_written(w, parameters.<i>) { let_c_write(w, values.<i>, position) }
-        }
-    }
+struct Shape {
+    places Place<>,
+    back Piece<>,
+    is_hidden bool,
+    types str<>,
+    returned str
+}
+
+fn shape(w ^Writer, signature Signature) Shape {
+    let result = signature.result
     let back = pieces(w, result)
     let is_hidden = w.is_in_memory(result) and back.len() == 0
-    let kept = if is_hidden { w.reserve(result) } else { "" }
-    let places = places(w, parameters, is_hidden)
-
+    let places = places(w, signature.parameters, is_hidden)
     let types str<> = <>
-    let given str<> = <>
     if is_hidden {
-        let ty = "ptr sret(" .. w.type_text(result) .. ") align " .. alignment(w, result)
-        given.push(ty .. " " .. kept)
-        types.push(ty)
+        types.push("ptr sret(" .. w.type_text(result) .. ") align " .. alignment(w, result))
     }
-    for i in 0..parameters.len() {
-        let ty = parameters.<i>
+    for i in 0..signature.parameters.len() {
+        let ty = signature.parameters.<i>
         if places.<i>.is_direct {
-            let text = w.type_text(ty) .. extension(ty)
-            given.push(text .. " " .. values.<i>)
-            types.push(text)
-            continue
+            types.push(w.type_text(ty) .. extension(ty))
+        } else if places.<i>.pieces.len() == 0 {
+            types.push("ptr byval(" .. w.type_text(ty) .. ") align 8")
         }
-        if places.<i>.pieces.len() == 0 {
-            let text = "ptr byval(" .. w.type_text(ty) .. ") align 8"
-            given.push(text .. " " .. values.<i>)
-            types.push(text)
-        }
-        for piece in places.<i>.pieces {
-            let address = w.result(
-                "getelementptr i8, ptr " .. values.<i> .. ", i64 " .. piece.offset.to_str()
-            )
-            let value = w.result(
-                "load " .. piece.ty .. ", ptr " .. address .. ", align " .. alignment(w, ty)
-            )
-            given.push(piece.ty .. " " .. value)
-            types.push(piece.ty.copy())
-        }
+        for piece in places.<i>.pieces { types.push(piece.ty.copy()) }
     }
     let returned = if is_hidden {
         "void"
@@ -78,31 +58,149 @@ pub fn foreign_call(
     } else {
         returned_pieces(back)
     }
-    let extended = extended(result)
-    w.declare(name, extended .. returned .. " " .. name .. "(" .. joined(types, ", ") .. ")")
-    let call = "call " .. extended .. returned .. " " .. name .. "(" .. joined(given, ", ") .. ")"
-    if returned == "void" {
+    Shape { places, back, is_hidden, types, returned }
+}
+
+pub fn declare_foreign(w ^Writer, function usize) {
+    let name = w.foreign_name(function)
+    let signature = w^.program.functions.<function>.signature.copy()
+    let shape = shape(w, signature)
+    declare_shape(w, name, signature, shape)
+}
+
+fn declare_shape(w ^Writer, name str, signature Signature, shape Shape) {
+    w.declare(
+        name, extended(signature.result) .. shape.returned .. " " .. name .. "(" ..
+        joined(shape.types, ", ") .. ")"
+    )
+}
+
+pub fn foreign_call(
+    w ^Writer, position Position, name str, signature Signature, is_known bool, values str<>,
+    memory str
+) str {
+    let result = signature.result
+    let parameters = signature.parameters.copy()
+    if w^.profile.is_debug {
+        for i in 0..values.len() {
+            if is_written(w, parameters.<i>) { let_c_write(w, values.<i>, position) }
+        }
+    }
+    let shape = shape(w, signature)
+    if is_known { declare_shape(w, name, signature, shape) }
+    let kept = if shape.is_hidden { w.reserve(result) } else { "" }
+    let given str<> = <>
+    if shape.is_hidden { given.push(kept.copy()) }
+    for i in 0..parameters.len() {
+        if shape.places.<i>.pieces.len() == 0 { given.push(values.<i>.copy()) }
+        for piece in shape.places.<i>.pieces {
+            let address = piece_address(w, values.<i>, piece)
+            given.push(w.result(
+                "load " .. piece.ty .. ", ptr " .. address .. ", align " ..
+                alignment(w, parameters.<i>)
+            ))
+        }
+    }
+    for i in 0..given.len() { given.<i> = shape.types.<i> .. " " .. given.<i> }
+    let call = "call " .. extended(result) .. shape.returned .. " " .. name .. "(" ..
+        joined(given, ", ") .. ")"
+    if shape.returned == "void" {
         w.emit(call)
-        if is_hidden { store(w, result, kept, memory) }
+        if shape.is_hidden { store(w, result, kept, memory) }
         return ""
     }
     let value = w.result(call)
-    for i in 0..back.len() {
-        let piece = back.<i>.copy()
-        let part = if back.len() == 1 {
+    for i in 0..shape.back.len() {
+        let piece = shape.back.<i>.copy()
+        let part = if shape.back.len() == 1 {
             value.copy()
         } else {
-            w.result("extractvalue " .. returned .. " " .. value .. ", " .. i.to_str())
+            w.result("extractvalue " .. shape.returned .. " " .. value .. ", " .. i.to_str())
         }
-        let address = w.result(
-            "getelementptr i8, ptr " .. memory .. ", i64 " .. piece.offset.to_str()
-        )
-        w.emit(
-            "store " .. piece.ty .. " " .. part .. ", ptr " .. address .. ", align " ..
-            alignment(w, result)
-        )
+        store_piece(w, part, memory, piece, result)
     }
-    if back.len() == 0 { value } else { "" }
+    if shape.back.len() == 0 { value } else { "" }
+}
+
+fn piece_address(w ^Writer, base str, piece Piece) str {
+    w.result("getelementptr i8, ptr " .. base .. ", i64 " .. piece.offset.to_str())
+}
+
+fn store_piece(w ^Writer, value str, base str, piece Piece, ty usize) {
+    let address = piece_address(w, base, piece)
+    w.emit(
+        "store " .. piece.ty .. " " .. value .. ", ptr " .. address .. ", align " ..
+        alignment(w, ty)
+    )
+}
+
+pub fn offer_to_c(w ^Writer, at usize, takes_location bool) {
+    let item = w^.declarations.functions.<at>.item
+    let position = w^.declarations.signature(at).name.position
+    let inner = w^.function_names.<at>.copy()
+    let signature = w^.program.functions.<at>.signature.copy()
+    let result = signature.result
+    w^.code = empty_code(w^.declarations.unit_of(item))
+    if w^.profile.checks_stack {
+        w.declare("@astry_rt_enter", "void @astry_rt_enter()")
+        w.emit("call void @astry_rt_enter()")
+    }
+
+    let shape = shape(w, signature)
+    let received str<> = <>
+    for i in 0..shape.types.len() { received.push(shape.types.<i> .. " %a" .. i.to_str()) }
+    let next usize = if shape.is_hidden { 1 } else { 0 }
+    let memory = if shape.is_hidden {
+        "%a0"
+    } else if shape.back.len() > 0 {
+        w.reserve(result)
+    } else {
+        ""
+    }
+    let values str<> = <>
+    if memory != "" { values.push("ptr " .. memory) }
+    for i in 0..signature.parameters.len() {
+        let ty = signature.parameters.<i>
+        let value = if shape.places.<i>.pieces.len() == 0 {
+            next += 1
+            "%a" .. (next - 1).to_str()
+        } else {
+            w.reserve(ty)
+        }
+        for piece in shape.places.<i>.pieces {
+            store_piece(w, "%a" .. next.to_str(), value, piece, ty)
+            next += 1
+        }
+        values.push(w.passed_type(ty) .. " " .. value)
+    }
+    if takes_location { values.push(w.location(position)) }
+
+    w.require_stack(inner, position)
+    let returned = w.returned_type(result)
+    let call = "call " .. returned .. " " .. inner .. "(" .. joined(values, ", ") .. ")"
+    let value = if returned == "void" { "" } else { w.result(call) }
+    if returned == "void" { w.emit(call) }
+    for i in 0..shape.back.len() {
+        let piece = shape.back.<i>.copy()
+        let address = piece_address(w, memory, piece)
+        let part = w.result(
+            "load " .. piece.ty .. ", ptr " .. address .. ", align " .. alignment(w, result)
+        )
+        value = if shape.back.len() == 1 {
+            part
+        } else {
+            let before = if i == 0 { "poison" } else { value }
+            w.result(
+                "insertvalue " .. shape.returned .. " " .. before .. ", " .. piece.ty .. " " ..
+                part .. ", " .. i.to_str()
+            )
+        }
+    }
+    w.end("ret " .. shape.returned .. if value == "" { "" } else { " " .. value })
+    let name = w.foreign_name(at)
+    let header = "define " .. extended(result) .. shape.returned .. " " .. name .. "(" ..
+        joined(received, ", ") .. ")"
+    for line in w.finish(header) { w^.functions.push(line.copy()) }
 }
 
 fn is_written(w ^const Writer, ty usize) bool {

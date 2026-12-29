@@ -213,7 +213,9 @@ fn item(p ^Parser) Item {
                 let fields Field<> = if is_hidden { <> } else { fields(p) }
                 ItemKind::structure { name, fields }
             } else {
-                external(p)
+                let shared = external(p)
+                is_foreign = is_function(shared)
+                shared
             }
         },
         "struct" -> {
@@ -255,10 +257,17 @@ fn item(p ^Parser) Item {
             refused(p, "")
         }
     }
-    if attributes.is_test { check_test(p, kind, start) }
+    if attributes.is_test {
+        if is_foreign and is_function(kind) { p.fail_at(start, "a test cannot be an `ext fn`") }
+        check_test(p, kind, start)
+    }
+    let is_struct = match kind {
+        ItemKind::structure { _, _ } -> is_foreign,
+        _ -> false
+    }
     match attributes.size {
         StatedSize::none -> { },
-        _ -> if not is_foreign {
+        _ -> if not is_struct {
             p.fail_at(start, "`size` can only be written above an `ext struct`")
         } else if is_hidden {
             p.fail_at(start, "`size` needs the fields of the struct, as in `{ x i32 }`")
@@ -266,6 +275,7 @@ fn item(p ^Parser) Item {
     }
     let is_external = match kind {
         ItemKind::external(_) -> true,
+        ItemKind::function(_) -> is_foreign,
         _ -> false
     }
     match attributes.c_name {
@@ -300,13 +310,21 @@ fn external(p ^Parser) ItemKind {
     if not p.is("fn") { p.fail_expected("`fn` or `struct`") }
     let signature = signature(p, false)
     match p.word() {
-        "in" | "{" -> p.fail("an `ext fn` has no `in` and no body"),
-        "require" | "ensure" | "promise" ->
-            p.fail("an `ext fn` cannot have conditions"),
+        "{" | "require" | "ensure" | "promise" -> {
+            return ItemKind::function(function_with(p, signature))
+        },
+        "in" -> p.fail("an `ext fn` has no `in`"),
         _ -> { }
     }
     _ = p.eat(";")
     ItemKind::external(signature)
+}
+
+fn is_function(kind ItemKind) bool {
+    match kind {
+        ItemKind::function(_) -> true,
+        _ -> false
+    }
 }
 
 fn methods(p ^Parser) ItemKind {
@@ -325,6 +343,10 @@ fn methods(p ^Parser) ItemKind {
 
 fn function(p ^Parser, in_apply bool) Function {
     let signature = signature(p, in_apply)
+    function_with(p, signature)
+}
+
+fn function_with(p ^Parser, signature own Signature) Function {
     let outer = p^.locals.len()
     for parameter in signature.parameters { p^.locals.push(parameter.name.text.copy()) }
     let conditions = conditions(p)

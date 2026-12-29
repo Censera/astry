@@ -292,6 +292,14 @@ apply Declarations {
         self^.units.<place.unit>.items.<place.item>.is_foreign
     }
 
+    fn is_offered(self ^const Declarations, function usize) bool {
+        let item = self^.functions.<function>.item
+        match self.kind(item) {
+            ItemKind::function(_) -> self.is_foreign(item),
+            _ -> false
+        }
+    }
+
     fn is_hidden(self ^const Declarations, item usize) bool {
         let place = self^.items.<item>
         self^.units.<place.unit>.items.<place.item>.is_hidden

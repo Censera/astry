@@ -99,6 +99,7 @@ module.exports = grammar({
 
     type: $ => prec.right(choice(
       seq(choice($.raw_pointer, '^'), optional('const'), $.type),
+      seq($.raw_function, $.parameters, optional($.type)),
       seq($._type_path, repeat(choice($.brackets, $.angles))),
     )),
 
@@ -164,7 +165,12 @@ module.exports = grammar({
 
     raw_pointer: _ => prec(2, seq('raw', '^')),
 
-    cast: $ => seq('as', repeat(choice($.raw_pointer, '^', 'const')), $._type_path),
+    raw_function: _ => prec(2, seq('raw', 'fn')),
+
+    cast: $ => prec.right(seq('as', choice(
+      seq(repeat(choice($.raw_pointer, '^', 'const')), $._type_path),
+      seq($.raw_function, $.parameters, optional($.type)),
+    ))),
 
     path: $ => prec.right(seq(
       repeat1($.qualifier),

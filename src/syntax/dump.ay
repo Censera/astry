@@ -227,6 +227,12 @@ fn ty(tree ^const Tree, at usize) {
         TypeKind::dynamic_array { element, size, fill } -> {
             print("(DynamicArray ")
             sized(tree, element, size, fill)
+        },
+        TypeKind::function { parameters, result } -> {
+            print("(RawFunction [")
+            for parameter in parameters { ty(tree, parameter.ty) }
+            print("] ")
+            maybe_type(tree, result)
         }
     }
     print("))")

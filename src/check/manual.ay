@@ -5,7 +5,7 @@ use common/diagnostics { Position, Problem }
 use common/numbers { whole }
 use syntax/ast { Name }
 
-fn is_unsafe(c ^Checker, position Position, message str) bool {
+pub fn is_unsafe(c ^Checker, position Position, message str) bool {
     if c^.context.in_unsafe { return true }
     c^.errors.add_problem(
         c^.context.unit,
@@ -38,7 +38,9 @@ pub fn first_place(c ^Checker, position Position, base usize) usize {
 }
 
 pub fn nowhere(c ^Checker, position Position, expected usize) usize {
-    if c.is_raw(expected) { return c.add(expected, position, ExprKind::nowhere) }
+    if c.is_raw(expected) or c.is_function(expected) {
+        return c.add(expected, position, ExprKind::nowhere)
+    }
     if expected != FAILED {
         return c.fail(
             position,
@@ -135,6 +137,9 @@ pub fn distance(c ^Checker, position Position, from usize, to usize, name Name) 
 
 pub fn pointer_cast(c ^Checker, position Position, value usize, ty usize) usize {
     let from = c.ty_of(value)
+    let is_between = (c.is_raw(from) or c.is_function(from)) and
+        (c.is_raw(ty) or c.is_function(ty)) and (c.is_function(from) or c.is_function(ty))
+    if is_between { return c.add(ty, position, ExprKind::cast(value)) }
     let is_possible = c.is_raw(from) or c.is_pointer(from) and c.is_raw(ty)
     let has_target = c.is_raw(ty) or c.raw_target(from) == c.target_of(ty)
     if not is_possible or not has_target {

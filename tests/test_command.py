@@ -514,6 +514,53 @@ def fix_results(compiler):
     return found
 
 
+def callback_results(compiler):
+    program = """ext fn pthread_create(thread ^u64, how raw ^u8, start Work, p raw ^u8) i32
+ext fn pthread_join(thread u64, result raw ^raw ^u8) i32
+type Work = raw fn(p raw ^u8) raw ^u8
+fn deep(n i64) i64 { let a i64[8, n] if n < 0 { 0 } else { deep(n + 1) + a[1] } }
+ext fn work(p raw ^u8) raw ^u8 {
+    for i in 0..2000 { unsafe { let m = alloc i64<4> m.<0..4> = 3 m.<1> += 1 free m } }
+    None
+}
+ext fn sink(p raw ^u8) raw ^u8 { println("{}", deep(1)) None }
+fn start(f Work) u64 { let t u64 = 0 _ = pthread_create(&t, None, f, None) t }
+fn main() {
+    let all = <start(work), start(work), start(work), start(work)>
+    _ = work(None)
+    for t in all { _ = pthread_join(t, None) }
+    println("fine")
+    _ = pthread_join(start(sink), None)
+}
+"""
+    empty = """type Call = raw fn(n i32) i32
+ext fn plus(n i32) i32 require { n > 0 } { n + 1 }
+fn main() {
+    let f Call = plus
+    println("{}", unsafe { f(1) })
+    if f == plus { f = FIRST }
+    println("{}", unsafe { f(1) })
+}
+const FIRST Call = None
+"""
+    broken = """ext fn plus(n i32) i32 require { n > 0 } { n + 1 }
+fn main() { let f = plus unsafe { _ = f(0) } }
+"""
+    found = []
+    with tempfile.TemporaryDirectory() as folder:
+        for name, text, wanted in (
+            ("threads", program, (101, "fine\n",
+             "error: calls are nested too deeply here\n  main.ay:4:60\n")),
+            ("None", empty, (101, "2\n",
+             "error: this function pointer is `None`, so it cannot be called\n  main.ay:7:28\n")),
+            ("require", broken, (101, "",
+             "error: this call breaks the `require` at main.ay:1:24\n  main.ay:1:8\n")),
+        ):
+            Path(folder, "main.ay").write_text(text)
+            found.append((f"callbacks: {name}", wanted, run(compiler, folder, "run", "main.ay")))
+    return found
+
+
 def apply_results(compiler):
     files = {
         "point.ay": "pub struct Point { x i32, names str<> }\n"
@@ -541,7 +588,7 @@ def main():
     compiler = str(Path(sys.argv[1]).resolve())
     results = results_of(compiler) + memory_results(compiler) + feedback_results(compiler)
     results += project_results(compiler) + library_results(compiler) + fix_results(compiler)
-    results += apply_results(compiler)
+    results += apply_results(compiler) + callback_results(compiler)
     wrong = [result for result in results if result[1] != result[2]]
     for name, wanted, found in wrong:
         print(f"--- {name}\nwanted: {wanted}\nfound:  {found}")

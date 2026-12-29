@@ -2036,7 +2036,7 @@ fn d() { }
 --- answer
 E [main.ay][2][14] expected a name, found `}`
 E [main.ay][3][6] `self` can only be the first parameter of a function in `apply`
-E [main.ay][4][16] an `ext fn` has no `in` and no body
+E [main.ay][4][16] an `ext fn` has no `in`
 E [main.ay][5][1] `use` lines must come before everything else
 ===
 --- main.ay
@@ -3288,7 +3288,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 ext fn puts(s str) i32
 fn main() { }
 --- answer
-E [main.ay][2][15] `str` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, and pointers to those can
+E [main.ay][2][15] `str` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, pointers to those, and `raw fn` can
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3421,7 +3421,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 ext fn g(n i32) require { n > 0 }
 fn main() { }
 --- answer
-E [main.ay][2][17] an `ext fn` cannot have conditions
+E [main.ay][3][1] expected `{`, found `fn`
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -3959,6 +3959,7 @@ fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, 
 fn main() { }
 --- answer
 E [main.ay][2][132] `number` is a function, call it with `( )`
+  help: to give it to C, declare it with `ext fn`
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -10002,7 +10003,7 @@ fn main() { for x of y { } }
 E [main.ay][1][12] expected a parameter name, found `{`
 E [main.ay][2][1] `mod` must be the first thing in a file
 E [main.ay][3][1] `use` lines must come before everything else
-E [main.ay][6][12] an `ext fn` has no `in` and no body
+E [main.ay][6][12] an `ext fn` has no `in`
 E [main.ay][7][19] expected `in`, found `of`
 ===
 --- main.ay
@@ -10165,7 +10166,7 @@ E [main.ay][1][8] `String` is a built-in type
 --- main.ay
 ext fn f(s String) fn main() { }
 --- answer
-E [main.ay][1][12] `String` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, and pointers to those can
+E [main.ay][1][12] `String` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, pointers to those, and `raw fn` can
 ===
 --- main.ay
 fn main() { let a = String::new() for c in a { } }
@@ -10887,15 +10888,15 @@ ext fn list(p ^i32[4])
 fn main() { }
 --- answer
 E [main.ay][1][12] an `ext struct` needs a field, because C has no empty structs
-E [main.ay][2][20] `i32<>` cannot be in an `ext struct`, only integers, `bool`, `f32`, `f64`, `raw` pointers, arrays, and `ext struct` types can
-E [main.ay][2][29] `raw ^Plain` cannot be in an `ext struct`, only integers, `bool`, `f32`, `f64`, `raw` pointers, arrays, and `ext struct` types can
+E [main.ay][2][20] `i32<>` cannot be in an `ext struct`, only integers, `bool`, `f32`, `f64`, `raw` pointers, `raw fn`, arrays, and `ext struct` types can
+E [main.ay][2][29] `raw ^Plain` cannot be in an `ext struct`, only integers, `bool`, `f32`, `f64`, `raw` pointers, `raw fn`, arrays, and `ext struct` types can
 E [main.ay][2][43] an array in an `ext struct` needs at least one item
-E [main.ay][2][52] `char` cannot be in an `ext struct`, only integers, `bool`, `f32`, `f64`, `raw` pointers, arrays, and `ext struct` types can
+E [main.ay][2][52] `char` cannot be in an `ext struct`, only integers, `bool`, `f32`, `f64`, `raw` pointers, `raw fn`, arrays, and `ext struct` types can
 E [main.ay][3][24] a pointer cannot be stored here, store the position of an item in a dynamic array
 E [main.ay][5][18] an `ext struct` cannot have `drop`, put it in another struct
 E [main.ay][7][15] `Plain` can only cross to C when it is an `ext struct`
 E [main.ay][8][15] `Plain` can only cross to C when it is an `ext struct`
-E [main.ay][9][15] `^i32[4]` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, and pointers to those can
+E [main.ay][9][15] `^i32[4]` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, pointers to those, and `raw fn` can
 ===
 --- main.ay
 ext struct Self { inner Self }
@@ -11546,3 +11547,213 @@ apply Turn { operator +(a Turn, b Turn) Turn { match a { Turn::left -> b, Turn::
 fn main() { let t = Turn::left + Turn::right t += Turn::left let n = 3 * t * 2 let s = t + "text" let k = 1 k *= t let o = t % <1, 2> }
 --- answer
 accepted
+===
+--- main.ay
+ext fn run(f raw fn(n i32) i32) i32
+ext fn plus(n i32) i32 { n + 1 }
+fn normal(n i32) i32 { n }
+ext fn other(n i64) i32 { 1 }
+ext fn none() { }
+ext fn abs(n i32) i32
+fn main() { _ = run(plus) _ = run(abs) _ = run(None) _ = plus(1) _ = run(normal) _ = run(other) _ = run(none) _ = run(run) _ = run(println) _ = run(1) let f = plus f = None _ = f == plus _ = f == other _ = f < f _ = f + 1 _ = None == f plus = f _ = &plus }
+--- answer
+E [main.ay][7][74] `normal` is a function, call it with `( )`
+  help: to give it to C, declare it with `ext fn`
+E [main.ay][7][90] expected `raw fn(i32) i32`, found `raw fn(i64) i32`
+E [main.ay][7][105] expected `raw fn(i32) i32`, found `raw fn()`
+E [main.ay][7][119] expected `raw fn(i32) i32`, found `raw fn(raw fn(i32) i32) i32`
+E [main.ay][7][132] `println` is a function, call it with `( )`
+  help: to give it to C, declare it with `ext fn`
+E [main.ay][7][149] expected `raw fn(i32) i32`, found `i32`
+E [main.ay][7][192] `==` cannot take `raw fn(i32) i32` and `raw fn(i64) i32`
+E [main.ay][7][207] `<` does not work on `raw fn(i32) i32`
+E [main.ay][7][217] `+` cannot take `raw fn(i32) i32` and `i32`
+E [main.ay][7][237] this is a value, not a place that can change
+E [main.ay][7][251] this is a value and has no address
+===
+--- main.ay
+ext struct Node { next raw ^Node, visit raw fn(node raw ^Node, by Node) raw ^Node, all raw fn()  }
+ext struct Hidden
+struct Mine { x i32, f raw fn(n i32) }
+enum Kind { a }
+type A = raw fn(p ^i32)
+type B = raw fn(s str) i32
+type D = raw fn(m Mine)
+type F = raw fn(h Hidden)
+type G = raw fn() Kind
+type H = raw fn(h raw ^Hidden, f raw fn(g raw fn()) raw fn() i32) raw ^raw fn()
+type I = raw fn(i I)
+type J = raw fn() i32[2]
+fn main() { }
+--- answer
+E [main.ay][5][19] the compiler cannot follow a pointer through C, write `raw ^i32`
+E [main.ay][6][19] `str` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, pointers to those, and `raw fn` can
+E [main.ay][7][19] `Mine` can only cross to C when it is an `ext struct`
+E [main.ay][8][19] only C knows what is inside `Hidden`, use `raw ^Hidden`
+E [main.ay][9][19] `Kind` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, pointers to those, and `raw fn` can
+E [main.ay][11][19] this depends on itself
+E [main.ay][12][19] `i32[2]` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, pointers to those, and `raw fn` can
+===
+--- main.ay
+type K = raw fn(a missing) other
+fn main() { }
+--- answer
+E [main.ay][1][19] `missing` does not exist
+E [main.ay][1][28] `other` does not exist
+===
+--- main.ay
+ext fn a(p ^i32) { }
+ext fn b(p raw ^i32) ^i32 { &b }
+ext fn c(s str) { }
+ext fn d() str { "" }
+ext fn e(v i32<>) i32 { 1 }
+ext fn g(v own String) { }
+fn main() { }
+--- answer
+E [main.ay][1][12] the compiler cannot follow a pointer through C, write `raw ^i32`
+E [main.ay][2][22] a returned pointer must come from a parameter, and none here can give one
+  help: add a parameter with `^` before its type
+E [main.ay][3][12] `str` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, pointers to those, and `raw fn` can
+E [main.ay][4][12] `str` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, pointers to those, and `raw fn` can
+E [main.ay][5][12] `i32<>` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, pointers to those, and `raw fn` can
+E [main.ay][6][16] `String` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, pointers to those, and `raw fn` can
+===
+--- main.ay
+ext fn h(self i32) { }
+fn main() { }
+--- answer
+E [main.ay][1][10] `self` can only be the first parameter of a function in `apply`
+===
+--- main.ay
+use other
+ext fn first() { }
+![name("shared")] ext fn second() { }
+ext fn abs(n i32) i32
+ext fn main_one() { }
+![name("main")] ext fn third() { }
+![name("astry_rt_stop")] ext fn fourth() { }
+struct Between { x i32 }
+ext fn after() { }
+fn main() { }
+--- other.ay
+![name("first")] ext fn mine() { }
+ext fn shared() { }
+ext fn abs(n i32) i32 { n }
+ext fn after() i32
+--- answer
+E [main.ay][6][24] the runtime uses the C name `main` itself
+E [main.ay][7][33] the runtime uses the C name `astry_rt_stop` itself
+E [other.ay][1][25] the C name `first` is already used in `main`
+E [other.ay][2][8] the C name `shared` is already used in `main`
+E [other.ay][3][8] the C name `abs` is already used in `main`
+E [other.ay][4][8] the C name `after` is already used in `main`
+===
+--- main.ay
+![test] ext fn a() { }
+fn main() { }
+--- answer
+E [main.ay][1][1] a test cannot be an `ext fn`
+===
+--- main.ay
+![size(4)] ext fn a() { }
+fn main() { }
+--- answer
+E [main.ay][1][1] `size` can only be written above an `ext struct`
+===
+--- main.ay
+ext fn a() in "C" { }
+fn main() { }
+--- answer
+E [main.ay][1][12] an `ext fn` has no `in`
+===
+--- main.ay
+struct Table { call raw fn(n i32) i32, x i32 }
+ext fn get() raw fn(n i32) i32
+apply Table { fn use_it(self Table) i32 { unsafe { (self.call)(1) } } }
+fn main() { let t = Table { None, 1 } _ = t.call(1) _ = (t.call)(1) unsafe { _ = (t.call)(1) + get()(2) _ = (t.call)() _ = (t.x)(1) (t.call)(1) (t.call)(1.5) let f = get() _ = f(3) t.x() let n = 1 n(2) 3(4) } _ = t.use_it() }
+--- answer
+E [main.ay][4][45] `call` is a field, call it as `(value.call)( )`
+E [main.ay][4][58] a `raw fn` is called only inside `unsafe`
+  help: put this in an `unsafe { }` block
+E [main.ay][4][110] expected 1 argument, found 0
+E [main.ay][4][125] only a function can be called
+E [main.ay][4][184] this type has no `x`
+E [main.ay][4][198] `n` is a value and cannot be called
+E [main.ay][4][203] only a function can be called
+===
+--- main.ay
+ext fn a() { }
+fn main() { let p = a as raw ^u8 let f = p as raw fn(n i32) let g = f as raw fn() let h = 1 as raw fn() let i = f as i64 let k = f as ^i32 let l = "" as raw fn() let m = None as raw fn() _ = m == g }
+--- answer
+E [main.ay][2][91] `as` cannot convert `i32` to `raw fn()`
+E [main.ay][2][113] `as` cannot convert `raw fn(i32)` to `i64`
+E [main.ay][2][130] `as` cannot convert `raw fn(i32)` to `^i32`
+E [main.ay][2][148] `as` cannot convert `str` to `raw fn()`
+===
+--- main.ay
+fn main() { let f raw fn(n i32)
+i32 = 1 }
+--- answer
+E [main.ay][2][1] this can continue the line above or begin a new statement
+  help: to begin a new statement, end the line above with `;`
+  help: to make it the result, write it on one line
+===
+--- main.ay
+fn main() { let f raw fn(n i32) i32;
+f = None let g raw fn() = None unsafe { g() } }
+--- answer
+accepted
+===
+--- main.ay
+let names str[2] = ["a", "b"]
+let count = 0
+ext fn on_key(key i32) { names[0] = "" .. "x" count += 1 }
+ext fn poll()
+ext fn get() raw fn()
+fn wait() { poll() }
+fn safe() { }
+fn main() { let p = &names[0] poll() println(p^) let q = &names[1] wait() println(q^) let r = &names[0] safe() println(r^) for name in names { poll() println(name) } let s = &names[0] unsafe { get()() } println(s^) let c = &count on_key(1) c^ += 1 }
+--- answer
+E [main.ay][8][31] `names` cannot change here, `p` still uses it
+  [8][31] changed here
+  [8][46] `p` uses it here
+  help: change it after the last use of `p`
+E [main.ay][8][68] `names` cannot change here, `q` still uses it
+  [8][68] changed here
+  [8][83] `q` uses it here
+  help: change it after the last use of `q`
+E [main.ay][8][144] `names` cannot change here, `name` still uses it
+  [8][144] changed here
+  [8][159] `name` uses it here
+  help: change it after the last use of `name`
+E [main.ay][8][194] `names` cannot change here, `s` still uses it
+  [8][194] changed here
+  [8][212] `s` uses it here
+  help: change it after the last use of `s`
+E [main.ay][8][231] `count` cannot change here, `c` still uses it
+  [8][231] changed here
+  [8][241] `c` uses it here
+  help: change it after the last use of `c`
+===
+--- main.ay
+let names str[2] = ["a", "b"]
+ext fn on_key(key i32) { println(names[0]) }
+ext fn poll()
+fn main() { let p = &names[0] poll() p^ = "x" .. "y" names[0] = "" .. "z" for name in names { poll() println(name) } }
+--- answer
+E [main.ay][4][31] `names` cannot be read here, `p` can still change it
+  [4][31] read here
+  [4][38] `p` uses it here
+  help: if `p` only reads, make it a `^const`
+===
+--- main.ay
+ext fn on_key(key i32) i32 require { key > 0 } ensure { result > key } { key + 1 }
+ext fn loops(n i32) i32 { loops(n) }
+const F = on_key
+const L raw fn(n i32) i32[2] = [None, None]
+type Call = raw fn(n i32) i32
+const M Call[2] = [None, on_key]
+fn main() { let all Call<> = <on_key, None> for f in M { all.push(f) } _ = all.<0> == F println("{}", F) }
+--- answer
+E [main.ay][4][23] `i32[2]` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, pointers to those, and `raw fn` can
+E [main.ay][7][103] `println` cannot show `raw fn(i32) i32`

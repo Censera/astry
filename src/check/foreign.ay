@@ -1,29 +1,9 @@
 use check/check { fields, measured }
 use check/checker { Checker }
-use check/types { CHAR, NOTHING, STR, Type, is_builtin }
+use check/crossing { is_shared }
+use check/types { Type }
 use common/map { Maybe }
 use syntax/ast { ItemKind, StatedSize }
-
-pub fn crosses_to_c(c ^Checker, written usize, ty usize) bool {
-    let inner = c.target_of(ty)
-    while c.is_raw(inner) { inner = c.raw_target(inner) }
-    if ty == NOTHING or is_shared(c, inner) { return true }
-    let position = c.written_type(written).position
-    let name = "`" .. c.type_name(inner) .. "`"
-    _ = c.fail(position, match c^.types.kinds.<inner> {
-        Type::structure(_) -> name .. " can only cross to C when it is an `ext struct`",
-        _ -> "`" .. c.type_name(ty) .. "` cannot cross to C, only integers, `bool`, `f32`, " ..
-            "`f64`, `ext struct` types, and pointers to those can"
-    })
-    false
-}
-
-fn is_shared(c ^const Checker, ty usize) bool {
-    match c^.types.kinds.<ty> {
-        Type::structure(item) -> c^.declarations.is_foreign(item),
-        _ -> is_builtin(ty) and ty != CHAR and ty != STR
-    }
-}
 
 pub fn has_c_fields(c ^Checker, item usize) bool {
     if c^.declarations.is_hidden(item) { return true }
@@ -58,7 +38,8 @@ pub fn has_c_fields(c ^Checker, item usize) bool {
         _ = c.fail(
             position,
             "`" .. c.type_name(part.fields.<at>.ty) .. "` cannot be in an `ext struct`, only " ..
-            "integers, `bool`, `f32`, `f64`, `raw` pointers, arrays, and `ext struct` types can"
+            "integers, `bool`, `f32`, `f64`, `raw` pointers, `raw fn`, arrays, and `ext struct` " ..
+            "types can"
         )
     }
     is_fine

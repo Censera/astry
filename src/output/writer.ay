@@ -139,6 +139,10 @@ apply Writer {
         "\"" .. self^.modules.<self^.declarations.unit_of(item)> .. "::" .. name .. "\""
     }
 
+    fn foreign_name(self ^const Writer, function usize) str {
+        "@" .. self^.declarations.c_name(self^.declarations.functions.<function>.item)
+    }
+
     fn global_name(self ^const Writer, item usize) str {
         "@" .. self.item_name(item, self^.declarations.type_name(item))
     }
@@ -321,7 +325,7 @@ apply Writer {
         if self^.type_texts.<ty> == "" {
             let text = match self^.program.types.kinds.<ty> {
                 Type::builtin -> builtin_text(ty),
-                Type::pointer { _, _ } | Type::untracked { _, _ } -> "ptr",
+                Type::pointer { _, _ } | Type::untracked { _, _ } | Type::function(_) -> "ptr",
                 Type::structure(item) -> self.type_name(item),
                 Type::enumeration(item) -> self.type_name(item),
                 Type::array { element, length } ->
@@ -401,7 +405,8 @@ apply Writer {
                 let size = (bits(ty) / 8) as u64
                 known_layout(size, size)
             },
-            Type::pointer { _, _ } | Type::untracked { _, _ } -> known_layout(8, 8),
+            Type::pointer { _, _ } | Type::untracked { _, _ } | Type::function(_) ->
+                known_layout(8, 8),
             Type::dynamic_array(_) -> known_layout(24, 8),
             Type::array { element, length } -> {
                 let inner = self.layout(element)
@@ -484,6 +489,8 @@ apply Writer {
             typed::ExprKind::constant(value) ->
                 KnownValue { self.type_text(ty), self.constant(value) },
             typed::ExprKind::nowhere -> KnownValue { "ptr", "null" },
+            typed::ExprKind::function(function) ->
+                KnownValue { "ptr", self.foreign_name(function) },
             typed::ExprKind::global(item) ->
                 self.known_value(self^.program.globals.<item>.value),
             typed::ExprKind::structure(fields) -> known_struct(self.known_fields(fields)),

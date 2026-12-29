@@ -1078,6 +1078,7 @@ apply Parser {
 
     fn ty(self ^Parser) usize {
         if self.begins_pointer() { return self.pointer(false) }
+        if self.begins_function_type() { return self.function_type() }
         let beside = self^.height
         self^.height = 0
         let ty = self.named_type()
@@ -1101,6 +1102,7 @@ apply Parser {
 
     pri fn cast_target(self ^Parser) usize {
         if self.begins_pointer() { return self.pointer(true) }
+        if self.begins_function_type() { return self.function_type() }
         let ty = self.named_type()
         if self.is("<") and spelling(self.kind_after(1)) == ">" {
             self.fail("`as` cannot convert to a dynamic array")
@@ -1117,6 +1119,34 @@ apply Parser {
         let target = if in_cast { self.cast_target() } else { self.ty() }
         self.leave(beside)
         self.add_type(position, TypeKind::pointer { read_only, is_raw, target })
+    }
+
+    pri fn begins_function_type(self ^const Parser) bool {
+        self.word() == "raw" and spelling(self.kind_after(1)) == "fn"
+    }
+
+    pri fn function_type(self ^Parser) usize {
+        let position = self.position()
+        self.advance()
+        self.advance()
+        self.expect("(")
+        let beside = self.enter()
+        let parameters Parameter<> = <>
+        while not self.is(")") {
+            let name = self.name("a parameter name")
+            parameters.push(Parameter { name = name, is_kept = false, ty = self.ty() })
+            if not self.eat(",") { break }
+        }
+        self.end_list(")")
+        let result = Maybe::none
+        if self.begins_result() {
+            if self.starts_line() {
+                self.fail_unclear("to make it the result, write it on one line", " ", Around::none)
+            }
+            result = Maybe::some(self.ty())
+        }
+        self.leave(beside)
+        self.add_type(position, TypeKind::function { parameters, result })
     }
 
     pri fn named_type(self ^Parser) usize {

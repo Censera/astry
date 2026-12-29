@@ -1,7 +1,7 @@
 use check/declarations { Declarations }
 use check/typed {
     Arm, BoundField, Builtin, Condition, Constant, ExprKind, FieldValue, Function, Overflow,
-    Pattern, Program, Statement, StatementKind, ValueUse
+    Pattern, Program, Signature, Statement, StatementKind, ValueUse
 }
 use check/types {
     BOOL, CHAR, I32, NEVER, NOTHING, STR, Type, U8, USIZE, builtin_name, is_float, is_signed
@@ -14,10 +14,10 @@ use output/cleanup {
     close, drop_left, flag_of, free_down_to, free_later, free_root, free_unless, has_moved_part,
     renew, set_flag, start_root
 }
-use output/foreign { foreign_call }
+use output/foreign { declare_foreign, foreign_call, offer_to_c }
 use output/manual {
-    Access, allocate_raw, distance, filled_places, free_raw, is_raw, raw_place, raw_target,
-    resize_raw
+    Access, allocate_raw, distance, filled_places, free_raw, is_function, is_raw, raw_place,
+    raw_target, resize_raw
 }
 use output/memory {
     allocate, clear, copier, copy_from, drop_at, field_address, fill, item_address, load,
@@ -68,7 +68,9 @@ struct Counting {
 pub fn generate(program own Program, declarations own Declarations, profile Profile) str<> {
     let w = Writer::new(program, declarations, profile)
     w.define_types()
-    if profile.checks_stack { w.head_line("@astry_rt_stack_limit = external global i64") }
+    if profile.checks_stack {
+        w.head_line("@astry_rt_stack_limit = external thread_local(initialexec) global i64")
+    }
     for item in 0..w.declarations.items.len() {
         match w.declarations.kind(item) {
             ItemKind::binding(_) -> w.define_global(item),
@@ -78,10 +80,16 @@ pub fn generate(program own Program, declarations own Declarations, profile Prof
     for at in 0..w.program.functions.len() {
         if w.declarations.is_test(at) and not profile.is_testing { continue }
         match w.program.functions.<at>.body {
-            Maybe::some(body) -> function(&w, at, w.program.functions.<at>.copy(), body),
+            Maybe::some(body) -> {
+                let written = w.program.functions.<at>.copy()
+                let takes_location = takes_location(written)
+                function(&w, at, written, body)
+                if w.declarations.is_offered(at) { offer_to_c(&w, at, takes_location) }
+            },
             Maybe::none -> { }
         }
     }
+    for at in given_functions(w) { declare_foreign(&w, at) }
     if profile.is_testing { test_entry(&w) } else { entry(&w) }
 
     let lines str<> = <>
@@ -90,6 +98,20 @@ pub fn generate(program own Program, declarations own Declarations, profile Prof
     for line in w.functions { lines.push(line.copy()) }
     for line in w.helpers { lines.push(line.copy()) }
     lines
+}
+
+fn given_functions(w Writer) usize<> {
+    let found usize<> = <>
+    for expr in w.program.exprs {
+        match expr.kind {
+            ExprKind::function(function) -> match w.program.functions.<function>.body {
+                Maybe::none -> found.push(function),
+                Maybe::some(_) -> { }
+            },
+            _ -> { }
+        }
+    }
+    found
 }
 
 fn function(w ^Writer, at usize, function Function, body usize) {
@@ -404,6 +426,7 @@ fn value(w ^Writer, at usize) str {
     match w^.program.exprs.<at>.kind.copy() {
         ExprKind::constant(value) -> w.constant(value),
         ExprKind::nowhere -> "null",
+        ExprKind::function(function) -> w.foreign_name(function),
         ExprKind::allocation(count) ->
             allocate_raw(w, raw_target(w, ty), expr(w, count), position_of(w, at)),
         ExprKind::release(memory) -> {
@@ -448,12 +471,13 @@ fn value(w ^Writer, at usize) str {
         ExprKind::choice { value, arms } -> match_expression(w, ty, value, arms, ""),
         ExprKind::call { function, arguments } ->
             call(w, position_of(w, at), function, arguments, "", ""),
+        ExprKind::call_pointer { callee, arguments } -> call_pointer(w, at, callee, arguments, ""),
         ExprKind::builtin { function, arguments } ->
             builtin(w, position_of(w, at), function, arguments),
         ExprKind::cast(value) -> {
             let from = ty_of(w, value)
             let value = expr(w, value)
-            if is_raw(w, ty) { return value }
+            if is_raw(w, ty) or is_function(w, ty) { return value }
             if is_raw(w, from) {
                 let element = raw_target(w, from)
                 return raw_place(w, element, value, "0", Access::look, position_of(w, at))
@@ -553,6 +577,9 @@ fn value_into(w ^Writer, at usize, memory str) {
         },
         ExprKind::call { function, arguments } -> {
             _ = call(w, position_of(w, at), function, arguments, memory, "")
+        },
+        ExprKind::call_pointer { callee, arguments } -> {
+            _ = call_pointer(w, at, callee, arguments, memory)
         },
         ExprKind::builtin { function, arguments } -> match function {
             Builtin::copy -> copy_into(w, arguments.<0>, memory),
@@ -955,13 +982,34 @@ fn call(
         values.push(if is_external { value } else { w.passed_type(ty) .. " " .. value })
     }
     release(w, guards)
-    if is_external { return foreign_call(w, position, name, called_function, values, memory) }
+    if is_external {
+        return foreign_call(w, position, name, called_function.signature, true, values, memory)
+    }
     if takes_location(called_function) { values.push(w.location(position)) }
     if w^.profile.is_debug and w^.trusts_raw { keep_apart(w, pointers, position) }
     w.require_stack(name, position)
     let result_type = if memory != "" { "void" } else { w.type_text(result) }
     let words = "call " .. result_type .. " " .. name .. "(" .. joined(values, ", ") .. ")"
     called(w, result_type, words)
+}
+
+fn call_pointer(
+    w ^Writer, at usize, callee usize, arguments usize<>, memory str
+) str {
+    let position = position_of(w, at)
+    let shape = match w^.program.types.kinds.<ty_of(w, callee)> {
+        Type::function(at) -> w^.program.types.functions.<at>.copy(),
+        _ -> { return "" }
+    }
+    let function = expr(w, callee)
+    let values str<> = <>
+    for argument in arguments { values.push(expr(w, argument)) }
+    if w^.profile.is_debug {
+        let exists = w.result("icmp ne ptr " .. function .. ", null")
+        w.demand(exists, position, "this function pointer is `None`, so it cannot be called")
+    }
+    let signature = Signature { true, shape.parameters, <>, shape.result, <> }
+    foreign_call(w, position, function, signature, false, values, memory)
 }
 
 fn keep_apart(w ^Writer, pointers Passed<>, position Position) {

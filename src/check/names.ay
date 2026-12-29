@@ -398,7 +398,11 @@ apply Resolver {
             },
             TypeKind::pointer { _, _, target } -> self.ty(target),
             TypeKind::array { element, size, fill } -> self.sized(element, size, fill),
-            TypeKind::dynamic_array { element, size, fill } -> self.sized(element, size, fill)
+            TypeKind::dynamic_array { element, size, fill } -> self.sized(element, size, fill),
+            TypeKind::function { parameters, result } -> {
+                for parameter in parameters { self.ty(parameter.ty) }
+                self.maybe_type(result)
+            }
         }
     }
 

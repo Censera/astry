@@ -25,6 +25,13 @@ pub fn is_raw(w ^const Writer, ty usize) bool {
     }
 }
 
+pub fn is_function(w ^const Writer, ty usize) bool {
+    match w^.program.types.kinds.<ty> {
+        Type::function(_) -> true,
+        _ -> false
+    }
+}
+
 pub fn raw_place(
     w ^Writer, element usize, base str, index str, access Access, position Position
 ) str {
