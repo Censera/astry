@@ -129,7 +129,10 @@ apply Resolver {
     }
 
     pri fn declare(self ^Resolver, name Name, kind LocalKind) {
-        if name.text == "_" { return }
+        if name.text != "_" { self.keep(name, kind) }
+    }
+
+    pri fn keep(self ^Resolver, name Name, kind LocalKind) {
         let id = self^.names.locals.len()
         self^.names.locals.push(Local { name.text.copy(), kind })
         self^.names.declared.set(Place { self^.unit, name.position }, id)
@@ -296,6 +299,7 @@ apply Resolver {
                     self.close(outer)
                 }
             },
+            ExprKind::lambda { parameters, body } -> self.lambda(parameters, body),
             ExprKind::call { callee, arguments } -> {
                 self.expr(callee)
                 self.names_in_text(callee, arguments)
@@ -335,6 +339,23 @@ apply Resolver {
             },
             _ -> { }
         }
+    }
+
+    pri fn lambda(self ^Resolver, parameters LambdaParameter<>, body usize) {
+        let outer = self^.scope.len()
+        let loops = self^.loops
+        self^.loops = <>
+        let seen = Map::new()
+        for parameter in parameters {
+            self.maybe_type(parameter.ty)
+            if parameter.name.text != "_" {
+                insert_once(&seen, parameter.name, self^.unit, &self^.errors)
+            }
+            self.keep(parameter.name, LocalKind::parameter)
+        }
+        self.expr(body)
+        self.close(outer)
+        self^.loops = loops
     }
 
     pri fn names_in_text(self ^Resolver, callee usize, arguments usize<>) {
@@ -397,9 +418,10 @@ apply Resolver {
                 Lookup::failed(_) -> { }
             },
             TypeKind::pointer { _, _, target } -> self.ty(target),
+            TypeKind::optional(target) -> self.ty(target),
             TypeKind::array { element, size, fill } -> self.sized(element, size, fill),
             TypeKind::dynamic_array { element, size, fill } -> self.sized(element, size, fill),
-            TypeKind::function { parameters, result } -> {
+            TypeKind::function { _, parameters, result, _ } -> {
                 for parameter in parameters { self.ty(parameter.ty) }
                 self.maybe_type(result)
             }

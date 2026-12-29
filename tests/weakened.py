@@ -82,6 +82,13 @@ RULES = {
         "                if at_drop(changed) { self.touch(loans, holder, next.writes, broken) }\n"),
     "effects only of the called function": (
         OWNED, "        while o.spreads() { }\n", ""),
+    "calls through a function value change nothing": (
+        OWNED, "Effects { <>, self^.program.given_to(shape) }", "Effects { <>, <> }"),
+    "pointers from calls through a function value": (
+        OWNED, "                    Maybe::some(shape) -> {\n"
+        "                        for source in",
+        "                    Maybe::some(shape) -> if at == 0 {\n"
+        "                        for source in"),
     "values in the same expression": (
         OWNED, "        if not is_held { return }\n",
         "        if not is_held or at > 0 { return }\n"),
@@ -106,6 +113,40 @@ RULES = {
     "read before it has a value": (
         SET, "        self^.errors.add(self^.unit, position, message)\n",
         "        if message == name { self^.errors.add(self^.unit, position, message) }\n"),
+    "a checked pointer after a loop changed it": (
+        SET, "    pri fn forget_changes(self ^Flow, body usize) {\n",
+        "    pri fn forget_changes(self ^Flow, body usize) {\n        if body > 0 { return }\n"),
+    "a checked value after a call changed it": (
+        SET, "if self.can_change_through(at) { self.spot(place) } else { no_spot() }",
+        "if self.can_change_through(at) and place == at { self.spot(place) } else "
+        "{ no_spot() }"),
+    "a checked value behind a pointer that was passed on": (
+        SET, "if self.can_change_through(at) and not self^.is_looked_at.<at> {",
+        "if self.can_change_through(at) and local == at and not self^.is_looked_at.<at> {"),
+    "a pointer checked in only one of two branches": (
+        SET, "        if has_spot(second.present, next) { present.push(next.copy()) }",
+        "        present.push(next.copy())"),
+    "a value lent to a lambda": (
+        "src/check/check.ay", "c^.lent.<local> = ty != FAILED and not keeps and owns(c, ty, <>)",
+        "c^.lent.<local> = ty == FAILED and owns(c, ty, <>)"),
+    "a function replaced during its own call": (
+        OWNED,
+        "        if self.has_broken(holder) { self^.program.uses.<callee>.is_shared = true }\n", ""),
+    "a drop in a lambda that ends": (
+        OWNED, "    o.has_kept_drops = o.keeps_drops()\n", ""),
+    "outside variables of a lent lambda": (
+        OWNED, "                types.push(self.ty_of(value))\n                self.look(value)\n"
+        "                self.hold_value(value)\n",
+        "                types.push(self.ty_of(value))\n                self.look(value)\n"),
+    "a lent lambda that is copied": (
+        "src/check/check.ay", "        if c.is_lent_function(place) {\n            return c.fail_with(",
+        "        if place == FAILED {\n            return c.fail_with("),
+    "a lambda that runs again before it ends": (
+        "src/check/check.ay", "        if takes_function and c^.changed.<hidden> {",
+        "        if takes_function and hidden == FAILED {"),
+    "a pointer in a kept lambda": (
+        "src/check/check.ay", "    if c.may_point(ty) {\n        _ = c.fail_with(\n            position, start",
+        "    if ty == FAILED {\n        _ = c.fail_with(\n            position, start"),
     "a value in only one of two branches": (
         SET, "        match find(first.missing, next.local) {\n"
         "            Maybe::none -> missing.push(next.copy()),\n",
@@ -115,6 +156,54 @@ EXTRA = {
     "calls change nothing outside functions":
         "\nfn at_drop(broken Broken) bool {\n    match broken {\n"
         "        Broken::dropped(_) -> true,\n        _ -> false\n    }\n}\n",
+}
+EXAMPLES = {
+    "returned pointer not named after from":
+        "fn f(a ^Item, b ^Item) ^str from a { part(b) }\n"
+        "fn main() { let x = make(1) let y = make(2) let p = f(&x, &y) y = make(9) show(p^) }\n",
+    "pointers from calls through a function value":
+        "fn main() { let x = make(1) let f = part let p = f(&x) x = make(9) show(p^) }\n",
+    "a checked pointer after a loop changed it":
+        "fn main() { let x = make(1) let p ?^Item = &x "
+        "for i in 0..3 { show(p^.name) p = None } }\n",
+    "a checked value after a call changed it":
+        "fn main() { let h = Hook { shrink, 1 } "
+        "if h.go != None { clear(&h); (h.go)() } }\n",
+    "a checked value behind a pointer that was passed on":
+        "fn f(h ^Hook) { if h^.go != None { clear(h); (h^.go)() } }\n"
+        "fn main() { let h = Hook { shrink, 1 } f(&h) }\n",
+    "a pointer checked in only one of two branches":
+        "fn main() { let x = make(1) let p ?^Item = None if x.size() == 2 { } else { p = &x } "
+        "if x.size() == 3 { p = &x } show(p^.name) }\n",
+    "a value lent to a lambda":
+        "fn f(g fn(Item)) { let x = make(1) g(x) show(x.name) }\n"
+        "fn main() { f(x |-> eat(x)) }\n",
+    "a function replaced during its own call":
+        "let hooked Hook = Hook { shrink, 1 }\n"
+        "fn main() { let s = \"a\" .. H hooked = Hook { () |-> { hooked = Hook { None, 1 } "
+        "show(s) }, 1 } if hooked.go != None { let h = &hooked (h^.go)() } }\n",
+    "a drop in a lambda that ends":
+        "struct Loud { name str } let rows str<> = <> "
+        "apply Loud { fn drop(self ^Loud) { rows = <> } }\n"
+        "fn main() { rows = <\"a\" .. G[0]> let l = Loud { \"n\" .. G[0] } "
+        "let f = () |-> show(l.name) let p ^const str = &rows.<0> "
+        "f = () |-> show(\"b\") show(p^) }\n",
+    "outside variables of a lent lambda":
+        "fn main() { let s = \"a\" .. H let p = &s run(H, () |-> { s = \"b\" .. H }) show(p^) }\n",
+    "a lent lambda that is copied":
+        "fn keep(f fn()) Hook { Hook { f.copy(), 1 } }\n"
+        "fn hooked() Hook { let s = make(1) keep(() |-> show(s.name)) }\n"
+        "fn main() { let h = hooked() shrink() if h.go != None { (h.go)() } }\n",
+    "a lambda that runs again before it ends":
+        "fn high(f fn(fn())) { f(() |-> f(() |-> { })) }\n"
+        "fn main() { let s = \"a\" .. H "
+        "high(f |-> { let p ^const str = &s f() show(p^) s = \"b\" .. H }) }\n",
+    "a pointer in a kept lambda":
+        "fn hooked(p ^str) Hook { Hook { () |-> show(p^), 1 } }\n"
+        "fn main() { let s = \"a\" .. H let h = hooked(&s) s = \"b\" .. H "
+        "if h.go != None { (h.go)() } }\n",
+    "only the last arm of a match":
+        "fn main() { let x = make(1) match x.size() { 2 -> eat(x), _ -> { } } show(x.name) }\n",
 }
 
 
@@ -170,6 +259,13 @@ def result_of(job):
                 line = next((x for x in why.splitlines() if "Sanitizer" in x), why.splitlines()[0])
                 return name, f"program {number + 1}: {line.split('==')[-1].strip()[:80]}"
             shutil.rmtree(place)
+        if name in EXAMPLES:
+            place = folder / "example"
+            place.mkdir()
+            (place / "main.ay").write_text(safety.START + EXAMPLES[name])
+            is_refused = safety.run([compiler, "check", "main.ay"], place).returncode == 1
+            if is_refused and safety.mistake_in(weak, place, base / "runtime.o", True):
+                return name, f"found by its example, {used} random programs used the hole"
         return name, f"NOT FOUND, {used} of {count} programs used the hole"
     except RuntimeError as error:
         return name, f"BROKEN, {error}"

@@ -1,0 +1,26 @@
+struct Node { value u32, children Node<> }
+
+fn grow(depth i32, state ^u32) Node {
+    state^ = wrap { state^ * 1664525 + 1013904223 }
+    let node = Node { state^ / 65536, <> }
+    if depth > 0 {
+        for _ in 0..node.value % 5 + 1 { node.children.push(grow(depth - 1, state)) }
+    }
+    node
+}
+
+fn sum(node ^const Node) u64 {
+    let total = node^.value as u64
+    for i in 0..node^.children.len() { total += sum(&node^.children.<i>) }
+    total
+}
+
+fn main() {
+    let state u32 = 1
+    let total u64 = 0
+    for _ in 0..200 {
+        let tree = grow(9, &state)
+        total += sum(&tree)
+    }
+    print("{total}\n")
+}

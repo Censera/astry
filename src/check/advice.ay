@@ -3,6 +3,7 @@ use check/typed { Builtin, ExprKind, Function, Program, StatementKind }
 use check/types { Type }
 use common/diagnostics { FileProblem, Problem }
 use common/map { Maybe }
+use syntax/ast { Tree, TypeKind }
 
 struct Reads {
     program Program,
@@ -24,6 +25,7 @@ pub fn advice(program own Program, declarations Declarations) FileProblem<> {
     for at in 0..r.program.functions.len() {
         let written = declarations.signature(at)
         if written.name.text == "drop" and written.has_receiver { continue }
+        if r.program.is_given(at) { continue }
         let function = r.program.functions.<at>.copy()
         let unit = declarations.unit_of(declarations.functions.<at>.item)
         for i in 0..function.parameters.len() {
@@ -38,7 +40,45 @@ pub fn advice(program own Program, declarations Declarations) FileProblem<> {
             })
         }
     }
+    for unit in declarations.units {
+        for ty in unit.tree.types {
+            if not is_hard_to_read(&unit.tree, ty.kind) { continue }
+            let problem = Problem::new(
+                ty.position,
+                "an array of functions that return arrays is easier to read with a name"
+            )
+            let help = match ty.kind {
+                TypeKind::array { _, _, _ } -> "`Name[..]`",
+                _ -> "`Name<>`"
+            }
+            found.push(FileProblem {
+                unit.file.copy(),
+                problem.with_help("write `type Name = fn(..) ..` and then " .. help)
+            })
+        }
+    }
     found
+}
+
+fn is_hard_to_read(tree ^const Tree, kind TypeKind) bool {
+    match kind {
+        TypeKind::array { element, _, _ } -> returns_array(tree, element),
+        TypeKind::dynamic_array { element, _, _ } -> returns_array(tree, element),
+        _ -> false
+    }
+}
+
+fn returns_array(tree ^const Tree, ty usize) bool {
+    match tree^.types.<ty>.kind {
+        TypeKind::function { result, _, _, _ } -> match result {
+            Maybe::some(result) -> match tree^.types.<result>.kind {
+                TypeKind::array { _, _, _ } | TypeKind::dynamic_array { _, _, _ } -> true,
+                _ -> false
+            },
+            Maybe::none -> false
+        },
+        _ -> false
+    }
 }
 
 apply Reads {
@@ -77,9 +117,18 @@ apply Reads {
                 let wanted = self^.program.functions.<function>.signature.parameters.copy()
                 for i in 0..arguments.len() { self.give(arguments.<i>, wanted.<i>) }
             },
+            ExprKind::call_pointer { callee, arguments } ->
+                match self^.program.types.kinds.<self^.program.exprs.<callee>.ty> {
+                    Type::function(shape) -> {
+                        let wanted = self^.program.types.functions.<shape>.parameters.copy()
+                        for i in 0..arguments.len() { self.give(arguments.<i>, wanted.<i>) }
+                    },
+                    _ -> { }
+                },
             ExprKind::builtin { function, arguments } -> match function {
-                Builtin::dynamic_array_push | Builtin::dynamic_array_pop | Builtin::string_push |
-                Builtin::string_pop | Builtin::string_clear -> self.change(arguments.<0>),
+                Builtin::dynamic_array_push | Builtin::dynamic_array_pop |
+                Builtin::dynamic_array_clear | Builtin::string_push | Builtin::string_pop |
+                Builtin::string_clear -> self.change(arguments.<0>),
                 _ -> { }
             },
             ExprKind::block { statements, _ } -> {

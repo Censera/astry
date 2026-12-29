@@ -49,6 +49,7 @@ $ astry run main.ay
 | `v.<i>` | The item at position `i` |
 | `v.push(x)` | Adds an item at the end |
 | `v.pop()` | Takes the last item. Stops when the dynamic array is empty |
+| `v.clear()` | Removes all items and keeps the memory for new ones |
 | `v.len()` | The number of items, as `usize` |
 | `v.copy()` | A second dynamic array with its own items |
 

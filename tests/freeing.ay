@@ -203,3 +203,31 @@ fn text_in_the_code_is_never_freed() {
     }
     expect(names.<0> == "bc" and names.<1> == "b")
 }
+
+![test]
+fn an_emptied_array_ends_its_items() {
+    let handles = <handle(1), handle(2)>
+    handles.clear()
+    expect_log("1 2 ")
+    expect(handles.len() == 0)
+    handles.clear()
+    handles.push(handle(3))
+    expect(handles.<0>.number == 3 and log == "")
+    let place = room(4)
+    place.windows.clear()
+    expect_log("5 6 ")
+    place.windows.push(handle(7))
+    let names = <"a" .. place.name, "b">
+    names.clear()
+    names.push(place.name .. "c")
+    expect(names.<0> == "room4c" and names.len() == 1)
+}
+
+![test]
+fn an_emptied_array_keeps_its_memory() {
+    let numbers = <1, 2, 3>
+    let before = (&numbers.<0>) as raw ^const i32
+    numbers.clear()
+    for i in 0..3 { numbers.push(i) }
+    expect((&numbers.<0>) as raw ^const i32 == before and numbers.<2> == 2)
+}

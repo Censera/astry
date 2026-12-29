@@ -58,4 +58,7 @@ advice: `p` is only read, so `^const` is enough
 Checked 1 file in 1 ms
 ```
 
-The compiler gives this one kind of advice so far.
+| Advice | Reason |
+| --- | --- |
+| `^const` for a `^T` parameter that is only read | Others can read the value at the same time |
+| A name for the function type in `fn<>(T) T<>` | An array of functions that return arrays is hard to read |

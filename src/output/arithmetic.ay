@@ -20,7 +20,15 @@ fn stops(w ^const Writer, overflow Overflow) bool {
     match overflow {
         Overflow::checking -> true,
         Overflow::wrapping | Overflow::saturating -> false,
-        Overflow::none | Overflow::trusting -> w^.profile.is_debug
+        Overflow::none -> true,
+        Overflow::trusting -> w^.profile.is_debug
+    }
+}
+
+fn stops_floats(w ^const Writer, overflow Overflow) bool {
+    match overflow {
+        Overflow::none -> w^.profile.is_debug,
+        _ -> stops(w, overflow)
     }
 }
 
@@ -247,7 +255,7 @@ fn float(
         _ -> "frem"
     }
     let value = w.result(operation .. " " .. ty .. " " .. a .. ", " .. b)
-    if stops(w, overflow) {
+    if stops_floats(w, overflow) {
         let size = rounded(w, "fabs", kind, value)
         let fits = w.result("fcmp olt " .. ty .. " " .. size .. ", " .. INFINITY)
         w.demand(fits, position, does_not_fit(kind))

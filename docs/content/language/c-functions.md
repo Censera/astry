@@ -128,12 +128,12 @@ $ astry run main.ay
 3 5 9
 ```
 
-- The name of an `ext fn` without `( )` is its address. Other functions have no address.
+- The name of an `ext fn` without `( )` is its address. Other functions give a [function value](@/language/functions.md#functions-as-values), which C cannot call.
 - The body follows all rules of Astry, and Astry code can call the function too.
 - C sees the function under its own name, so this name can exist only once in the program.
 - Its parameters and its result have the types of the [table above](#types), and its pointers are `raw`.
 
-`raw fn(a T) R` is the type of such an address. The names of the parameters are only for the reader. `type` gives the type a shorter name, and `None` means that there is no function:
+`raw fn(a T) R` is the type of such an address. The names of the parameters are only for the reader and can be left out. `type` gives the type a shorter name, and `None` means that there is no function:
 
 ```astry
 type OnKey = raw fn(key i32)

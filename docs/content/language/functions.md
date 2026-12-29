@@ -57,6 +57,226 @@ $ astry run main.ay
 
 Numbers are copied into a parameter. Text and dynamic arrays are lent to the function, see [Ownership](@/language/ownership.md).
 
+## Functions as values
+
+The name of a function without `( )` is a value. It can be passed to another function, stored, and called later:
+
+```astry
+fn add_two(x i32) i32 { x + 2 }
+fn double(x i32) i32 { x * 2 }
+
+fn twice(n i32, f fn(i32) i32) i32 { f(f(n)) }
+
+fn main() {
+    println("{}", twice(5, add_two))
+    let f = double
+    println("{}", f(4))
+}
+```
+
+```terminal
+$ astry run main.ay
+9
+8
+```
+
+`fn(T) T` is the type of a function that takes a value and gives a result, where each `T` stands for some type, as in `fn(i32) i32` or `fn(str) usize`. `fn(T)` gives no result, and `fn()` also takes nothing. Parameters can have names, which are only for the reader, and `type` gives the type a shorter name:
+
+```astry
+type Change = fn(amount i32) i32
+
+struct Button { name str, on_click fn() }
+
+fn greet() { println("hello") }
+
+fn main() {
+    let button = Button { "ok", greet };
+    (button.on_click)()
+}
+```
+
+```terminal
+$ astry run main.ay
+hello
+```
+
+- A `fn` value always points to a function, so a call needs no check. It cannot be `None`.
+- A function in a field is called with parentheses around the field.
+- The types must match exactly, including `own` and `^const`.
+- When a function returns a pointer, its type can state where the pointer comes from: `fn(a ^Item, b ^Item) ^str from a`.
+- `Item::size` is the value of a function in `apply`. Its first parameter is `self`.
+- Function values cannot be compared.
+- A function value has one owner, like a text. A parameter of a `fn` type is lent, `own` keeps the value, and `.copy()` makes a second one. See [Ownership](@/language/ownership.md).
+- Built-in functions, such as `println`, are not values.
+
+`?fn` is a function value that may be `None`. As with [optional pointers](@/language/pointers.md#optional-pointers), a call needs a check first:
+
+```astry
+struct Button { name str, on_click ?fn() }
+
+fn greet() { println("hello") }
+
+fn click(button Button) {
+    if button.on_click != None {
+        (button.on_click)()
+    } else {
+        println("{} does nothing", button.name)
+    }
+}
+
+fn main() {
+    click(Button { "ok", greet })
+    click(Button { "cancel", None })
+}
+```
+
+```terminal
+$ astry run main.ay
+hello
+cancel does nothing
+```
+
+`fn<>(T) T` is a dynamic array of functions, and `fn[n](T) T` is an array of `n` functions. The mark stands directly after `fn`, because after the result it belongs to the result: `fn(T) T<>` is one function that returns an array.
+
+```astry
+fn triple(n i32) i32 { n * 3 }
+
+fn main() {
+    let steps fn<>(i32) i32 = <triple>
+    steps.push(x |-> x + 1)
+    let n = 5
+    for step in steps { n = step(n) }
+    println("{n}")
+}
+```
+
+```terminal
+$ astry run main.ay
+16
+```
+
+For functions that can be `None`, name the type first: `type Step = ?fn(i32) i32`, then `Step<>`.
+
+A call through a function value counts as a call to every function with the same type that the program uses as a value. When one of them changes a value outside functions, no pointer to that value can be in use during the call.
+
+### Lambdas
+
+A lambda is a function without a name, written where the value is needed. It consists of the parameters, `|->`, and the body:
+
+```astry
+fn twice(n i32, f fn(i32) i32) i32 { f(f(n)) }
+
+fn sum(items i32<>, add fn(i32, i32) i32) i32 {
+    let total = 0
+    for item in items { total = add(total, item) }
+    total
+}
+
+fn main() {
+    println("{}", twice(5, x |-> x + 2))
+    println("{}", sum(<1, 2, 3>, (a, b) |-> a + b))
+    println("{}", twice(3, x |-> {
+        let half = x / 2
+        x + half
+    }))
+}
+```
+
+```terminal
+$ astry run main.ay
+9
+6
+6
+```
+
+| Form | Parameters |
+| --- | --- |
+| `x \|-> x + 2` | One value |
+| `(a, b) \|-> a + b` | Several values |
+| `() \|-> 5` | None |
+| `_ \|-> 5` | One value that is ignored |
+| `(x i32) \|-> x + 2` | One value with its type |
+
+The value of the body is the result. The types of the parameters and the result come from the place that takes the lambda. A variable without a type does not provide them, so the parameters need types there:
+
+```astry
+fn main() {
+    let add_two = (x i32) |-> x + 2
+    println("{}", add_two(4))
+}
+```
+
+```terminal
+$ astry run main.ay
+6
+```
+
+- `return` inside a lambda leaves the lambda. It needs a known result type, as in `let f fn(i32) i32 = x |-> { ... }`.
+- The rules for [ownership](@/language/ownership.md) are the same as in a function. A parameter that keeps its value takes `own` from the expected type, or states it: `(text own str) |-> text`.
+- C functions cannot call a lambda.
+
+### Outside variables
+
+A lambda can use the variables of the function around it. What it can do with them depends on who receives the lambda.
+
+A lambda written in a call is **lent** when the parameter has no `own`. It reads and changes the variables themselves:
+
+```astry
+fn each(items i32<>, f fn(i32)) { for item in items { f(item) } }
+
+fn main() {
+    let limit = 1
+    let sum = 0
+    each(<1, 2, 3>, x |-> { if x > limit { sum += x } })
+    println("{sum}")
+}
+```
+
+```terminal
+$ astry run main.ay
+5
+```
+
+Every other lambda is **kept**: in a variable, in a field, as a result, or for a parameter with `own`. It takes the values with it, so it still works after the function around it has ended:
+
+```astry
+struct Button { on_click fn() }
+
+fn button(on_click own fn()) Button { Button { on_click } }
+
+fn greeting(name own str) fn(str) str { word |-> word .. " " .. name }
+
+fn main() {
+    let greet = greeting("Ann")
+    println("{}", greet("hello"))
+    let text = "clicked"
+    let ok = button(() |-> println(text));
+    (ok.on_click)()
+}
+```
+
+```terminal
+$ astry run main.ay
+hello Ann
+clicked
+```
+
+| | Lent lambda | Kept lambda |
+| --- | --- | --- |
+| Reads outside variables | Yes | Yes, its own values |
+| Changes outside variables | Yes | No |
+| Uses outside pointers | Yes | No |
+| Can be stored or returned | No | Yes |
+
+- A kept lambda copies numbers. Text, arrays, and other values that own memory are handed on to it. To use such a value afterwards, copy it into a new variable before the lambda, and use that variable in the lambda.
+- Copies of a kept lambda share its values. The values end with the last copy, so a [`drop`](@/language/manual-memory.md#drop) runs once.
+- A function can replace the place it was called from, as in `(button.on_click)(&button)`. It stays valid until its call ends.
+- While a call uses a lent lambda, the other arguments cannot point to a variable that the lambda changes.
+- A lambda that itself takes a function without `own` can read outside variables, but not change them.
+- A function that receives a lent `fn` can call it and pass it on. It cannot store, copy, or return it.
+
+Functions for C have their own type, `raw fn`, see [Callbacks](@/language/c-functions.md#callbacks).
+
 ## Built-in functions
 
 | Function | Description |

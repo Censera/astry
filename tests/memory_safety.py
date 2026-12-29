@@ -52,6 +52,17 @@ ext fn pthread_once(done ^i32, call raw fn()) i32
 ext fn called() { H = H .. "c" G[1] = "c" .. G[1] }
 fn ends(s str, x own Item) { eat(x) show(s) }
 fn late(s str) { shrink() show(s) }
+fn run(s str, f fn()) { f() show(s) }
+fn first_of(a ^Item, b ^const Item) ^str from a { &a^.name }
+fn ignore(x own Item) { }
+struct Hook { go ?fn(), n usize }
+fn hook(n usize) Hook { Hook { if n % 2 == 0 { shrink } else { None }, n } }
+fn clear(h ^Hook) { h^.go = None h^.n += 1 }
+fn seen(h ^const Hook) { print("{}\\n", h^.n) }
+fn maybe(a ^Item, n usize) ?^Item { if n % 2 == 0 { a } else { None } }
+fn name_of(a ?^Item) ?^str { if a == None { return None } &a^.name }
+struct Live { go fn(^Live), text str }
+fn still(l ^Live) { l^.text = l^.text .. "l" }
 fn poke() { let done i32 = 0 _ = pthread_once(&done, called) }
 fn add(to ^String, s str) { to^.push("{}", s) to^.push("[{}]", s) }
 fn left(a ^Item, b ^const Item) ^str from a { if b^.size() > 2 { a^.grow() } &a^.name }
@@ -136,12 +147,24 @@ FORMS = {
                 "{Slot}"],
     "ownPair": ["Pair { {ownItem}, {ownItem} }", "{Pair}",
                 "Pair { left = {ownItem}, right = {ownItem} }"],
-    "toItem": ["&{item}", "{ToItem}", "at(&{Items}, {index})",
+    "toMaybe": ["{toItem}", "None", "{MaybeItem}", "maybe({toItem}, {number})",
+                "maybe({toItem}, {number})"],
+    "ownHook": ["hook({number})", "Hook { {doer}, 1 }", "Hook { None, 2 }", "{Hook}"],
+    "toItem": ["&{item}", "{ToItem}", "{MaybeItem}", "at(&{Items}, {index})",
                "at(&{Box}.rows.<{index}>, {index})",
                "if {condition} { {toItem} } else { {toItem} }"],
     "toText": ["&{text}", "{ToText}", "{item}.first()", "part({toItem})",
-               "left({toItem}, {readItem})", "{chosen}",
+               "left({toItem}, {readItem})", "{chosen}", "{Get}({toItem}, {readItem})",
                "{ {step} {toText} }"],
+    "doer": ["shrink", "poke", "{Do}", "() |-> shrink()",
+             "() |-> { let i = make(3); show(i.name); poke() }", "{Do}.copy()",
+             "() |-> show({anyText})", "() |-> show({anyText})", "() |-> { {steps} }"],
+    "eater": ["eat", "ignore", "{Eat}", "i |-> eat(i)", "_ |-> shrink()",
+              "(i own Item) |-> { let j = i; show(j.name) }", "{Eat}.copy()",
+              "i |-> { show({anyText}); eat(i) }", "i |-> { {steps} eat(i) }"],
+    "getter": ["left", "first_of", "{Get}", "(a, b) |-> { show(b^.name); &a^.name }",
+               "(a, _) |-> a^.first()", "(a, _) |-> part(a)", "{Get}.copy()",
+               "(a, _) |-> { {steps} &a^.name }"],
     "chosen": ["choose({number}, {toItem}, {toItem}, {anyItem}, {ownItem})"],
     "readItem": ["&{anyItem}", "{ReadItem}", "{toItem}"],
     "readText": ["&{anyText}", "{ReadText}", "pick({readText}, {readText})", "{toText}"],
@@ -163,16 +186,43 @@ FORMS = {
              "{item} += {ownItem}", "{item} += {anyItem}",
              "{Pair} = {ownPair}", "{texts}.push({ownText})", "{Items}.push({ownItem})",
              "if {Items}.len() > 2 { _ = {Items}.pop() }", "shrink()",
-             "_ = global({number})", "eat({ownItem})",
+             "_ = global({number})", "eat({ownItem})", "run({anyText}, {doer})", "run(H, {doer})",
+             "run({anyText}, () |-> { {steps} })", "run(H, () |-> { {steps} })",
+             "run(H, () |-> { {text} = {ownText} })", "run(H, () |-> { {item} = {ownItem} })",
+             "{ let @Do = () |-> { show({anyText}) {step} } {step} @Do() {step} @Do() }",
+             "{ let @Text = {ownText} let @Do = () |-> show(@Text) {step} "
+             "for i in 0..3 { {Do} = @Do.copy() {step} } }",
+             "{ let @Item = {ownItem} let @Do = () |-> show(@Item.name) {step} "
+             "for i in 0..3 { {Do} = @Do.copy() {step} } }",
+             "{ let @Item = {ownItem} let l = Live { l |-> { l^.go = still show(@Item.name) {step} "
+             "show(@Item.name) }, {ownText} }; (l.go)(&l) {step}; (l.go)(&l) show(l.text) }",
+             "{Do}()", "{Eat}({ownItem})", "{Do} = {doer}", "{Eat} = {eater}", "{Get} = {getter}",
+             "{ let @Do = {doer} let @ReadText = {readText} @Do() show(@ReadText^) {step} }",
+             "{ let @Eat = {eater} let @Item = {ownItem} @Eat(@Item) {steps} }",
+             "{ let @Item = {ownItem} let @Get = {getter} let @ToText = @Get(&@Item, {readItem}) "
+             "{step} show(@ToText^) {step} }",
              "_ = {ownItem}", "_ = {ownText}", "set({toText}, {anyText})",
              "both({toItem}, {readItem})", "swap({toItem}, {toItem})", "{item}.grow()",
              'print("{}\\n", look({anyItem}))', "{ToItem} = {toItem}", "{ToText} = {toText}",
              "{ReadItem} = {readItem}", "{ReadText} = {readText}", "if {condition} { {steps} }",
              "if {condition} { {steps} } else { {steps} }", "if {condition} { {steps} {leave} }",
+             "{MaybeItem} = {toMaybe}", "{MaybeItem} = None", "{Hook}.go = None",
+             "{Hook} = {ownHook}", "clear(&{Hook})", "seen(&{Hook})", "{Hook}.go = {doer}",
+             "if {MaybeItem} != None { {steps} }", "if {MaybeItem} == None { {leave} }",
+             "if {Hook}.go != None { {step} if n < 99 { ({Hook}.go)() } {step} }",
+             "{ let @MaybeItem = maybe({toItem}, {number}) if @MaybeItem != None { {step} "
+             "show(@MaybeItem^.name) {step} @MaybeItem^.name = {ownText} } }",
+             "{ let @MaybeItem = maybe({toItem}, {number}) if @MaybeItem != None { "
+             "for i in 0..3 { show(@MaybeItem^.name) {step} @MaybeItem = None } } }",
+             "{ let @Hook = {ownHook} if @Hook.go != None { {step} if n < 99 { (@Hook.go)() } "
+             "{step} for i in 0..3 { if n < 99 { (@Hook.go)() } {step} } } }",
+             "{ let @ToText = name_of({toMaybe}) if @ToText != None { {step} show(@ToText^) } }",
              "for i in 0..3 { {steps} }", "{ {steps} }",
              "for i in 0..3 { {steps} if i == 1 { {leave} } {steps} }",
              "for @Text in {texts} { {steps} }", "for @Item in {Items} { {steps} }",
-             "for @Text in G { {steps} }", "for @Item in {Box}.two { {steps} }",
+             "for @Text in G { {steps} }",
+             "for c in {anyText}.chars() { {step} if c == 't' { {leave} } }",
+             "for @Item in {Box}.two { {steps} }",
              "for @Items in {Box}.rows { {steps} }",
              "{ let @Item = {ownItem} {ToItem} = &@Item {step} }",
              "{ let @Text = {ownText} {ReadText} = &@Text {step} }",
@@ -194,7 +244,8 @@ FORMS = {
              "{ let @Text str if {condition} { @Text = {ownText} } show(@Text) }",
              "{ let @Num usize if {condition} { @Num = {number} } _ = global(@Num) }",
              "poke()", "add({toStr}, {anyText})", "{Str}.push(\"{}\", {anyText})",
-             "{Str}.clear()", "if {Str}.len() > 0 { _ = {Str}.pop() }",
+             "{Str}.clear()", "{Texts}.clear()", "{Items}.clear()",
+             "if {Str}.len() > 0 { _ = {Str}.pop() }",
              "{Box} = {ownBox}", "{Box}.rows.push({ownItems})",
              "{Box}.two = [{ownItem}, {ownItem}]",
              "_ = {ownBox}", "_ = {ownSlot}", "{ToSlot}^ = {ownSlot}", "{ToSlot} = {toSlot}",
@@ -218,11 +269,14 @@ NAMES = {
     "Slot": "ownSlot", "Pair": "ownPair", "ToItem": "toItem", "ToText": "toText",
     "ReadItem": "readItem", "ReadText": "readText", "Box": "ownBox", "Str": "ownStr",
     "ToStr": "toStr", "ToSlot": "toSlot", "Num": "number",
-    "Arr": "ownArr",
+    "Arr": "ownArr", "MaybeItem": "toMaybe", "Hook": "ownHook",
+    "Do": "doer", "Eat": "eater", "Get": "getter",
 }
 WRITTEN = {
     "ToItem": "^Item", "ToText": "^str", "ReadItem": "^const Item", "ReadText": "^const str",
     "ToStr": "^String", "ToSlot": "^Slot", "Num": "usize", "Arr": "str[2]",
+    "MaybeItem": "?^Item", "Do": "fn()", "Eat": "fn(own Item)",
+    "Get": "fn(a ^Item, ^const Item) ^str from a",
 }
 
 
@@ -290,7 +344,7 @@ class Maker:
 def run(command, folder, seconds=30, **variables):
     return subprocess.run(
         command, cwd=folder, capture_output=True, text=True, errors="replace",
-        stdin=subprocess.DEVNULL, timeout=seconds, env={**os.environ, **variables},
+        stdin=subprocess.DEVNULL, timeout=seconds, env={**os.environ, "DEBUGINFOD_URLS": "", **variables},
     )
 
 
@@ -409,7 +463,7 @@ def mistake_in(compiler, folder, runtime, is_compared):
     code = (folder / "fast.ll").read_text()
     slow = None
     for kind, (flags, options) in SANITIZERS.items():
-        marked = re.sub(r"^(define .*\)) \{$", rf"\1 sanitize_{kind} {{", code, flags=re.M)
+        marked = re.sub(r"^(define .*\)[^{]*)\{$", rf"\1sanitize_{kind} {{", code, flags=re.M)
         (folder / "slow.ll").write_text(marked)
         clang = ["clang", "-O0", "-w", "-Wno-override-module", "-pthread", *flags]
         library = str(runtime.with_name(f"{kind}.o"))
@@ -479,8 +533,9 @@ def main():
             (OUTSIDE, "heap-buffer-overflow"), (UNSET, "use-of-uninitialized-value"),
         ):
             planted = (compiler, base, runtime, "planted", {"main.ay": text}, "", True)
-            if wanted not in work(planted)[1]:
-                print(f"failed: a mistake on purpose was not caught, {wanted}")
+            found = work(planted)[1]
+            if wanted not in found:
+                print(f"failed: a mistake on purpose was not caught, {wanted}\nfound: {found}")
                 sys.exit(1)
 
         jobs = [

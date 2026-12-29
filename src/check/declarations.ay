@@ -62,7 +62,8 @@ pub struct ItemPlace {
 
 pub struct FunctionPlace {
     item usize,
-    method Maybe
+    method Maybe,
+    lambda Maybe
 }
 
 pub struct Errors {
@@ -78,6 +79,7 @@ pub struct Declarations {
     units Unit<>,
     items ItemPlace<>,
     functions FunctionPlace<>,
+    lambdas ast::Signature<>,
     scopes FileScope<>,
     members Scope<>,
     owners Maybe<>,
@@ -164,7 +166,8 @@ fn declared_twice(name Name) str { "`" .. name.text .. "` is already declared" }
 apply Declarations {
     fn collect(units own Unit<>, errors ^Errors) Declarations {
         let d = Declarations {
-            units = units, items = <>, functions = <>, scopes = <>, members = <>, owners = <>,
+            units = units, items = <>, functions = <>, lambdas = <>,
+            scopes = <>, members = <>, owners = <>,
             drops = <>, operators = <>
         }
         d.number_items()
@@ -205,7 +208,9 @@ apply Declarations {
                 let first_function = self^.functions.len()
                 match self^.units.<unit>.items.<item>.kind {
                     ItemKind::function(_) | ItemKind::external(_) ->
-                        self^.functions.push(FunctionPlace { self^.items.len(), Maybe::none }),
+                        self^.functions.push(FunctionPlace {
+                            self^.items.len(), Maybe::none, Maybe::none
+                        }),
                     _ -> { }
                 }
                 self^.items.push(ItemPlace { unit, item, first_function })
@@ -216,7 +221,7 @@ apply Declarations {
                 ItemKind::methods { _, functions } -> {
                     self^.items.<at>.first_function = self^.functions.len()
                     for i in 0..functions.len() {
-                        self^.functions.push(FunctionPlace { at, Maybe::some(i) })
+                        self^.functions.push(FunctionPlace { at, Maybe::some(i), Maybe::none })
                     }
                 },
                 _ -> { }
@@ -235,6 +240,10 @@ apply Declarations {
 
     fn signature(self ^const Declarations, function usize) ast::Signature {
         let place = self^.functions.<function>
+        match place.lambda {
+            Maybe::some(at) -> { return self^.lambdas.<at>.copy() },
+            Maybe::none -> { }
+        }
         let item = self^.items.<place.item>
         match self^.units.<item.unit>.items.<item.item>.kind {
             ItemKind::function(found) -> found.signature.copy(),
@@ -282,7 +291,24 @@ apply Declarations {
 
     fn type_name(self ^const Declarations, item usize) str { self.name(item).text }
 
+    fn add_lambda(self ^Declarations, unit usize, signature own ast::Signature) usize {
+        let item usize = 0
+        while self.unit_of(item) != unit { item += 1 }
+        let lambda = Maybe::some(self^.lambdas.len())
+        self^.lambdas.push(signature)
+        self^.functions.push(FunctionPlace { item, Maybe::none, lambda })
+        self^.functions.len() - 1
+    }
+
+    fn is_lambda(self ^const Declarations, function usize) bool {
+        match self^.functions.<function>.lambda {
+            Maybe::some(_) -> true,
+            Maybe::none -> false
+        }
+    }
+
     fn is_test(self ^const Declarations, function usize) bool {
+        if self.is_lambda(function) { return false }
         let place = self^.items.<self^.functions.<function>.item>
         self^.units.<place.unit>.items.<place.item>.is_test
     }
@@ -293,6 +319,7 @@ apply Declarations {
     }
 
     fn is_offered(self ^const Declarations, function usize) bool {
+        if self.is_lambda(function) { return false }
         let item = self^.functions.<function>.item
         match self.kind(item) {
             ItemKind::function(_) -> self.is_foreign(item),

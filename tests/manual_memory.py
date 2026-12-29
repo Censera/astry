@@ -312,9 +312,9 @@ class Program:
             if block and not block.gone and offset == 0:
                 blocks.setdefault(block, name)
         for block, name in blocks.items():
-            if self.may_fail and self.r.random() < 0.2:
+            if self.may_fail and not self.stop and self.r.random() < 0.2:
                 self.stop, self.stop_line = ("this memory was never freed", None), block.line
-                break
+                continue
             if block.ty in OWNERS:
                 for at, value in enumerate(block.places):
                     if value is not None:

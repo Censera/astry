@@ -38,16 +38,19 @@ pub fn first_place(c ^Checker, position Position, base usize) usize {
 }
 
 pub fn nowhere(c ^Checker, position Position, expected usize) usize {
-    if c.is_raw(expected) or c.is_function(expected) {
+    if c.is_raw(expected) or c.is_raw_function(expected) or c.is_optional(expected) {
         return c.add(expected, position, ExprKind::nowhere)
     }
     if expected != FAILED {
-        return c.fail(
+        let name = c.type_name(expected)
+        let can_be = c.is_pointer(expected) or c.is_function(expected)
+        return c.fail_with(
             position,
-            "expected `" .. c.type_name(expected) .. "`, but `None` is only for `raw` pointers"
+            "expected `" .. name .. "`, but `None` is only for `raw` pointers and `?` types",
+            if can_be { "a `?" .. name .. "` can be `None`" } else { "" }
         )
     }
-    c.fail(position, "write the type, as in `let p raw ^i32 = None`")
+    c.fail(position, "write the type, as in `let p ?^i32 = None`")
 }
 
 fn is_managed(c ^Checker, at usize, word str) bool {
@@ -137,8 +140,10 @@ pub fn distance(c ^Checker, position Position, from usize, to usize, name Name) 
 
 pub fn pointer_cast(c ^Checker, position Position, value usize, ty usize) usize {
     let from = c.ty_of(value)
-    let is_between = (c.is_raw(from) or c.is_function(from)) and
-        (c.is_raw(ty) or c.is_function(ty)) and (c.is_function(from) or c.is_function(ty))
+    if c.is_function(ty) and from == ty { return value }
+    let is_between = (c.is_raw(from) or c.is_raw_function(from)) and
+        (c.is_raw(ty) or c.is_raw_function(ty)) and
+        (c.is_raw_function(from) or c.is_raw_function(ty))
     if is_between { return c.add(ty, position, ExprKind::cast(value)) }
     let is_possible = c.is_raw(from) or c.is_pointer(from) and c.is_raw(ty)
     let has_target = c.is_raw(ty) or c.raw_target(from) == c.target_of(ty)

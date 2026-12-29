@@ -1,0 +1,108 @@
+type Change = fn(x i32) i32
+
+struct Item { name str, count i32 }
+struct Button { name str, on_click fn(^const str) str }
+struct Point { x f64, y f64, z f64 }
+enum Action { nothing, run(fn(i32) i32) }
+
+apply Item {
+    fn new(name str) Item { Item { name.copy(), 0 } }
+    fn size(self ^const Item) usize { self^.name.len() }
+    fn grow(self ^Item, by i32) { self^.count += by }
+}
+
+let total i32 = 0
+const YOU str = "you"
+const FIRST Change = add_two
+let chosen Change = double
+
+fn add_two(x i32) i32 { x + 2 }
+fn double(x i32) i32 { x * 2 }
+fn half(x i32) i32 require { x % 2 == 0 } { x / 2 }
+fn twice(n i32, f fn(i32) i32) i32 { f(f(n)) }
+fn count(x i32) { total += x }
+fn each(items i32<>, f fn(i32)) { for item in items { f(item) } }
+fn pick(is_first bool) fn(i32) i32 { if is_first { add_two } else { double } }
+fn name_of(a ^Item, b ^Item) ^str from a { b^.count += 1 &a^.name }
+fn wins(a ^Item, b ^Item) ^str { if a^.count > b^.count { &a^.name } else { &b^.name } }
+fn through(f fn(a ^Item, ^Item) ^str from a, a ^Item, b ^Item) ^str from a { f(a, b) }
+fn close(item own Item) str { item.name .. "!" }
+fn finish(items own Item<>, f fn(own Item) str) str {
+    let text = ""
+    while items.len() > 0 { text = text .. f(items.pop()) }
+    text
+}
+fn greet(name ^const str) str { "hi " .. name^ }
+fn turn(p Point) Point { Point { p.z, p.x, p.y } }
+fn apply_to(p Point, f fn(Point) Point) Point { f(f(p)) }
+
+![test]
+fn functions_are_values() {
+    expect(twice(5, add_two) == 9 and twice(5, double) == 20 and twice(8, half) == 2)
+    let f = add_two
+    expect(f(1) == 3)
+    f = double
+    expect(f(4) == 8 and FIRST(1) == 3 and chosen(3) == 6)
+    chosen = add_two
+    expect(chosen(3) == 5 and pick(true)(1) == 3 and pick(false)(5) == 10)
+    let late Change
+    late = double
+    expect(late(2) == 4)
+}
+
+![test]
+fn functions_change_outside_values() {
+    total = 0
+    each(<1, 2, 3>, count)
+    expect(total == 6)
+}
+
+![test]
+fn functions_stand_in_types() {
+    let button = Button { "ok", greet }
+    expect((button.on_click)(&button.name) == "hi ok")
+    let copy = button.copy()
+    expect((copy.on_click)(&YOU) == "hi you")
+    let all = <add_two, double, half>
+    let sum = 0
+    for f in all { sum += f(6) }
+    expect(sum == 23 and all.<1>(7) == 14)
+    let result = match Action::run(double) { Action::run(f) -> f(21), _ -> 0 }
+    expect(result == 42)
+    let fixed Change[2] = [add_two, double]
+    expect(fixed[0](0) == 2 and fixed[1](1) == 2)
+}
+
+apply Point { fn sum(self ^const Point) f64 { self^.x * 100.0 + self^.y * 10.0 + self^.z } }
+
+type Both = fn(a ^Item, b ^Item, c ^Item) ^str from a, b
+fn first(a ^Item, b ^Item, c ^Item) ^str from a { c^.count += 1 &a^.name }
+fn with_both(f fn(a ^Item, b ^Item, c ^Item) ^str from a, b, b ^Item) usize {
+    let x = Item::new("x")
+    let y = Item::new("yy")
+    let p = f(&x, b, &y)
+    y.count += 1
+    p^.len()
+}
+
+![test]
+fn functions_take_any_type() {
+    expect(finish(<Item::new("a"), Item::new("b")>, close) == "b!a!")
+    let a = Item::new("abc")
+    let b = Item::new("de")
+    let p = through(name_of, &a, &b)
+    b.count += 1
+    expect(p^ == "abc" and b.count == 2)
+    let both Both = first
+    expect(with_both(first, &b) == 1 and with_both(both, &b) == 1)
+    let size = Item::size
+    let grow = Item::grow
+    grow(&a, 5)
+    expect(size(&a) == 3 and a.count == 5)
+    let better = wins
+    expect(better(&a, &b)^ == "abc")
+    let turned = apply_to(Point { 1.0, 2.0, 3.0 }, turn)
+    expect(turned.sum() == 231.0)
+}
+
+fn expect(is_right bool) require { is_right } { }

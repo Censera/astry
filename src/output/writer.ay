@@ -12,6 +12,7 @@ use syntax/ast { ItemKind }
 
 const SLOT u64 = 32
 const LARGE_FRAME u64 = 4096
+const PROBES = " \"probe-stack\"=\"inline-asm\""
 
 pub const TEXT_TYPE = "{ ptr, i64 }"
 pub const DYNAMIC_ARRAY_TYPE = "{ ptr, i64, i64 }"
@@ -77,6 +78,7 @@ pub struct Writer {
     modules str<>,
     function_names str<>,
     trusts_raw bool,
+    frames u64<>,
     code Code
 }
 
@@ -93,7 +95,8 @@ apply Writer {
             program = program, declarations = declarations, profile = profile, head = <>,
             functions = <>, helpers = <>, texts = Map::new(), declared = Map::new(),
             copiers = <>, droppers = <>, type_texts = <>, layouts = <>, modules = <>,
-            function_names = <>, trusts_raw = false, code = empty_code(0)
+            function_names = <>, trusts_raw = false, frames = <>,
+            code = empty_code(0)
         }
         w.trusts_raw = w.has_trusted_pointer()
         for unit in w.declarations.units { w.modules.push(escaped_name(unit.module)) }
@@ -101,10 +104,15 @@ apply Writer {
             w.layouts.push(Layout { is_known = false, size = 0, align = 1 })
         }
         for at in 0..w.declarations.functions.len() {
+            w.frames.push(0)
             let signature = w.declarations.signature(at)
             let name = signature.name.text
             if signature.is_operator { name = name .. at.to_str() }
             let item = w.declarations.functions.<at>.item
+            if w.declarations.is_lambda(at) {
+                w.function_names.push("@" .. w.item_name(item, name .. "#" .. at.to_str()))
+                continue
+            }
             w.function_names.push(match w.declarations.kind(item) {
                 ItemKind::external(_) -> "@" .. w.declarations.c_name(item),
                 ItemKind::methods { target, _ } ->
@@ -141,6 +149,16 @@ apply Writer {
 
     fn foreign_name(self ^const Writer, function usize) str {
         "@" .. self^.declarations.c_name(self^.declarations.functions.<function>.item)
+    }
+
+    fn value_name(self ^const Writer, function usize, ty usize) str {
+        match self^.program.types.kinds.<ty> {
+            Type::function(at) -> if self^.program.types.functions.<at>.is_raw {
+                return self.foreign_name(function)
+            },
+            _ -> { }
+        }
+        related_name(self^.function_names.<function>, "value")
     }
 
     fn global_name(self ^const Writer, item usize) str {
@@ -186,10 +204,14 @@ apply Writer {
     }
 
     fn location(self ^Writer, position Position) str {
+        joined(self.location_parts(position), ", ")
+    }
+
+    fn location_parts(self ^Writer, position Position) str<> {
         let file = self^.declarations.units.<self^.code.unit>.file.copy()
-        let text = self.text(file)
-        "ptr " .. text .. ", i64 " .. file.len().to_str() .. ", i32 " ..
-        position.line.to_str() .. ", i32 " .. position.column.to_str()
+        let length = "i64 " .. file.len().to_str()
+        let line = "i32 " .. position.line.to_str()
+        return <"ptr " .. self.text(file), length, line, "i32 " .. position.column.to_str()>
     }
 
     fn constant(self ^Writer, value Constant) str {
@@ -243,6 +265,13 @@ apply Writer {
         name
     }
 
+    fn reserve_text(self ^Writer, ty str, size u64) str {
+        let name = "%s" .. self.number()
+        self^.code.frame += size
+        self^.code.storage.push("  " .. name .. " = alloca " .. ty .. "\n")
+        name
+    }
+
     fn reserve_local(self ^Writer, local usize) {
         self.reserve_as(local_name(local), self^.program.locals.<local>)
     }
@@ -254,7 +283,8 @@ apply Writer {
 
     fn finish(self ^const Writer, header str) str<> {
         let stays_apart = self^.profile.checks_stack and self^.code.frame > LARGE_FRAME
-        let lines = <header .. if stays_apart { " noinline" } else { "" } .. " {\nstart:\n">
+        let rules = if stays_apart { " noinline" } else { "" } .. PROBES
+        let lines = <header .. rules .. " {\nstart:\n">
         for line in self^.code.storage { lines.push(line.copy()) }
         for line in self^.code.body { lines.push(line.copy()) }
         lines.push("}\n\n")
@@ -452,6 +482,7 @@ apply Writer {
             Type::array { element, _ } -> self.owns(element),
             Type::structure(item) -> self^.program.owning.<item>,
             Type::enumeration(item) -> self^.program.owning.<item>,
+            Type::function(at) -> not self^.program.types.functions.<at>.is_raw,
             _ -> ty == STR or ty == STRING
         }
     }
@@ -490,7 +521,7 @@ apply Writer {
                 KnownValue { self.type_text(ty), self.constant(value) },
             typed::ExprKind::nowhere -> KnownValue { "ptr", "null" },
             typed::ExprKind::function(function) ->
-                KnownValue { "ptr", self.foreign_name(function) },
+                KnownValue { "ptr", self.value_name(function, ty) },
             typed::ExprKind::global(item) ->
                 self.known_value(self^.program.globals.<item>.value),
             typed::ExprKind::structure(fields) -> known_struct(self.known_fields(fields)),

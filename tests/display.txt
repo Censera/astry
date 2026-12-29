@@ -269,3 +269,87 @@ error: this belongs to the `resize` above
   5 -         <4>
   4 +         resize p<4>
 
+===
+--- main.ay
+fn keep(f own fn()) fn() { f }
+fn below(s own str) {
+    let f = () |-> println("{s} {}", s)
+    println(s)
+    f()
+}
+fn blocks(s str) {
+    let f = () |-> {
+        let t = 1
+        println("{t} {}", s)
+        println(s)
+    }
+    f()
+}
+fn collapsed(s own str) { let f = () |-> println(s); println(s); f() }
+fn rounds(s own str) { for i in 0..3 { let f = keep(() |-> println(s)); f() } }
+fn last(s str) fn() { keep(() |-> println(s)) }
+fn main() { }
+--- answer
+error: `s` was handed on, so it is gone here
+  main.ay:4:13
+  3 |     let f = () |-> println("{s} {}", s)
+    |                              - handed on here
+  4 |     println(s)
+    |             ^ used here
+  help: to keep it, let the lambda use a copy
+  3 -     let f = () |-> println("{s} {}", s)
+  3 +     let s2 = s.copy()
+  3 +     let f = () |-> println("{s2} {}", s2)
+error: `s` is only lent to this function
+  main.ay:10:27
+  10 |         println("{t} {}", s)
+     |                           ^ handed on here
+  help: to keep it, let the lambda use a copy
+   8 +     let s2 = s.copy()
+  10 -         println("{t} {}", s)
+  10 +         println("{t} {}", s2)
+  11 -         println(s)
+  11 +         println(s2)
+error: `s` was handed on, so it is gone here
+  main.ay:15:62
+  15 | fn collapsed(s own str) { let f = () |-> println(s); println(s); f() }
+     |                                                  -           ^ used here
+     |                                                  |
+     |                                                  handed on here
+  help: to keep it, let the lambda use a copy
+  15 - fn collapsed(s own str) { let f = () |-> println(s); println(s); f() }
+  15 + fn collapsed(s own str) { let s2 = s.copy(); let f = () |-> println(s2); println(s); f() }
+error: the loop hands `s` on more than once
+  main.ay:16:68
+  16 | fn rounds(s own str) { for i in 0..3 { let f = keep(() |-> println(s)); f() } }
+     |                                                                    ^ handed on in every round
+  help: to keep it, let the lambda use a copy
+  16 - fn rounds(s own str) { for i in 0..3 { let f = keep(() |-> println(s)); f() } }
+  16 + fn rounds(s own str) { for i in 0..3 { let s2 = s.copy(); let f = keep(() |-> println(s2)); f() } }
+error: `s` is only lent to this function
+  main.ay:17:43
+  17 | fn last(s str) fn() { keep(() |-> println(s)) }
+     |                                           ^ handed on here
+  help: write `let s2 = s.copy()` before the lambda, and use `s2` in it
+
+===
+--- main.ay
+fn all(steps fn(i32)<> i32) { }
+fn main() { let f raw fn(str)[2] }
+struct Bus { a ?fn<>() }
+--- answer
+error: the `<>` of an array of functions stands directly after `fn`
+  main.ay:1:21
+  1 | fn all(steps fn(i32)<> i32) { }
+    |                     ^
+  help: write it before the `(`
+  1 - fn all(steps fn(i32)<> i32) { }
+  1 + fn all(steps fn<>(i32) i32) { }
+error: the `[ ]` of an array of functions stands directly after `fn`
+  main.ay:2:30
+  2 | fn main() { let f raw fn(str)[2] }
+    |                              ^
+  help: write it before the `(`
+  2 - fn main() { let f raw fn(str)[2] }
+  2 + fn main() { let f raw fn[2](str) }
+

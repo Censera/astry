@@ -363,7 +363,10 @@ fn conditions(p ^Parser) Condition<> {
         let kind = match word {
             "require" -> ConditionKind::requires,
             "ensure" -> ConditionKind::ensures,
-            "promise" -> ConditionKind::promises,
+            "promise" -> {
+                p.fail_at(position, "`promise` is now `require`, which every program checks")
+                ConditionKind::requires
+            },
             _ -> { return conditions }
         }
         p.advance()
@@ -401,17 +404,7 @@ fn signature(p ^Parser, in_apply bool) Signature {
     }
     p.end_list(")")
     let result = if p.begins_result() { Maybe::some(p.ty()) } else { Maybe::none }
-    let sources Name<> = <>
-    let has_result = match result {
-        Maybe::some(_) -> true,
-        Maybe::none -> false
-    }
-    if has_result and p.eat_word("from") {
-        loop {
-            sources.push(p.name("the name of a parameter"))
-            if not p.eat(",") { break }
-        }
-    }
+    let sources = p.sources(result, false, parameters)
     Signature { name, parameters, result, sources, has_receiver, is_operator }
 }
 

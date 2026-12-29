@@ -1,4 +1,4 @@
-use check/types { Types }
+use check/types { FunctionType, NOTHING, Type, Types }
 use common/diagnostics { Position }
 use common/map { Maybe }
 use common/numbers { Number }
@@ -23,6 +23,7 @@ pub enum Constant {
 pub struct ValueUse {
     is_moved bool,
     is_temporary bool,
+    is_shared bool,
     leaves bool,
     mark Maybe
 }
@@ -37,14 +38,75 @@ pub struct Program {
     types Types,
     exprs Expr<>,
     functions Function<>,
+    given Given<>,
+    present usize<>,
+    demanded usize<>,
+    loops Loop<>,
     globals Global<>,
     parts Part<>,
     first_parts usize<>,
     locals usize<>,
+    captured bool<>,
     uses ValueUse<>,
     marks Mark<>,
     owning bool<>,
     dropping bool<>
+}
+
+pub struct Loop {
+    first usize,
+    body usize
+}
+
+pub struct Given {
+    function usize,
+    shape usize,
+    captures usize,
+    is_kept bool
+}
+
+apply Program {
+    fn find_given(self ^Program) {
+        for expr in self^.exprs {
+            let captures usize = 0
+            let is_lasting = true
+            let function = match expr.kind {
+                ExprKind::function(function) -> function,
+                ExprKind::lambda { function, values, is_kept } -> {
+                    captures = values.len()
+                    is_lasting = is_kept
+                    function
+                },
+                _ -> { continue }
+            }
+            let shape = match self^.types.kinds.<expr.ty> {
+                Type::function(at) -> at,
+                _ -> { continue }
+            }
+            if self^.types.functions.<shape>.is_raw or self.is_given(function) { continue }
+            self^.given.push(Given { function, shape, captures, is_lasting })
+        }
+    }
+
+    fn is_given(self ^const Program, function usize) bool {
+        for known in self^.given { if known.function == function { return true } }
+        false
+    }
+
+    fn captured_type(self ^const Program, function usize, at usize) usize {
+        match self^.types.kinds.<self^.functions.<function>.signature.parameters.<at>> {
+            Type::pointer { _, target } -> target,
+            _ -> NOTHING
+        }
+    }
+
+    fn given_to(self ^const Program, shape FunctionType) usize<> {
+        let found usize<> = <>
+        for next in self^.given {
+            if self^.types.functions.<next.shape>.takes_same(shape) { found.push(next.function) }
+        }
+        found
+    }
 }
 
 pub struct Signature {
@@ -61,6 +123,18 @@ pub struct Function {
     parameters usize<>,
     conditions Condition<>,
     body Maybe
+}
+
+apply Function {
+    fn takes_place(self ^const Function) bool {
+        for condition in self^.conditions {
+            match condition.kind {
+                ConditionKind::requires -> { return true },
+                _ -> { }
+            }
+        }
+        false
+    }
 }
 
 pub struct Condition {
@@ -125,6 +199,7 @@ pub enum ExprKind {
     condition { condition usize, then usize, otherwise Maybe },
     choice { value usize, arms Arm<> },
     function(usize),
+    lambda { function usize, values usize<>, is_kept bool },
     call { function usize, arguments usize<> },
     call_pointer { callee usize, arguments usize<> },
     builtin { function Builtin, arguments usize<> },
@@ -154,12 +229,14 @@ pub enum Builtin {
     text_length,
     text_byte,
     text_bytes,
+    text_chars,
     text_to_c,
     to_text,
     dynamic_array_length,
     copy,
     dynamic_array_push,
     dynamic_array_pop,
+    dynamic_array_clear,
     string_push,
     string_pop,
     string_clear,

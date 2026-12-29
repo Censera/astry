@@ -9,6 +9,8 @@ module.exports = grammar({
 
   externals: $ => [$.block_comment, $._inside_text, $._recovery],
 
+  conflicts: $ => [[$.type_sources]],
+
   rules: {
     source_file: $ => repeat(choice($._item, $._token)),
 
@@ -43,7 +45,7 @@ module.exports = grammar({
       'fn',
       field('name', $.identifier),
       $.parameters,
-      optional(seq($.type, optional($.sources))),
+      optional(seq($.type, optional(alias($.type_sources, $.sources)))),
       repeat($.condition),
       optional($.block),
     )),
@@ -56,7 +58,7 @@ module.exports = grammar({
 
     parameter: $ => seq(field('name', choice($.identifier, 'self')), optional('own'), $.type),
 
-    condition: $ => seq(choice('require', 'ensure', 'promise'), $.block),
+    condition: $ => seq(choice('require', 'ensure'), $.block),
 
     struct: $ => prec.right(seq(
       optional('ext'), 'struct', field('name', $.identifier), optional($.fields),
@@ -99,9 +101,20 @@ module.exports = grammar({
 
     type: $ => prec.right(choice(
       seq(choice($.raw_pointer, '^'), optional('const'), $.type),
-      seq($.raw_function, $.parameters, optional($.type)),
+      seq('?', $.type),
+      seq(
+        choice($.raw_function, 'fn'), repeat(choice($.brackets, $.angles)), $.type_list,
+        optional(seq($.type, optional(alias($.type_sources, $.sources)))),
+      ),
       seq($._type_path, repeat(choice($.brackets, $.angles))),
     )),
+
+    type_sources: $ => seq('from', $.identifier, repeat(seq(',', $.identifier))),
+
+    type_list: $ => seq('(', list(choice(
+      seq(optional('own'), $.type),
+      seq(field('name', $.identifier), optional('own'), $.type),
+    )), ')'),
 
     _type_path: $ => seq(repeat($.qualifier), field('type', choice(
       $.identifier, alias('raw', $.identifier),
@@ -143,7 +156,7 @@ module.exports = grammar({
       'wrap', 'saturate', 'checked', 'trusted', 'unsafe', 'alloc', 'own', 'None',
       'and', 'or', 'xor', 'not', 'AND', 'OR', 'XOR', 'NOT', 'SHL', 'SHR',
       'self', '_',
-      '..=', '..', '->', '&&', '||', '|', '~~', '=', '+=', '-=', '*=', '/=', '%=',
+      '..=', '..', '->', '|->', '&&', '||', '|', '~~', '=', '+=', '-=', '*=', '/=', '%=',
       'AND=', 'OR=', 'XOR=', 'SHL=', 'SHR=', '==', '!=', '<=', '^', '&', '!',
       '+', '-', '*', '/', '%', ',', ';',
     ),
@@ -169,7 +182,7 @@ module.exports = grammar({
 
     cast: $ => prec.right(seq('as', choice(
       seq(repeat(choice($.raw_pointer, '^', 'const')), $._type_path),
-      seq($.raw_function, $.parameters, optional($.type)),
+      seq(choice($.raw_function, 'fn'), $.type_list, optional($.type)),
     ))),
 
     path: $ => prec.right(seq(

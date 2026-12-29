@@ -8,8 +8,8 @@ use check/typed {
     Arm, BoundField, Builtin, ExprKind, FieldValue, Function, Mark, Pattern, Program,
     Statement, StatementKind, ValueUse
 }
-use check/types { STR, STRING, Type }
-use common/diagnostics { Position, Problem }
+use check/types { NOTHING, STR, STRING, Type }
+use common/diagnostics { Fix, Position, Problem }
 use common/map { Maybe }
 use common/text { starts_with }
 use syntax/ast { BinaryOperator, Compound, ConditionKind }
@@ -61,6 +61,13 @@ struct Ending {
     position Position
 }
 
+struct Taken {
+    position Position,
+    local usize,
+    start Position,
+    has_start bool
+}
+
 struct Round {
     id usize,
     depth usize,
@@ -86,7 +93,11 @@ struct Owners {
     exits usize,
     endings Ending<>,
     fixed Maybe<>,
-    starts Position<>
+    starts Position<>,
+    taken Taken<>,
+    start Position,
+    has_start bool,
+    has_kept_drops bool
 }
 
 pub fn check_owners(
@@ -96,7 +107,8 @@ pub fn check_owners(
         unit = 0, program = program^, declarations = declarations^, names = names^,
         errors = errors^, places = <>, state = State { true, <>, <> }, rounds = <>,
         declared = <>, current = 0, effects = <>, is_silent = false, exits = 0,
-        endings = <>, fixed = <>, starts = <>
+        endings = <>, fixed = <>, starts = <>, taken = <>, start = Position { 0, 0 },
+        has_start = false, has_kept_drops = false
     }
     for item in 0..o.declarations.items.len() {
         o.program.owning.push(o.declarations.has_drop(item))
@@ -104,10 +116,12 @@ pub fn check_owners(
     }
     for _ in o.program.exprs {
         o.program.uses.push(ValueUse {
-            is_moved = false, is_temporary = false, leaves = false, mark = Maybe::none
+            is_moved = false, is_temporary = false, is_shared = false, leaves = false,
+            mark = Maybe::none
         })
     }
     while o.finds_owning() { }
+    o.has_kept_drops = o.keeps_drops()
     for local in 0..o.names.locals.len() {
         o.places.push(Place { local, "", Reach::held })
         o.fixed.push(Maybe::none)
@@ -162,6 +176,9 @@ apply Owners {
             self^.effects.push(Effects { <>, if is_in_c { offered.copy() } else { <> } })
         }
         self^.effects.push(Effects { <>, offered })
+        for shape in self^.program.types.functions.copy() {
+            self^.effects.push(Effects { <>, self^.program.given_to(shape) })
+        }
     }
 
     pri fn spreads(self ^Owners) bool {
@@ -208,9 +225,17 @@ apply Owners {
             return self^.declarations.type_name(root - self.first_global())
         }
         if root < self.first_expr() {
-            return self^.names.locals.<root - self.first_origin()>.name .. "^"
+            let local = root - self.first_origin()
+            let name = self^.names.locals.<local>.name.copy()
+            return if self^.program.captured.<local> { name } else { name .. "^" }
         }
         ""
+    }
+
+    pri fn is_captured(self ^const Owners, root usize) bool {
+        if root < self.first_global() { return self^.program.captured.<root> }
+        root >= self.first_origin() and root < self.first_expr() and
+            self^.program.captured.<root - self.first_origin()>
     }
 
     pri fn loans_at(self ^const Owners, place Place) Loan<> {
@@ -241,6 +266,7 @@ apply Owners {
 
     pri fn loans_of(self ^const Owners, at usize) Loan<> {
         match self^.program.exprs.<at>.kind {
+            ExprKind::nowhere -> <>,
             ExprKind::address_of(place) -> self.loans_at(self.place(place)),
             ExprKind::assign { _, _, place, _ } -> self.loans_of(place),
             ExprKind::update { place, _ } -> self.loans_of(place),
@@ -248,6 +274,18 @@ apply Owners {
                 let all Loan<> = <>
                 for source in self^.program.functions.<function>.signature.sources {
                     all = joined_loans(all, self.loans_of(arguments.<source>))
+                }
+                inside_of(all)
+            },
+            ExprKind::call_pointer { callee, arguments } -> {
+                let all Loan<> = <>
+                match self.shape_of(callee) {
+                    Maybe::some(shape) -> {
+                        for source in self^.program.types.functions.<shape>.sources {
+                            all = joined_loans(all, self.loans_of(arguments.<source>))
+                        }
+                    },
+                    Maybe::none -> { }
                 }
                 inside_of(all)
             },
@@ -404,7 +442,7 @@ apply Owners {
     }
 
     pri fn report_broken(self ^Owners, loan Loan, position Position) {
-        let is_through = starts_with(loan.path, "^")
+        let is_through = starts_with(loan.path, "^") and not self.is_captured(loan.root)
         let name = "`" .. self.name_of(loan.root) .. if is_through { "^`" } else { "`" }
         let is_named = loan.holder < self.first_global()
         let is_loop = not is_named and self.is_loop(loan.holder)
@@ -473,11 +511,9 @@ apply Owners {
     }
 
     pri fn report_handed(self ^Owners, name str, position Position, at Position) {
-        self.report_problem(
-            Problem::new(position, name .. " was handed on, so it is gone here")
-                .with_label("used here").with_note(at, "handed on here")
-                .with_help("to keep it, hand on a `.copy()`")
-        )
+        let problem = Problem::new(position, name .. " was handed on, so it is gone here")
+            .with_label("used here").with_note(at, "handed on here")
+        self.report_problem(self.with_copy(problem, at, "to keep it, hand on a `.copy()`"))
     }
 
     pri fn base_of(self ^const Owners, at usize) usize {
@@ -549,12 +585,23 @@ apply Owners {
         false
     }
 
+    pri fn keeps_drops(self ^const Owners) bool {
+        for next in self^.program.given {
+            if not next.is_kept { continue }
+            for i in 0..next.captures {
+                if self.drops(self^.program.captured_type(next.function, i)) { return true }
+            }
+        }
+        false
+    }
+
     pri fn owns(self ^const Owners, ty usize) bool {
         match self^.program.types.kinds.<ty> {
             Type::dynamic_array(_) -> true,
             Type::structure(item) -> self^.program.owning.<item>,
             Type::enumeration(item) -> self^.program.owning.<item>,
             Type::array { element, _ } -> self.owns(element),
+            Type::function(at) -> not self^.program.types.functions.<at>.is_raw,
             _ -> ty == STR or ty == STRING
         }
     }
@@ -570,7 +617,7 @@ apply Owners {
     }
 
     pri fn find_drops(self ^const Owners, ty usize, seen ^usize<>, found ^usize<>) {
-        if not self.drops(ty) { return }
+        if not self.drops(ty) and not (self^.has_kept_drops and self.owns(ty)) { return }
         for known in seen^ { if known == ty { return } }
         seen^.push(ty)
         let item = match self^.program.types.kinds.<ty> {
@@ -580,6 +627,10 @@ apply Owners {
             },
             Type::array { element, _ } -> {
                 self.find_drops(element, seen, found)
+                return
+            },
+            Type::function(at) -> {
+                self.find_kept_drops(at, seen, found)
                 return
             },
             Type::structure(item) -> item,
@@ -593,6 +644,18 @@ apply Owners {
         for part in self.parts_of(item) {
             for field in self^.program.parts.<part>.fields {
                 self.find_drops(field.ty, seen, found)
+            }
+        }
+    }
+
+    pri fn find_kept_drops(self ^const Owners, shape usize, seen ^usize<>, found ^usize<>) {
+        for next in self^.program.given {
+            let is_same = self^.program.types.functions.<next.shape>.takes_same(
+                self^.program.types.functions.<shape>
+            )
+            if not next.is_kept or not is_same { continue }
+            for i in 0..next.captures {
+                self.find_drops(self^.program.captured_type(next.function, i), seen, found)
             }
         }
     }
@@ -680,6 +743,8 @@ apply Owners {
     pri fn function(self ^Owners, function Function, body usize) {
         self^.state = State { true, <>, <> }
         self^.declared = <>
+        self^.taken = <>
+        self^.has_start = false
         for i in 0..function.parameters.len() {
             let local = function.parameters.<i>
             match self^.program.types.kinds.<function.signature.parameters.<i>> {
@@ -771,6 +836,10 @@ apply Owners {
             }
         } else if root < self.first_origin() {
             message = "a returned pointer must come from a parameter, not from `" .. name .. "`"
+        } else if self.is_captured(root) {
+            message = "`" .. name ..
+                "` is outside this lambda, so a returned pointer cannot come from it"
+            help = "make it a parameter of the lambda"
         } else {
             for source in function.signature.sources {
                 if function.parameters.<source> + self.first_origin() == root { return true }
@@ -796,7 +865,8 @@ apply Owners {
     }
 
     pri fn report_hollow(self ^Owners, gone Gone) {
-        let name = "`" .. self.name_of(gone.root) .. "^`"
+        let mark = if self.is_captured(gone.root) { "`" } else { "^`" }
+        let name = "`" .. self.name_of(gone.root) .. mark
         let message = name .. " needs a new value before the function ends"
         self.report_problem(
             Problem::new(gone.position, message).with_label("handed on here")
@@ -810,8 +880,93 @@ apply Owners {
             StatementKind::declare { local, _ } -> self^.starts.<local> = statement.position,
             _ -> { }
         }
+        let outer = self^.start
+        let had_start = self^.has_start
+        self^.start = statement.position
+        self^.has_start = true
         self.run(statement.kind)
+        self^.start = outer
+        self^.has_start = had_start
         self.close_endings(endings)
+    }
+
+    pri fn with_copy(
+        self ^const Owners, problem own Problem, position Position, otherwise str
+    ) Problem {
+        for next in self^.taken {
+            let is_same = next.position.line == position.line and
+                next.position.column == position.column
+            if not is_same { continue }
+            let name = self^.names.locals.<next.local>.name.copy()
+            let ty = match self^.program.types.kinds.<self^.program.locals.<next.local>> {
+                Type::pointer { _, target } -> target,
+                _ -> NOTHING
+            }
+            if self.drops(ty) {
+                return problem.with_help(
+                    "the lambda keeps `" .. name .. "`, so use it before the lambda or inside it"
+                )
+            }
+            let number = 2
+            while self.is_name(name .. number.to_str()) { number += 1 }
+            let copy = name .. number.to_str()
+            let line = "let " .. copy .. " = " .. name .. ".copy()"
+            if not next.has_start {
+                return problem.with_help(
+                    "write `" .. line .. "` before the lambda, and use `" .. copy .. "` in it"
+                )
+            }
+            let uses Position<> = <>
+            self.find_uses(next.local, &uses)
+            let fix = Fix::rename { next.start, line, uses, name, number.to_str() }
+            return problem.with_fix("to keep it, let the lambda use a copy", fix)
+        }
+        problem.with_help(otherwise.copy())
+    }
+
+    pri fn is_name(self ^const Owners, name str) bool {
+        for local in self^.names.locals { if local.name == name { return true } }
+        false
+    }
+
+    pri fn find_uses(self ^const Owners, hidden usize, uses ^Position<>) {
+        for expr in self^.program.exprs {
+            match expr.kind {
+                ExprKind::local(local) -> if local == hidden {
+                    let is_new = true
+                    for known in uses^ {
+                        let is_same = known.line == expr.position.line and
+                            known.column == expr.position.column
+                        if is_same { is_new = false }
+                    }
+                    if is_new { uses^.push(expr.position) }
+                },
+                ExprKind::lambda { function, values, _ } -> {
+                    for i in 0..values.len() {
+                        if self.root_of(values.<i>) != hidden { continue }
+                        self.find_uses(self^.program.functions.<function>.parameters.<i>, uses)
+                    }
+                },
+                _ -> { }
+            }
+        }
+    }
+
+    pri fn root_of(self ^const Owners, at usize) usize {
+        match self^.program.exprs.<at>.kind {
+            ExprKind::address_of(place) -> self.root_of(place),
+            _ -> self.base_of(at)
+        }
+    }
+
+    pri fn take_captures(self ^Owners, function usize, values usize<>) {
+        for i in 0..values.len() {
+            self^.taken.push(Taken {
+                self^.program.exprs.<values.<i>>.position,
+                self^.program.functions.<function>.parameters.<i>, self^.start, self^.has_start
+            })
+            self.take(values.<i>)
+        }
     }
 
     pri fn run(self ^Owners, kind StatementKind) {
@@ -936,7 +1091,10 @@ apply Owners {
         match condition {
             Maybe::some(condition) -> {
                 let endings = self^.endings.len()
+                let had_start = self^.has_start
+                self^.has_start = false
                 self.look(condition)
+                self^.has_start = had_start
                 self.close_endings(endings)
             },
             Maybe::none -> { }
@@ -1031,13 +1189,21 @@ apply Owners {
             _ -> { }
         }
         let help = "to hand it on, write `.copy()`"
+        let needs_own = false
         let message = match place.reach {
             Reach::lent -> {
-                help = "write `.copy()`, or `own` before the type of `" .. name .. "` to keep it"
+                needs_own = self.drops(self.ty_of(at)) or match self.shape_of(at) {
+                    Maybe::some(_) -> true,
+                    Maybe::none -> false
+                }
+                help = (if needs_own { "write " } else { "write `.copy()`, or " }) ..
+                    "`own` before the type of `" .. name .. "` to keep it"
                 "`" .. name .. "` is only lent to this function"
             },
             Reach::read_only -> if name == "" {
                 "this can only be read through its pointer"
+            } else if self.is_captured(place.root) {
+                "`" .. name .. "` is outside this lambda, which can only read it"
             } else {
                 "`" .. name .. "^` can only be read through this pointer"
             },
@@ -1056,9 +1222,12 @@ apply Owners {
             },
             _ -> "this belongs to the whole program"
         }
-        self.report_problem(
-            Problem::new(position, message).with_label("handed on here").with_help(help)
-        )
+        let problem = Problem::new(position, message).with_label("handed on here")
+        self.report_problem(if needs_own {
+            problem.with_help(help)
+        } else {
+            self.with_copy(problem, position, help)
+        })
     }
 
     pri fn is_item(self ^const Owners, at usize) bool {
@@ -1198,10 +1367,11 @@ apply Owners {
             let is_same = gone.position.line == position.line and
                 gone.position.column == position.column
             if is_same {
+                let problem = Problem::new(
+                    position, "the loop hands " .. name .. " on more than once"
+                ).with_label("handed on in every round")
                 self.report_problem(
-                    Problem::new(position, "the loop hands " .. name .. " on more than once")
-                        .with_label("handed on in every round")
-                        .with_help("to keep it, hand on a `.copy()`")
+                    self.with_copy(problem, position, "to keep it, hand on a `.copy()`")
                 )
             } else {
                 self.report_handed(name, position, gone.position)
@@ -1232,8 +1402,8 @@ apply Owners {
             return
         }
         self^.program.uses.<at>.is_temporary = match self^.program.exprs.<at>.kind {
-            ExprKind::constant(_) | ExprKind::assign { _, _, _, _ } |
-            ExprKind::update { _, _ } -> false,
+            ExprKind::constant(_) | ExprKind::nowhere | ExprKind::function(_) |
+            ExprKind::assign { _, _, _, _ } | ExprKind::update { _, _ } -> false,
             _ -> self.owns(self.ty_of(at))
         }
         self.walk(at)
@@ -1254,33 +1424,34 @@ apply Owners {
             ExprKind::variant { _, fields } -> self.fields(fields),
             ExprKind::array(values) -> self.take_all(values),
             ExprKind::dynamic_array(values) -> self.take_all(values),
+            ExprKind::lambda { function, values, _ } -> self.take_captures(function, values),
             ExprKind::join(values) -> {
                 self.look_all(values)
                 for value in values { self.release(value) }
             },
             ExprKind::call { function, arguments } -> {
-                let kept = self^.program.functions.<function>.signature.kept.copy()
-                for i in 0..arguments.len() {
-                    if kept.<i> {
-                        self.take(arguments.<i>)
-                    } else {
-                        self.look(arguments.<i>)
-                        self.hold_value(arguments.<i>)
-                    }
-                }
-                self.enter(at, function, arguments)
-                for i in 0..arguments.len() {
-                    if not kept.<i> { self.release(arguments.<i>) }
-                }
+                let signature = self^.program.functions.<function>.signature.copy()
+                self.arguments(at, function, signature.parameters, signature.kept, arguments)
             },
             ExprKind::call_pointer { callee, arguments } -> {
                 self.look(callee)
-                self.look_all(arguments)
-                let position = self^.program.exprs.<at>.position
-                self.affect(
-                    self^.program.functions.len(), position, self.first_expr() + at,
-                    Broken::changed(position)
-                )
+                self.hold_value(callee)
+                match self.shape_of(callee) {
+                    Maybe::some(at_shape) -> {
+                        let shape = self^.program.types.functions.<at_shape>.copy()
+                        let effect = self^.program.functions.len() + 1 + at_shape
+                        self.arguments(at, effect, shape.parameters, shape.kept, arguments)
+                    },
+                    Maybe::none -> {
+                        self.look_all(arguments)
+                        let position = self^.program.exprs.<at>.position
+                        self.affect(
+                            self^.program.functions.len(), position, self.first_expr() + at,
+                            Broken::changed(position)
+                        )
+                    }
+                }
+                self.end_call(callee)
             },
             ExprKind::builtin { function, arguments } -> match function {
                 Builtin::dynamic_array_push -> {
@@ -1300,6 +1471,15 @@ apply Owners {
                     for i in 1..arguments.len() { self.release(arguments.<i>) }
                     self.release(arguments.<0>)
                     self.change(arguments.<0>)
+                },
+                Builtin::dynamic_array_clear -> {
+                    self.visit(arguments.<0>)
+                    self.change(arguments.<0>)
+                    self.hold_place(arguments.<0>)
+                    self.end_value(
+                        self.ty_of(arguments.<0>), self^.program.exprs.<at>.position
+                    )
+                    self.release(arguments.<0>)
                 },
                 Builtin::dynamic_array_pop | Builtin::string_pop | Builtin::string_clear -> {
                     self.visit(arguments.<0>)
@@ -1337,10 +1517,13 @@ apply Owners {
                 let depth = self^.declared.len()
                 let endings = self^.endings.len()
                 for statement in statements { self.statement(statement) }
+                let had_start = self^.has_start
+                self^.has_start = false
                 match value {
                     Maybe::some(value) -> self.give(at, value),
                     Maybe::none -> { }
                 }
+                self^.has_start = had_start
                 self.close_endings(endings)
                 self.close(depth)
             },
@@ -1386,11 +1569,71 @@ apply Owners {
         }
     }
 
-    pri fn enter(self ^Owners, at usize, function usize, arguments usize<>) {
+    pri fn end_call(self ^Owners, callee usize) {
+        let holder = self.first_expr() + callee
+        if self.has_broken(holder) { self^.program.uses.<callee>.is_shared = true }
+        let can_change = self.is_place(callee) and match self.place(callee).reach {
+            Reach::lent -> false,
+            _ -> self^.is_silent
+        }
+        if self^.program.uses.<callee>.is_shared or can_change {
+            self.end_later(self.ty_of(callee), self^.program.exprs.<callee>.position)
+        }
+        self^.state.loans = without_holder(self^.state.loans, holder)
+    }
+
+    pri fn shape_of(self ^const Owners, callee usize) Maybe {
+        match self^.program.types.kinds.<self.ty_of(callee)> {
+            Type::function(at) -> if self^.program.types.functions.<at>.is_raw {
+                Maybe::none
+            } else {
+                Maybe::some(at)
+            },
+            _ -> Maybe::none
+        }
+    }
+
+    pri fn arguments(
+        self ^Owners, at usize, effect usize, parameters usize<>, kept bool<>, arguments usize<>
+    ) {
+        let lent usize<> = <>
+        let types usize<> = <>
+        for i in 0..arguments.len() {
+            if kept.<i> {
+                self.take(arguments.<i>)
+                continue
+            }
+            let captured = self.lent_captures(arguments.<i>)
+            if captured.len() == 0 {
+                lent.push(arguments.<i>)
+                types.push(parameters.<i>)
+                self.look(arguments.<i>)
+                self.hold_value(arguments.<i>)
+            }
+            for value in captured {
+                lent.push(value)
+                types.push(self.ty_of(value))
+                self.look(value)
+                self.hold_value(value)
+            }
+        }
+        self.enter(at, effect, types, lent)
+        for argument in lent { self.release(argument) }
+    }
+
+    pri fn lent_captures(self ^const Owners, at usize) usize<> {
+        match self^.program.exprs.<at>.kind {
+            ExprKind::lambda { _, values, is_kept } -> if is_kept { <> } else { values.copy() },
+            _ -> <>
+        }
+    }
+
+    pri fn enter(
+        self ^Owners, at usize, effect usize, parameters usize<>, arguments usize<>
+    ) {
         for argument in arguments { self.set_waiting(self.first_expr() + argument, false) }
         for i in 0..arguments.len() {
-            let ty = self^.program.functions.<function>.signature.parameters.<i>
-            match self^.program.types.kinds.<ty> {
+            match self^.program.types.kinds.<parameters.<i>> {
                 Type::pointer { read_only, _ } -> {
                     let holder = self.first_expr() + arguments.<i>
                     if self.has_broken(holder) { continue }
@@ -1407,7 +1650,7 @@ apply Owners {
             }
         }
         let position = self^.program.exprs.<at>.position
-        self.affect(function, position, self.first_expr() + at, Broken::changed(position))
+        self.affect(effect, position, self.first_expr() + at, Broken::changed(position))
     }
 
     pri fn run_drop(self ^Owners, function usize, position Position) {
@@ -1457,7 +1700,7 @@ apply Owners {
             Maybe::none -> { }
         }
         match self^.program.exprs.<at>.kind {
-            ExprKind::constant(_) -> true,
+            ExprKind::constant(_) | ExprKind::nowhere | ExprKind::function(_) -> true,
             ExprKind::dynamic_array(values) -> values.len() == 0,
             ExprKind::array_fill(value) -> self.can_repeat(value),
             ExprKind::array(values) -> {

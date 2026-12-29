@@ -27,7 +27,7 @@ $ astry run main.ay
 6
 ```
 
-`^T` and `^const T` always point to a value, there is no null for them. A `^T` can be passed where a `^const T` is expected, but not the other way around.
+`^T` and `^const T` always point to a value, there is no null for them. A pointer that may point to nothing has [another type](#optional-pointers). A `^T` can be passed where a `^const T` is expected, but not the other way around.
 
 The compiler knows where each pointer comes from. A pointer cannot be used after its value ended, and it cannot be stored in a struct, an enum, or an array.
 
@@ -70,6 +70,56 @@ fn main() {
 ```
 
 A function can therefore rely on it that nothing else changes the value behind its pointer. The compiler passes this to LLVM, which uses it to make programs faster.
+
+## Optional pointers
+
+`?` in front of a pointer type means that the value may be `None`. The compiler accepts its use only after a check:
+
+```astry
+struct Item { name str, count i32 }
+
+fn find(items ^Item<>, name str) ?^Item from items {
+    for i in 0..items^.len() {
+        if items^.<i>.name == name { return &items^.<i> }
+    }
+    None
+}
+
+fn main() {
+    let items = <Item { "sword", 1 }, Item { "arrow", 20 }>
+    let found = find(&items, "arrow")
+    if found != None {
+        found^.count += 5
+        println("{} {}", found^.count, found^.name)
+    }
+    if find(&items, "bow") == None { println("no bow") }
+}
+```
+
+```terminal
+$ astry run main.ay
+25 arrow
+no bow
+```
+
+Without the check, the program does not compile:
+
+```astry
+fn reset(count ?^i32) {
+    count^ = 0              // error: `count` may be `None` here
+}
+```
+
+- Inside `if found != None { }`, `found` is used like a `^Item`. `and`, `or`, `not`, and `while` work too.
+- After `if found == None { return }`, the rest of the function can use it. `break` and `continue` have the same effect in a loop.
+- A new value for `found` ends the effect of the check, unless the new value is known to exist.
+- `if found { }` is an error, because `if` takes only a `bool`.
+- A `^T` can be passed where a `?^T` is expected. The other way needs the check.
+- The check works for variables, parameters, and their fields. Other values, such as the result of a call or an item of an array, go into a variable first.
+- `?^const T` only reads, like `^const T`.
+- All other rules for pointers apply without a change.
+
+`?` also works for [function values](@/language/functions.md#functions-as-values).
 
 ## Returning a pointer
 

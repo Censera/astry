@@ -127,8 +127,7 @@ pub struct Condition {
 
 pub enum ConditionKind {
     requires,
-    ensures,
-    promises
+    ensures
 }
 
 pub struct Method {
@@ -172,12 +171,19 @@ pub struct Type {
     kind TypeKind
 }
 
+pub struct LambdaParameter {
+    name Name,
+    is_kept bool,
+    ty Maybe
+}
+
 pub enum TypeKind {
     named(Path),
     pointer { read_only bool, is_raw bool, target usize },
+    optional(usize),
     array { element usize, size Maybe, fill Maybe },
     dynamic_array { element usize, size Maybe, fill Maybe },
-    function { parameters Parameter<>, result Maybe }
+    function { is_raw bool, parameters Parameter<>, result Maybe, sources Name<> }
 }
 
 pub struct Block {
@@ -235,6 +241,7 @@ pub enum ExprKind {
     unsafe_block(Block),
     condition { condition usize, then Block, otherwise Maybe },
     choice { value usize, arms Arm<> },
+    lambda { parameters LambdaParameter<>, body usize },
     call { callee usize, arguments usize<> },
     method_call { receiver usize, name Name, arguments usize<> },
     member { base usize, name Name },

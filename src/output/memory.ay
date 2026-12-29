@@ -137,6 +137,12 @@ pub fn set_length(w ^Writer, dynamic_array str, length str) {
     w.emit("store i64 " .. length .. ", ptr " .. place)
 }
 
+pub fn empty(w ^Writer, element usize, address str) {
+    let parts = dynamic_array_at(w, address)
+    set_length(w, address, "0")
+    if w.owns(element) { each_item(w, Work::drop, element, parts.items, parts.length) }
+}
+
 pub fn copier(w ^Writer, ty usize) str { helper(w, Work::copy, ty) }
 
 pub fn drop_at(w ^Writer, ty usize, address str) {
@@ -183,6 +189,31 @@ fn helper(w ^Writer, work Work, ty usize) str {
         Type::enumeration(item) -> {
             if not is_copy { start_drop(w, item, name) }
             each_variant(w, work, item)
+        },
+        Type::function(_) -> {
+            let value = w.result("load ptr, ptr %value")
+            let exists = w.new_block()
+            let has_work = w.new_block()
+            let after = w.new_block()
+            w.branch(w.result("icmp eq ptr " .. value .. ", null"), after, exists)
+            w.begin(exists)
+            let address = w.result("getelementptr inbounds ptr, ptr " .. value .. ", i64 1")
+            let action = w.result("load ptr, ptr " .. address)
+            w.branch(w.result("icmp eq ptr " .. action .. ", null"), after, has_work)
+            w.begin(has_work)
+            let place = w.result("getelementptr inbounds i64, ptr " .. value .. ", i64 2")
+            let count = w.result("load i64, ptr " .. place)
+            let change = if is_copy { ", 1" } else { ", -1" }
+            let left = w.result("add i64 " .. count .. change)
+            w.emit("store i64 " .. left .. ", ptr " .. place)
+            if not is_copy {
+                let last = w.new_block()
+                w.branch(w.result("icmp eq i64 " .. left .. ", 0"), last, after)
+                w.begin(last)
+                w.emit("call void " .. action .. "(ptr " .. value .. ")")
+            }
+            w.jump(after)
+            w.begin(after)
         },
         _ -> if ty == STRING {
             dynamic_array_work(w, work, U8)

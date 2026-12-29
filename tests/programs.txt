@@ -1860,7 +1860,7 @@ pub fn need(n i32)
     require { n >= 0 }
 { }
 pub fn give(n i32) i32 ensure { result > 0 } { if n < 0 { return n } 1 }
-pub fn trust(n i32) promise { n > 0 } { }
+pub fn trust(n i32) require { n > 0 } { }
 --- answer
 accepted
 ===
@@ -1877,7 +1877,7 @@ pub fn need(n i32)
     require { n >= 0 }
 { }
 pub fn give(n i32) i32 ensure { result > 0 } { if n < 0 { return n } 1 }
-pub fn trust(n i32) promise { n > 0 } { }
+pub fn trust(n i32) require { n > 0 } { }
 --- answer
 accepted
 ===
@@ -1907,7 +1907,7 @@ pub fn need(n i32)
     require { n >= 0 }
 { }
 pub fn give(n i32) i32 ensure { result > 0 } { if n < 0 { return n } 1 }
-pub fn trust(n i32) promise { n > 0 } { }
+pub fn trust(n i32) require { n > 0 } { }
 --- answer
 accepted
 ===
@@ -1936,7 +1936,7 @@ pub fn need(n i32)
     require { n >= 0 }
 { }
 pub fn give(n i32) i32 ensure { result > 0 } { if n < 0 { return n } 1 }
-pub fn trust(n i32) promise { n > 0 } { }
+pub fn trust(n i32) require { n > 0 } { }
 --- answer
 accepted
 ===
@@ -3958,8 +3958,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = number }
 fn main() { }
 --- answer
-E [main.ay][2][132] `number` is a function, call it with `( )`
-  help: to give it to C, declare it with `ext fn`
+accepted
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -5237,7 +5236,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn item(v i32<>, i usize) i32
             require { i < v.len() }
             ensure { result >= 0 and i < v.len() }
-            promise { let limit = 10 limit += 1 v.len() < limit as usize }
+            require { let limit = 10 limit += 1 v.len() < limit as usize }
         { i = 0 v.<i> }
 fn main() { }
 --- answer
@@ -5609,7 +5608,7 @@ apply Point {
     fn sum(self Point, more i32) i32 { self.x + self.y * more }
 }
 ext fn abs(x i32) i32
-fn area(shape Shape, out ^i32) i32 require { out^ >= 0 } ensure { result > -1 } promise { N == 3 } {
+fn area(shape Shape, out ^i32) i32 require { out^ >= 0 } ensure { result > -1 } require { N == 3 } {
     match shape {
         Shape::circle(r) -> 3 * r,
         Shape::rect { w, _ } -> { out^ = w return 1 },
@@ -9300,7 +9299,7 @@ fn t(p F) { eatf(p) } fn main() { t(f(1)) }
 --- answer
 E [main.ay][6][18] `p` is only lent to this function
   [6][18] handed on here
-  help: write `.copy()`, or `own` before the type of `p` to keep it
+  help: write `own` before the type of `p` to keep it
 ===
 --- main.ay
 struct F { n i32, s str }
@@ -9493,7 +9492,7 @@ struct P { n i32, s str }
 fn change(p ^i32) { }
 fn main() { let p = None }
 --- answer
-E [main.ay][5][21] write the type, as in `let p raw ^i32 = None`
+E [main.ay][5][21] write the type, as in `let p ?^i32 = None`
 ===
 --- main.ay
 struct D { n i32, s str }
@@ -9502,7 +9501,7 @@ struct P { n i32, s str }
 fn change(p ^i32) { }
 fn main() { let p i32 = None }
 --- answer
-E [main.ay][5][25] expected `i32`, but `None` is only for `raw` pointers
+E [main.ay][5][25] expected `i32`, but `None` is only for `raw` pointers and `?` types
 ===
 --- main.ay
 struct D { n i32, s str }
@@ -10172,6 +10171,7 @@ E [main.ay][1][12] `String` cannot cross to C, only integers, `bool`, `f32`, `f6
 fn main() { let a = String::new() for c in a { } }
 --- answer
 E [main.ay][1][44] `for` goes over a range or an array, not `String`
+  help: `s.chars()` gives the characters of a text, `s.bytes()` its bytes
 ===
 --- main.ay
 fn main() { let a = String::new() let p ^str = &a }
@@ -10230,9 +10230,9 @@ fn make() String { String::new() } fn main() { make().push("x") }
 E [main.ay][1][48] this is a value, not a place that can change
 ===
 --- main.ay
-fn main() { _ = trusted { 250 as u8 + 10 } }
+fn main() { _ = unsafe { trusted { 250 as u8 + 10 } } }
 --- answer
-E [main.ay][1][27] this result does not fit in `u8`
+E [main.ay][1][36] this result does not fit in `u8`
 ===
 --- main.ay
 fn main() { _ = saturate { 1 / 0 } }
@@ -10647,7 +10647,10 @@ E [main.ay][2][33] only a pointer that is a parameter can hand on what it points
 fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
 fn main() { let v = <1> let p = same(first(&v)) v.clear() v = <> p^ = 1 }
 --- answer
-E [main.ay][2][51] `i32<>` has no `clear`
+E [main.ay][2][49] `v` cannot change here, `p` still uses it
+  [2][49] changed here
+  [2][66] `p` uses it here
+  help: change it after the last use of `p`
 ===
 --- main.ay
 fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
@@ -11562,13 +11565,13 @@ ext fn none() { }
 ext fn abs(n i32) i32
 fn main() { _ = run(plus) _ = run(abs) _ = run(None) _ = plus(1) _ = run(normal) _ = run(other) _ = run(none) _ = run(run) _ = run(println) _ = run(1) let f = plus f = None _ = f == plus _ = f == other _ = f < f _ = f + 1 _ = None == f plus = f _ = &plus }
 --- answer
-E [main.ay][7][74] `normal` is a function, call it with `( )`
-  help: to give it to C, declare it with `ext fn`
+E [main.ay][7][74] expected `raw fn(i32) i32`, found `fn(i32) i32`
+  help: to give a function to C, declare it with `ext fn`
 E [main.ay][7][90] expected `raw fn(i32) i32`, found `raw fn(i64) i32`
 E [main.ay][7][105] expected `raw fn(i32) i32`, found `raw fn()`
 E [main.ay][7][119] expected `raw fn(i32) i32`, found `raw fn(raw fn(i32) i32) i32`
 E [main.ay][7][132] `println` is a function, call it with `( )`
-  help: to give it to C, declare it with `ext fn`
+  help: to pass it on, write a function that calls it
 E [main.ay][7][149] expected `raw fn(i32) i32`, found `i32`
 E [main.ay][7][192] `==` cannot take `raw fn(i32) i32` and `raw fn(i64) i32`
 E [main.ay][7][207] `<` does not work on `raw fn(i32) i32`
@@ -11762,3 +11765,547 @@ fn main() { let all Call<> = <on_key, None> for f in M { all.push(f) } _ = all.<
 --- answer
 E [main.ay][4][23] `i32[2]` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, pointers to those, and `raw fn` can
 E [main.ay][7][103] `println` cannot show `raw fn(i32) i32`
+===
+--- main.ay
+fn half(x i32) i32 { x } fn main() { let f fn() = None let g = half if g == g { } _ = half as fn(i32) i32 }
+--- answer
+E [main.ay][1][51] expected `fn()`, but `None` is only for `raw` pointers and `?` types
+  help: a `?fn()` can be `None`
+E [main.ay][1][72] `==` does not work on `fn(i32) i32`
+===
+--- main.ay
+fn a(x i32) { } ext fn b(x i32) { } fn main() { let f fn(str) = a let g fn(i32) = b let h raw fn(i32) = a let i = print }
+--- answer
+E [main.ay][1][65] expected `fn(str)`, found `fn(i32)`
+E [main.ay][1][83] expected `fn(i32)`, found `raw fn(i32)`
+E [main.ay][1][105] expected `raw fn(i32)`, found `fn(i32)`
+  help: to give a function to C, declare it with `ext fn`
+E [main.ay][1][115] `print` is a function, call it with `( )`
+  help: to pass it on, write a function that calls it
+===
+--- main.ay
+fn w(a ^str, b ^str) ^str { a } fn main() { let f fn(a ^str, ^str) ^str from a = w }
+--- answer
+E [main.ay][1][82] the pointer that this function returns can come from other parameters than `from` names here
+===
+--- main.ay
+fn w(a ^str, b ^str) ^str from a { a }
+fn main() { let x = "a" .. "b" let y = "c" .. "d" let f fn(^str, ^str) ^str = w let p = f(&x, &y) y = "" print(p^) let g = w let q = g(&x, &y) y = "" x = "" print(q^) }
+--- answer
+E [main.ay][2][99] `y` cannot change here, `p` still uses it
+  [2][99] changed here
+  [2][112] `p` uses it here
+  help: change it after the last use of `p`
+E [main.ay][2][151] `x` cannot change here, `q` still uses it
+  [2][151] changed here
+  [2][164] `q` uses it here
+  help: change it after the last use of `q`
+===
+--- main.ay
+let H str = "" fn change() { H = "b" .. "c" }
+fn run(s str, f fn()) { f() print(s) }
+fn other(f fn()) { let p = &H f() print(p^) }
+fn main() { run(H, change) }
+--- answer
+E [main.ay][3][31] `H` cannot change here, `p` still uses it
+  [3][31] changed here
+  [3][41] `p` uses it here
+  help: change it after the last use of `p`
+E [main.ay][4][13] `H` cannot change here, the same expression still uses it
+  [4][13] changed here
+  [4][17] the same expression uses it here
+  help: change it on a line of its own
+===
+--- main.ay
+fn e(x own str) { } fn main() { let x = "a" .. "b" let f = e f(x) print(x) }
+--- answer
+E [main.ay][1][73] `x` was handed on, so it is gone here
+  [1][73] used here
+  [1][64] handed on here
+  help: to keep it, hand on a `.copy()`
+===
+--- main.ay
+ext struct S { f fn() } fn f(x fn() ^i32) { } fn g(x fn(a i32) ^i32 from a) { } ext fn h(x fn()) fn main() { }
+--- answer
+E [main.ay][1][18] `fn()` cannot be in an `ext struct`, only integers, `bool`, `f32`, `f64`, `raw` pointers, `raw fn`, arrays, and `ext struct` types can
+E [main.ay][1][37] a returned pointer must come from a parameter, and none here can give one
+  help: add a parameter with `^` before its type
+E [main.ay][1][74] `a` is not a pointer, so a returned pointer cannot come from it
+E [main.ay][1][92] `fn()` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, pointers to those, and `raw fn` can
+===
+--- main.ay
+fn half(x i32) i32 { x } fn main() { let f = half f(1, 2) f("a") _ = f(1) half }
+--- answer
+E [main.ay][1][51] expected 1 argument, found 2
+E [main.ay][1][61] expected `i32`, found `str`
+E [main.ay][1][75] this value is not used, write `_ =` to ignore it
+===
+--- main.ay
+![test]
+fn t() { } struct D { a i32 } apply D { fn drop(self ^D) { } } fn main() { let f = t let g = D::drop }
+--- answer
+E [main.ay][2][84] `t` is a test, only `astry test` runs it
+E [main.ay][2][94] `D::drop` runs by itself when the value ends, it cannot be called
+===
+--- main.ay
+type F = fn(own str, raw fn(i32), fn(x i32) i32) fn(i32) i32 fn main() { let f F f() }
+--- answer
+E [main.ay][1][82] expected 3 arguments, found 0
+===
+--- main.ay
+struct B { go fn() } fn a() { } fn main() { let b = B { a } b.go() (b.go)() }
+--- answer
+E [main.ay][1][63] `go` is a field, call it as `(value.go)( )`
+===
+--- main.ay
+fn main() { let f fn(i32 i32) = 1 }
+--- answer
+E [main.ay][1][33] expected `fn(i32)`, found `i32`
+===
+--- main.ay
+fn main() { let f fn( = 1 }
+fn next() { let x = y }
+--- answer
+E [main.ay][1][23] expected a type, found `=`
+===
+--- main.ay
+fn main() { let s = "ab" let c char = s.<0> if s.<0> == 'n' { } if 'n' != s.<0> { } match s.<0> { 'a' -> { }, _ -> { } } let d = s[0] for e in s { } let all char<> = <> all.push(s.<1>) }
+--- answer
+E [main.ay][1][39] expected `char`, found `u8`
+  help: a `u8` is one byte, `s.chars()` gives the whole characters of a text
+E [main.ay][1][48] `==` cannot take `u8` and `char`
+  help: a `u8` is one byte, `s.chars()` gives the whole characters of a text
+E [main.ay][1][68] `!=` cannot take `char` and `u8`
+  help: a `u8` is one byte, `s.chars()` gives the whole characters of a text
+E [main.ay][1][99] this pattern cannot match `u8`
+  help: a `u8` is one byte, `s.chars()` gives the whole characters of a text
+E [main.ay][1][130] `str` cannot be indexed
+  help: `s.<i>` gives a byte of a text, `s.chars().<i>` a whole character
+E [main.ay][1][144] `for` goes over a range or an array, not `str`
+  help: `s.chars()` gives the characters of a text, `s.bytes()` its bytes
+E [main.ay][1][179] expected `char`, found `u8`
+  help: a `u8` is one byte, `s.chars()` gives the whole characters of a text
+===
+--- main.ay
+fn main() { let s = String::new() _ = s[0] for e in s { } for i in 5 { } _ = 5[0] let b u8 = 'a' _ = s.chars(1) "a".chars() _ = 5.chars() }
+--- answer
+E [main.ay][1][39] `String` cannot be indexed
+  help: `s.<i>` gives a byte of a text, `s.chars().<i>` a whole character
+E [main.ay][1][53] `for` goes over a range or an array, not `String`
+  help: `s.chars()` gives the characters of a text, `s.bytes()` its bytes
+E [main.ay][1][68] `for` goes over a range or an array, not `i32`
+E [main.ay][1][78] `i32` cannot be indexed
+E [main.ay][1][94] expected `u8`, found `char`
+E [main.ay][1][104] expected 0 arguments, found 1
+E [main.ay][1][131] `i32` has no `chars`
+===
+--- main.ay
+fn f(p ?^i32) { p^ = 1 } fn g(p ?^i32) ^i32 { p } fn h(p ?^i32) { g(p)^ = 1 } fn i(p ?^i32) ?^i32 { p }
+fn main() { let x = 1 i(&x)^ = 2 if i(&x) != None { i(&x)^ = 3 } }
+--- answer
+E [main.ay][1][17] `p` may be `None` here
+  help: check it first, as in `if p != None { }`
+E [main.ay][1][45] this may be `None` here
+  help: put it into a variable with `let` and check that with `!= None`
+E [main.ay][2][23] this may be `None` here
+  help: put it into a variable with `let` and check that with `!= None`
+E [main.ay][2][53] this may be `None` here
+  help: put it into a variable with `let` and check that with `!= None`
+===
+--- main.ay
+fn a(p ?^i32) { if p != None { } p^ = 1 } fn b(p ?^i32, q ?^i32) { if p != None or q != None { p^ = 1 q^ = 1 } }
+fn c(p ?^i32) { if p == None { p^ = 1 } else { p^ = 2 } } fn d(p ?^i32) { if not (p != None and p^ > 0) { p^ = 1 } } fn main() { }
+--- answer
+E [main.ay][1][34] `p` may be `None` here
+  help: check it first, as in `if p != None { }`
+E [main.ay][1][96] `p` may be `None` here
+  help: check it first, as in `if p != None { }`
+E [main.ay][1][103] `q` may be `None` here
+  help: check it first, as in `if q != None { }`
+E [main.ay][2][32] `p` may be `None` here
+  help: check it first, as in `if p != None { }`
+E [main.ay][2][107] `p` may be `None` here
+  help: check it first, as in `if p != None { }`
+===
+--- main.ay
+fn main() { let x = 1 let p ?^i32 = &x loop { p^ = 2 p = None } }
+fn a(p ?^i32) { let q = p while q != None { q^ = 1 q = None q^ = 2 } q^ = 3 }
+fn b(x ^i32) { let q ?^i32 = x while { q = None x^ < 3 } { q^ = 2 } }
+--- answer
+E [main.ay][1][47] `p` may be `None` here
+  help: check it first, as in `if p != None { }`
+E [main.ay][2][61] `q` may be `None` here
+  help: check it first, as in `if q != None { }`
+E [main.ay][2][70] `q` may be `None` here
+  help: check it first, as in `if q != None { }`
+E [main.ay][3][60] `q` may be `None` here
+  help: check it first, as in `if q != None { }`
+===
+--- main.ay
+struct B { f ?fn(), n i32 } fn a() { } fn change(b ^B) { b^.f = None } fn see(b ^const B) { }
+fn go(b ^B) { if b^.f != None { see(b); (b^.f)(); change(b); (b^.f)() } }
+fn in_loop(b ^B) { if b^.f != None { for i in 0..3 { (b^.f)(); change(b) } } }
+fn other(b ^B) { if b^.f == None { return } let q = b; q^.f = None; (b^.f)() }
+fn main() { let b = B { a, 1 } if b.f != None { b.n = 2; (b.f)(); b = B { None, 1 }; (b.f)() } let v = <b> if v.<0>.f != None { (v.<0>.f)() } }
+--- answer
+E [main.ay][2][63] this may be `None` here
+  help: check it first with `!= None`
+E [main.ay][3][55] this may be `None` here
+  help: check it first with `!= None`
+E [main.ay][4][70] this may be `None` here
+  help: check it first with `!= None`
+E [main.ay][5][87] this may be `None` here
+  help: check it first with `!= None`
+E [main.ay][5][130] this may be `None` here
+  help: put it into a variable with `let` and check that with `!= None`
+===
+--- main.ay
+let H ?fn() = None let G ?^i32 = None type P = ?^i32
+fn main() { if H != None { H() } let v P<> = <> let x = 1 let p P = &x let q = &p let l = <p> }
+--- answer
+E [main.ay][1][24] a pointer cannot be stored here, store the position of an item in a dynamic array
+E [main.ay][2][40] a pointer cannot be stored here, store the position of an item in a dynamic array
+E [main.ay][2][80] there are no pointers to pointers
+E [main.ay][2][92] a pointer cannot be stored here, store the position of an item in a dynamic array
+===
+--- main.ay
+struct S { p ?^i32 } fn main() { let v ?^i32<> = None let n ?i32 = 1 let r ?raw ^i32 = None let o ??^i32 = None let f ?raw fn() = None }
+--- answer
+E [main.ay][1][14] a pointer cannot be stored here, store the position of an item in a dynamic array
+E [main.ay][1][61] `?` works only on `^` pointers and `fn`, not on `i32`
+E [main.ay][1][76] a `raw ^i32` can already be `None`, leave out the `?`
+E [main.ay][1][99] a `?^i32` can already be `None`, leave out the `?`
+E [main.ay][1][119] a `raw fn()` can already be `None`, leave out the `?`
+===
+--- main.ay
+fn f(p ?^i32) { if p < None { } if p == p { } _ = p + p print("{}", p) } fn main() { let p ^i32 = None let q = None let f fn() = None }
+--- answer
+E [main.ay][1][20] `<` does not work on `?^i32`
+E [main.ay][1][51] `+` does not work on `^i32`
+E [main.ay][1][69] `print` cannot show `?^i32`
+E [main.ay][1][99] expected `^i32`, but `None` is only for `raw` pointers and `?` types
+  help: a `?^i32` can be `None`
+E [main.ay][1][112] write the type, as in `let p ?^i32 = None`
+E [main.ay][1][130] expected `fn()`, but `None` is only for `raw` pointers and `?` types
+  help: a `?fn()` can be `None`
+===
+--- main.ay
+fn f(a ?^str) ?^str { a } fn main() { let p ?^str = None { let x = "a" .. "b" p = f(&x) } if p != None { print(p^) } let x = "a" .. "b" let q = f(&x) x = "c" .. "d" if q != None { print(q^) } }
+--- answer
+E [main.ay][1][94] `x` has ended with its block, so nothing can point to it
+  [1][94] used here
+E [main.ay][1][151] `x` cannot change here, `q` still uses it
+  [1][151] changed here
+  [1][169] `q` uses it here
+  help: change it after the last use of `q`
+===
+--- main.ay
+ext fn c(p ?^i32) ext fn e(f ?fn()) ext struct E { f ?fn() } fn f(a ^i32, p ?^i32) { } fn main() { let x = 1 f(&x, &x) }
+--- answer
+E [main.ay][1][12] `?^i32` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, pointers to those, and `raw fn` can
+E [main.ay][1][30] `?fn()` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, pointers to those, and `raw fn` can
+E [main.ay][1][54] `?fn()` cannot be in an `ext struct`, only integers, `bool`, `f32`, `f64`, `raw` pointers, `raw fn`, arrays, and `ext struct` types can
+===
+--- main.ay
+struct I { n i32 } fn w(a ^i32, b ^i32) ^i32 { a } fn main() { let p ?^I = None _ = p.n p.go() let f ?fn(a ^i32, ^i32) ^i32 from a = w let g ?fn(str) = w let q ?^str = 1 }
+--- answer
+E [main.ay][1][87] this is a pointer, write `^.n`
+E [main.ay][1][91] this type has no `go`
+E [main.ay][1][134] the pointer that this function returns can come from other parameters than `from` names here
+E [main.ay][1][153] expected `?fn(str)`, found `fn(^i32, ^i32) ^i32`
+E [main.ay][1][169] expected `?^str`, found `i32`
+===
+--- main.ay
+fn f(a ^i32, b ^i32) ^i32 from a, b ?^i32 { a } fn g() ? { } fn main() { let p ? = 1 }
+--- answer
+E [main.ay][1][37] expected `{`, found `?`
+E [main.ay][1][58] expected a type, found `{`
+E [main.ay][1][82] expected a type, found `=`
+===
+--- main.ay
+struct B { f ?fn(), n i32 } fn a() { } fn change(b ^B) { b^.f = None } fn see(b ^const B) { }
+fn main() { let b = B { a, 1 } unsafe { let r = (&b) as raw ^B if b.f != None { r^.f = None; (b.f)() } } }
+--- answer
+accepted
+===
+--- main.ay
+fn t(n i32, f fn(i32) i32) i32 { f(n) } fn no(f fn(i32)) { f(1) }
+fn main() {
+    let n = 3
+    _ = t(5, x |-> x + n)
+    let a = x |-> x + 1;
+    (x i32) |-> x
+    _ = t(5, (a, b) |-> a)
+    no(x |-> x + 1)
+    _ = t(5, (x, x) |-> x)
+    _ = t(5, x |-> "a")
+    for i in 0..3 { no(x |-> { break }) }
+    no(x |-> println("{n} {x}"))
+    _ = t(5, x |-> (y i32) |-> x)
+}
+--- answer
+E [main.ay][9][18] `x` is already declared
+E [main.ay][11][32] `break` must be inside a loop
+===
+--- main.ay
+fn main() {
+    let a = (x i32) |-> { if x > 1 { return }; x }
+    let b = (x i32) |-> { if x > 1 { return 3 }; x }
+    let c = (x own i32) |-> x
+}
+--- answer
+E [main.ay][2][38] nothing here shows the result type of this lambda, so it cannot use `return`
+  help: write the type of the variable, as in `let f fn(i32) i32 = `
+E [main.ay][3][38] nothing here shows the result type of this lambda, so it cannot use `return`
+  help: write the type of the variable, as in `let f fn(i32) i32 = `
+E [main.ay][4][14] `i32` owns no memory, so it needs no `own`
+===
+--- main.ay
+fn t(f fn(i32) i32) { } fn main() { t(_ |-> _) t(() |-> ()) }
+--- answer
+E [main.ay][1][45] expected a value, found `_`
+===
+--- main.ay
+ext fn atexit(f raw fn()) i32 fn main() { _ = atexit(() |-> { }) }
+--- answer
+E [main.ay][1][54] C cannot call a lambda
+  help: declare an `ext fn` and pass its name
+===
+--- main.ay
+struct Item { name str }
+fn go(a ^Item, b ^Item, f fn(a ^Item, ^Item) ^str from a) ^str from a { f(a, b) }
+fn show(f fn(str)) { f("ab") }
+fn main() {
+    let a = Item { "a" }
+    let b = Item { "b" }
+    let p = go(&a, &b, (a, b) |-> &b^.name)
+    show(s |-> { let t = s; println("{}", t) })
+    let f = () |-> { let t = "a"; &t }
+    let g = (a ^str) |-> a
+    let q = g(&a.name)
+    a = Item { "c" }
+    println("{} {} {}", p^, f()^, q^)
+}
+--- answer
+E [main.ay][7][35] the returned pointer cannot come from `b`, it is not named after `from`
+  [7][35] returned here
+  help: add `b` after `from`, or leave `from` out
+E [main.ay][8][26] `s` is only lent to this function
+  [8][26] handed on here
+  help: write `.copy()`, or `own` before the type of `s` to keep it
+E [main.ay][9][35] `t` ends with the function, so nothing can point to it later
+  [9][35] returned here
+E [main.ay][11][15] `a` cannot change here, `p` still uses it
+  [11][15] changed here
+  [13][25] `p` uses it here
+  help: change it after the last use of `p`
+E [main.ay][12][5] `a` cannot change here, `q` still uses it
+  [12][5] changed here
+  [13][35] `q` uses it here
+  help: change it after the last use of `q`
+===
+--- main.ay
+fn t(n i32, f fn(i32) i32) i32 { f(n) } fn no(f fn(i32)) { f(1) }
+fn main() {
+    let a = x |-> x + 1;
+    (x i32) |-> x
+    _ = t(5, (a, b) |-> a)
+    no(x |-> x + 1)
+    _ = t(5, x |-> "a")
+}
+--- answer
+E [main.ay][3][13] nothing here shows the type of `x`
+  help: write it, as in `(x i32)`
+E [main.ay][4][5] this lambda is not used
+E [main.ay][5][14] `fn(i32) i32` takes 1 value, this lambda takes 2
+E [main.ay][6][14] this value is not used, write `_ =` to ignore it
+E [main.ay][7][20] expected `i32`, found `str`
+===
+--- main.ay
+struct Item { name str } struct Hold { f fn() } struct Loud { n i32 }
+apply Loud { fn drop(self ^Loud) { } }
+let shared Hold = Hold { nothing }
+fn nothing() { } fn run(f fn()) { f() } fn keep(f own fn()) Hold { Hold { f } }
+fn with(p ^Item, f fn()) { f() } fn see(s str, f fn()) { f() println(s) }
+fn two(f fn(), g fn()) { f() g() } fn high(f fn(fn())) { f(() |-> f(() |-> { })) }
+fn eat(i own Item) { } fn get(f fn(^Item) ^str) { } fn at(p ^const fn()) { }
+fn main() {
+    let x = 1; let s = "a"; let i = Item { "a" }; let j = Item { "b" }; let p = &i; let l = Loud { 1 }
+    high(f |-> { x += 1; f() })
+    let a = () |-> x += 1;
+    let b = () |-> println(p^.name)
+    let c = () |-> println("{}", l.n)
+    run(() |-> p = &j)
+}
+fn one(f fn()) Hold { Hold { f.copy() } }
+fn other(f fn()) { at(&f) run(() |-> at(&f)) run(() |-> { shared = Hold { f.copy() } }) }
+fn third(s str) { run(() |-> s = "b") }
+--- answer
+E [main.ay][10][18] a lambda that takes a function cannot change `x`, which is outside it
+  help: that function could run this lambda again before the change is done
+E [main.ay][11][20] a lambda that is kept cannot change `x`, which is outside it
+  help: it can when it is written in the call of a function that does not keep it
+E [main.ay][12][28] a lambda that is kept cannot use `p`, because a pointer cannot be stored
+  help: it can when it is written in the call of a function that does not keep it
+E [main.ay][14][16] a lambda cannot change where `p` points, it is outside it
+E [main.ay][16][32] this function is only lent, so it cannot be copied
+  help: to keep it, write `own` before its type
+E [main.ay][17][23] this function is only lent, so nothing can point to it
+E [main.ay][17][41] this function is only lent, so nothing can point to it
+E [main.ay][17][77] this function is only lent, so it cannot be copied
+  help: to keep it, write `own` before its type
+E [main.ay][18][30] `s` is outside this lambda and read-only, so it cannot change
+===
+--- main.ay
+struct Item { name str } struct Hold { f fn() } struct Loud { n i32 }
+apply Loud { fn drop(self ^Loud) { } }
+let shared Hold = Hold { nothing }
+fn nothing() { } fn run(f fn()) { f() } fn keep(f own fn()) Hold { Hold { f } }
+fn with(p ^Item, f fn()) { f() } fn see(s str, f fn()) { f() println(s) }
+fn two(f fn(), g fn()) { f() g() } fn high(f fn(fn())) { f(() |-> f(() |-> { })) }
+fn eat(i own Item) { } fn get(f fn(^Item) ^str) { } fn at(p ^const fn()) { }
+fn main() {
+    let x = 1; let s = "a"; let i = Item { "a" }
+    with(&i, () |-> i.name = "b")
+    see(s, () |-> s = "b")
+    two(() |-> x += 1, () |-> x += 2)
+    run(() |-> eat(i))
+    get(k |-> &i.name)
+    let f = () |-> println(s); println(s) f()
+    for _ in 0..2 { let h = keep(() |-> eat(i.copy())) }
+    run(() |-> { let r = &x; run(() |-> x += 1); println("{}", r^) })
+}
+fn one(f fn()) Hold { Hold { f } }
+fn other(f fn()) { let g = f; g() }
+fn third(f fn()) Hold { keep(() |-> f()) }
+--- answer
+E [main.ay][10][10] `i` cannot change here, the same expression still uses it
+  [10][10] changed here
+  [10][21] the same expression uses it here
+  help: change it on a line of its own
+E [main.ay][11][19] `s` cannot change here, the same expression still uses it
+  [11][19] changed here
+  [11][9] the same expression uses it here
+  help: change it on a line of its own
+E [main.ay][12][16] `x` cannot change here, the same expression still uses it
+  [12][16] changed here
+  [12][31] the same expression uses it here
+  help: change it on a line of its own
+E [main.ay][13][20] `i` is outside this lambda, which can only read it
+  [13][20] handed on here
+  help: to hand it on, write `.copy()`
+E [main.ay][14][15] `i` is outside this lambda, so a returned pointer cannot come from it
+  [14][15] returned here
+  help: make it a parameter of the lambda
+E [main.ay][15][40] `s` was handed on, so it is gone here
+  [15][40] used here
+  [15][28] handed on here
+  help: to keep it, let the lambda use a copy
+E [main.ay][16][45] the loop hands `i` on more than once
+  [16][45] handed on in every round
+  help: to keep it, let the lambda use a copy
+E [main.ay][17][41] `x` cannot change here, `r` still uses it
+  [17][41] changed here
+  [17][64] `r` uses it here
+  help: change it after the last use of `r`
+E [main.ay][19][30] `f` is only lent to this function
+  [19][30] handed on here
+  help: write `own` before the type of `f` to keep it
+E [main.ay][20][28] `f` is only lent to this function
+  [20][28] handed on here
+  help: write `own` before the type of `f` to keep it
+E [main.ay][21][37] `f` is only lent to this function
+  [21][37] handed on here
+  help: write `own` before the type of `f` to keep it
+===
+--- main.ay
+struct Item { name str } struct Hold { f fn() } struct Loud { n i32 }
+apply Loud { fn drop(self ^Loud) { } }
+let shared Hold = Hold { nothing }
+fn nothing() { } fn run(f fn()) { f() } fn keep(f own fn()) Hold { Hold { f } }
+fn with(p ^Item, f fn()) { f() } fn see(s str, f fn()) { f() println(s) }
+fn two(f fn(), g fn()) { f() g() } fn high(f fn(fn())) { f(() |-> f(() |-> { })) }
+fn eat(i own Item) { } fn get(f fn(^Item) ^str) { } fn at(p ^const fn()) { }
+fn main() { shared = Hold { () |-> { shared = Hold { nothing } } }; (shared.f)() }
+--- answer
+accepted
+===
+--- main.ay
+fn half(n i32) i32 promise { n > 0 } { n / 2 }
+fn main() { println("{}", half(4)) }
+--- answer
+E [main.ay][1][20] `promise` is now `require`, which every program checks
+===
+--- main.ay
+fn add(a i32, b i32) i32 { trusted { a + b } }
+fn sum(a i32, b i32) i32 { unsafe { trusted { a + b } } }
+fn main() {
+    trusted { _ = add(1, 2) }
+    unsafe { let f = (x i32) |-> trusted { x + sum(1, 2) }; println("{}", f(1)) }
+}
+--- answer
+E [main.ay][1][28] `trusted` works only inside `unsafe`
+  help: `wrap`, `saturate`, and `checked` are safe ways to handle overflow
+  help: for speed, when it never overflows, write `unsafe { trusted { } }`
+E [main.ay][4][5] `trusted` works only inside `unsafe`
+  help: `wrap`, `saturate`, and `checked` are safe ways to handle overflow
+  help: for speed, when it never overflows, write `unsafe { trusted { } }`
+E [main.ay][5][34] `trusted` works only inside `unsafe`
+  help: `wrap`, `saturate`, and `checked` are safe ways to handle overflow
+  help: for speed, when it never overflows, write `unsafe { trusted { } }`
+===
+--- main.ay
+fn f(a ?fn<>(i32) i32) { } type S = ?fn() fn main() { let a S<> = 5 let b fn<>[2](own str) i32<> = 5 let c raw fn[2]() = 5 }
+--- answer
+E [main.ay][1][8] `?` works only on `^` pointers and `fn`, not on `fn<>(i32) i32`
+  help: if each function can be `None`, name its type, as in `type Name = ?fn()` and `Name<>`
+E [main.ay][1][67] expected `(?fn())<>`, found `i32`
+E [main.ay][1][100] expected `fn<>[2](own str) i32<>`, found `i32`
+E [main.ay][1][122] expected `raw fn[2]()`, found `i32`
+===
+--- main.ay
+fn main() { let a fn(i32)[2] }
+--- answer
+E [main.ay][1][26] the `[ ]` of an array of functions stands directly after `fn`
+  help: write it before the `(`
+===
+--- main.ay
+fn main() { let a = 5 as fn<>(i32) }
+--- answer
+E [main.ay][1][26] `as` cannot convert to a dynamic array
+===
+--- main.ay
+fn main() { let a fn<4>(i32) i32 = <x |-> x> let b fn<> = <> }
+--- answer
+E [main.ay][1][57] expected `(`, found `=`
+===
+--- main.ay
+fn main() { let a = <1, 2> let p = &a.<0> a.clear() p^ = 3 }
+--- answer
+E [main.ay][1][43] `a` cannot change here, `p` still uses it
+  [1][43] changed here
+  [1][53] `p` uses it here
+  help: change it after the last use of `p`
+===
+--- main.ay
+fn main() { let a = <1, 2> a.clear(1) let b = a.clear() for x in a { a.clear() } }
+--- answer
+E [main.ay][1][30] expected 0 arguments, found 1
+E [main.ay][1][47] this gives no value
+===
+--- main.ay
+fn empty(v ^const i32<>, w i32<>) { v^.clear() w.clear() } fn main() { empty(&<1>, <2>) }
+--- answer
+E [main.ay][1][37] this is read-only and cannot change
+E [main.ay][1][48] this is only lent to this function, so it cannot change
+  help: to change it, write `own` or `^` before its type
+E [main.ay][1][79] this is a value and has no address
+===
+--- main.ay
+struct H { n i32 } let total = 0 apply H { fn drop(self ^H) { total += self^.n } }
+fn main() { let a = <H { 1 }> let p = &total a.clear() p^ = 3 }
+--- answer
+E [main.ay][2][46] `total` cannot change here, `p` still uses it
+  [2][46] the `drop` of this value changes it
+  [2][56] `p` uses it here
+  help: end this value after the last use of `p`

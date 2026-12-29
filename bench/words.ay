@@ -1,0 +1,59 @@
+const SLOTS usize = 65536
+
+struct Words { slots usize<>, names str<>, counts i32<> }
+
+fn slot_of(words ^const Words, name str) usize {
+    let hash u32 = 2166136261
+    for i in 0..name.len() { hash = wrap { (hash XOR name.<i> as u32) * 16777619 } }
+    let slot = hash as usize % SLOTS
+    loop {
+        let at = words^.slots.<slot>
+        if at == 0 or words^.names.<at - 1> == name { return slot }
+        slot = (slot + 1) % SLOTS
+    }
+}
+
+fn add(words ^Words, name own str) {
+    let slot = slot_of(words, name)
+    let at = words^.slots.<slot>
+    if at > 0 {
+        words^.counts.<at - 1> += 1
+    } else {
+        words^.names.push(name)
+        words^.counts.push(1)
+        words^.slots.<slot> = words^.names.len()
+    }
+}
+
+fn main() {
+    let text u8<> = <>
+    let state u32 = 1
+    for _ in 0..2000000 {
+        state = wrap { state * 1664525 + 1013904223 }
+        let number = state / 65536 % 30000
+        loop {
+            text.push((number % 26 + 97) as u8)
+            number /= 26
+            if number == 0 { break }
+        }
+        text.push(32)
+    }
+    let slots usize<SLOTS, 0>
+    let words = Words { slots, <>, <> }
+    for _ in 0..5 {
+        let letters u8<> = <>
+        for letter in text {
+            if letter == 32 {
+                add(&words, str::from(letters))
+                letters.clear()
+            } else {
+                letters.push(letter)
+            }
+        }
+    }
+    let best usize = 0
+    for i in 0..words.counts.len() {
+        if words.counts.<i> > words.counts.<best> { best = i }
+    }
+    print("{} {} {}\n", words.names.len(), words.names.<best>, words.counts.<best>)
+}
