@@ -126,24 +126,28 @@ def memory_results(compiler):
     with tempfile.TemporaryDirectory() as folder:
         Path(folder, "main.ay").write_text(source)
         found = run(compiler, folder, "test", "main.ay")
-    return [("mistakes with memory", (1, printed, reported), found)] + before_memory(compiler)
+    return [("mistakes with memory", (1, printed, reported), found)] + strayed_pointers(compiler)
 
 
-def before_memory(compiler):
-    near = "this pointer is outside the memory from main.ay:1:30"
-    far = "this pointer is outside the memory from `alloc`"
+def strayed_pointers(compiler):
+    leaves = (101, "", "error: this pointer would leave the memory from main.ay:4:9\n  main.ay:5:10\n")
+    place = (101, "", "error: this place is outside the memory from main.ay:4:9\n  main.ay:5:10\n")
+    empty = (101, "", "error: this pointer is `None`, so it points to nothing\n  main.ay:5:10\n")
+    fine = (0, "fine\n", "")
     found = []
-    for back, message in [(1, near), (4, near), (5, far), (1000000000, far)]:
-        for use in ("_ = q.<0>", "q.<0> = 1", "let q.<0> = 1"):
-            source = (
-                f"fn main() {{ unsafe {{ let p = alloc i32<2> let q = &p.<-{back}>\n"
-                f"{use} free p }} }}\n"
-            )
-            with tempfile.TemporaryDirectory() as folder:
-                Path(folder, "main.ay").write_text(source)
-                code, _, shown = run(compiler, folder, "run", "main.ay")
-            first = shown.split("error: ")[-1].split("\n")[0]
-            found.append((f"{use}, {back} before the memory", (101, message), (code, first)))
+    for move, wanted in (
+        ("&p.<2>", fine), ("&p.<0>", fine), ("&none.<0>", fine), ("&p.<3>", leaves),
+        ("&p.<-1>", leaves), ("&p.<1000000000>", leaves), ("&p.<-1000000000>", leaves),
+        ("&p.<2>.b", place), ("&p.<1>.b", fine), ("&none.<1>", empty), ("&none.<0>.b", empty),
+    ):
+        source = (
+            "struct Two { a i64, b i64 }\nfn main() { unsafe {\nlet none raw ^Two = None let p =\n"
+            f"        alloc Two<2>\n_ =     {move}\n"
+            'free p println("fine") } }\n'
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "main.ay").write_text(source)
+            found.append((f"strayed: {move}", wanted, run(compiler, folder, "run", "main.ay")))
     return found
 
 

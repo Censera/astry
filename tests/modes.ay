@@ -97,21 +97,21 @@ fn a_mode_covers_what_is_written_inside() {
     expect(saturate { wrap { top + 1 } } == 0)
     expect(wrap { saturate { top + 1 } } == 255)
     expect(saturate { next(top) + 1 } == 1)
-    expect(unchecked { saturate { top + 1 } } == 255)
+    expect(trusted { saturate { top + 1 } } == 255)
     let big = 1.0e308
     expect(saturate { big * 10.0 } > 1.7e308)
 }
 
 ![test]
-fn unchecked_gives_usual_results() {
+fn trusted_gives_usual_results() {
     let sum = 0
-    for i in 0..1000 { unchecked { sum += i * 2 - 1 } }
+    for i in 0..1000 { trusted { sum += i * 2 - 1 } }
     expect(sum == 998000)
     let a i8 = -128
     let b u8 = 200
-    expect(unchecked { a + 127 } == -1 and unchecked { b + 55 } == 255)
-    expect(unchecked { a / 2 } == -64 and unchecked { b % 7 } == 4)
-    expect(unchecked { -sum } == -998000)
-    const c = unchecked { 2 + 3 }
+    expect(trusted { a + 127 } == -1 and trusted { b + 55 } == 255)
+    expect(trusted { a / 2 } == -64 and trusted { b % 7 } == 4)
+    expect(trusted { -sum } == -998000)
+    const c = trusted { 2 + 3 }
     expect(c == 5)
 }

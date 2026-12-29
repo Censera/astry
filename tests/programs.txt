@@ -10230,9 +10230,9 @@ fn make() String { String::new() } fn main() { make().push("x") }
 E [main.ay][1][48] this is a value, not a place that can change
 ===
 --- main.ay
-fn main() { _ = unchecked { 250 as u8 + 10 } }
+fn main() { _ = trusted { 250 as u8 + 10 } }
 --- answer
-E [main.ay][1][29] this result does not fit in `u8`
+E [main.ay][1][27] this result does not fit in `u8`
 ===
 --- main.ay
 fn main() { _ = saturate { 1 / 0 } }
@@ -10250,9 +10250,14 @@ fn main() { let saturate = 1 }
 E [main.ay][1][17] expected a name, found `saturate`
 ===
 --- main.ay
-fn main() { let unchecked = 1 }
+fn main() { let unchecked = 1 if unchecked > 0 { _ = unchecked { 1 + 1 } } }
 --- answer
-E [main.ay][1][17] expected a name, found `unchecked`
+E [main.ay][1][54] `unchecked` is now called `trusted`
+===
+--- main.ay
+fn main() { let trusted = 1 }
+--- answer
+E [main.ay][1][17] expected a name, found `trusted`
 ===
 --- main.ay
 fn main() { saturate { 1 + 1 } }

@@ -15,7 +15,7 @@ from pathlib import Path
 
 WHOLE = {f"{kind}{bits}": (kind, bits) for kind in "iu" for bits in (8, 16, 32, 64)}
 FLOATS = ["f32", "f64"]
-MODES = ["", "", "wrap", "saturate", "checked", "unchecked"]
+MODES = ["", "", "wrap", "saturate", "checked", "trusted"]
 
 
 class Stops(Exception):
@@ -228,7 +228,7 @@ def arithmetic(r, release):
                 answers.append((result, work(values, release)))
                 calls.append(call)
             except Overflows:
-                if not (release and "unchecked" in text):
+                if not (release and "trusted" in text):
                     last = call
             except Stops:
                 pass

@@ -596,6 +596,10 @@ apply Parser {
         let position = self.position()
         let path = self.path("a value")
         if not self.is("{") or not self.takes_fields(path) {
+            let is_old = path.segments.len() == 1 and path.segments.<0>.text == "unchecked"
+            if is_old and self.is("{") and not self^.context.header {
+                self.fail_at(position, "`unchecked` is now called `trusted`")
+            }
             return self.add(position, ExprKind::path(path))
         }
         self.advance()
@@ -653,7 +657,7 @@ apply Parser {
                 ExprKind::dynamic_array(self.expressions_until(ANGLE, ">"))
             },
             "{" -> ExprKind::block(self.block()),
-            "wrap" | "saturate" | "checked" | "unchecked" -> {
+            "wrap" | "saturate" | "checked" | "trusted" -> {
                 self.advance()
                 let mode = match word {
                     "wrap" -> OverflowMode::wrapping,

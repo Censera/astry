@@ -453,7 +453,7 @@ fn value(w ^Writer, at usize) str {
         },
         ExprKind::address_of(target) -> {
             let place = place(w, target)
-            leave_unchecked(&place)
+            set_pointing(&place)
             address(w, place)
         },
         ExprKind::block { statements, value } -> {
@@ -851,19 +851,20 @@ fn set_access(place ^Place, wanted Access) {
     }
 }
 
-fn leave_unchecked(place ^Place) {
+fn set_pointing(place ^Place) {
     let at = place^.steps.len()
+    let access = Access::point
     while at > 0 {
         at -= 1
         match place^.steps.<at>.copy() {
             Step::raw_item { element, index, _, position } -> {
                 place^.steps.<at> = Step::raw_item {
-                    element = element, index = index, access = Access::skip, position = position
+                    element = element, index = index, access = access, position = position
                 }
                 return
             },
             Step::dynamic_array_item { _, _, _ } -> { return },
-            _ -> { }
+            _ -> { access = Access::point_inside }
         }
     }
 }

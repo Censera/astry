@@ -504,7 +504,7 @@ void astry_rt_add_texts(DynamicArray *string, const Text *texts, uint64_t count)
         full = string->items;
         move_items(string, 1, length > capacity ? length : capacity);
     }
-    char *end = string->items + string->length;
+    char *end = string->length > 0 ? (char *)string->items + string->length : string->items;
     for (uint64_t i = 0; i < count; i++) {
         if (texts[i].length > 0) {
             memcpy(end, texts[i].bytes, texts[i].length);
@@ -867,8 +867,8 @@ void *astry_rt_place(char *base, int64_t index, uint64_t size, int32_t access, b
                      LOCATION) {
     LOCK_MEMORY;
     uint64_t from;
-    char *place = base + index * (int64_t)size;
     Block *block = block_with(base, index, 1, size, &from, HERE);
+    char *place = base + index * (int64_t)size;
     if (block == NULL) {
         return place;
     }
@@ -894,6 +894,26 @@ void *astry_rt_place(char *base, int64_t index, uint64_t size, int32_t access, b
         set_bits(block->owned, from, to, true);
     }
     return place;
+}
+
+void *astry_rt_point(char *base, int64_t index, uint64_t size, bool is_inside, LOCATION) {
+    LOCK_MEMORY;
+    if (base == NULL && index == 0 && !is_inside) {
+        return NULL;
+    }
+    uint64_t from;
+    if (is_inside) {
+        block_with(base, index, 1, size, &from, HERE);
+    } else if (base == NULL) {
+        block_with(base, index, 0, size, &from, HERE);
+    } else if (is_checked((uint64_t)base)) {
+        const Block *block = find_block((uint64_t)base, HERE);
+        __int128 to = (__int128)((uint64_t)base - block->start) + (__int128)index * size;
+        if (to < 0 || to > block->size) {
+            stop_memory("this pointer would leave the memory from", &block->made, HERE);
+        }
+    }
+    return base + index * (int64_t)size;
 }
 
 void *astry_rt_fill_checked(char *base, int64_t start, uint64_t count, uint64_t size, LOCATION) {

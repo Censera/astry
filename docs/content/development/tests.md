@@ -17,10 +17,13 @@ More checks run on their own:
 | `tests/bootstrap.sh <compiler> <folder>` | The compiler builds itself with the same result every time |
 | `python3 -I tests/results.py <compiler>` | Random programs print what Python calculates |
 | `python3 -I tests/memory_safety.py <compiler>` | Accepted programs have no memory mistakes |
+| `python3 -I tests/manual_memory.py <compiler>` | Debug programs stop at each mistake in `unsafe`, and only there |
+| `python3 -I tests/compiler_memory.py <compiler>` | The compiler has no memory mistakes, also with damaged source files |
+| `python3 -I tests/weakened.py <compiler>` | The safety check notices when a rule of the compiler is missing |
 | `python3 -I tests/c_structs.py <compiler>` | Random structs keep their values on the way to C and back |
 | `python3 -I tests/docs.py <compiler>` | The examples on these pages work as shown |
 
-GitHub Actions runs all of them for each push. [Bootstrap](@/compiler/bootstrap.md#independent-checks) explains what these checks show and what they do not.
+GitHub Actions runs all of them except `tests/weakened.py` for each push. [Bootstrap](@/compiler/bootstrap.md#independent-checks) explains what these checks show and what they do not.
 
 ## Saved answers
 

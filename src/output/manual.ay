@@ -8,7 +8,8 @@ pub enum Access {
     put,
     replace,
     take,
-    skip
+    point,
+    point_inside
 }
 
 pub fn raw_target(w ^const Writer, ty usize) usize {
@@ -40,9 +41,17 @@ pub fn raw_place(
         Access::put -> "1",
         Access::replace -> "2",
         Access::take -> "3",
-        Access::skip -> ""
+        Access::point -> "false",
+        Access::point_inside -> "true"
     }
-    if not w^.profile.is_debug or code == "" { return item_address(w, element, base, index) }
+    if not w^.profile.is_debug { return item_address(w, element, base, index) }
+    if code == "false" or code == "true" {
+        return with_location(
+            w, "astry_rt_point",
+            "ptr " .. base .. ", i64 " .. index .. ", i64 " .. size_of(w, element) ..
+            ", i1 zeroext " .. code, "ptr, i64, i64, i1 zeroext", position
+        )
+    }
     let owns = w.owns(element).to_str()
     with_location(
         w, "astry_rt_place",

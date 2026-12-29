@@ -353,7 +353,7 @@ fn expr(tree ^const Tree, at usize) {
             match mode {
                 OverflowMode::wrapping -> print("(Mode Wrap "),
                 OverflowMode::saturating -> print("(Mode Saturate "),
-                OverflowMode::trusting -> print("(Mode Unchecked "),
+                OverflowMode::trusting -> print("(Mode Trusted "),
                 OverflowMode::checking -> print("(Mode Checked ")
             }
             self::block(tree, block)

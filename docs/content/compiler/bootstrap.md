@@ -56,14 +56,25 @@ These checks use evidence from outside the compiler. They can find mistakes, but
 | Check | What it compares |
 | --- | --- |
 | `tests/results.py` | The output of random programs with answers that Python calculates |
-| `tests/memory_safety.py` | Programs that the ownership analysis accepts, run with AddressSanitizer |
+| `tests/memory_safety.py` | Programs that the ownership analysis accepts, run with AddressSanitizer and MemorySanitizer |
+| `tests/manual_memory.py` | Random `unsafe` programs with a record of the memory that Python keeps |
+| `tests/compiler_memory.py` | The compiler itself, run with the same sanitizers |
+| `tests/weakened.py` | The safety check with compilers from which one rule is removed |
 | `tests/c_structs.py` | Random structs that are passed to C code compiled by `clang`, and returned from it |
 | `tests/runtime.sh` | Sizes that are too large, passed directly to the runtime |
 | `tests/origin.sh` | The compiler with one that starts from a different compiler |
 
-`tests/memory_safety.py` first runs a program with a memory mistake on purpose. If that mistake is not found, the check fails.
+All checks that are written in Python and use random programs print a seed. The same seed creates the same programs again.
 
-The first three checks use random programs. They print a seed, and the same seed creates the same programs again.
+### Memory safety
+
+The sanitizers of `clang` report memory that is used after it was freed, places outside a value, memory that is never freed, and values that are read before they are set. A program that the compiler accepts without `unsafe` must have none of these.
+
+The checks also show that they can find mistakes:
+
+- `tests/memory_safety.py` and `tests/compiler_memory.py` first run programs with mistakes on purpose. When one is not found, the check fails.
+- `tests/weakened.py` removes one rule of the ownership analysis at a time. The compiler then accepts programs that it must refuse, and the random programs must find a mistake.
+- `tests/manual_memory.py` knows for each mistake in `unsafe` at which line and with which message a debug program has to stop. It also checks that programs without a mistake do not stop.
 
 ### Second origin
 

@@ -489,7 +489,7 @@ pub fn is_keyword(word str) bool {
         "let" | "const" | "fn" | "return" | "if" | "else" | "loop" | "while" | "for" |
         "break" | "continue" | "match" | "enum" | "struct" | "pub" | "pri" | "as" | "and" |
         "or" | "xor" | "not" | "AND" | "OR" | "XOR" | "NOT" | "SHL" | "SHR" | "wrap" |
-        "saturate" | "checked" | "unchecked" | "own" | "true" | "false" | "self" | "_" |
+        "saturate" | "checked" | "trusted" | "own" | "true" | "false" | "self" | "_" |
         "unsafe" | "alloc" | "None" -> true,
         _ -> false
     }

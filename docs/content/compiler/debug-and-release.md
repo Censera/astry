@@ -36,6 +36,6 @@ error: this index is outside this dynamic array
   main.ay:4:28
 ```
 
-A false `promise`, overflow in `unchecked`, and a mistake in `unsafe` can cause undefined behavior in a release program. A debug program finds them when that part of the program runs.
+A false `promise`, overflow in `trusted`, and a mistake in `unsafe` can cause undefined behavior in a release program. A debug program finds them when that part of the program runs.
 
 [Settings](@/compiler/projects.md#settings) can keep the checks in release, or optimize a debug program.

@@ -140,7 +140,7 @@ module.exports = grammar({
       $.memory_action,
       $.raw_pointer,
       'return', 'if', 'else', 'loop', 'while', 'break', 'continue', 'match',
-      'wrap', 'saturate', 'checked', 'unchecked', 'unsafe', 'alloc', 'own', 'None',
+      'wrap', 'saturate', 'checked', 'trusted', 'unsafe', 'alloc', 'own', 'None',
       'and', 'or', 'xor', 'not', 'AND', 'OR', 'XOR', 'NOT', 'SHL', 'SHR',
       'self', '_',
       '..=', '..', '->', '&&', '||', '|', '~~', '=', '+=', '-=', '*=', '/=', '%=',

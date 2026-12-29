@@ -97,6 +97,7 @@ A debug program stops with the place in the source in these cases:
 
 - Memory is used, resized, or freed after `free`.
 - A place is outside the memory, or the pointer is `None`.
+- `&p.<n>` would point outside the memory. One place after the last item is allowed.
 - An empty place is read, replaced, or taken out.
 - `let` fills a place whose value owns memory and was not taken out.
 - `free` runs while a value in the memory still owns other memory.
@@ -122,4 +123,10 @@ error: this memory was already freed at main.ay:5:9
   main.ay:6:23
 ```
 
-Memory from C is not checked. A release program has none of these checks, unless `astry.toml` turns them on, see [Projects](@/compiler/projects.md#settings).
+These mistakes are not found, also not in a debug program:
+
+- A tracked pointer from `p as ^T` is used after `free` or `resize`.
+- A raw pointer to a variable, or to an item of a dynamic array, is used after that value ended or moved.
+- Memory from C is used in a wrong way.
+
+A release program has none of these checks, unless `astry.toml` turns them on, see [Projects](@/compiler/projects.md#settings).
