@@ -1,0 +1,19 @@
+fn change(items ^u32<>, step fn(u32) u32) {
+    for i in 0..items^.len() { items^.<i> = step(items^.<i>) }
+}
+
+fn adder(amount u32) fn(u32) u32 { x |-> wrap { x + amount } }
+
+fn mixer(amount u32) fn(u32) u32 { x |-> x XOR amount }
+
+fn main() {
+    let steps fn<>(u32) u32 = <adder(7), mixer(1234567), adder(99), mixer(7654321)>
+    let items u32<> = <>
+    for i in 0..1000 { items.push(i as u32) }
+    let calls u64 = 0
+    for round in 0..200000 {
+        change(&items, steps.<round as usize % 4>)
+        if round % 2 == 0 { change(&items, x |-> { calls += 1; x SHR 1 }) }
+    }
+    print("{calls} {}\n", items.<7>)
+}

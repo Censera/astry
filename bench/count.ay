@@ -1,0 +1,22 @@
+fn steps(start u64) i32 {
+    let n = start
+    let count = 0
+    while n != 1 {
+        n = if n % 2 == 0 { n / 2 } else { n * 3 + 1 }
+        count += 1
+    }
+    count
+}
+
+fn main() {
+    let longest = 0
+    let best u64 = 0
+    for start in 1..3000000 as u64 {
+        let count = steps(start)
+        if count > longest {
+            longest = count
+            best = start
+        }
+    }
+    print("{best} {longest}\n")
+}

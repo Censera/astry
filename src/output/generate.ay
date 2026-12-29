@@ -1018,7 +1018,7 @@ fn own_call(
 ) str {
     let all str<> = <>
     if memory != "" { all.push("ptr " .. memory) }
-    if value != "" { all.push("ptr " .. value) }
+    if value != "" { all.push("ptr nocapture readonly " .. value) }
     for i in 0..values.len() {
         let is_place = i == signature.parameters.len()
         let start = if is_place { "" } else { w.passed_type(signature.parameters.<i>) .. " " }
