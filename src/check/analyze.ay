@@ -36,6 +36,7 @@ pub fn analyze(units own Unit<>, needs_main bool) Analysis {
     errors = c.errors
     declarations = c.declarations
     names = c.names
+    for lambda in c.lambdas { functions.push(lambda.copy()) }
     let program = Program {
         types = c.types, exprs = c.exprs, functions = functions, given = <>,
         present = c.present, demanded = c.demanded, loops = c.loops, globals = c.globals,

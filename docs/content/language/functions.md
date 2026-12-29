@@ -137,6 +137,63 @@ cancel does nothing
 
 A call through a function value counts as a call to every function with the same type that the program uses as a value. When one of them changes a value outside functions, no pointer to that value can be in use during the call.
 
+### Lambdas
+
+A lambda is a function without a name, written where the value is needed. It consists of the parameters, `|->`, and the body:
+
+```astry
+fn twice(n i32, f fn(i32) i32) i32 { f(f(n)) }
+
+fn sum(items i32<>, add fn(i32, i32) i32) i32 {
+    let total = 0
+    for item in items { total = add(total, item) }
+    total
+}
+
+fn main() {
+    println("{}", twice(5, x |-> x + 2))
+    println("{}", sum(<1, 2, 3>, (a, b) |-> a + b))
+    println("{}", twice(3, x |-> {
+        let half = x / 2
+        x + half
+    }))
+}
+```
+
+```terminal
+$ astry run main.ay
+9
+6
+6
+```
+
+| Form | Parameters |
+| --- | --- |
+| `x \|-> x + 2` | One value |
+| `(a, b) \|-> a + b` | Several values |
+| `() \|-> 5` | None |
+| `_ \|-> 5` | One value that is ignored |
+| `(x i32) \|-> x + 2` | One value with its type |
+
+The value of the body is the result. The types of the parameters and the result come from the place that takes the lambda. A variable without a type does not provide them, so the parameters need types there:
+
+```astry
+fn main() {
+    let add_two = (x i32) |-> x + 2
+    println("{}", add_two(4))
+}
+```
+
+```terminal
+$ astry run main.ay
+6
+```
+
+- A lambda can use its own parameters, values outside functions, and other functions. It cannot use variables of the function around it.
+- `return` inside a lambda leaves the lambda. It needs a known result type, as in `let f fn(i32) i32 = x |-> { ... }`.
+- The rules for [ownership](@/language/ownership.md) are the same as in a function. A parameter that keeps its value takes `own` from the expected type, or states it: `(text own str) |-> text`.
+- C functions cannot call a lambda.
+
 Functions for C have their own type, `raw fn`, see [Callbacks](@/language/c-functions.md#callbacks).
 
 ## Built-in functions

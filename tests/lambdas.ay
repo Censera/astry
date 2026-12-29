@@ -1,0 +1,95 @@
+type Step = fn(i32) i32
+
+struct Item { name str }
+struct Button { size i32, go fn(i32) i32, later ?fn(i32) i32 }
+enum Action { run(fn(i32) i32), nothing }
+
+let total i32 = 0
+const LIMIT i32 = 100
+const NEXT = (x i32) |-> x + 1
+
+fn expect(ok bool) require { ok } { }
+fn twice(n i32, f fn(i32) i32) i32 { f(f(n)) }
+fn five(f fn() i32) i32 { f() }
+fn call(f fn()) { f() }
+fn fold(items i32<>, f fn(i32, i32) i32) i32 {
+    let sum = 0
+    for item in items { sum = f(sum, item) }
+    sum
+}
+fn change(item ^Item, f fn(^Item)) { f(item) }
+fn part_of(item ^const Item, f fn(a ^const Item) ^const str from a) str { f(item)^.copy() }
+fn close(text own str, f fn(own str) str) str { f(text) }
+fn look(text str, f fn(str) usize) usize { f(text) + f(text) }
+fn triple(n i32) i32 { n * 3 }
+fn adder() fn(i32) i32 { x |-> x + 2 }
+fn run(action Action) i32 {
+    match action {
+        Action::run(f) -> f(3),
+        Action::nothing -> 0
+    }
+}
+
+![test]
+fn lambdas_are_passed_on() {
+    expect(twice(5, x |-> x + 2) == 9 and twice(5, _ |-> 7) == 7 and five(() |-> 5) == 5)
+    expect(fold(<1, 2, 3>, (a, b) |-> a + b) == 6 and fold(<4, 5>, (_, b) |-> b) == 5)
+    expect(twice(1, (x i32) |-> x * 4) == 16 and (adder())(1) == 3 and NEXT(1) == 2)
+}
+
+![test]
+fn lambdas_have_blocks() {
+    let found = twice(3, x |-> {
+        let y = x * 2
+        triple(y) + LIMIT
+    })
+    expect(found == 808)
+    let early fn(i32) i32 = x |-> {
+        if x > 3 { return 0 }
+        let sum = 0
+        for i in 0..x { sum += twice(i, y |-> y + 1) }
+        sum
+    }
+    expect(early(4) == 0 and early(3) == 9)
+}
+
+![test]
+fn lambdas_are_stored() {
+    let add_two = (x i32) |-> x + 2
+    expect(add_two(4) == 6)
+    let button = Button { size = 2, go = x |-> x * 10, later = x |-> x - 1 }
+    expect((button.go)(button.size) == 20)
+    if button.later != None { expect((button.later)(1) == 0) }
+    let all Step<> = <x |-> x + 1, x |-> x + 2>
+    expect((all.<0>)(0) == 1 and (all.<1>)(0) == 2)
+    expect(run(Action::run(x |-> x * x)) == 9 and run(Action::nothing) == 0)
+    let made = (a i32) |-> (b i32) |-> b + 1
+    expect((made(1))(2) == 3)
+}
+
+![test]
+fn lambdas_change_outside_values() {
+    total = 0
+    call(() |-> total += 2)
+    call(() |-> { total += 3 })
+    expect(total == 5)
+    let item = Item { "ann" }
+    change(&item, i |-> i^.name = i^.name .. "!")
+    expect(item.name == "ann!")
+}
+
+![test]
+fn lambdas_follow_ownership() {
+    let item = Item { "ann" }
+    expect(part_of(&item, i |-> &i^.name) == "ann")
+    expect(close("a", s |-> s .. "b") == "ab" and close("a", _ |-> "z") == "z")
+    expect(look("abc", s |-> s.len()) == 6)
+    let keep = (s own str) |-> s
+    expect(keep("k") == "k")
+}
+
+![test]
+fn lambdas_keep_the_overflow_mode() {
+    let next = wrap { (x i32) |-> x + 1 }
+    expect(next(i32::max) == i32::min)
+}

@@ -126,6 +126,9 @@ RULES = {
     "a pointer checked in only one of two branches": (
         SET, "        if has_spot(second.present, next) { present.push(next.copy()) }",
         "        present.push(next.copy())"),
+    "a value lent to a lambda": (
+        "src/check/check.ay", "c^.lent.<local> = ty != FAILED and not is_kept and owns(c, ty, <>)",
+        "c^.lent.<local> = ty == FAILED and owns(c, ty, <>)"),
     "a value in only one of two branches": (
         SET, "        match find(first.missing, next.local) {\n"
         "            Maybe::none -> missing.push(next.copy()),\n",
@@ -154,6 +157,9 @@ EXAMPLES = {
     "a pointer checked in only one of two branches":
         "fn main() { let x = make(1) let p ?^Item = None if x.size() == 2 { } else { p = &x } "
         "if x.size() == 3 { p = &x } show(p^.name) }\n",
+    "a value lent to a lambda":
+        "fn f(g fn(Item)) { let x = make(1) g(x) show(x.name) }\n"
+        "fn main() { f(x |-> eat(x)) }\n",
     "only the last arm of a match":
         "fn main() { let x = make(1) match x.size() { 2 -> eat(x), _ -> { } } show(x.name) }\n",
 }

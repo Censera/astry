@@ -108,6 +108,10 @@ apply Writer {
             let name = signature.name.text
             if signature.is_operator { name = name .. at.to_str() }
             let item = w.declarations.functions.<at>.item
+            if w.declarations.is_lambda(at) {
+                w.function_names.push("@" .. w.item_name(item, name .. "#" .. at.to_str()))
+                continue
+            }
             w.function_names.push(match w.declarations.kind(item) {
                 ItemKind::external(_) -> "@" .. w.declarations.c_name(item),
                 ItemKind::methods { target, _ } ->

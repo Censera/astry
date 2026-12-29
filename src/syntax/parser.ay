@@ -244,9 +244,63 @@ apply Parser {
 
     fn expression(self ^Parser) usize {
         let beside = self.enter()
-        let expr = self.assignment(self.operators(LOOSEST))
+        let expr = if self.begins_lambda() {
+            self.lambda()
+        } else {
+            self.assignment(self.operators(LOOSEST))
+        }
         self.leave(beside)
         expr
+    }
+
+    pri fn begins_lambda(self ^const Parser) bool {
+        let next = spelling(self.kind_after(1))
+        if self.is_name_after(0) or self.is("_") { return next == "|->" }
+        if not self.is("(") or not (next == ")" or next == "_" or self.is_name_after(1)) {
+            return false
+        }
+        let open = 1
+        let at usize = 1
+        while open > 0 {
+            match spelling(self.kind_after(at)) {
+                "(" -> open += 1,
+                ")" -> open -= 1,
+                "{" | "}" | ";" -> { return false },
+                _ -> if self^.at + at >= self^.tokens.len() { return false }
+            }
+            at += 1
+        }
+        spelling(self.kind_after(at)) == "|->"
+    }
+
+    pri fn lambda(self ^Parser) usize {
+        let position = self.position()
+        let parameters LambdaParameter<> = <>
+        if self.eat("(") {
+            while not self.is(")") {
+                let name = self.lambda_name()
+                let is_kept = self.eat("own")
+                let is_typed = is_kept or not self.is(",") and not self.is(")")
+                let ty = if is_typed { Maybe::some(self.ty()) } else { Maybe::none }
+                parameters.push(LambdaParameter { name, is_kept, ty })
+                if not self.eat(",") { break }
+            }
+            self.end_list(")")
+        } else {
+            parameters.push(LambdaParameter { self.lambda_name(), false, Maybe::none })
+        }
+        self.expect("|->")
+        let outer = self^.locals.len()
+        for parameter in parameters { self^.locals.push(parameter.name.text.copy()) }
+        let body = self.expression()
+        self.drop_locals(outer)
+        self.add(position, ExprKind::lambda { parameters, body })
+    }
+
+    pri fn lambda_name(self ^Parser) Name {
+        let position = self.position()
+        if self.eat("_") { return Name { "_", position } }
+        self.name("a parameter name")
     }
 
     fn expression_in(self ^Parser, context Context) usize {

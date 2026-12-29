@@ -377,6 +377,16 @@ fn expr(tree ^const Tree, at usize) {
         },
         ExprKind::release(value) -> { print("(Free ") expr(tree, value) },
         ExprKind::taking(value) -> { print("(Own ") expr(tree, value) },
+        ExprKind::lambda { parameters, body } -> {
+            print("(Lambda [")
+            for parameter in parameters {
+                name(parameter.name)
+                if parameter.is_kept { print("own ") }
+                maybe_type(tree, parameter.ty)
+            }
+            print("]")
+            expr(tree, body)
+        },
         ExprKind::condition { condition, then, otherwise } -> {
             print("(If ")
             expr(tree, condition)

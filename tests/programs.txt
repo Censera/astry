@@ -12024,3 +12024,99 @@ struct B { f ?fn(), n i32 } fn a() { } fn change(b ^B) { b^.f = None } fn see(b 
 fn main() { let b = B { a, 1 } unsafe { let r = (&b) as raw ^B if b.f != None { r^.f = None; (b.f)() } } }
 --- answer
 accepted
+===
+--- main.ay
+fn t(n i32, f fn(i32) i32) i32 { f(n) } fn no(f fn(i32)) { f(1) }
+fn main() {
+    let n = 3
+    _ = t(5, x |-> x + n)
+    let a = x |-> x + 1;
+    (x i32) |-> x
+    _ = t(5, (a, b) |-> a)
+    no(x |-> x + 1)
+    _ = t(5, (x, x) |-> x)
+    _ = t(5, x |-> "a")
+    for i in 0..3 { no(x |-> { break }) }
+    no(x |-> println("{n} {x}"))
+    _ = t(5, x |-> (y i32) |-> x)
+}
+--- answer
+E [main.ay][4][24] `n` is outside this lambda, which can only use its own parameters
+E [main.ay][9][18] `x` is already declared
+E [main.ay][11][32] `break` must be inside a loop
+E [main.ay][12][24] `n` is outside this lambda, which can only use its own parameters
+E [main.ay][13][32] `x` is outside this lambda, which can only use its own parameters
+===
+--- main.ay
+fn main() {
+    let a = (x i32) |-> { if x > 1 { return }; x }
+    let b = (x i32) |-> { if x > 1 { return 3 }; x }
+    let c = (x own i32) |-> x
+}
+--- answer
+E [main.ay][2][38] nothing here shows the result type of this lambda, so it cannot use `return`
+  help: write the type of the variable, as in `let f fn(i32) i32 = `
+E [main.ay][3][38] nothing here shows the result type of this lambda, so it cannot use `return`
+  help: write the type of the variable, as in `let f fn(i32) i32 = `
+E [main.ay][4][14] `i32` owns no memory, so it needs no `own`
+===
+--- main.ay
+fn t(f fn(i32) i32) { } fn main() { t(_ |-> _) t(() |-> ()) }
+--- answer
+E [main.ay][1][45] expected a value, found `_`
+===
+--- main.ay
+ext fn atexit(f raw fn()) i32 fn main() { _ = atexit(() |-> { }) }
+--- answer
+E [main.ay][1][54] C cannot call a lambda
+  help: declare an `ext fn` and pass its name
+===
+--- main.ay
+struct Item { name str }
+fn go(a ^Item, b ^Item, f fn(a ^Item, ^Item) ^str from a) ^str from a { f(a, b) }
+fn show(f fn(str)) { f("ab") }
+fn main() {
+    let a = Item { "a" }
+    let b = Item { "b" }
+    let p = go(&a, &b, (a, b) |-> &b^.name)
+    show(s |-> { let t = s; println("{}", t) })
+    let f = () |-> { let t = "a"; &t }
+    let g = (a ^str) |-> a
+    let q = g(&a.name)
+    a = Item { "c" }
+    println("{} {} {}", p^, f()^, q^)
+}
+--- answer
+E [main.ay][7][35] the returned pointer cannot come from `b`, it is not named after `from`
+  [7][35] returned here
+  help: add `b` after `from`, or leave `from` out
+E [main.ay][8][26] `s` is only lent to this function
+  [8][26] handed on here
+  help: write `.copy()`, or `own` before the type of `s` to keep it
+E [main.ay][9][35] `t` ends with the function, so nothing can point to it later
+  [9][35] returned here
+E [main.ay][11][15] `a` cannot change here, `p` still uses it
+  [11][15] changed here
+  [13][25] `p` uses it here
+  help: change it after the last use of `p`
+E [main.ay][12][5] `a` cannot change here, `q` still uses it
+  [12][5] changed here
+  [13][35] `q` uses it here
+  help: change it after the last use of `q`
+===
+--- main.ay
+fn t(n i32, f fn(i32) i32) i32 { f(n) } fn no(f fn(i32)) { f(1) }
+fn main() {
+    let a = x |-> x + 1;
+    (x i32) |-> x
+    _ = t(5, (a, b) |-> a)
+    no(x |-> x + 1)
+    _ = t(5, x |-> "a")
+}
+--- answer
+E [main.ay][3][13] nothing here shows the type of `x`
+  help: write it, as in `(x i32)`
+E [main.ay][4][5] this lambda is not used
+E [main.ay][5][14] `fn(i32) i32` takes 1 value, this lambda takes 2
+E [main.ay][6][14] this value is not used, write `_ =` to ignore it
+E [main.ay][7][20] expected `i32`, found `str`

@@ -178,6 +178,8 @@ fn infer_kind(c ^Checker, at usize, expected usize) usize {
         ),
         ast::ExprKind::condition { _, _, _ } -> if_expression(c, at, wants(expected)),
         ast::ExprKind::choice { _, _ } -> match_expression(c, at, wants(expected)),
+        ast::ExprKind::lambda { parameters, body } ->
+            lambda(c, position, parameters, body, expected),
         ast::ExprKind::call { callee, arguments } -> call(c, position, callee, arguments),
         ast::ExprKind::method_call { receiver, name, arguments } ->
             method_call(c, position, receiver, name, arguments),
@@ -390,6 +392,115 @@ fn function_value(c ^Checker, position Position, path Path, function usize) usiz
         shape.sources = <>
     }
     c.add(c^.types.function(shape), position, ExprKind::function(function))
+}
+
+fn lambda(
+    c ^Checker, position Position, written ast::LambdaParameter<>, body usize, expected usize
+) usize {
+    let wanted FunctionType<> = match c^.types.kinds.<c^.types.inside(expected)> {
+        Type::function(at) -> <c^.types.functions.<at>.copy()>,
+        _ -> <>
+    }
+    let is_wanted = wanted.len() > 0
+    if is_wanted and wanted.<0>.is_raw {
+        return c.fail_with(
+            position, "C cannot call a lambda", "declare an `ext fn` and pass its name"
+        )
+    }
+    if is_wanted and wanted.<0>.parameters.len() != written.len() {
+        return c.fail(
+            position,
+            "`" .. c.type_name(expected) .. "` takes " ..
+            count(wanted.<0>.parameters.len(), "value") .. ", this lambda takes " ..
+            written.len().to_str()
+        )
+    }
+
+    let shape = FunctionType {
+        is_raw = false, parameters = <>, kept = <>,
+        result = if is_wanted { wanted.<0>.result } else { FAILED }, sources = <>
+    }
+    let locals usize<> = <>
+    let is_fine = true
+    for i in 0..written.len() {
+        let name = written.<i>.name.copy()
+        let is_kept = written.<i>.is_kept
+        let ty = match written.<i>.ty {
+            Maybe::some(ty) -> resolve_type(c, ty),
+            Maybe::none -> if is_wanted {
+                is_kept = wanted.<0>.kept.<i>
+                wanted.<0>.parameters.<i>
+            } else {
+                c.fail_with(
+                    name.position, "nothing here shows the type of `" .. name.text .. "`",
+                    "write it, as in `(" .. name.text .. " i32)`"
+                )
+            }
+        }
+        if ty != FAILED and is_kept and not owns(c, ty, <>) {
+            ty = c.fail(
+                name.position,
+                "`" .. c.type_name(ty) .. "` owns no memory, so it needs no `own`"
+            )
+        }
+        if ty == FAILED { is_fine = false }
+        match c.declare(name, ty) {
+            Maybe::some(local) -> {
+                c^.lent.<local> = ty != FAILED and not is_kept and owns(c, ty, <>)
+                locals.push(local)
+            },
+            Maybe::none -> { }
+        }
+        shape.parameters.push(ty)
+        shape.kept.push(is_kept)
+    }
+    if not is_fine { return FAILED }
+
+    let body = lambda_body(c, body, &shape.result)
+    if body == FAILED { return FAILED }
+    if is_wanted {
+        shape.sources = wanted.<0>.sources.copy()
+    } else if c.may_point(shape.result) {
+        for i in 0..shape.parameters.len() {
+            if can_give(c, shape.parameters.<i>, shape.result) { shape.sources.push(i) }
+        }
+    }
+    let signature = Signature {
+        true, shape.parameters.copy(), shape.kept.copy(), shape.result, shape.sources.copy()
+    }
+    let parameters ast::Parameter<> = <>
+    for next in written {
+        parameters.push(ast::Parameter { name = next.name.copy(), is_kept = next.is_kept, ty = 0 })
+    }
+    let function = c^.declarations.add_lambda(c^.context.unit, ast::Signature {
+        name = Name { "lambda", position }, has_receiver = false, is_operator = false,
+        parameters = parameters, result = Maybe::none, sources = <>
+    })
+    c^.signatures.push(signature.copy())
+    c^.lambdas.push(typed::Function {
+        is_checked = true, signature = signature, parameters = locals, conditions = <>,
+        body = Maybe::some(body)
+    })
+    c.add(c^.types.function(shape), position, ExprKind::function(function))
+}
+
+fn lambda_body(c ^Checker, written usize, result ^usize) usize {
+    let outer = c^.context
+    c^.context = checker::empty_context(outer.unit)
+    c^.context.overflow = outer.overflow
+    c^.context.result = result^
+    c^.context.is_open = result^ == FAILED
+    let found = if result^ == NOTHING {
+        let at = c.written(written).position
+        block(c, ast::Block { at, at, <>, Maybe::some(written) }, IGNORED)
+    } else {
+        infer(c, written, result^)
+    }
+    c^.context = outer
+    if found == FAILED { return FAILED }
+    let ty = c.ty_of(found)
+    if result^ == FAILED { result^ = if ty == NEVER { NOTHING } else { ty } }
+    if result^ == NOTHING or ty == NEVER { found } else { c.coerce(found, result^) }
 }
 
 fn in_order(sources usize<>) usize<> {
@@ -1569,6 +1680,7 @@ fn ignored(c ^Checker, at usize) usize {
         ast::ExprKind::block(written) -> { return block(c, written, IGNORED) },
         ast::ExprKind::mode { mode, block } -> { return mode_block(c, mode, block, IGNORED) },
         ast::ExprKind::unsafe_block(block) -> { return unsafe_block(c, block, IGNORED) },
+        ast::ExprKind::lambda { _, _ } -> { return c.fail(position, "this lambda is not used") },
         _ -> { }
     }
     let found = infer(c, at, FAILED)
@@ -1695,6 +1807,14 @@ fn items(c ^Checker, written usize) usize {
 fn returned(c ^Checker, position Position, written Maybe) Checked {
     if c^.context.in_condition {
         _ = c.fail(position, "a condition cannot use `return`")
+        return not_fine()
+    }
+    if c^.context.is_open {
+        _ = c.fail_with(
+            position,
+            "nothing here shows the result type of this lambda, so it cannot use `return`",
+            "write the type of the variable, as in `let f fn(i32) i32 = `"
+        )
         return not_fine()
     }
     let result = c^.context.result

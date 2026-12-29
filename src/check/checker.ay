@@ -1,6 +1,8 @@
 use check/declarations { Declarations, Entity, Errors, name_of }
 use check/names { LocalKind, Names }
-use check/typed { Constant, ExprKind, Global, Loop, Measure, Overflow, Part, Signature }
+use check/typed {
+    Constant, ExprKind, Function, Global, Loop, Measure, Overflow, Part, Signature
+}
 use check/types {
     CHAR, FAILED, NEVER, NOTHING, STR, STRING, Type, Types, U8, builtin_name
 }
@@ -22,6 +24,7 @@ pub struct Context {
     overflow Overflow,
     result usize,
     in_condition bool,
+    is_open bool,
     in_unsafe bool,
     loops OpenLoop<>,
     loop_count usize
@@ -53,6 +56,7 @@ pub struct Checker {
     constants usize<>,
     globals Global<>,
     signatures Signature<>,
+    lambdas Function<>,
     parts Part<>,
     measures Measure<>,
     first_parts usize<>,
@@ -64,7 +68,7 @@ pub struct Checker {
 pub fn empty_context(unit usize) Context {
     Context {
         unit = unit, overflow = Overflow::none, result = FAILED, in_condition = false,
-        in_unsafe = false, loops = <>, loop_count = 0
+        is_open = false, in_unsafe = false, loops = <>, loop_count = 0
     }
 }
 
@@ -77,7 +81,8 @@ apply Checker {
             declarations = declarations, names = names, errors = errors,
             types = Types::new(), exprs = <failed>, present = <>,
             demanded = <>, loops = <>, locals = <>, lent = <>, constants = <>,
-            globals = <>, signatures = <>, parts = <>, measures = <>, first_parts = <>, open = <>,
+            globals = <>, signatures = <>,
+            lambdas = <>, parts = <>, measures = <>, first_parts = <>, open = <>,
             depth = 0, context = empty_context(0)
         }
         for _ in 0..c.names.locals.len() {

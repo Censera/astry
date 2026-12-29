@@ -33,6 +33,7 @@ struct Resolver {
     names Names,
     scope usize<>,
     loops MaybeName<>,
+    first_inside usize,
     is_quiet bool
 }
 
@@ -43,7 +44,7 @@ pub fn resolve(declarations ^Declarations, errors ^Errors) Names {
     }
     let r = Resolver {
         unit = 0, declarations = declarations^, errors = errors^, names = names, scope = <>,
-        loops = <>, is_quiet = false
+        loops = <>, first_inside = 0, is_quiet = false
     }
     for unit in 0..r.declarations.units.len() {
         r.unit = unit
@@ -129,7 +130,10 @@ apply Resolver {
     }
 
     pri fn declare(self ^Resolver, name Name, kind LocalKind) {
-        if name.text == "_" { return }
+        if name.text != "_" { self.keep(name, kind) }
+    }
+
+    pri fn keep(self ^Resolver, name Name, kind LocalKind) {
         let id = self^.names.locals.len()
         self^.names.locals.push(Local { name.text.copy(), kind })
         self^.names.declared.set(Place { self^.unit, name.position }, id)
@@ -296,6 +300,7 @@ apply Resolver {
                     self.close(outer)
                 }
             },
+            ExprKind::lambda { parameters, body } -> self.lambda(parameters, body),
             ExprKind::call { callee, arguments } -> {
                 self.expr(callee)
                 self.names_in_text(callee, arguments)
@@ -335,6 +340,26 @@ apply Resolver {
             },
             _ -> { }
         }
+    }
+
+    pri fn lambda(self ^Resolver, parameters LambdaParameter<>, body usize) {
+        let outer = self^.scope.len()
+        let first_inside = self^.first_inside
+        let loops = self^.loops
+        self^.first_inside = outer
+        self^.loops = <>
+        let seen = Map::new()
+        for parameter in parameters {
+            self.maybe_type(parameter.ty)
+            if parameter.name.text != "_" {
+                insert_once(&seen, parameter.name, self^.unit, &self^.errors)
+            }
+            self.keep(parameter.name, LocalKind::parameter)
+        }
+        self.expr(body)
+        self.close(outer)
+        self^.first_inside = first_inside
+        self^.loops = loops
     }
 
     pri fn names_in_text(self ^Resolver, callee usize, arguments usize<>) {
@@ -421,6 +446,14 @@ apply Resolver {
                 at -= 1
                 let id = self^.scope.<at>
                 if self^.names.locals.<id>.name == name.text {
+                    if at < self^.first_inside {
+                        self.fail(
+                            name.position,
+                            "`" .. name.text .. "` is outside this lambda, which can only use " ..
+                            "its own parameters"
+                        )
+                        return
+                    }
                     self.record(path, Entity::local(id))
                     return
                 }
