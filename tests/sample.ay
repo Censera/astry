@@ -6,7 +6,7 @@ apply Point {
     fn sum(self Point, more i32) i32 { self.x + self.y * more }
 }
 ext fn abs(x i32) i32
-fn area(shape Shape, out ^i32) i32 require { out^ >= 0 } ensure { result > -1 } promise { N == 3 } {
+fn area(shape Shape, out ^i32) i32 require { out^ >= 0 } ensure { result > -1 } require { N == 3 } {
     match shape {
         Shape::circle(r) -> 3 * r,
         Shape::rect { w, _ } -> { out^ = w return 1 },

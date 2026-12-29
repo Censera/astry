@@ -1,4 +1,4 @@
-use check/types { FunctionType, Type, Types }
+use check/types { FunctionType, NOTHING, Type, Types }
 use common/diagnostics { Position }
 use common/map { Maybe }
 use common/numbers { Number }
@@ -23,6 +23,7 @@ pub enum Constant {
 pub struct ValueUse {
     is_moved bool,
     is_temporary bool,
+    is_shared bool,
     leaves bool,
     mark Maybe
 }
@@ -45,6 +46,7 @@ pub struct Program {
     parts Part<>,
     first_parts usize<>,
     locals usize<>,
+    captured bool<>,
     uses ValueUse<>,
     marks Mark<>,
     owning bool<>,
@@ -58,14 +60,23 @@ pub struct Loop {
 
 pub struct Given {
     function usize,
-    shape usize
+    shape usize,
+    captures usize,
+    is_kept bool
 }
 
 apply Program {
     fn find_given(self ^Program) {
         for expr in self^.exprs {
+            let captures usize = 0
+            let is_lasting = true
             let function = match expr.kind {
                 ExprKind::function(function) -> function,
+                ExprKind::lambda { function, values, is_kept } -> {
+                    captures = values.len()
+                    is_lasting = is_kept
+                    function
+                },
                 _ -> { continue }
             }
             let shape = match self^.types.kinds.<expr.ty> {
@@ -73,13 +84,20 @@ apply Program {
                 _ -> { continue }
             }
             if self^.types.functions.<shape>.is_raw or self.is_given(function) { continue }
-            self^.given.push(Given { function, shape })
+            self^.given.push(Given { function, shape, captures, is_lasting })
         }
     }
 
     fn is_given(self ^const Program, function usize) bool {
         for known in self^.given { if known.function == function { return true } }
         false
+    }
+
+    fn captured_type(self ^const Program, function usize, at usize) usize {
+        match self^.types.kinds.<self^.functions.<function>.signature.parameters.<at>> {
+            Type::pointer { _, target } -> target,
+            _ -> NOTHING
+        }
     }
 
     fn given_to(self ^const Program, shape FunctionType) usize<> {
@@ -181,6 +199,7 @@ pub enum ExprKind {
     condition { condition usize, then usize, otherwise Maybe },
     choice { value usize, arms Arm<> },
     function(usize),
+    lambda { function usize, values usize<>, is_kept bool },
     call { function usize, arguments usize<> },
     call_pointer { callee usize, arguments usize<> },
     builtin { function Builtin, arguments usize<> },

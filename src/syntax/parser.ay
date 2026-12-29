@@ -47,6 +47,11 @@ struct Size {
     fill Maybe
 }
 
+struct Layer {
+    is_dynamic bool,
+    size Size
+}
+
 struct Ending {
     found bool,
     kind StatementKind
@@ -1141,28 +1146,51 @@ apply Parser {
         if self.begins_function_type() { return self.function_type() }
         let beside = self^.height
         self^.height = 0
-        let ty = self.named_type()
+        let element = self.named_type()
+        let layers = self.layers()
+        let ty = self.layered(element, layers)
+        self.keep_height(beside)
+        ty
+    }
+
+    pri fn layers(self ^Parser) Layer<> {
+        let layers Layer<> = <>
         loop {
-            let position = self^.tree.types.<ty>.position
-            let kind = if self.eat("[") {
-                let found = self.size(ENCLOSED, "]")
-                TypeKind::array { element = ty, size = found.size, fill = found.fill }
+            if self.eat("[") {
+                layers.push(Layer { false, self.size(ENCLOSED, "]") })
             } else if self.eat("<") {
-                let found = self.size(ANGLE, ">")
-                TypeKind::dynamic_array { element = ty, size = found.size, fill = found.fill }
+                layers.push(Layer { true, self.size(ANGLE, ">") })
             } else {
-                break
+                return layers
             }
-            ty = self.add_type(position, kind)
             self.grow()
         }
-        self.keep_height(beside)
+    }
+
+    pri fn layered(self ^Parser, element usize, layers Layer<>) usize {
+        let ty = element
+        let position = self^.tree.types.<element>.position
+        for layer in layers {
+            let size = layer.size.size
+            let fill = layer.size.fill
+            let kind = if layer.is_dynamic {
+                TypeKind::dynamic_array { element = ty, size = size, fill = fill }
+            } else {
+                TypeKind::array { element = ty, size = size, fill = fill }
+            }
+            ty = self.add_type(position, kind)
+        }
         ty
     }
 
     pri fn cast_target(self ^Parser) usize {
         if self.begins_pointer() { return self.pointer(true) }
-        if self.begins_function_type() { return self.function_type() }
+        if self.begins_function_type() {
+            let mark = spelling(self.kind_after(if self.is("fn") { 1 } else { 2 }))
+            if mark == "<" { self.fail("`as` cannot convert to a dynamic array") }
+            if mark == "[" { self.fail("`as` cannot convert to an array") }
+            return self.function_type()
+        }
         let ty = self.named_type()
         if self.is("<") and spelling(self.kind_after(1)) == ">" {
             self.fail("`as` cannot convert to a dynamic array")
@@ -1192,7 +1220,8 @@ apply Parser {
 
     pri fn begins_function_type(self ^const Parser) bool {
         let next = spelling(self.kind_after(1))
-        self.word() == "raw" and next == "fn" or self.is("fn") and next == "("
+        self.word() == "raw" and next == "fn" or self.is("fn") and
+            (next == "(" or next == "<" or next == "[")
     }
 
     pri fn names_parameter(self ^const Parser) bool {
@@ -1208,9 +1237,13 @@ apply Parser {
     pri fn function_type(self ^Parser) usize {
         let position = self.position()
         let is_raw = self.eat_word("raw")
+        let start = self^.tokens.<self^.at>.end
         self.advance()
-        self.expect("(")
         let beside = self.enter()
+        let layers = self.layers()
+        let sizes = self^.height
+        self^.height = 0
+        self.expect("(")
         let parameters Parameter<> = <>
         while not self.is(")") {
             let name = if self.names_parameter() {
@@ -1223,6 +1256,7 @@ apply Parser {
             if not self.eat(",") { break }
         }
         self.end_list(")")
+        if (self.is("<") or self.is("[")) and not self.starts_line() { self.fail_late_mark(start) }
         let result = Maybe::none
         if self.begins_result() {
             if self.starts_line() {
@@ -1231,8 +1265,24 @@ apply Parser {
             result = Maybe::some(self.ty())
         }
         let sources = self.sources(result, true, parameters)
+        let kind = TypeKind::function { is_raw, parameters, result, sources }
+        let ty = self.layered(self.add_type(position, kind), layers)
+        for _ in layers { self.grow() }
+        self.keep_height(sizes)
         self.leave(beside)
-        self.add_type(position, TypeKind::function { is_raw, parameters, result, sources })
+        ty
+    }
+
+    pri fn fail_late_mark(self ^Parser, start Position) {
+        let from = self.position()
+        let mark = if self.is("<") { "`<>`" } else { "`[ ]`" }
+        _ = self.layers()
+        let end = self^.tokens.<self^.at - 1>.end
+        let is_one_line = start.line == from.line and end.line == from.line
+        let fix = if is_one_line { Fix::shift { from, end, start } } else { Fix::none }
+        self.fail_with(Problem::new(
+            from, "the " .. mark .. " of an array of functions stands directly after `fn`"
+        ).with_fix("write it before the `(`", fix))
     }
 
     fn sources(
@@ -1286,7 +1336,7 @@ apply Parser {
 
     pri fn begins_item(self ^const Parser) bool {
         match self.word() {
-            "fn" -> spelling(self.kind_after(1)) != "(",
+            "fn" -> not self.begins_function_type(),
             "struct" | "enum" | "pub" | "pri" | "let" | "const" -> true,
             "mod" -> self.starts_line() and self.is_name_after(1),
             "use" -> self.starts_line() and

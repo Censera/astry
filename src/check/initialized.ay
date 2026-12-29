@@ -362,6 +362,7 @@ apply Flow {
             ExprKind::array(values) -> self.exprs(values),
             ExprKind::dynamic_array(values) -> self.exprs(values),
             ExprKind::join(values) -> self.exprs(values),
+            ExprKind::lambda { _, values, _ } -> self.exprs(values),
             ExprKind::call { _, arguments } -> self.exprs(arguments),
             ExprKind::call_pointer { callee, arguments } -> {
                 self.expr(callee)

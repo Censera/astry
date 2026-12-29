@@ -12,7 +12,6 @@ weight = 4
 | Integer result that does not fit | Stops | Wraps around |
 | Float result that is infinite or not a number | Stops | Keeps that result |
 | Calls that go too deep | Stops | Not checked |
-| `promise` | Stops | Not checked |
 | Mistakes with memory managed by hand | Stops | Not checked |
 | `require` and `ensure` | Stops | Stops |
 | Index outside an array or text | Stops | Stops |
@@ -36,6 +35,6 @@ error: this index is outside this dynamic array
   main.ay:4:28
 ```
 
-A false `promise`, overflow in `trusted`, and a mistake in `unsafe` can cause undefined behavior in a release program. A debug program finds them when that part of the program runs.
+A mistake in `unsafe`, which includes overflow in `trusted`, can cause undefined behavior in a release program. A debug program finds them when that part of the program runs.
 
 [Settings](@/compiler/projects.md#settings) can keep the checks in release, or optimize a debug program.

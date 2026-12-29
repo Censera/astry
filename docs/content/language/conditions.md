@@ -20,9 +20,8 @@ fn item(numbers i32<>, i usize) i32
 | --- | --- | --- | --- | --- |
 | `require` | What the function needs | The caller | Stops | Stops |
 | `ensure` | What the function gives | The function | Stops | Stops |
-| `promise` | A fact that the compiler can rely on | The one who promised it | Stops | Not checked |
 
-- `require` and `promise` run before the body. `ensure` runs when the function returns.
+- `require` runs before the body. `ensure` runs when the function returns.
 - `result` is the returned value. It exists only in `ensure`.
 - A function can have any number of conditions.
 - A false `require` is reported at the call:
@@ -43,8 +42,6 @@ $ astry run main.ay
 error: this call breaks the `require` at main.ay:1:20
   main.ay:7:19
 ```
-
-`promise` gives the compiler a fact for faster code. When it is false in a release program, the behavior is undefined.
 
 ## Tests
 

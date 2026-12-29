@@ -33,7 +33,6 @@ struct Resolver {
     names Names,
     scope usize<>,
     loops MaybeName<>,
-    first_inside usize,
     is_quiet bool
 }
 
@@ -44,7 +43,7 @@ pub fn resolve(declarations ^Declarations, errors ^Errors) Names {
     }
     let r = Resolver {
         unit = 0, declarations = declarations^, errors = errors^, names = names, scope = <>,
-        loops = <>, first_inside = 0, is_quiet = false
+        loops = <>, is_quiet = false
     }
     for unit in 0..r.declarations.units.len() {
         r.unit = unit
@@ -344,9 +343,7 @@ apply Resolver {
 
     pri fn lambda(self ^Resolver, parameters LambdaParameter<>, body usize) {
         let outer = self^.scope.len()
-        let first_inside = self^.first_inside
         let loops = self^.loops
-        self^.first_inside = outer
         self^.loops = <>
         let seen = Map::new()
         for parameter in parameters {
@@ -358,7 +355,6 @@ apply Resolver {
         }
         self.expr(body)
         self.close(outer)
-        self^.first_inside = first_inside
         self^.loops = loops
     }
 
@@ -446,14 +442,6 @@ apply Resolver {
                 at -= 1
                 let id = self^.scope.<at>
                 if self^.names.locals.<id>.name == name.text {
-                    if at < self^.first_inside {
-                        self.fail(
-                            name.position,
-                            "`" .. name.text .. "` is outside this lambda, which can only use " ..
-                            "its own parameters"
-                        )
-                        return
-                    }
                     self.record(path, Entity::local(id))
                     return
                 }

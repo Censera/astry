@@ -157,12 +157,7 @@ apply Writer {
             },
             _ -> { }
         }
-        let name = self^.function_names.<function>.copy()
-        if self^.program.functions.<function>.takes_place() {
-            related_name(name, "value")
-        } else {
-            name
-        }
+        related_name(self^.function_names.<function>, "value")
     }
 
     fn global_name(self ^const Writer, item usize) str {
@@ -266,6 +261,13 @@ apply Writer {
     fn reserve(self ^Writer, ty usize) str {
         let name = "%s" .. self.number()
         self.reserve_as(name, ty)
+        name
+    }
+
+    fn reserve_text(self ^Writer, ty str, size u64) str {
+        let name = "%s" .. self.number()
+        self^.code.frame += size
+        self^.code.storage.push("  " .. name .. " = alloca " .. ty .. "\n")
         name
     }
 
@@ -478,6 +480,7 @@ apply Writer {
             Type::array { element, _ } -> self.owns(element),
             Type::structure(item) -> self^.program.owning.<item>,
             Type::enumeration(item) -> self^.program.owning.<item>,
+            Type::function(at) -> not self^.program.types.functions.<at>.is_raw,
             _ -> ty == STR or ty == STRING
         }
     }

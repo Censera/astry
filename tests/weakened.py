@@ -127,8 +127,26 @@ RULES = {
         SET, "        if has_spot(second.present, next) { present.push(next.copy()) }",
         "        present.push(next.copy())"),
     "a value lent to a lambda": (
-        "src/check/check.ay", "c^.lent.<local> = ty != FAILED and not is_kept and owns(c, ty, <>)",
+        "src/check/check.ay", "c^.lent.<local> = ty != FAILED and not keeps and owns(c, ty, <>)",
         "c^.lent.<local> = ty == FAILED and owns(c, ty, <>)"),
+    "a function replaced during its own call": (
+        OWNED,
+        "        if self.has_broken(holder) { self^.program.uses.<callee>.is_shared = true }\n", ""),
+    "a drop in a lambda that ends": (
+        OWNED, "    o.has_kept_drops = o.keeps_drops()\n", ""),
+    "outside variables of a lent lambda": (
+        OWNED, "                types.push(self.ty_of(value))\n                self.look(value)\n"
+        "                self.hold_value(value)\n",
+        "                types.push(self.ty_of(value))\n                self.look(value)\n"),
+    "a lent lambda that is copied": (
+        "src/check/check.ay", "        if c.is_lent_function(place) {\n            return c.fail_with(",
+        "        if place == FAILED {\n            return c.fail_with("),
+    "a lambda that runs again before it ends": (
+        "src/check/check.ay", "        if takes_function and c^.changed.<hidden> {",
+        "        if takes_function and hidden == FAILED {"),
+    "a pointer in a kept lambda": (
+        "src/check/check.ay", "    if c.may_point(ty) {\n        _ = c.fail_with(\n            position, start",
+        "    if ty == FAILED {\n        _ = c.fail_with(\n            position, start"),
     "a value in only one of two branches": (
         SET, "        match find(first.missing, next.local) {\n"
         "            Maybe::none -> missing.push(next.copy()),\n",
@@ -160,6 +178,30 @@ EXAMPLES = {
     "a value lent to a lambda":
         "fn f(g fn(Item)) { let x = make(1) g(x) show(x.name) }\n"
         "fn main() { f(x |-> eat(x)) }\n",
+    "a function replaced during its own call":
+        "let hooked Hook = Hook { shrink, 1 }\n"
+        "fn main() { let s = \"a\" .. H hooked = Hook { () |-> { hooked = Hook { None, 1 } "
+        "show(s) }, 1 } if hooked.go != None { let h = &hooked (h^.go)() } }\n",
+    "a drop in a lambda that ends":
+        "struct Loud { name str } let rows str<> = <> "
+        "apply Loud { fn drop(self ^Loud) { rows = <> } }\n"
+        "fn main() { rows = <\"a\" .. G[0]> let l = Loud { \"n\" .. G[0] } "
+        "let f = () |-> show(l.name) let p ^const str = &rows.<0> "
+        "f = () |-> show(\"b\") show(p^) }\n",
+    "outside variables of a lent lambda":
+        "fn main() { let s = \"a\" .. H let p = &s run(H, () |-> { s = \"b\" .. H }) show(p^) }\n",
+    "a lent lambda that is copied":
+        "fn keep(f fn()) Hook { Hook { f.copy(), 1 } }\n"
+        "fn hooked() Hook { let s = make(1) keep(() |-> show(s.name)) }\n"
+        "fn main() { let h = hooked() shrink() if h.go != None { (h.go)() } }\n",
+    "a lambda that runs again before it ends":
+        "fn high(f fn(fn())) { f(() |-> f(() |-> { })) }\n"
+        "fn main() { let s = \"a\" .. H "
+        "high(f |-> { let p ^const str = &s f() show(p^) s = \"b\" .. H }) }\n",
+    "a pointer in a kept lambda":
+        "fn hooked(p ^str) Hook { Hook { () |-> show(p^), 1 } }\n"
+        "fn main() { let s = \"a\" .. H let h = hooked(&s) s = \"b\" .. H "
+        "if h.go != None { (h.go)() } }\n",
     "only the last arm of a match":
         "fn main() { let x = make(1) match x.size() { 2 -> eat(x), _ -> { } } show(x.name) }\n",
 }

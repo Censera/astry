@@ -24,7 +24,7 @@ A result that does not fit its type stops a debug program. In a release program 
 | `checked { }` | Stops in debug and in release |
 | `wrap { }` | Wraps around |
 | `saturate { }` | Becomes the smallest or largest value of the type |
-| `trusted { }` | Stops in debug, undefined in release |
+| `trusted { }`, only inside `unsafe` | Stops in debug, undefined in release |
 
 ```astry
 fn main() {
@@ -41,7 +41,9 @@ $ astry run main.ay
 4 255
 ```
 
-A block does not change the functions that it calls. `trusted` is a promise by the programmer that the result fits.
+A block does not change the functions that it calls.
+
+`unsafe { trusted { a + b } }` leaves out the check for faster code. It is only correct when the result always fits.
 
 ## Comparison
 

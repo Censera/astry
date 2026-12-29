@@ -3,6 +3,7 @@ use check/typed { Builtin, ExprKind, Function, Program, StatementKind }
 use check/types { Type }
 use common/diagnostics { FileProblem, Problem }
 use common/map { Maybe }
+use syntax/ast { Tree, TypeKind }
 
 struct Reads {
     program Program,
@@ -39,7 +40,45 @@ pub fn advice(program own Program, declarations Declarations) FileProblem<> {
             })
         }
     }
+    for unit in declarations.units {
+        for ty in unit.tree.types {
+            if not is_hard_to_read(&unit.tree, ty.kind) { continue }
+            let problem = Problem::new(
+                ty.position,
+                "an array of functions that return arrays is easier to read with a name"
+            )
+            let help = match ty.kind {
+                TypeKind::array { _, _, _ } -> "`Name[..]`",
+                _ -> "`Name<>`"
+            }
+            found.push(FileProblem {
+                unit.file.copy(),
+                problem.with_help("write `type Name = fn(..) ..` and then " .. help)
+            })
+        }
+    }
     found
+}
+
+fn is_hard_to_read(tree ^const Tree, kind TypeKind) bool {
+    match kind {
+        TypeKind::array { element, _, _ } -> returns_array(tree, element),
+        TypeKind::dynamic_array { element, _, _ } -> returns_array(tree, element),
+        _ -> false
+    }
+}
+
+fn returns_array(tree ^const Tree, ty usize) bool {
+    match tree^.types.<ty>.kind {
+        TypeKind::function { result, _, _, _ } -> match result {
+            Maybe::some(result) -> match tree^.types.<result>.kind {
+                TypeKind::array { _, _, _ } | TypeKind::dynamic_array { _, _, _ } -> true,
+                _ -> false
+            },
+            Maybe::none -> false
+        },
+        _ -> false
+    }
 }
 
 apply Reads {

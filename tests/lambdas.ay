@@ -23,7 +23,11 @@ fn close(text own str, f fn(own str) str) str { f(text) }
 fn look(text str, f fn(str) usize) usize { f(text) + f(text) }
 fn triple(n i32) i32 { n * 3 }
 fn adder() fn(i32) i32 { x |-> x + 2 }
-fn run(action Action) i32 {
+fn run_all(steps fn<>(i32) i32, n i32) i32 {
+    for f in steps { n = f(n) }
+    n
+}
+fn act(action Action) i32 {
     match action {
         Action::run(f) -> f(3),
         Action::nothing -> 0
@@ -62,7 +66,7 @@ fn lambdas_are_stored() {
     if button.later != None { expect((button.later)(1) == 0) }
     let all Step<> = <x |-> x + 1, x |-> x + 2>
     expect((all.<0>)(0) == 1 and (all.<1>)(0) == 2)
-    expect(run(Action::run(x |-> x * x)) == 9 and run(Action::nothing) == 0)
+    expect(act(Action::run(x |-> x * x)) == 9 and act(Action::nothing) == 0)
     let made = (a i32) |-> (b i32) |-> b + 1
     expect((made(1))(2) == 3)
 }
@@ -88,8 +92,134 @@ fn lambdas_follow_ownership() {
     expect(keep("k") == "k")
 }
 
+fn run(f fn()) { f() }
+fn run_twice(f fn()) { run(f) run(() |-> f()) }
+fn keep(f own Step) Button { Button { 1, f, None } }
+fn adding(n i32) Step { x |-> x + n }
+fn greeting(name own str) fn(str) str { word |-> word .. " " .. name }
+fn with_inner(f fn(fn())) { f(() |-> total += 1) }
+
+![test]
+fn lent_lambdas_use_outside_variables() {
+    let n = 3
+    let sum = 0
+    let names = ""
+    let items = <Item { "a" }, Item { "b" }>
+    expect(twice(5, x |-> x + n) == 11)
+    run_twice(() |-> {
+        for item in items { names = names .. item.name }
+        sum += n
+    })
+    expect(sum == 6 and names == "abab" and items.len() == 2)
+    run(() |-> { run(() |-> { sum += 1; names = "z" }); sum *= 2 })
+    expect(sum == 14 and names == "z")
+    let grid = [1, 2, 3]
+    run(() |-> grid[1] = 9)
+    expect(grid[1] == 9)
+}
+
+![test]
+fn lent_lambdas_use_outside_pointers() {
+    let item = Item { "a" }
+    let p = &item
+    run(() |-> p^.name = p^.name .. "!")
+    expect(p^.name == "a!")
+    let found ?^const Item = &item
+    let is_seen = false
+    run(() |-> { if found != None { is_seen = found^.name == "a!" } })
+    expect(is_seen)
+    run(() |-> { let old = item; item = Item { old.name .. "?" } })
+    expect(item.name == "a!?")
+    total = 0
+    with_inner(f |-> { f(); if item.name.len() == 3 { f() } })
+    expect(total == 2)
+}
+
+![test]
+fn kept_lambdas_take_outside_values() {
+    let n = 3
+    let button = keep(x |-> x * n)
+    n = 100
+    expect((button.go)(2) == 6 and (adding(10))(1) == 11)
+    let first = greeting("bob")
+    let second = first.copy()
+    expect(first("hi") == "hi bob" and second("yo") == "yo bob")
+    first = greeting("eve")
+    expect(first("hi") == "hi eve" and second("yo") == "yo bob")
+    let all Step<> = <x |-> x + 1, adding(5), x |-> x * n>
+    let same = all.copy()
+    let sum = 0
+    for step in all { sum += step(2) }
+    expect(sum == 210 and (same.<2>)(3) == 300)
+    let choice = if n > 5 { adding(1) } else { x |-> x }
+    expect(twice(1, choice) == 3 and twice(1, if n > 1 { x |-> x + n } else { x |-> x }) == 201)
+    let nested = () |-> { let inner = () |-> n + 1; inner() }
+    expect(nested() == 101)
+}
+
+struct Counted { name str }
+struct Live { go fn(^Live), count i32 }
+let ended = ""
+
+apply Counted { fn drop(self ^Counted) { ended = ended .. self^.name } }
+
+fn speaker(item own Counted) fn() str { () |-> item.name .. "!" }
+fn count_once(live ^Live) { live^.count += 1 }
+
+![test]
+fn kept_values_end_once() {
+    {
+        let first = speaker(Counted { "a" })
+        let second = first.copy()
+        expect(first() == "a!")
+        first = speaker(Counted { "b" })
+        expect(ended == "" and second() == "a!" and first() == "b!")
+        second = first.copy()
+        expect(ended == "a")
+        let all = <first.copy(), second.copy()>
+        for next in all { expect(next() == "b!") }
+        expect(ended == "a")
+    }
+    expect(ended == "ab")
+}
+
+![test]
+fn functions_can_replace_themselves() {
+    let word = "w" .. ended
+    let live = Live { count_once, 0 };
+    (live.go)(&live)
+    live.go = x |-> {
+        x^.go = count_once
+        if word.len() > 0 { x^.count += 10 }
+    };
+    (live.go)(&live);
+    (live.go)(&live)
+    expect(live.count == 12)
+}
+
 ![test]
 fn lambdas_keep_the_overflow_mode() {
     let next = wrap { (x i32) |-> x + 1 }
     expect(next(i32::max) == i32::min)
 }
+
+![test]
+fn functions_stand_in_arrays() {
+    let add = 3
+    let steps fn<>(i32) i32 = <triple, x |-> x + 1>
+    steps.push(x |-> x + add)
+    expect(run_all(steps, 5) == 19 and run_all(<>, 5) == 5)
+    let more = steps.copy()
+    let last = more.pop()
+    expect(last(1) == 4 and more.len() == 2 and steps.len() == 3)
+
+    let pair fn[2](i32) i32 = [triple, x |-> x - add]
+    expect((pair[0])(4) == 12 and (pair[1])(4) == 1)
+    let grid fn<>[2]() i32 = [<() |-> add>, <>]
+    expect((grid[0].<0>)() == 3 and grid[1].len() == 0)
+    let lists fn<>(i32) i32<> = <x |-> <x, x>>
+    expect((lists.<0>)(7).len() == 2)
+    let closes fn<>(own str) str = <text |-> text, close_twice>
+    expect((closes.<1>)("a") == "aa")
+}
+fn close_twice(text own str) str { text .. text }

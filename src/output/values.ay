@@ -1,7 +1,8 @@
-use check/typed { Signature }
+use check/typed { Given, Signature }
 use check/types { FunctionType }
 use common/diagnostics { Position }
 use common/text { joined }
+use output/memory { drop_at }
 use output/writer { Writer, empty_code, related_name }
 
 const PLACE_TYPES str[4] = ["ptr", "i64", "i32", "i32"]
@@ -18,12 +19,53 @@ pub fn pass_place(w ^Writer, shape FunctionType, position Position) {
     for i in 0..parts.len() { w.emit("store " .. parts.<i> .. ", ptr " .. place_name(i)) }
 }
 
+pub fn captures_type(w ^Writer, function usize, captures usize, is_kept bool) str {
+    let types = <"ptr", "ptr", "i64">
+    for i in 0..captures {
+        types.push(if is_kept { w.type_text(w^.program.captured_type(function, i)) } else { "ptr" })
+    }
+    "{ " .. joined(types, ", ") .. " }"
+}
+
+pub fn part_address(w ^Writer, ty str, value str, part usize) str {
+    w.result(
+        "getelementptr inbounds " .. ty .. ", ptr " .. value .. ", i64 0, i32 " .. part.to_str()
+    )
+}
+
+pub fn new_value(w ^Writer, ty str) str {
+    let size = "ptrtoint (ptr getelementptr (" .. ty .. ", ptr null, i64 1) to i64)"
+    w.declare("@astry_rt_allocate", "ptr @astry_rt_allocate(i64, i64)")
+    w.result("call ptr @astry_rt_allocate(i64 1, i64 " .. size .. ")")
+}
+
+pub fn write_start(w ^Writer, function usize, ty str, value str, is_kept bool) {
+    let name = w^.function_names.<function>.copy()
+    let parts = <"ptr " .. related_name(name, "call"), "ptr null", "i64 0">
+    if is_kept {
+        parts.<1> = "ptr " .. related_name(name, "drop")
+        parts.<2> = "i64 1"
+    }
+    for i in 0..parts.len() {
+        let address = part_address(w, ty, value, i)
+        w.emit("store " .. parts.<i> .. ", ptr " .. address)
+    }
+}
+
 pub fn offer_values(w ^Writer) {
     let has_places = false
     for next in w^.program.given.copy() {
-        if not w^.program.functions.<next.function>.takes_place() { continue }
-        has_places = true
-        offer_value(w, next.function)
+        if w^.program.functions.<next.function>.takes_place() { has_places = true }
+        offer_value(w, next)
+        if next.captures == 0 {
+            let name = w^.function_names.<next.function>.copy()
+            w.head_line(
+                related_name(name, "value") .. " = internal constant { ptr, ptr, i64 } { ptr " ..
+                related_name(name, "call") .. ", ptr null, i64 0 }"
+            )
+        } else if next.is_kept {
+            offer_drop(w, next)
+        }
     }
     if has_places {
         for i in 0..4 {
@@ -45,19 +87,35 @@ pub fn offer_values(w ^Writer) {
     }
 }
 
-fn offer_value(w ^Writer, at usize) {
+fn offer_value(w ^Writer, given Given) {
+    let at = given.function
     let name = w^.function_names.<at>.copy()
     let signature Signature = w^.program.functions.<at>.signature.copy()
     w^.code = empty_code(w^.declarations.unit_of(w^.declarations.functions.<at>.item))
     let received str<> = <>
-    if w.is_in_memory(signature.result) { received.push("ptr %result") }
-    for i in 0..signature.parameters.len() {
-        received.push(w.passed_type(signature.parameters.<i>) .. " %p" .. i.to_str())
+    let passed str<> = <>
+    if w.is_in_memory(signature.result) {
+        received.push("ptr %result")
+        passed.push("ptr %result")
     }
-    let passed = received.copy()
-    for i in 0..4 {
-        let ty = PLACE_TYPES[i]
-        passed.push(ty .. " " .. w.result("load " .. ty .. ", ptr " .. place_name(i as usize)))
+    received.push("ptr %value")
+    let ty = captures_type(w, at, given.captures, given.is_kept)
+    for i in 0..given.captures {
+        let address = part_address(w, ty, "%value", i + 3)
+        let pointer = if given.is_kept { address } else { w.result("load ptr, ptr " .. address) }
+        passed.push("ptr " .. pointer)
+    }
+    for i in given.captures..signature.parameters.len() {
+        let parameter = w.passed_type(signature.parameters.<i>) .. " %p" .. i.to_str()
+        received.push(parameter.copy())
+        passed.push(parameter)
+    }
+    if w^.program.functions.<at>.takes_place() {
+        for i in 0..4 {
+            let ty = PLACE_TYPES[i]
+            let place = w.result("load " .. ty .. ", ptr " .. place_name(i as usize))
+            passed.push(ty .. " " .. place)
+        }
     }
     let returned = w.returned_type(signature.result)
     let call = "call " .. returned .. " " .. name .. "(" .. joined(passed, ", ") .. ")"
@@ -69,8 +127,31 @@ fn offer_value(w ^Writer, at usize) {
         w.end("ret " .. returned .. " " .. value)
     }
     w^.frames.<at> += w^.code.frame
-    let header = "define internal " .. returned .. " " .. related_name(name, "value") .. "(" ..
-        joined(received, ", ") .. ")"
+    finish(w, "define internal " .. returned .. " " .. related_name(name, "call"), received)
+}
+
+fn offer_drop(w ^Writer, given Given) {
+    let name = related_name(w^.function_names.<given.function>, "drop")
+    let ty = captures_type(w, given.function, given.captures, true)
+    let unit = w^.declarations.unit_of(w^.declarations.functions.<given.function>.item)
+    w^.code = empty_code(unit)
+    if w^.profile.checks_stack {
+        let position = w^.declarations.signature(given.function).name.position
+        w.demand(w.stack_fits(name), position, "this lambda is nested too deeply to free")
+    }
+    for i in 0..given.captures {
+        let element = w^.program.captured_type(given.function, i)
+        if w.owns(element) { drop_at(w, element, part_address(w, ty, "%value", i + 3)) }
+    }
+    w.declare("@astry_rt_free", "void @astry_rt_free(ptr)")
+    w.emit("call void @astry_rt_free(ptr %value)")
+    w.end("ret void")
+    if w^.profile.checks_stack { w.record_frame(name, w^.code.frame) }
+    finish(w, "define internal void " .. name, <"ptr %value">)
+}
+
+fn finish(w ^Writer, start str, parameters str<>) {
+    let header = start .. "(" .. joined(parameters, ", ") .. ")"
     for line in w.finish(header) { w^.functions.push(line.copy()) }
 }
 

@@ -130,8 +130,7 @@ fn show_function(tree ^const Tree, function Function) {
         position(condition.position)
         match condition.kind {
             ConditionKind::requires -> print("Require "),
-            ConditionKind::ensures -> print("Ensure "),
-            ConditionKind::promises -> print("Promise ")
+            ConditionKind::ensures -> print("Ensure ")
         }
         block(tree, condition.block)
         print(")")

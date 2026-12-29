@@ -1,4 +1,4 @@
-use common/diagnostics { Around, FileProblem, Fix }
+use common/diagnostics { Around, FileProblem, Fix, Position }
 use common/text { character_end, filled, is_word_byte, joined, part }
 
 const WIDEST usize = 100
@@ -95,6 +95,23 @@ fn draw_fix(lines ^str<>, source str, fix Fix, width usize, has_color bool) {
             >
             draw_change(lines, at.line, "+", changed, width, has_color)
         },
+        Fix::shift { from, end, to } -> {
+            let line = line_at(source, from.line as usize)
+            let start = byte_of(line, from.column)
+            let after = byte_of(line, end.column)
+            let cut = byte_of(line, to.column)
+            let shifted = part(line, start, after)
+            let removed = <
+                Span { part(line, 0, start), false }, Span { shifted.copy(), true },
+                Span { rest_of(line, after), false }
+            >
+            draw_change(lines, from.line, "-", removed, width, has_color)
+            let added = <
+                Span { part(line, 0, cut), false }, Span { shifted, true },
+                Span { part(line, cut, start) .. rest_of(line, after), false }
+            >
+            draw_change(lines, from.line, "+", added, width, has_color)
+        },
         Fix::join { at, text, from, around } -> {
             let line = line_at(source, at.line as usize)
             let cut = byte_of(line, at.column)
@@ -129,7 +146,57 @@ fn draw_fix(lines ^str<>, source str, fix Fix, width usize, has_color bool) {
             spans.push(Span { rest_of(line, cut), false })
             draw_change(lines, at.line, "+", spans, width, has_color)
         },
+        Fix::rename { before, line, uses, name, added } ->
+            draw_rename(lines, source, before, line, uses, name, added, width, has_color),
         Fix::none -> { }
+    }
+}
+
+fn draw_rename(
+    lines ^str<>, source str, before Position, added_line str, uses Position<>, name str,
+    added str, width usize, has_color bool
+) {
+    let last = before.line
+    for next in uses { if next.line > last { last = next.line } }
+    for number in before.line..=last {
+        let line = line_at(source, number as usize)
+        let indent usize = 0
+        while indent < line.len() and is_blank(line.<indent>) { indent += 1 }
+        let spans Span<> = <>
+        let done usize = 0
+        if number == before.line {
+            let cut = byte_of(line, before.column)
+            if cut > indent {
+                spans.push(Span { part(line, 0, cut), false })
+                spans.push(Span { added_line .. "; ", true })
+                done = cut
+            }
+        }
+        let is_changed = done > 0
+        loop {
+            let next = line.len() + 1
+            for used in uses {
+                if used.line != number { continue }
+                let end = byte_of(line, used.column) + name.len()
+                if end > done and end < next { next = end }
+            }
+            if next > line.len() { break }
+            spans.push(Span { part(line, done, next), false })
+            spans.push(Span { added.copy(), true })
+            is_changed = true
+            done = next
+        }
+        spans.push(Span { rest_of(line, done), false })
+        if number == before.line and byte_of(line, before.column) <= indent {
+            if is_changed {
+                draw_change(lines, number, "-", <Span { line.copy(), false }>, width, has_color)
+            }
+            let first = <Span { part(line, 0, indent), false }, Span { added_line.copy(), true }>
+            draw_change(lines, number, "+", first, width, has_color)
+        } else if is_changed {
+            draw_change(lines, number, "-", <Span { line.copy(), false }>, width, has_color)
+        }
+        if is_changed { draw_change(lines, number, "+", spans, width, has_color) }
     }
 }
 

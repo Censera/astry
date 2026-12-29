@@ -58,7 +58,7 @@ module.exports = grammar({
 
     parameter: $ => seq(field('name', choice($.identifier, 'self')), optional('own'), $.type),
 
-    condition: $ => seq(choice('require', 'ensure', 'promise'), $.block),
+    condition: $ => seq(choice('require', 'ensure'), $.block),
 
     struct: $ => prec.right(seq(
       optional('ext'), 'struct', field('name', $.identifier), optional($.fields),
@@ -103,7 +103,7 @@ module.exports = grammar({
       seq(choice($.raw_pointer, '^'), optional('const'), $.type),
       seq('?', $.type),
       seq(
-        choice($.raw_function, 'fn'), $.type_list,
+        choice($.raw_function, 'fn'), repeat(choice($.brackets, $.angles)), $.type_list,
         optional(seq($.type, optional(alias($.type_sources, $.sources)))),
       ),
       seq($._type_path, repeat(choice($.brackets, $.angles))),

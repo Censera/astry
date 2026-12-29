@@ -298,6 +298,7 @@ fn code_that_is_too_long() {
     stops_with(body("_ =" .. repeated(" 1 +", 20000) .. " 1"), 829, message)
     stops_with("fn g(a i32" .. repeated("<>", 100000) .. ") { }" .. main, 413, message)
     stops_with("fn g(a i32" .. repeated("[1]", 100000) .. ") { }" .. main, 611, message)
+    stops_with("fn g(a fn" .. repeated("<>", 100000) .. "()) { }" .. main, 412, message)
     let sums = repeated("(", 90) .. "n" .. repeated(repeated(" + n", 99) .. ")", 90)
     stops_with("fn f(n i32) { _ = " .. sums .. " }" .. main, 905, message)
 }

@@ -205,6 +205,14 @@ def results_of(compiler):
         )
         code, printed, shown = run(compiler, folder, "check", "main.ay")
         found.append(("advice", (0, "", advice), (code, printed, shown.split("Checked")[0])))
+        main.write_text("fn f(a fn<>(i32) i32<>, b fn[1](i32) i32) { }\nfn main() { f(<>, [x |-> x]) }")
+        hard = (
+            "advice: an array of functions that return arrays is easier to read with a name\n"
+            "  main.ay:1:8\n  1 | fn f(a fn<>(i32) i32<>, b fn[1](i32) i32) { }\n    |        ^^\n"
+            "  help: write `type Name = fn(..) ..` and then `Name<>`\n\n"
+        )
+        code, printed, shown = run(compiler, folder, "check", "main.ay")
+        found.append(("array advice", (0, "", hard), (code, printed, shown.split("Checked")[0])))
         code, _, shown = run(compiler, folder, "build", "main.ay")
         found.append(("no advice", (0, False), (code, "advice" in shown)))
         main.write_text("fn main() { }")

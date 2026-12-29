@@ -21,7 +21,9 @@ pub enum Around {
 pub enum Fix {
     none,
     insert { at Position, text str },
-    join { at Position, text str, from Position, around Around }
+    shift { from Position, end Position, to Position },
+    join { at Position, text str, from Position, around Around },
+    rename { before Position, line str, uses Position<>, name str, added str }
 }
 
 pub struct Help {

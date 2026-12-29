@@ -363,7 +363,10 @@ fn conditions(p ^Parser) Condition<> {
         let kind = match word {
             "require" -> ConditionKind::requires,
             "ensure" -> ConditionKind::ensures,
-            "promise" -> ConditionKind::promises,
+            "promise" -> {
+                p.fail_at(position, "`promise` is now `require`, which every program checks")
+                ConditionKind::requires
+            },
             _ -> { return conditions }
         }
         p.advance()

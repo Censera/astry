@@ -23,7 +23,9 @@ use output/memory {
     allocate, clear, copier, copy_from, drop_at, field_address, fill, item_address, load,
     new_dynamic_array, payload, push, set_length, store, dynamic_array_at, dynamic_array_parts
 }
-use output/values { offer_values, pass_place, shape_name }
+use output/values {
+    captures_type, new_value, offer_values, part_address, pass_place, shape_name, write_start
+}
 use output/writer {
     LOCATION, LoopBlocks, Profile, TEXT_TYPE, Writer, empty_code, extension, has_no_value,
     local_name, related_name
@@ -124,8 +126,7 @@ fn function(w ^Writer, at usize, function Function, body usize) {
     for condition in function.conditions {
         match condition.kind {
             ConditionKind::ensures -> after.push(condition),
-            ConditionKind::requires -> before.push(condition),
-            ConditionKind::promises -> if w^.profile.is_debug { before.push(condition) }
+            ConditionKind::requires -> before.push(condition)
         }
     }
     w^.code = empty_code(unit)
@@ -192,16 +193,10 @@ fn write_conditions(
     for condition in before {
         let value = expr(w, condition.value)
         close(w, 0)
-        match condition.kind {
-            ConditionKind::requires -> {
-                let message = "this call breaks the `require` at " ..
-                    w^.declarations.units.<w^.code.unit>.file .. ":" ..
-                    condition.position.line.to_str() .. ":" ..
-                    condition.position.column.to_str()
-                w.stop_unless(value, LOCATION, message)
-            },
-            _ -> w.demand(value, condition.position, "this `promise` is false")
-        }
+        let message = "this call breaks the `require` at " ..
+            w^.declarations.units.<w^.code.unit>.file .. ":" ..
+            condition.position.line.to_str() .. ":" .. condition.position.column.to_str()
+        w.stop_unless(value, LOCATION, message)
     }
 
     let result = function.signature.result
@@ -425,6 +420,8 @@ fn value(w ^Writer, at usize) str {
         ExprKind::constant(value) -> w.constant(value),
         ExprKind::nowhere -> "null",
         ExprKind::function(function) -> w.value_name(function, ty),
+        ExprKind::lambda { function, values, is_kept } ->
+            lambda(w, function, values, is_kept),
         ExprKind::allocation(count) ->
             allocate_raw(w, raw_target(w, ty), expr(w, count), position_of(w, at)),
         ExprKind::release(memory) -> {
@@ -966,7 +963,7 @@ fn call(
     if called_function.takes_place() { given.values.push(w.location(position)) }
     if w^.profile.is_debug and w^.trusts_raw { keep_apart(w, given.pointers, position) }
     w.require_stack(name, position)
-    own_call(w, name, signature, given.values, memory)
+    own_call(w, name, signature, "", given.values, memory)
 }
 
 fn given_values(
@@ -996,9 +993,32 @@ fn given_values(
     GivenValues { values, pointers }
 }
 
-fn own_call(w ^Writer, name str, signature Signature, values str<>, memory str) str {
+fn lambda(w ^Writer, function usize, values usize<>, is_kept bool) str {
+    let ty = captures_type(w, function, values.len(), is_kept)
+    if not is_kept {
+        let value = w.reserve_text(ty, (values.len() as u64 + 3) * 8)
+        write_start(w, function, ty, value, false)
+        for i in 0..values.len() {
+            let pointer = expr(w, values.<i>)
+            let address = part_address(w, ty, value, i + 3)
+            w.emit("store ptr " .. pointer .. ", ptr " .. address)
+        }
+        return value
+    }
+    let value = new_value(w, ty)
+    write_start(w, function, ty, value, true)
+    for i in 0..values.len() {
+        expr_into(w, values.<i>, part_address(w, ty, value, i + 3))
+    }
+    value
+}
+
+fn own_call(
+    w ^Writer, name str, signature Signature, value str, values str<>, memory str
+) str {
     let all str<> = <>
     if memory != "" { all.push("ptr " .. memory) }
+    if value != "" { all.push("ptr " .. value) }
     for i in 0..values.len() {
         let is_place = i == signature.parameters.len()
         let start = if is_place { "" } else { w.passed_type(signature.parameters.<i>) .. " " }
@@ -1021,6 +1041,14 @@ fn call_pointer(
         true, shape.parameters.copy(), shape.kept.copy(), shape.result, shape.sources.copy()
     }
     let function = expr(w, callee)
+    if use_of(w, callee).is_shared {
+        let ty = ty_of(w, callee)
+        let memory = w.reserve(ty)
+        store(w, ty, function, memory)
+        let location = w.location(position)
+        w.emit("call void " .. copier(w, ty) .. "(ptr " .. memory .. ", " .. location .. ")")
+        free_later(w, ty, memory)
+    }
     let given = given_values(w, signature, arguments, "")
     if w^.profile.is_debug {
         let exists = w.result("icmp ne ptr " .. function .. ", null")
@@ -1032,7 +1060,8 @@ fn call_pointer(
     if w^.profile.is_debug and w^.trusts_raw { keep_apart(w, given.pointers, position) }
     w.require_stack(shape_name(at_shape), position)
     pass_place(w, shape, position)
-    own_call(w, function, signature, given.values, memory)
+    let code = w.result("load ptr, ptr " .. function)
+    own_call(w, code, signature, function, given.values, memory)
 }
 
 fn keep_apart(w ^Writer, pointers Passed<>, position Position) {

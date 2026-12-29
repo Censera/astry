@@ -127,8 +127,7 @@ pub struct Condition {
 
 pub enum ConditionKind {
     requires,
-    ensures,
-    promises
+    ensures
 }
 
 pub struct Method {

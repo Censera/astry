@@ -1,4 +1,7 @@
-use check/checker { Checker, NO_POINTER_TO_POINTER, NO_STORED_POINTER, OpenLoop, WHOLE_CHARACTER }
+use check/checker {
+    Capture, Checker, Frame, NO_POINTER_TO_POINTER, NO_STORED_POINTER, OpenLoop,
+    WHOLE_CHARACTER
+}
 use check/constants { Calculated, integer }
 use check/crossing { is_safe_for_c }
 use check/declarations { Entity, Lookup, inherited, is_open }
@@ -6,6 +9,7 @@ use check/manual {
     allocation, distance, first_place, is_unsafe, is_whole_place, manages, nowhere, pointer_cast,
     raw_place, release, resizing, takes_filling, taking, uses_raw
 }
+use check/names { Local, LocalKind }
 use check/placeholders { Piece, pieces }
 use check/typed {
     BoundField, Builtin, Constant, ExprKind, FieldInfo, Loop, Measure, Part, Pattern, Signature,
@@ -152,7 +156,8 @@ fn infer_kind(c ^Checker, at usize, expected usize) usize {
             c.add(ty, position, ExprKind::dynamic_array(done.found))
         },
         ast::ExprKind::block(written) -> block(c, written, wants(expected)),
-        ast::ExprKind::mode { mode, block } -> mode_block(c, mode, block, wants(expected)),
+        ast::ExprKind::mode { mode, block } ->
+            mode_block(c, position, mode, block, wants(expected)),
         ast::ExprKind::unsafe_block(block) -> unsafe_block(c, block, wants(expected)),
         ast::ExprKind::nowhere -> nowhere(c, position, expected),
         ast::ExprKind::allocation { element, count } -> {
@@ -179,7 +184,7 @@ fn infer_kind(c ^Checker, at usize, expected usize) usize {
         ast::ExprKind::condition { _, _, _ } -> if_expression(c, at, wants(expected)),
         ast::ExprKind::choice { _, _ } -> match_expression(c, at, wants(expected)),
         ast::ExprKind::lambda { parameters, body } ->
-            lambda(c, position, parameters, body, expected),
+            lambda(c, position, parameters, body, expected, true),
         ast::ExprKind::call { callee, arguments } -> call(c, position, callee, arguments),
         ast::ExprKind::method_call { receiver, name, arguments } ->
             method_call(c, position, receiver, name, arguments),
@@ -242,7 +247,21 @@ fn elements(c ^Checker, position Position, values usize<>, expected usize) Value
     Values { true, element, found }
 }
 
-fn mode_block(c ^Checker, mode OverflowMode, written ast::Block, usage Usage) usize {
+fn mode_block(
+    c ^Checker, position Position, mode OverflowMode, written ast::Block, usage Usage
+) usize {
+    let is_trusted = match mode {
+        OverflowMode::trusting -> true,
+        _ -> false
+    }
+    if is_trusted and not c^.context.in_unsafe {
+        c^.errors.add_problem(
+            c^.context.unit,
+            Problem::new(position, "`trusted` works only inside `unsafe`")
+                .with_help("`wrap`, `saturate`, and `checked` are safe ways to handle overflow")
+                .with_help("for speed, when it never overflows, write `unsafe { trusted { } }`")
+        )
+    }
     let outer = c.overflow_in(mode)
     let found = block(c, written, usage)
     c^.context.overflow = outer
@@ -319,9 +338,8 @@ fn path_value(c ^Checker, path Path) usize {
     let position = path.position()
     match c.entity(path) {
         Entity::local(local) -> {
-            let ty = c^.locals.<local>
-            if ty == FAILED { return FAILED }
-            c.add(ty, position, ExprKind::local(local))
+            if c^.locals.<local> == FAILED { return FAILED }
+            seen_from(c, local, position, c^.frames.len())
         },
         Entity::global(item) -> {
             let ty = global(c, item, position)
@@ -395,7 +413,8 @@ fn function_value(c ^Checker, position Position, path Path, function usize) usiz
 }
 
 fn lambda(
-    c ^Checker, position Position, written ast::LambdaParameter<>, body usize, expected usize
+    c ^Checker, position Position, written ast::LambdaParameter<>, body usize, expected usize,
+    is_kept bool
 ) usize {
     let wanted FunctionType<> = match c^.types.kinds.<c^.types.inside(expected)> {
         Type::function(at) -> <c^.types.functions.<at>.copy()>,
@@ -422,13 +441,15 @@ fn lambda(
     }
     let locals usize<> = <>
     let is_fine = true
+    let first = c^.exprs.len()
+    c^.frames.push(Frame { is_kept = is_kept, captures = <> })
     for i in 0..written.len() {
         let name = written.<i>.name.copy()
-        let is_kept = written.<i>.is_kept
+        let keeps = written.<i>.is_kept
         let ty = match written.<i>.ty {
             Maybe::some(ty) -> resolve_type(c, ty),
             Maybe::none -> if is_wanted {
-                is_kept = wanted.<0>.kept.<i>
+                keeps = wanted.<0>.kept.<i>
                 wanted.<0>.parameters.<i>
             } else {
                 c.fail_with(
@@ -437,7 +458,7 @@ fn lambda(
                 )
             }
         }
-        if ty != FAILED and is_kept and not owns(c, ty, <>) {
+        if ty != FAILED and keeps and not owns(c, ty, <>) {
             ty = c.fail(
                 name.position,
                 "`" .. c.type_name(ty) .. "` owns no memory, so it needs no `own`"
@@ -446,18 +467,19 @@ fn lambda(
         if ty == FAILED { is_fine = false }
         match c.declare(name, ty) {
             Maybe::some(local) -> {
-                c^.lent.<local> = ty != FAILED and not is_kept and owns(c, ty, <>)
+                c^.lent.<local> = ty != FAILED and not keeps and owns(c, ty, <>)
                 locals.push(local)
             },
             Maybe::none -> { }
         }
         shape.parameters.push(ty)
-        shape.kept.push(is_kept)
+        shape.kept.push(keeps)
     }
-    if not is_fine { return FAILED }
-
-    let body = lambda_body(c, body, &shape.result)
+    let body = if is_fine { lambda_body(c, body, &shape.result) } else { FAILED }
+    let frame = c^.frames.pop()
     if body == FAILED { return FAILED }
+    let values = captured_values(c, frame, first, shape)
+    if not values.is_fine { return FAILED }
     if is_wanted {
         shape.sources = wanted.<0>.sources.copy()
     } else if c.may_point(shape.result) {
@@ -465,9 +487,19 @@ fn lambda(
             if can_give(c, shape.parameters.<i>, shape.result) { shape.sources.push(i) }
         }
     }
-    let signature = Signature {
-        true, shape.parameters.copy(), shape.kept.copy(), shape.result, shape.sources.copy()
+    let signature = Signature { true, <>, <>, shape.result, <> }
+    let all usize<> = <>
+    for capture in frame.captures {
+        signature.parameters.push(c^.locals.<capture.hidden>)
+        signature.kept.push(false)
+        all.push(capture.hidden)
     }
+    for i in 0..shape.parameters.len() {
+        signature.parameters.push(shape.parameters.<i>)
+        signature.kept.push(shape.kept.<i>)
+        all.push(locals.<i>)
+    }
+    for source in shape.sources { signature.sources.push(source + frame.captures.len()) }
     let parameters ast::Parameter<> = <>
     for next in written {
         parameters.push(ast::Parameter { name = next.name.copy(), is_kept = next.is_kept, ty = 0 })
@@ -478,10 +510,146 @@ fn lambda(
     })
     c^.signatures.push(signature.copy())
     c^.lambdas.push(typed::Function {
-        is_checked = true, signature = signature, parameters = locals, conditions = <>,
+        is_checked = true, signature = signature, parameters = all, conditions = <>,
         body = Maybe::some(body)
     })
-    c.add(c^.types.function(shape), position, ExprKind::function(function))
+    let kind = if values.found.len() == 0 {
+        ExprKind::function(function)
+    } else {
+        ExprKind::lambda { function = function, values = values.found, is_kept = is_kept }
+    }
+    c.add(c^.types.function(shape), position, kind)
+}
+
+fn seen_from(c ^Checker, local usize, position Position, level usize) usize {
+    let ty = c^.locals.<local>
+    if c^.homes.<local> >= level { return c.add(ty, position, ExprKind::local(local)) }
+    let hidden = hidden_local(c, local, position, level - 1)
+    if hidden == FAILED { return FAILED }
+    let pointer = c.add(c^.locals.<hidden>, position, ExprKind::local(hidden))
+    if c.may_point(ty) { return pointer }
+    c.add(ty, position, ExprKind::dereference(pointer))
+}
+
+fn hidden_local(c ^Checker, local usize, position Position, frame usize) usize {
+    for known in c^.frames.<frame>.captures {
+        if known.outer == local { return known.hidden }
+    }
+    let outer = seen_from(c, local, position, frame)
+    if outer == FAILED { return FAILED }
+    let is_kept = c^.frames.<frame>.is_kept
+    let ty = c^.locals.<local>
+    let is_pointer = c.may_point(ty)
+    if is_kept and not can_keep(c, local, position) { return FAILED }
+    if not is_pointer {
+        let can_change = match c.access(outer) {
+            checker::Access::write -> not is_kept,
+            _ -> false
+        }
+        ty = c^.types.pointer(not can_change, ty)
+    }
+    let hidden = c^.names.locals.len()
+    let name = c^.names.locals.<local>.name.copy()
+    c^.names.locals.push(Local { name, LocalKind::parameter })
+    c.add_local(ty, is_pointer or not is_kept and c^.lent.<local>, true)
+    c^.homes.<hidden> = frame + 1
+    c^.frames.<frame>.captures.push(Capture { local, hidden, position })
+    hidden
+}
+
+fn can_keep(c ^Checker, local usize, position Position) bool {
+    let ty = c^.locals.<local>
+    let name = c^.names.locals.<local>.name.copy()
+    let start = "a lambda that is kept cannot use `" .. name .. "`, "
+    if c.may_point(ty) {
+        _ = c.fail_with(
+            position, start .. "because a pointer cannot be stored",
+            "it can when it is written in the call of a function that does not keep it"
+        )
+        return false
+    }
+    true
+}
+
+fn captured_values(c ^Checker, frame Frame, first usize, shape FunctionType) Values {
+    let failed = Values { false, FAILED, <> }
+    if frame.captures.len() == 0 { return Values { true, FAILED, <> } }
+    note_changes(c, first)
+    let found usize<> = <>
+    let takes_function = false
+    for i in 0..shape.parameters.len() {
+        let is_function = c.is_function(c^.types.inside(shape.parameters.<i>))
+        if is_function and not shape.kept.<i> { takes_function = true }
+    }
+    for capture in frame.captures {
+        let hidden = capture.hidden
+        if takes_function and c^.changed.<hidden> {
+            _ = c.fail_with(
+                capture.position,
+                "a lambda that takes a function cannot change `" ..
+                c^.names.locals.<hidden>.name .. "`, which is outside it",
+                "that function could run this lambda again before the change is done"
+            )
+            return failed
+        }
+        if not c^.changed.<hidden> { only_read(c, hidden, first) }
+        let outer = seen_from(c, capture.outer, capture.position, c^.frames.len())
+        if outer == FAILED { return failed }
+        found.push(if frame.is_kept {
+            outer
+        } else if c.may_point(c^.locals.<capture.outer>) {
+            c.coerce(outer, c^.locals.<hidden>)
+        } else {
+            c.add(c^.locals.<hidden>, capture.position, ExprKind::address_of(outer))
+        })
+    }
+    Values { true, FAILED, found }
+}
+
+fn note_changes(c ^Checker, first usize) {
+    let is_looked_at bool<> = <>
+    for _ in first..c^.exprs.len() { is_looked_at.push(false) }
+    for at in first..c^.exprs.len() {
+        match c^.exprs.<at>.kind {
+            ExprKind::dereference(pointer) ->
+                if pointer >= first { is_looked_at.<pointer - first> = true },
+            _ -> { }
+        }
+    }
+    for at in first..c^.exprs.len() {
+        let can_change = match c^.types.kinds.<c^.types.inside(c.ty_of(at))> {
+            Type::pointer { read_only, _ } -> not read_only,
+            Type::untracked { read_only, _ } -> not read_only,
+            _ -> false
+        }
+        if not can_change { continue }
+        let hidden = match c^.exprs.<at>.kind {
+            ExprKind::address_of(place) -> c.capture_in(place),
+            ExprKind::local(_) -> if is_looked_at.<at - first> { FAILED } else { c.capture_in(at) },
+            _ -> FAILED
+        }
+        if hidden != FAILED { c^.changed.<hidden> = true }
+    }
+}
+
+fn only_read(c ^Checker, hidden usize, first usize) {
+    c^.locals.<hidden> = read_only(c, c^.locals.<hidden>)
+    for at in first..c^.exprs.len() {
+        let is_hidden = match c^.exprs.<at>.kind {
+            ExprKind::local(local) -> local == hidden,
+            _ -> false
+        }
+        if is_hidden { c^.exprs.<at>.ty = read_only(c, c^.exprs.<at>.ty) }
+    }
+}
+
+fn read_only(c ^Checker, ty usize) usize {
+    let inside = c^.types.inside(ty)
+    let pointer = match c^.types.kinds.<inside> {
+        Type::pointer { _, target } -> c^.types.pointer(true, target),
+        _ -> { return ty }
+    }
+    if inside == ty { pointer } else { c^.types.optional(pointer) }
 }
 
 fn lambda_body(c ^Checker, written usize, result ^usize) usize {
@@ -490,6 +658,7 @@ fn lambda_body(c ^Checker, written usize, result ^usize) usize {
     c^.context.overflow = outer.overflow
     c^.context.result = result^
     c^.context.is_open = result^ == FAILED
+    c^.context.in_condition = outer.in_condition
     let found = if result^ == NOTHING {
         let at = c.written(written).position
         block(c, ast::Block { at, at, <>, Maybe::some(written) }, IGNORED)
@@ -1120,18 +1289,18 @@ fn call(c ^Checker, position Position, callee usize, written usize<>) usize {
             return build(c, position, owner, Maybe::some(variant), written)
         },
         Entity::new_string -> {
-            if not arguments(c, position, <>, 0, written, &all) { return FAILED }
+            if not arguments(c, position, <>, <>, 0, written, &all) { return FAILED }
             return c.add(STRING, position, ExprKind::dynamic_array(<>))
         },
         Entity::text_from_bytes -> {
             let wanted = <c^.types.dynamic_array(U8)>
-            if not arguments(c, position, wanted, 0, written, &all) { return FAILED }
+            if not arguments(c, position, wanted, <>, 0, written, &all) { return FAILED }
             return builtin(c, position, Builtin::text_from_bytes, STR, all)
         },
         Entity::text_from_c -> {
             if not uses_raw(c, position) { return FAILED }
             let wanted = <c^.types.untracked(true, U8)>
-            if not arguments(c, position, wanted, 0, written, &all) { return FAILED }
+            if not arguments(c, position, wanted, <>, 0, written, &all) { return FAILED }
             return builtin(c, position, Builtin::text_from_c, STR, all)
         },
         _ -> {
@@ -1154,7 +1323,9 @@ fn call(c ^Checker, position Position, callee usize, written usize<>) usize {
         let parts = pieces_of(c, written, name)
         if not parts.is_fine { return FAILED }
         all.push(c.join(c.written(written.<0>).position, parts.found))
-    } else if not arguments(c, position, signature.parameters, 0, written, &all) {
+    } else if not arguments(
+        c, position, signature.parameters, signature.kept, 0, written, &all
+    ) {
         return FAILED
     }
     c.add(signature.result, position, ExprKind::call { function = function, arguments = all })
@@ -1221,8 +1392,8 @@ fn shown(c ^Checker, given usize, user str) usize {
 }
 
 fn arguments(
-    c ^Checker, position Position, parameters usize<>, skipped usize, written usize<>,
-    all ^usize<>
+    c ^Checker, position Position, parameters usize<>, kept bool<>, skipped usize,
+    written usize<>, all ^usize<>
 ) bool {
     let wanted = parameters.len() - skipped
     if wanted != written.len() {
@@ -1234,11 +1405,30 @@ fn arguments(
     }
     let is_fine = true
     for i in 0..wanted {
-        let argument = check(c, written.<i>, parameters.<i + skipped>)
+        let ty = parameters.<i + skipped>
+        let is_lent = i + skipped < kept.len() and not kept.<i + skipped>
+        let argument = if is_lent {
+            lent_argument(c, written.<i>, ty)
+        } else {
+            check(c, written.<i>, ty)
+        }
         if argument == FAILED { is_fine = false }
         all^.push(argument)
     }
     is_fine
+}
+
+fn lent_argument(c ^Checker, at usize, ty usize) usize {
+    match c.written(at).kind {
+        ast::ExprKind::lambda { parameters, body } -> {
+            let position = c.written(at).position
+            if not c.enter(1, position) { return FAILED }
+            let found = lambda(c, position, parameters, body, ty, false)
+            c^.depth -= 1
+            c.coerce(found, ty)
+        },
+        _ -> check(c, at, ty)
+    }
 }
 
 fn pointer_call(
@@ -1254,7 +1444,9 @@ fn pointer_call(
         is_unsafe(c, position, "a `raw fn` is called only inside `unsafe`")
     if not is_allowed { return FAILED }
     let all usize<> = <>
-    if not arguments(c, position, shape.parameters, 0, written, &all) { return FAILED }
+    if not arguments(c, position, shape.parameters, shape.kept, 0, written, &all) {
+        return FAILED
+    }
     c.add(shape.result, position, ExprKind::call_pointer { callee = function, arguments = all })
 }
 
@@ -1273,17 +1465,19 @@ fn is_function_field(c ^Checker, owner usize, name Name) bool {
 fn method_call(
     c ^Checker, position Position, written usize, name Name, values usize<>
 ) usize {
-    let place = c.demand(place(c, written))
+    let text = name.text.copy()
+    let place = place(c, written)
+    let is_optional = c.is_optional(c.ty_of(place)) and not c.may_point(c.ty_of(place))
+    if not (is_optional and text == "copy") { place = c.demand(place) }
     if place == FAILED { return FAILED }
     let ty = c.ty_of(place)
-    let text = name.text.copy()
     match c^.types.kinds.<ty> {
         Type::dynamic_array(element) -> if text == "push" or text == "pop" {
             if not c.require_writable(place) { return FAILED }
             let all = <place>
             let is_push = text == "push"
             let wanted usize<> = if is_push { <element> } else { <> }
-            if not arguments(c, name.position, wanted, 0, values, &all) { return FAILED }
+            if not arguments(c, name.position, wanted, <>, 0, values, &all) { return FAILED }
             return if is_push {
                 builtin(c, position, Builtin::dynamic_array_push, NOTHING, all)
             } else {
@@ -1340,6 +1534,12 @@ fn method_call(
             },
             Maybe::none -> { }
         }
+        if c.is_lent_function(place) {
+            return c.fail_with(
+                name.position, "this function is only lent, so it cannot be copied",
+                "to keep it, write `own` before its type"
+            )
+        }
         function = Builtin::copy
     } else if ty == STRING and text == "to_str" {
         result = STR
@@ -1373,7 +1573,7 @@ fn method_call(
         return c.fail(name.position, "`" .. c.type_name(ty) .. "` has no `" .. text .. "`")
     }
     let all = <receiver>
-    if not arguments(c, name.position, <>, 0, values, &all) { return FAILED }
+    if not arguments(c, name.position, <>, <>, 0, values, &all) { return FAILED }
     match c^.exprs.<receiver>.kind {
         ExprKind::constant(constant) -> match constant {
             Constant::float(value) -> if is_float(result) {
@@ -1399,7 +1599,7 @@ fn string_change(
     if not c.require_writable(place) { return FAILED }
     let all = <place>
     if name.text != "push" {
-        if not arguments(c, name.position, <>, 0, values, &all) { return FAILED }
+        if not arguments(c, name.position, <>, <>, 0, values, &all) { return FAILED }
         return if name.text == "pop" {
             builtin(c, position, Builtin::string_pop, CHAR, all)
         } else {
@@ -1447,7 +1647,11 @@ fn own_method(
     let receiver = receiver(c, place, signature.parameters.<0>, name)
     if receiver == FAILED { return FAILED }
     let all = <receiver>
-    if not arguments(c, name.position, signature.parameters, 1, values, &all) { return FAILED }
+    if not arguments(
+        c, name.position, signature.parameters, signature.kept, 1, values, &all
+    ) {
+        return FAILED
+    }
     c.add(signature.result, position, ExprKind::call { function = function, arguments = all })
 }
 
@@ -1678,7 +1882,9 @@ fn ignored(c ^Checker, at usize) usize {
         ast::ExprKind::condition { _, _, _ } -> { return if_expression(c, at, IGNORED) },
         ast::ExprKind::choice { _, _ } -> { return match_expression(c, at, IGNORED) },
         ast::ExprKind::block(written) -> { return block(c, written, IGNORED) },
-        ast::ExprKind::mode { mode, block } -> { return mode_block(c, mode, block, IGNORED) },
+        ast::ExprKind::mode { mode, block } -> {
+            return mode_block(c, c.written(at).position, mode, block, IGNORED)
+        },
         ast::ExprKind::unsafe_block(block) -> { return unsafe_block(c, block, IGNORED) },
         ast::ExprKind::lambda { _, _ } -> { return c.fail(position, "this lambda is not used") },
         _ -> { }
@@ -2468,6 +2674,8 @@ pub fn owns(c ^Checker, ty usize, open usize<>) bool {
             }
             false
         },
+        Type::function(at) -> not c^.types.functions.<at>.is_raw,
+        Type::optional(target) -> owns(c, target, open),
         _ -> ty == STR or ty == STRING
     }
 }
@@ -2686,8 +2894,11 @@ fn optional_type(c ^Checker, position Position, target usize) usize {
         )
     }
     if c.is_pointer(ty) or c.is_function(ty) { return c^.types.optional(ty) }
-    c.fail(
-        position, "`?` works only on `^` pointers and `fn`, not on `" .. c.type_name(ty) .. "`"
+    let message = "`?` works only on `^` pointers and `fn`, not on `" .. c.type_name(ty) .. "`"
+    if not c.holds_functions(ty) { return c.fail(position, message) }
+    c.fail_with(
+        position, message,
+        "if each function can be `None`, name its type, as in `type Name = ?fn()` and `Name<>`"
     )
 }
 

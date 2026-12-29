@@ -30,6 +30,17 @@ pub struct Context {
     loop_count usize
 }
 
+pub struct Capture {
+    outer usize,
+    hidden usize,
+    position Position
+}
+
+pub struct Frame {
+    is_kept bool,
+    captures Capture<>
+}
+
 pub struct OpenLoop {
     id usize,
     label MaybeName,
@@ -53,6 +64,10 @@ pub struct Checker {
     loops Loop<>,
     locals usize<>,
     lent bool<>,
+    captured bool<>,
+    changed bool<>,
+    homes usize<>,
+    frames Frame<>,
     constants usize<>,
     globals Global<>,
     signatures Signature<>,
@@ -81,14 +96,13 @@ apply Checker {
             declarations = declarations, names = names, errors = errors,
             types = Types::new(), exprs = <failed>, present = <>,
             demanded = <>, loops = <>, locals = <>, lent = <>, constants = <>,
+            captured = <>, changed = <>, homes = <>, frames = <>,
             globals = <>, signatures = <>,
             lambdas = <>, parts = <>, measures = <>, first_parts = <>, open = <>,
             depth = 0, context = empty_context(0)
         }
         for _ in 0..c.names.locals.len() {
-            c.locals.push(FAILED)
-            c.lent.push(false)
-            c.constants.push(FAILED)
+            c.add_local(FAILED, false, false)
         }
         for _ in 0..c.declarations.functions.len() {
             c.signatures.push(
@@ -112,6 +126,46 @@ apply Checker {
             }
         }
         c
+    }
+
+    fn add_local(self ^Checker, ty usize, is_lent bool, is_captured bool) {
+        self^.locals.push(ty)
+        self^.lent.push(is_lent)
+        self^.constants.push(FAILED)
+        self^.captured.push(is_captured)
+        self^.changed.push(false)
+        self^.homes.push(0)
+    }
+
+    fn capture_in(self ^const Checker, at usize) usize {
+        match self^.exprs.<at>.kind {
+            ExprKind::field { base, _ } -> self.capture_in(base),
+            ExprKind::array_index { base, _ } -> self.capture_in(base),
+            ExprKind::dynamic_array_index { base, _ } -> self.capture_in(base),
+            ExprKind::viewed(base) -> self.capture_in(base),
+            ExprKind::local(local) -> self.if_captured(local),
+            ExprKind::dereference(pointer) -> match self^.exprs.<pointer>.kind {
+                ExprKind::local(local) -> self.if_captured(local),
+                _ -> FAILED
+            },
+            _ -> FAILED
+        }
+    }
+
+    pri fn if_captured(self ^const Checker, local usize) usize {
+        if self^.captured.<local> { local } else { FAILED }
+    }
+
+    fn is_lent_function(self ^const Checker, at usize) bool {
+        if not self.is_function(self^.types.inside(self.ty_of(at))) { return false }
+        match self^.exprs.<at>.kind {
+            ExprKind::local(local) -> self^.lent.<local>,
+            ExprKind::dereference(_) -> {
+                let hidden = self.capture_in(at)
+                hidden != FAILED and self^.lent.<hidden>
+            },
+            _ -> false
+        }
     }
 
     fn written(self ^const Checker, at usize) ast::Expr {
@@ -169,6 +223,14 @@ apply Checker {
         match self^.types.kinds.<ty> {
             Type::function(_) -> true,
             _ -> false
+        }
+    }
+
+    fn holds_functions(self ^const Checker, ty usize) bool {
+        match self^.types.kinds.<ty> {
+            Type::array { element, _ } -> self.holds_functions(element),
+            Type::dynamic_array(element) -> self.holds_functions(element),
+            _ -> self.is_function(ty)
         }
     }
 
@@ -242,7 +304,10 @@ apply Checker {
     fn declare(self ^Checker, name Name, ty usize) Maybe {
         let found = self^.names.declared.find(Place { self^.context.unit, name.position })
         match found {
-            Maybe::some(local) -> { self^.locals.<local> = ty },
+            Maybe::some(local) -> {
+                self^.locals.<local> = ty
+                self^.homes.<local> = self^.frames.len()
+            },
             Maybe::none -> { }
         }
         found
@@ -367,9 +432,20 @@ apply Checker {
             Type::untracked { read_only, target } ->
                 (if read_only { "raw ^const " } else { "raw ^" }) .. self.describe(target, full),
             Type::array { element, length } ->
-                self.describe(element, full) .. "[" .. length.to_str() .. "]",
-            Type::dynamic_array(element) -> self.describe(element, full) .. "<>",
+                self.describe_array(element, "[" .. length.to_str() .. "]", full),
+            Type::dynamic_array(element) -> self.describe_array(element, "<>", full),
             Type::optional(target) -> "?" .. self.describe(target, full),
+            Type::function(_) -> self.describe_array(ty, "", full)
+        }
+    }
+
+    pri fn describe_array(self ^const Checker, element usize, marks own str, full bool) str {
+        match self^.types.kinds.<element> {
+            Type::array { element, length } -> self.describe_array(
+                element, "[" .. length.to_str() .. "]" .. marks, full
+            ),
+            Type::dynamic_array(inner) -> self.describe_array(inner, "<>" .. marks, full),
+            Type::optional(_) -> "(" .. self.describe(element, full) .. ")" .. marks,
             Type::function(at) -> {
                 let shape = self^.types.functions.<at>.copy()
                 let names str<> = <>
@@ -377,13 +453,14 @@ apply Checker {
                     let mark = if shape.kept.<i> { "own " } else { "" }
                     names.push(mark .. self.describe(shape.parameters.<i>, full))
                 }
-                let start = if shape.is_raw { "raw fn(" } else { "fn(" }
-                start .. joined(names, ", ") .. ")" .. if shape.result == NOTHING {
+                let start = if shape.is_raw { "raw fn" } else { "fn" }
+                start .. marks .. "(" .. joined(names, ", ") .. ")" .. if shape.result == NOTHING {
                     ""
                 } else {
                     " " .. self.describe(shape.result, full)
                 }
-            }
+            },
+            _ -> self.describe(element, full) .. marks
         }
     }
 
@@ -470,10 +547,17 @@ apply Checker {
     }
 
     fn require_writable(self ^Checker, at usize) bool {
+        let hidden = self.capture_in(at)
         let message = match self.access(at) {
-            Access::write -> { return true },
+            Access::write -> {
+                if hidden != FAILED { self^.changed.<hidden> = true }
+                return true
+            },
             Access::read_only -> if self^.context.in_condition {
                 "a condition cannot change this, it can only look"
+            } else if hidden != FAILED {
+                self.fail_captured(at, hidden)
+                return false
             } else if self.is_in_lent(at) {
                 let problem = Problem::new(
                     self.position_of(at), "this is only lent to this function, so it cannot change"
@@ -487,6 +571,25 @@ apply Checker {
         }
         _ = self.fail(self.position_of(at), message)
         false
+    }
+
+    pri fn fail_captured(self ^Checker, at usize, hidden usize) {
+        let name = "`" .. self^.names.locals.<hidden>.name .. "`"
+        let position = self.position_of(at)
+        _ = if self^.frames.<self^.frames.len() - 1>.is_kept {
+            self.fail_with(
+                position, "a lambda that is kept cannot change " .. name .. ", which is outside it",
+                "it can when it is written in the call of a function that does not keep it"
+            )
+        } else if self.may_point(self.ty_of(at)) {
+            self.fail(
+                position, "a lambda cannot change where " .. name .. " points, it is outside it"
+            )
+        } else {
+            self.fail(
+                position, name .. " is outside this lambda and read-only, so it cannot change"
+            )
+        }
     }
 
     pri fn is_in_lent(self ^const Checker, at usize) bool {
@@ -512,6 +615,11 @@ apply Checker {
         }
         if self.may_point(self.ty_of(place)) {
             return self.fail(position, NO_POINTER_TO_POINTER)
+        }
+        if self.is_lent_function(place) {
+            return self.fail(
+                position, "this function is only lent, so nothing can point to it"
+            )
         }
         let ty = if self.is_behind_raw(place) {
             self^.types.untracked(read_only, self.ty_of(place))

@@ -193,7 +193,8 @@ class Expression:
     def mode(self, ty, depth, _):
         mode = self.r.choice(MODES[2:])
         a, value = self.make(ty, depth, mode)
-        return f"({mode} {{ {a} }})", value
+        text = f"{mode} {{ {a} }}"
+        return f"(unsafe {{ {text} }})" if mode == "trusted" else f"({text})", value
 
 
 def value_of(r, ty):
