@@ -90,6 +90,30 @@ fn a_string_is_read_as_text() {
 }
 
 ![test]
+fn characters_are_read_from_text() {
+    let text = "aé€😀" .. "\0z"
+    let all = text.chars()
+    expect(all.len() == 6 and all.<1> == 'é' and all.<2> == '€' and all.<3> == '😀')
+    expect(all.<4> == '\0' and text.chars().<5> == 'z' and "é".chars().<0> == 'é')
+    expect("".chars().len() == 0)
+    let again = String::new()
+    for c in text.chars() { again.push("{c}") }
+    same(again, text)
+    let bytes u8<> = <
+        127, 194, 128, 223, 191, 224, 160, 128, 239, 191, 191,
+        240, 144, 128, 128, 244, 143, 191, 191
+    >
+    let edges = str::from(bytes)
+    expect(edges.chars().len() == 7)
+    let back = String::new()
+    for c in edges.chars() { back.push("{c}") }
+    same(back, edges)
+    let first = 0
+    for c in made("xyz").chars() { if c == 'y' { break } first += 1 }
+    expect(first == 1)
+}
+
+![test]
 fn a_string_can_be_added_to_itself() {
     let out = made("ab")
     for _ in 0..6 { out.push(out) }

@@ -1,0 +1,77 @@
+use check/typed { Signature }
+use check/types { FunctionType }
+use common/diagnostics { Position }
+use common/text { joined }
+use output/writer { Writer, empty_code, related_name }
+
+const PLACE_TYPES str[4] = ["ptr", "i64", "i32", "i32"]
+
+pub fn shape_name(at usize) str { "@\"fn#" .. at.to_str() .. "\"" }
+
+pub fn pass_place(w ^Writer, shape FunctionType, position Position) {
+    let is_needed = false
+    for function in w^.program.given_to(shape) {
+        if w^.program.functions.<function>.takes_place() { is_needed = true }
+    }
+    if not is_needed { return }
+    let parts = w.location_parts(position)
+    for i in 0..parts.len() { w.emit("store " .. parts.<i> .. ", ptr " .. place_name(i)) }
+}
+
+pub fn offer_values(w ^Writer) {
+    let has_places = false
+    for next in w^.program.given.copy() {
+        if not w^.program.functions.<next.function>.takes_place() { continue }
+        has_places = true
+        offer_value(w, next.function)
+    }
+    if has_places {
+        for i in 0..4 {
+            let kind = " = internal thread_local global " .. PLACE_TYPES[i]
+            let empty = if i == 0 { " null" } else { " 0" }
+            w.head_line(place_name(i as usize) .. kind .. empty)
+        }
+    }
+    if not w^.profile.checks_stack { return }
+    for at in 0..w^.program.types.functions.len() {
+        let shape = w^.program.types.functions.<at>.copy()
+        if shape.is_raw { continue }
+        let largest u64 = 0
+        for function in w^.program.given_to(shape) {
+            let frame = w^.frames.<function>
+            if frame > largest { largest = frame }
+        }
+        w.record_frame(shape_name(at), largest)
+    }
+}
+
+fn offer_value(w ^Writer, at usize) {
+    let name = w^.function_names.<at>.copy()
+    let signature Signature = w^.program.functions.<at>.signature.copy()
+    w^.code = empty_code(w^.declarations.unit_of(w^.declarations.functions.<at>.item))
+    let received str<> = <>
+    if w.is_in_memory(signature.result) { received.push("ptr %result") }
+    for i in 0..signature.parameters.len() {
+        received.push(w.passed_type(signature.parameters.<i>) .. " %p" .. i.to_str())
+    }
+    let passed = received.copy()
+    for i in 0..4 {
+        let ty = PLACE_TYPES[i]
+        passed.push(ty .. " " .. w.result("load " .. ty .. ", ptr " .. place_name(i as usize)))
+    }
+    let returned = w.returned_type(signature.result)
+    let call = "call " .. returned .. " " .. name .. "(" .. joined(passed, ", ") .. ")"
+    if returned == "void" {
+        w.emit(call)
+        w.end("ret void")
+    } else {
+        let value = w.result(call)
+        w.end("ret " .. returned .. " " .. value)
+    }
+    w^.frames.<at> += w^.code.frame
+    let header = "define internal " .. returned .. " " .. related_name(name, "value") .. "(" ..
+        joined(received, ", ") .. ")"
+    for line in w.finish(header) { w^.functions.push(line.copy()) }
+}
+
+fn place_name(at usize) str { "@\"called#" .. at.to_str() .. "\"" }

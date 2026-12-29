@@ -28,11 +28,33 @@ Hello, Astry: 12 bytes
 | `s.len()` | The length in bytes |
 | `s.<i>` | The byte at position `i`, as `u8` |
 | `s.bytes()` | A copy of the bytes, as `u8<>` |
+| `s.chars()` | The characters, as `char<>` |
 | `s.to_c()` | A copy for [C functions](@/language/c-functions.md#text), with a zero byte at its end |
 | `str::from(bytes)` | A text from bytes. Stops when they are not valid UTF-8 |
 | `str::from_c(p)` | A copy of a text from a [C function](@/language/c-functions.md#text) |
 | `s.copy()` | A second text |
 | `x.to_str()` | The text of a number, `bool`, or `char` |
+
+A character takes 1 to 4 bytes, so `s.<i>` and `s.len()` count bytes, not characters. `s.chars()` gives whole characters:
+
+```astry
+fn main() {
+    let word = "né!"
+    println("{} bytes, {} characters", word.len(), word.chars().len())
+    println("{} {}", word.<1>, word.chars().<1>)
+    for c in word.chars() { print("[{c}]") }
+    println("")
+}
+```
+
+```terminal
+$ astry run main.ay
+4 bytes, 3 characters
+195 é
+[n][é][!]
+```
+
+`s.chars()` reads the whole text and makes a new array. To read many positions, keep the array in a variable.
 
 `..` joins only text. Other values need `to_str()`.
 

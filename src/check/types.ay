@@ -36,12 +36,39 @@ pub enum Type {
     untracked { read_only bool, target usize },
     array { element usize, length u64 },
     dynamic_array(usize),
-    function(usize)
+    function(usize),
+    optional(usize)
 }
 
 pub struct FunctionType {
+    is_raw bool,
     parameters usize<>,
-    result usize
+    kept bool<>,
+    result usize,
+    sources usize<>
+}
+
+apply FunctionType {
+    fn fits(self ^const FunctionType, wanted FunctionType) bool {
+        if not self.takes_same(wanted) { return false }
+        for source in self^.sources {
+            let is_allowed = false
+            for next in wanted.sources { if next == source { is_allowed = true } }
+            if not is_allowed { return false }
+        }
+        true
+    }
+
+    fn takes_same(self ^const FunctionType, other FunctionType) bool {
+        let is_same = self^.is_raw == other.is_raw and self^.result == other.result and
+            self^.parameters.len() == other.parameters.len()
+        if not is_same { return false }
+        for i in 0..other.parameters.len() {
+            if self^.parameters.<i> != other.parameters.<i> { return false }
+            if self^.kept.<i> != other.kept.<i> { return false }
+        }
+        true
+    }
 }
 
 pub struct Types {
@@ -84,13 +111,35 @@ apply Types {
         self.keep("v" .. element.to_str(), Type::dynamic_array(element))
     }
 
-    fn function(self ^Types, parameters own usize<>, result usize) usize {
-        let key = "f"
-        for parameter in parameters { key = key .. parameter.to_str() .. "," }
-        key = key .. result.to_str()
+    fn function(self ^Types, shape own FunctionType) usize {
+        let key = if shape.is_raw { "f" } else { "g" }
+        for i in 0..shape.parameters.len() {
+            let mark = if shape.kept.<i> { "o" } else { "" }
+            key = key .. mark .. shape.parameters.<i>.to_str() .. ","
+        }
+        key = key .. shape.result.to_str()
+        for source in shape.sources { key = key .. "<" .. source.to_str() }
         let at = self^.functions.len()
-        if not self^.known.has(key) { self^.functions.push(FunctionType { parameters, result }) }
+        if not self^.known.has(key) { self^.functions.push(shape) }
         self.keep(key, Type::function(at))
+    }
+
+    fn optional(self ^Types, target usize) usize {
+        self.keep("o" .. target.to_str(), Type::optional(target))
+    }
+
+    fn inside(self ^const Types, ty usize) usize {
+        match self^.kinds.<ty> {
+            Type::optional(target) -> target,
+            _ -> ty
+        }
+    }
+
+    fn drop_optional(self ^Types) {
+        for ty in 0..self^.kinds.len() {
+            let inside = self.inside(ty)
+            if inside != ty { self^.kinds.<ty> = self^.kinds.<inside>.copy() }
+        }
     }
 
     pri fn keep(self ^Types, key str, kind Type) usize {

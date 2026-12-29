@@ -24,6 +24,7 @@ pub fn advice(program own Program, declarations Declarations) FileProblem<> {
     for at in 0..r.program.functions.len() {
         let written = declarations.signature(at)
         if written.name.text == "drop" and written.has_receiver { continue }
+        if r.program.is_given(at) { continue }
         let function = r.program.functions.<at>.copy()
         let unit = declarations.unit_of(declarations.functions.<at>.item)
         for i in 0..function.parameters.len() {
@@ -77,6 +78,14 @@ apply Reads {
                 let wanted = self^.program.functions.<function>.signature.parameters.copy()
                 for i in 0..arguments.len() { self.give(arguments.<i>, wanted.<i>) }
             },
+            ExprKind::call_pointer { callee, arguments } ->
+                match self^.program.types.kinds.<self^.program.exprs.<callee>.ty> {
+                    Type::function(shape) -> {
+                        let wanted = self^.program.types.functions.<shape>.parameters.copy()
+                        for i in 0..arguments.len() { self.give(arguments.<i>, wanted.<i>) }
+                    },
+                    _ -> { }
+                },
             ExprKind::builtin { function, arguments } -> match function {
                 Builtin::dynamic_array_push | Builtin::dynamic_array_pop | Builtin::string_push |
                 Builtin::string_pop | Builtin::string_clear -> self.change(arguments.<0>),

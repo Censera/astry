@@ -220,6 +220,7 @@ fn ty(tree ^const Tree, at usize) {
             print("{read_only} ")
             ty(tree, target)
         },
+        TypeKind::optional(target) -> { print("(Optional ") ty(tree, target) },
         TypeKind::array { element, size, fill } -> {
             print("(Array ")
             sized(tree, element, size, fill)
@@ -228,11 +229,15 @@ fn ty(tree ^const Tree, at usize) {
             print("(DynamicArray ")
             sized(tree, element, size, fill)
         },
-        TypeKind::function { parameters, result } -> {
-            print("(RawFunction [")
-            for parameter in parameters { ty(tree, parameter.ty) }
+        TypeKind::function { is_raw, parameters, result, sources } -> {
+            print(if is_raw { "(RawFunction [" } else { "(Function [" })
+            for parameter in parameters {
+                if parameter.is_kept { print("own ") }
+                ty(tree, parameter.ty)
+            }
             print("] ")
             maybe_type(tree, result)
+            for source in sources { print(" from {}", source.text) }
         }
     }
     print("))")

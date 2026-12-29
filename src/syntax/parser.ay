@@ -1042,7 +1042,8 @@ apply Parser {
     }
 
     fn begins_type(self ^const Parser) bool {
-        self.is_name_after(0) or self.is("^") or self.is("self")
+        self.is_name_after(0) or self.is("^") or self.is("?") or self.is("self") or
+            self.begins_function_type()
     }
 
     fn begins_result(self ^const Parser) bool {
@@ -1081,6 +1082,7 @@ apply Parser {
     }
 
     fn ty(self ^Parser) usize {
+        if self.is("?") { return self.optional() }
         if self.begins_pointer() { return self.pointer(false) }
         if self.begins_function_type() { return self.function_type() }
         let beside = self^.height
@@ -1125,20 +1127,45 @@ apply Parser {
         self.add_type(position, TypeKind::pointer { read_only, is_raw, target })
     }
 
+    pri fn optional(self ^Parser) usize {
+        let position = self.position()
+        self.advance()
+        let beside = self.enter()
+        let target = self.ty()
+        self.leave(beside)
+        self.add_type(position, TypeKind::optional(target))
+    }
+
     pri fn begins_function_type(self ^const Parser) bool {
-        self.word() == "raw" and spelling(self.kind_after(1)) == "fn"
+        let next = spelling(self.kind_after(1))
+        self.word() == "raw" and next == "fn" or self.is("fn") and next == "("
+    }
+
+    pri fn names_parameter(self ^const Parser) bool {
+        let next = spelling(self.kind_after(1))
+        let is_type = match next {
+            "," | ")" | "<" | "[" | "::" -> true,
+            "^" | "fn" -> self.word() == "raw",
+            _ -> false
+        }
+        self.is_name_after(0) and not is_type
     }
 
     pri fn function_type(self ^Parser) usize {
         let position = self.position()
-        self.advance()
+        let is_raw = self.eat_word("raw")
         self.advance()
         self.expect("(")
         let beside = self.enter()
         let parameters Parameter<> = <>
         while not self.is(")") {
-            let name = self.name("a parameter name")
-            parameters.push(Parameter { name = name, is_kept = false, ty = self.ty() })
+            let name = if self.names_parameter() {
+                self.name("a parameter name")
+            } else {
+                Name { "", self.position() }
+            }
+            let is_kept = not is_raw and self.eat("own")
+            parameters.push(Parameter { name = name, is_kept = is_kept, ty = self.ty() })
             if not self.eat(",") { break }
         }
         self.end_list(")")
@@ -1149,8 +1176,41 @@ apply Parser {
             }
             result = Maybe::some(self.ty())
         }
+        let sources = self.sources(result, true, parameters)
         self.leave(beside)
-        self.add_type(position, TypeKind::function { parameters, result })
+        self.add_type(position, TypeKind::function { is_raw, parameters, result, sources })
+    }
+
+    fn sources(
+        self ^Parser, result Maybe, in_type bool, parameters Parameter<>
+    ) Name<> {
+        let sources Name<> = <>
+        let has_result = match result {
+            Maybe::some(_) -> true,
+            Maybe::none -> false
+        }
+        if not has_result or not self.eat_word("from") { return sources }
+        loop {
+            sources.push(self.name("the name of a parameter"))
+            let goes_on = self.is(",") and (not in_type or self.names_source(parameters))
+            if not goes_on { return sources }
+            self.advance()
+        }
+    }
+
+    pri fn names_source(self ^const Parser, parameters Parameter<>) bool {
+        let is_own = match self.kind_after(1) {
+            Kind::identifier(name) -> has_parameter(parameters, name),
+            _ -> false
+        }
+        if not is_own { return false }
+        let end = self^.at + 2
+        if end >= self^.tokens.len() { return true }
+        let is_below = self^.tokens.<end>.position.line > self^.tokens.<end - 1>.position.line
+        let next = spelling(self.kind_after(2))
+        let is_name = self.is_name_after(2) or next == "^" or next == "?" or next == "own" or
+            next == "fn"
+        is_below or not is_name
     }
 
     pri fn named_type(self ^Parser) usize {
@@ -1172,7 +1232,8 @@ apply Parser {
 
     pri fn begins_item(self ^const Parser) bool {
         match self.word() {
-            "fn" | "struct" | "enum" | "pub" | "pri" | "let" | "const" -> true,
+            "fn" -> spelling(self.kind_after(1)) != "(",
+            "struct" | "enum" | "pub" | "pri" | "let" | "const" -> true,
             "mod" -> self.starts_line() and self.is_name_after(1),
             "use" -> self.starts_line() and
                 (self.is_name_after(1) or spelling(self.kind_after(1)) == "{"),
@@ -1196,6 +1257,11 @@ apply Parser {
             self.advance()
         }
     }
+}
+
+fn has_parameter(parameters Parameter<>, name str) bool {
+    for parameter in parameters { if parameter.name.text == name { return true } }
+    false
 }
 
 fn found(operator BinaryOperator, strength i32) Operator {

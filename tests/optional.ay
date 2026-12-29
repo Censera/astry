@@ -1,0 +1,126 @@
+struct Item { name str, count i32 }
+struct Button { name str, on_click ?fn(i32) i32, clicks i32 }
+type Work = ?fn(i32) i32
+
+apply Item {
+    fn new(name str) Item { Item { name.copy(), 0 } }
+    fn grow(self ^Item) { self^.count += 1 }
+    fn size(self ^const Item) usize { self^.name.len() }
+}
+
+apply Button {
+    fn click(self ^Button, n i32) i32 {
+        self^.clicks += 1
+        if self^.on_click == None { return 0 }
+        self^.clicks += 1;
+        (self^.on_click)(n)
+    }
+}
+
+const NO_WORK Work = None
+let work Work = None
+
+fn double(x i32) i32 { x * 2 }
+
+fn find(items ^Item<>, name str) ?^Item from items {
+    for i in 0..items^.len() {
+        if items^.<i>.name == name { return &items^.<i> }
+    }
+    None
+}
+
+fn first_of(a ?^const Item, b ?^const Item) ?^const Item { if a != None { a } else { b } }
+
+fn count_of(item ?^const Item) i32 {
+    if item == None { return -1 }
+    item^.count
+}
+
+fn both(a ?^const Item, b ?^const Item) usize {
+    if a != None and b != None { return a^.name.len() + b^.name.len() }
+    if a == None or a^.size() == 0 { 0 } else { a^.size() }
+}
+
+fn change(a ?^Item, b ?^Item) i32 {
+    let sum = 0
+    if a != None { a.grow(); sum += a^.count }
+    if not (b == None) { b^.grow_by(10); sum += b^.count }
+    sum
+}
+
+apply Item { fn grow_by(self ^Item, n i32) { self^.count += n } }
+
+![test]
+fn optional_pointers_are_found() {
+    let items = <Item::new("one"), Item::new("three")>
+    let found = find(&items, "three")
+    expect(found != None)
+    if found != None {
+        found^.count += 1
+        found.grow()
+        let sure ^Item = found
+        sure^.count += 1
+        expect(found^.size() == 5)
+    }
+    let missing = find(&items, "two")
+    expect(missing == None and items.<1>.count == 3)
+}
+
+![test]
+fn optional_pointers_are_passed() {
+    let a = Item { "ab", 7 }
+    let b = Item { "cde", 1 }
+    expect(count_of(None) == -1 and count_of(&a) == 7)
+    expect(both(&a, &b) == 5 and both(&a, None) == 2 and both(None, &b) == 0)
+    let first = first_of(None, &b)
+    expect(first != None and first^.name == "cde")
+    expect(change(&a, &b) == 19 and change(None, None) == 0 and change(None, &b) == 21)
+}
+
+![test]
+fn known_pointers_need_no_check() {
+    let a = Item { "ab", 7 }
+    let b = Item { "cde", 1 }
+    let p ?^Item = &a
+    p^.count += 1
+    p = &b
+    p^.count += 1
+    p = None
+    let sum = 0
+    for i in 0..4 {
+        p = if i % 2 == 0 { &a } else { None }
+        if p == None { continue }
+        sum += p^.count
+    }
+    expect(sum == 16 and b.count == 2)
+    let steps = 0
+    p = &b
+    while p != None {
+        p^.count += 1
+        steps += 1
+        if steps == 3 { p = None }
+    }
+    expect(steps == 3 and b.count == 5)
+}
+
+![test]
+fn optional_functions_are_called() {
+    let button = Button { "ok", None, 0 }
+    expect(button.click(4) == 0 and button.clicks == 1)
+    button.on_click = double
+    expect(button.click(4) == 8 and button.clicks == 3)
+    if button.on_click != None { expect((button.on_click)(3) == 6) }
+    expect(NO_WORK == None and work == None)
+    work = double
+    let now = work
+    expect(now != None and now(5) == 10)
+    let all Work<> = <None, double, None, double>
+    let sum = 0
+    for next in all { if next != None { sum += next(1) } }
+    expect(sum == 4)
+    let late Work
+    late = double
+    expect(late(2) == 4 and Button::size == 32)
+}
+
+fn expect(is_right bool) require { is_right } { }

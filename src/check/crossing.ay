@@ -18,7 +18,7 @@ pub fn crosses_to_c(c ^Checker, written usize, ty usize) bool {
 pub fn is_shared(c ^const Checker, ty usize) bool {
     match c^.types.kinds.<ty> {
         Type::structure(item) -> c^.declarations.is_foreign(item),
-        Type::function(_) -> true,
+        Type::function(at) -> c^.types.functions.<at>.is_raw,
         _ -> is_builtin(ty) and ty != CHAR and ty != STR
     }
 }

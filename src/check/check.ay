@@ -1,4 +1,4 @@
-use check/checker { Checker, NO_POINTER_TO_POINTER, NO_STORED_POINTER, OpenLoop }
+use check/checker { Checker, NO_POINTER_TO_POINTER, NO_STORED_POINTER, OpenLoop, WHOLE_CHARACTER }
 use check/constants { Calculated, integer }
 use check/crossing { is_safe_for_c }
 use check/declarations { Entity, Lookup, inherited, is_open }
@@ -8,12 +8,12 @@ use check/manual {
 }
 use check/placeholders { Piece, pieces }
 use check/typed {
-    BoundField, Builtin, Constant, ExprKind, FieldInfo, Measure, Part, Pattern, Signature,
+    BoundField, Builtin, Constant, ExprKind, FieldInfo, Loop, Measure, Part, Pattern, Signature,
     StatementKind
 }
 use check/types {
-    BOOL, CHAR, F32, F64, FAILED, I32, ISIZE, NEVER, NOTHING, STR, STRING, Type, U32, U8, USIZE,
-    bits, builtin_name, is_builtin, is_float, is_integer, is_signed
+    BOOL, CHAR, F32, F64, FAILED, FunctionType, I32, ISIZE, NEVER, NOTHING, STR, STRING,
+    Type, U32, U8, USIZE, bits, builtin_name, is_builtin, is_float, is_integer, is_signed
 }
 use common/diagnostics { Position, Problem }
 use common/map { Maybe }
@@ -226,7 +226,7 @@ fn elements(c ^Checker, position Position, values usize<>, expected usize) Value
             check(c, written, element)
         }
         if next == FAILED { return failed }
-        if c.is_pointer(c.ty_of(next)) {
+        if c.may_point(c.ty_of(next)) {
             _ = c.fail(c.position_of(next), NO_STORED_POINTER)
             return failed
         }
@@ -362,18 +362,44 @@ fn function_value(c ^Checker, position Position, path Path, function usize) usiz
             c^.declarations.unit_of(item) + 1 != c^.declarations.units.len(),
         _ -> c^.declarations.is_foreign(item)
     }
-    if not is_in_c {
+    let is_built_in = match c^.declarations.kind(item) {
+        ast::ItemKind::external(_) -> not is_in_c,
+        _ -> false
+    }
+    if is_built_in {
         let message = "`" .. path.text() .. "` is a function, call it with `( )`"
-        let help = "to give it to C, declare it with `ext fn`"
+        let help = "to pass it on, write a function that calls it"
         c^.errors.add_problem(c^.context.unit, Problem::new(position, message).with_help(help))
         return FAILED
     }
-    let signature = signature(c, function)
-    if signature.result == FAILED { return FAILED }
-    let parameters usize<> = <>
-    for ty in signature.parameters { parameters.push(untracked(c, ty)) }
-    let ty = c^.types.function(parameters, signature.result)
-    c.add(ty, position, ExprKind::function(function))
+    if c^.declarations.is_test(function) {
+        return c.fail(position, "`" .. path.text() .. "` is a test, only `astry test` runs it")
+    }
+    if c^.declarations.is_drop(function) { return c.fail(position, called_drop(path.text())) }
+    let found = signature(c, function)
+    if found.result == FAILED { return FAILED }
+    let shape = FunctionType {
+        is_raw = is_in_c, parameters = found.parameters, kept = found.kept,
+        result = found.result, sources = in_order(found.sources)
+    }
+    if is_in_c {
+        for i in 0..shape.parameters.len() {
+            shape.parameters.<i> = untracked(c, shape.parameters.<i>)
+            shape.kept.<i> = false
+        }
+        shape.sources = <>
+    }
+    c.add(c^.types.function(shape), position, ExprKind::function(function))
+}
+
+fn in_order(sources usize<>) usize<> {
+    let found usize<> = <>
+    let next usize = 0
+    while found.len() < sources.len() {
+        for source in sources { if source == next { found.push(source) } }
+        next += 1
+    }
+    found
 }
 
 fn untracked(c ^Checker, ty usize) usize {
@@ -403,7 +429,7 @@ fn place_kind(c ^Checker, at usize) usize {
         ast::ExprKind::dynamic_array_index { base, index } ->
             dynamic_array_index(c, position, base, index),
         ast::ExprKind::dereference(pointer) -> {
-            let pointer = value(c, pointer, FAILED)
+            let pointer = c.demand(value(c, pointer, FAILED))
             if pointer == FAILED { return FAILED }
             let ty = c.ty_of(pointer)
             if c.is_raw(ty) { return first_place(c, position, pointer) }
@@ -439,7 +465,13 @@ fn array_index(c ^Checker, position Position, written_base usize, written_index 
         },
         Type::dynamic_array(_) -> c.fail(position, "a dynamic array is indexed with `.<` and `>`"),
         Type::untracked { _, _ } -> c.fail(position, "a pointer is indexed with `.<` and `>`"),
-        _ -> c.fail(position, "`" .. c.name_of_type(base) .. "` cannot be indexed")
+        _ -> c.fail_with(
+            position,
+            "`" .. c.name_of_type(base) .. "` cannot be indexed",
+            if c.is_text(c.ty_of(base)) {
+                "`s.<i>` gives a byte of a text, `s.chars().<i>` a whole character"
+            } else { "" }
+        )
     }
 }
 
@@ -454,7 +486,7 @@ fn dynamic_array_index(
         value(c, written_index, USIZE)
     }
     if index == FAILED or not is_index(c, index) { return FAILED }
-    if c.ty_of(base) == STR or c.ty_of(base) == STRING {
+    if c.is_text(c.ty_of(base)) {
         let text = c.viewed(c.known_value(base))
         return builtin(c, position, Builtin::text_byte, U8, <text, index>)
     }
@@ -481,7 +513,7 @@ fn cast(c ^Checker, position Position, written usize, target usize) usize {
     if c.is_raw(ty) or c.is_pointer(ty) or c.is_function(ty) {
         let found = match c.written(written).kind {
             ast::ExprKind::nowhere -> { return nowhere(c, position, ty) },
-            _ -> value(c, written, FAILED)
+            _ -> c.demand(value(c, written, FAILED))
         }
         return if found == FAILED { FAILED } else { pointer_cast(c, position, found, ty) }
     }
@@ -572,6 +604,10 @@ fn binary(
     let left = pair.left
     let right = pair.right
     if family == TEXT { return c.join(position, <left, right>) }
+    if not is_nowhere(c, left) and not is_nowhere(c, right) {
+        left = c.demand(left)
+        right = c.demand(right)
+    }
     if family == ARITHMETIC and (is_own(c, c.ty_of(left)) or is_own(c, c.ty_of(right))) {
         return own_operator(c, position, ast::binary_symbol(operator), <left, right>)
     }
@@ -749,15 +785,18 @@ fn takes_operands(
         ty == other
     }
     if not is_same and family != SHIFT {
-        _ = c.fail(
+        let is_byte = (ty == U8 and other == CHAR) or (ty == CHAR and other == U8)
+        _ = c.fail_with(
             position,
             "`" .. symbol .. "` cannot take `" .. c.type_name(ty) .. "` and `" ..
-            c.type_name(other) .. "`"
+            c.type_name(other) .. "`",
+            if is_byte { WHOLE_CHARACTER } else { "" }
         )
         return false
     }
 
-    let is_valid = if c.is_pointer(ty) or is_raw or c.is_function(ty) {
+    let can_be_nowhere = is_raw or c.is_raw_function(ty) or c.is_optional(ty)
+    let is_valid = if c.is_pointer(ty) or can_be_nowhere {
         family == EQUALITY
     } else if not is_builtin(ty) {
         false
@@ -790,6 +829,13 @@ fn takes_operands(
         return false
     }
     true
+}
+
+fn is_nowhere(c ^const Checker, at usize) bool {
+    match c^.exprs.<at>.kind {
+        ExprKind::nowhere -> true,
+        _ -> false
+    }
 }
 
 fn is_zero(c ^const Checker, at usize) bool {
@@ -1087,13 +1133,15 @@ fn arguments(
 fn pointer_call(
     c ^Checker, position Position, callee usize, message str, written usize<>
 ) usize {
-    let function = value(c, callee, FAILED)
+    let function = c.demand(value(c, callee, FAILED))
     if function == FAILED { return FAILED }
     let shape = match c.type_of(function) {
         Type::function(at) -> c^.types.functions.<at>.copy(),
         _ -> { return c.fail(c.position_of(function), message.copy()) }
     }
-    if not is_unsafe(c, position, "a `raw fn` is called only inside `unsafe`") { return FAILED }
+    let is_allowed = not shape.is_raw or
+        is_unsafe(c, position, "a `raw fn` is called only inside `unsafe`")
+    if not is_allowed { return FAILED }
     let all usize<> = <>
     if not arguments(c, position, shape.parameters, 0, written, &all) { return FAILED }
     c.add(shape.result, position, ExprKind::call_pointer { callee = function, arguments = all })
@@ -1106,7 +1154,7 @@ fn is_function_field(c ^Checker, owner usize, name Name) bool {
     }
     if c^.declarations.has_member(owner, name) { return false }
     for field in fields(c, owner, Maybe::none).fields {
-        if field.name == name.text { return c.is_function(field.ty) }
+        if field.name == name.text { return c.is_function(c^.types.inside(field.ty)) }
     }
     false
 }
@@ -1114,7 +1162,7 @@ fn is_function_field(c ^Checker, owner usize, name Name) bool {
 fn method_call(
     c ^Checker, position Position, written usize, name Name, values usize<>
 ) usize {
-    let place = place(c, written)
+    let place = c.demand(place(c, written))
     if place == FAILED { return FAILED }
     let ty = c.ty_of(place)
     let text = name.text.copy()
@@ -1190,6 +1238,9 @@ fn method_call(
     } else if is_text and text == "bytes" {
         function = Builtin::text_bytes
         result = c^.types.dynamic_array(U8)
+    } else if is_text and text == "chars" {
+        function = Builtin::text_chars
+        result = c^.types.dynamic_array(CHAR)
     } else if is_text and text == "to_c" {
         function = Builtin::text_to_c
         result = c^.types.dynamic_array(U8)
@@ -1307,7 +1358,7 @@ fn receiver(c ^Checker, place usize, wanted usize, name Name) usize {
 
 fn field(c ^Checker, position Position, base usize, name Name) usize {
     let ty = c.ty_of(base)
-    match c^.types.kinds.<ty> {
+    match c^.types.kinds.<c^.types.inside(ty)> {
         Type::structure(owner) -> {
             let found = find_field(c, owner, Maybe::none, name)
             match found {
@@ -1561,14 +1612,15 @@ fn statement(c ^Checker, written ast::Statement) Checked {
             fine(StatementKind::put { place, value })
         },
         ast::StatementKind::endless { label, body } -> {
-            let done = loop_body(c, label, body)
+            let done = loop_body(c, c^.exprs.len(), label, body)
             if done.body == FAILED { return not_fine() }
             let kind = StatementKind::endless { id = done.id, body = done.body }
             Checked { true, not done.has_break, kind }
         },
         ast::StatementKind::repeat { condition, body } -> {
+            let first = c^.exprs.len()
             let condition = check(c, condition, BOOL)
-            let done = loop_body(c, ast::MaybeName::none, body)
+            let done = loop_body(c, first, ast::MaybeName::none, body)
             if condition == FAILED or done.body == FAILED { return not_fine() }
             fine(StatementKind::repeat {
                 id = done.id, condition = condition, body = done.body
@@ -1581,7 +1633,7 @@ fn statement(c ^Checker, written ast::Statement) Checked {
             } else {
                 Maybe::none
             }
-            let done = loop_body(c, ast::MaybeName::none, body)
+            let done = loop_body(c, c^.exprs.len(), ast::MaybeName::none, body)
             if done.body == FAILED or not bounds.is_fine { return not_fine() }
             fine(StatementKind::range {
                 id = done.id, variable = variable, start = bounds.left, end = bounds.right,
@@ -1595,7 +1647,7 @@ fn statement(c ^Checker, written ast::Statement) Checked {
                 Type::dynamic_array(element) -> c.declare(variable, element),
                 _ -> Maybe::none
             }
-            let done = loop_body(c, ast::MaybeName::none, body)
+            let done = loop_body(c, c^.exprs.len(), ast::MaybeName::none, body)
             if done.body == FAILED or items == FAILED { return not_fine() }
             fine(StatementKind::each {
                 id = done.id, variable = variable, items = items, body = done.body
@@ -1630,10 +1682,12 @@ fn items(c ^Checker, written usize) usize {
     if items == FAILED { return FAILED }
     match c.type_of(items) {
         Type::array { _, _ } | Type::dynamic_array(_) -> items,
-        _ -> c.fail(
+        _ -> c.fail_with(
             c.position_of(items),
-            "`for` goes over a range or an array, not `" .. c.name_of_type(items) ..
-            "`"
+            "`for` goes over a range or an array, not `" .. c.name_of_type(items) .. "`",
+            if c.is_text(c.ty_of(items)) {
+                "`s.chars()` gives the characters of a text, `s.bytes()` its bytes"
+            } else { "" }
         )
     }
 }
@@ -1681,11 +1735,12 @@ fn is_named(label ast::MaybeName, wanted str) bool {
     }
 }
 
-fn loop_body(c ^Checker, label ast::MaybeName, body ast::Block) LoopBody {
+fn loop_body(c ^Checker, first usize, label ast::MaybeName, body ast::Block) LoopBody {
     let id = c^.context.loop_count
     c^.context.loop_count += 1
     c^.context.loops.push(OpenLoop { id = id, label = label.copy(), has_break = false })
     let body = block(c, body, IGNORED)
+    c^.loops.push(Loop { first, body })
     LoopBody { id = id, body = body, has_break = c^.context.loops.pop().has_break }
 }
 
@@ -1921,6 +1976,10 @@ fn pattern(c ^Checker, written ast::Pattern, ty usize, earlier Pattern<>) Patter
             return no_match(c, position, ty)
         },
         ast::PatternKind::character(value) -> {
+            if ty == U8 {
+                _ = c.fail_with(position, "this pattern cannot match `u8`", WHOLE_CHARACTER)
+                return failed
+            }
             if ty != CHAR { return no_match(c, position, ty) }
             Pattern::constant(Constant::character(value))
         },
@@ -2157,29 +2216,33 @@ fn resolve_signature(c ^Checker, written ast::Signature) Signature {
     }
     if result == FAILED or not is_fine { return failed }
     let sources usize<> = <>
-    if not finds_sources(c, written, parameters, result, &sources) { return failed }
+    let is_clear = finds_sources(
+        c, written.parameters, written.result, written.sources, parameters, result, &sources
+    )
+    if not is_clear { return failed }
     Signature { true, parameters, kept, result, sources }
 }
 
 fn finds_sources(
-    c ^Checker, written ast::Signature, parameters usize<>, result usize, sources ^usize<>
+    c ^Checker, written ast::Parameter<>, written_result Maybe, names Name<>, parameters usize<>,
+    result usize, sources ^usize<>
 ) bool {
-    if not c.is_pointer(result) {
-        if written.sources.len() == 0 { return true }
+    if not c.may_point(result) {
+        if names.len() == 0 { return true }
         _ = c.fail(
-            written.sources.<0>.position,
+            names.<0>.position,
             "`from` names where a returned pointer comes from, this function returns none"
         )
         return false
     }
-    for name in written.sources {
+    for name in names {
         let found = Maybe::none
         for i in 0..parameters.len() {
-            if written.parameters.<i>.name.text == name.text { found = Maybe::some(i) }
+            if written.<i>.name.text == name.text { found = Maybe::some(i) }
         }
         let message = match found {
             Maybe::none -> "this function has no parameter `" .. name.text .. "`",
-            Maybe::some(at) -> if not c.is_pointer(parameters.<at>) {
+            Maybe::some(at) -> if not c.may_point(parameters.<at>) {
                 "`" .. name.text .. "` is not a pointer, so a returned pointer cannot come from it"
             } else if not can_give(c, parameters.<at>, result) {
                 "`" .. name.text .. "` can only be read, so a `" .. c.type_name(result) ..
@@ -2198,14 +2261,14 @@ fn finds_sources(
         _ = c.fail(name.position, message)
         return false
     }
-    if written.sources.len() > 0 { return true }
+    if names.len() > 0 { return true }
     for i in 0..parameters.len() {
         if can_give(c, parameters.<i>, result) { sources^.push(i) }
     }
     if sources^.len() > 0 { return true }
-    let position = match written.result {
+    let position = match written_result {
         Maybe::some(at) -> c.written_type(at).position,
-        Maybe::none -> written.name.position
+        Maybe::none -> { return false }
     }
     let problem = Problem::new(
         position, "a returned pointer must come from a parameter, and none here can give one"
@@ -2216,14 +2279,14 @@ fn finds_sources(
 }
 
 fn can_give(c ^const Checker, from usize, result usize) bool {
-    match c^.types.kinds.<from> {
+    match c^.types.kinds.<c^.types.inside(from)> {
         Type::pointer { read_only, _ } -> not read_only or pointer_mark(c, result) == "^const",
         _ -> false
     }
 }
 
 fn pointer_mark(c ^const Checker, ty usize) str {
-    match c^.types.kinds.<ty> {
+    match c^.types.kinds.<c^.types.inside(ty)> {
         Type::pointer { read_only, _ } -> if read_only { "^const" } else { "^" },
         _ -> ""
     }
@@ -2333,7 +2396,8 @@ pub fn measured(c ^Checker, position Position, ty usize) Measure {
         } else {
             Measure { true, (bits(ty) / 8) as u64, (bits(ty) / 8) as u64 }
         },
-        Type::pointer { _, _ } | Type::untracked { _, _ } -> Measure { true, 8, 8 },
+        Type::pointer { _, _ } | Type::untracked { _, _ } | Type::function(_) |
+        Type::optional(_) -> Measure { true, 8, 8 },
         Type::dynamic_array(_) -> Measure { true, 24, 8 },
         Type::array { element, length } -> {
             let inner = measured(c, position, element)
@@ -2449,7 +2513,7 @@ fn any_type(c ^Checker, at usize) usize {
             let ty = if is_raw { any_type(c, target) } else { resolve_type(c, target) }
             if ty == FAILED {
                 FAILED
-            } else if c.is_pointer(ty) {
+            } else if c.may_point(ty) {
                 c.fail(c.written_type(target).position, NO_POINTER_TO_POINTER)
             } else if is_raw {
                 c^.types.untracked(read_only, ty)
@@ -2457,6 +2521,7 @@ fn any_type(c ^Checker, at usize) usize {
                 c^.types.pointer(read_only, ty)
             }
         },
+        ast::TypeKind::optional(target) -> optional_type(c, written.position, target),
         ast::TypeKind::array { element, size, fill } -> if has_fill(c, fill) {
             FAILED
         } else {
@@ -2485,29 +2550,52 @@ fn any_type(c ^Checker, at usize) usize {
                 }
             }
         },
-        ast::TypeKind::function { parameters, result } -> function_type(c, parameters, result)
+        ast::TypeKind::function { is_raw, parameters, result, sources } ->
+            function_type(c, is_raw, parameters, result, sources)
     }
     c^.depth -= 1
     ty
 }
 
-fn function_type(c ^Checker, parameters ast::Parameter<>, result Maybe) usize {
+fn optional_type(c ^Checker, position Position, target usize) usize {
+    let ty = resolve_type(c, target)
+    if ty == FAILED { return FAILED }
+    if c.is_raw(ty) or c.is_raw_function(ty) or c.is_optional(ty) {
+        return c.fail(
+            position, "a `" .. c.type_name(ty) .. "` can already be `None`, leave out the `?`"
+        )
+    }
+    if c.is_pointer(ty) or c.is_function(ty) { return c^.types.optional(ty) }
+    c.fail(
+        position, "`?` works only on `^` pointers and `fn`, not on `" .. c.type_name(ty) .. "`"
+    )
+}
+
+fn function_type(
+    c ^Checker, is_raw bool, parameters ast::Parameter<>, result Maybe, sources Name<>
+) usize {
     let types usize<> = <>
+    let kept bool<> = <>
     let is_fine = true
     for parameter in parameters {
         let ty = resolve_type(c, parameter.ty)
-        if ty == FAILED or not is_safe_for_c(c, parameter.ty, ty) { is_fine = false }
+        if ty == FAILED or is_raw and not is_safe_for_c(c, parameter.ty, ty) { is_fine = false }
         types.push(ty)
+        kept.push(parameter.is_kept)
     }
     let found = match result {
         Maybe::none -> NOTHING,
         Maybe::some(at) -> {
             let ty = resolve_type(c, at)
-            if ty == FAILED or not is_safe_for_c(c, at, ty) { FAILED } else { ty }
+            if ty == FAILED or is_raw and not is_safe_for_c(c, at, ty) { FAILED } else { ty }
         }
     }
     if found == FAILED or not is_fine { return FAILED }
-    c^.types.function(types, found)
+    let from usize<> = <>
+    if not finds_sources(c, parameters, result, sources, types, found, &from) { return FAILED }
+    c^.types.function(FunctionType {
+        is_raw = is_raw, parameters = types, kept = kept, result = found, sources = in_order(from)
+    })
 }
 
 fn has_fill(c ^Checker, fill Maybe) bool {
@@ -2523,7 +2611,7 @@ fn has_fill(c ^Checker, fill Maybe) bool {
 
 fn stored_type(c ^Checker, at usize) usize {
     let ty = resolve_type(c, at)
-    if not c.is_pointer(ty) { return ty }
+    if not c.may_point(ty) { return ty }
     c.fail(c.written_type(at).position, NO_STORED_POINTER)
 }
 
@@ -2549,6 +2637,10 @@ fn resolve_global(c ^Checker, written ast::Binding) typed::Global {
     let failed = typed::Global { is_known = true, mutable = false, ty = FAILED, value = FAILED }
     let bound = binding(c, written)
     if bound.ty == FAILED { return failed }
+    if c.is_optional(bound.ty) and c.may_point(bound.ty) {
+        _ = c.fail(written.name.position, NO_STORED_POINTER)
+        return failed
+    }
     let value = match bound.value {
         Maybe::some(value) -> value,
         Maybe::none -> {

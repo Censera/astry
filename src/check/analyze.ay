@@ -37,10 +37,13 @@ pub fn analyze(units own Unit<>, needs_main bool) Analysis {
     declarations = c.declarations
     names = c.names
     let program = Program {
-        types = c.types, exprs = c.exprs, functions = functions, globals = c.globals,
+        types = c.types, exprs = c.exprs, functions = functions, given = <>,
+        present = c.present, demanded = c.demanded, loops = c.loops, globals = c.globals,
         parts = c.parts, first_parts = c.first_parts, locals = c.locals,
         uses = <>, marks = <>, owning = <>, dropping = <>
     }
+    program.types.drop_optional()
+    program.find_given()
     check_values(&program, &declarations, &names, &errors)
     check_owners(&program, &declarations, &names, &errors)
     if errors.found.len() > 0 { return Analysis::failed(errors.problems(declarations.units)) }

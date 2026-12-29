@@ -23,6 +23,7 @@ use output/memory {
     allocate, clear, copier, copy_from, drop_at, field_address, fill, item_address, load,
     new_dynamic_array, payload, push, set_length, store, dynamic_array_at, dynamic_array_parts
 }
+use output/values { offer_values, pass_place, shape_name }
 use output/writer {
     LOCATION, LoopBlocks, Profile, TEXT_TYPE, Writer, empty_code, extension, has_no_value,
     local_name, related_name
@@ -82,7 +83,7 @@ pub fn generate(program own Program, declarations own Declarations, profile Prof
         match w.program.functions.<at>.body {
             Maybe::some(body) -> {
                 let written = w.program.functions.<at>.copy()
-                let takes_location = takes_location(written)
+                let takes_location = written.takes_place()
                 function(&w, at, written, body)
                 if w.declarations.is_offered(at) { offer_to_c(&w, at, takes_location) }
             },
@@ -90,6 +91,7 @@ pub fn generate(program own Program, declarations own Declarations, profile Prof
         }
     }
     for at in given_functions(w) { declare_foreign(&w, at) }
+    offer_values(&w)
     if profile.is_testing { test_entry(&w) } else { entry(&w) }
 
     let lines str<> = <>
@@ -138,6 +140,7 @@ fn function(w ^Writer, at usize, function Function, body usize) {
         w^.code.frame += body_frame
     }
     if w^.profile.checks_stack { w.record_frame(name, w^.code.frame) }
+    w^.frames.<at> = w^.code.frame
 }
 
 fn finish(w ^Writer, header str) {
@@ -185,7 +188,7 @@ fn write_conditions(
     w ^Writer, function Function, before Condition<>, after Condition<>, name str, inner str
 ) {
     let parameters = parameters(w, function)
-    if takes_location(function) { parameters.push(LOCATION) }
+    if function.takes_place() { parameters.push(LOCATION) }
     for condition in before {
         let value = expr(w, condition.value)
         close(w, 0)
@@ -238,20 +241,15 @@ fn called(w ^Writer, result str, call str) str {
     ""
 }
 
+struct GivenValues {
+    values str<>,
+    pointers Passed<>
+}
+
 struct Passed {
     value str,
     size u64,
     read_only bool
-}
-
-fn takes_location(function Function) bool {
-    for condition in function.conditions {
-        match condition.kind {
-            ConditionKind::requires -> { return true },
-            _ -> { }
-        }
-    }
-    false
 }
 
 fn parameters(w ^Writer, function Function) str<> {
@@ -305,7 +303,7 @@ fn entry(w ^Writer) {
         if not main.signature.kept.<i> { free_later(w, ty, words) }
         arguments.push(w.type_text(ty) .. " " .. load(w, ty, words))
     }
-    if takes_location(main) { arguments.push(w.location(position)) }
+    if main.takes_place() { arguments.push(w.location(position)) }
     let call = name .. "(" .. joined(arguments, ", ") .. ")"
     if main.signature.result == I32 {
         let code = w.result("call i32 " .. call)
@@ -341,7 +339,7 @@ fn test_entry(w ^Writer) {
         w^.code.unit = w^.declarations.unit_of(w^.declarations.functions.<tests.<i>>.item)
         w.begin(blocks.<i>)
         w.require_stack(name, position)
-        let location = if takes_location(function) { w.location(position) } else { "" }
+        let location = if function.takes_place() { w.location(position) } else { "" }
         w.emit("call void " .. name .. "(" .. location .. ")")
         w.end("ret i32 0")
     }
@@ -426,7 +424,7 @@ fn value(w ^Writer, at usize) str {
     match w^.program.exprs.<at>.kind.copy() {
         ExprKind::constant(value) -> w.constant(value),
         ExprKind::nowhere -> "null",
-        ExprKind::function(function) -> w.foreign_name(function),
+        ExprKind::function(function) -> w.value_name(function, ty),
         ExprKind::allocation(count) ->
             allocate_raw(w, raw_target(w, ty), expr(w, count), position_of(w, at)),
         ExprKind::release(memory) -> {
@@ -955,62 +953,86 @@ fn call(
         return runtime_call(w, position, function, arguments, memory)
     }
     let called_function = w^.program.functions.<function>.copy()
-    let result = called_function.signature.result
+    let signature = called_function.signature.copy()
     let name = w^.function_names.<function>.copy()
     let is_external = match called_function.body {
         Maybe::some(_) -> false,
         Maybe::none -> true
     }
+    let given = given_values(w, signature, arguments, first)
+    if is_external {
+        return foreign_call(w, position, name, signature, true, given.values, memory)
+    }
+    if called_function.takes_place() { given.values.push(w.location(position)) }
+    if w^.profile.is_debug and w^.trusts_raw { keep_apart(w, given.pointers, position) }
+    w.require_stack(name, position)
+    own_call(w, name, signature, given.values, memory)
+}
+
+fn given_values(
+    w ^Writer, signature Signature, arguments usize<>, first str
+) GivenValues {
     let values str<> = <>
-    if memory != "" and not is_external { values.push("ptr " .. memory) }
     let guards usize<> = <>
     let pointers Passed<> = <>
     for i in 0..arguments.len() {
         let is_given = i == 0 and first != ""
         let value = if is_given { first.copy() } else { expr(w, arguments.<i>) }
         let ty = ty_of(w, arguments.<i>)
-        match w^.program.types.kinds.<called_function.signature.parameters.<i>> {
+        match w^.program.types.kinds.<signature.parameters.<i>> {
             Type::pointer { read_only, target } -> {
                 pointers.push(Passed { value.copy(), w.layout(target).size, read_only })
             },
             _ -> { }
         }
-        if called_function.signature.kept.<i> and leaves_after(w, arguments, i + 1) {
+        if signature.kept.<i> and leaves_after(w, arguments, i + 1) {
             let kept = w.reserve(ty)
             store(w, ty, value, kept)
             guards.push(guard(w, ty, kept))
         }
-        values.push(if is_external { value } else { w.passed_type(ty) .. " " .. value })
+        values.push(value)
     }
     release(w, guards)
-    if is_external {
-        return foreign_call(w, position, name, called_function.signature, true, values, memory)
+    GivenValues { values, pointers }
+}
+
+fn own_call(w ^Writer, name str, signature Signature, values str<>, memory str) str {
+    let all str<> = <>
+    if memory != "" { all.push("ptr " .. memory) }
+    for i in 0..values.len() {
+        let is_place = i == signature.parameters.len()
+        let start = if is_place { "" } else { w.passed_type(signature.parameters.<i>) .. " " }
+        all.push(start .. values.<i>)
     }
-    if takes_location(called_function) { values.push(w.location(position)) }
-    if w^.profile.is_debug and w^.trusts_raw { keep_apart(w, pointers, position) }
-    w.require_stack(name, position)
-    let result_type = if memory != "" { "void" } else { w.type_text(result) }
-    let words = "call " .. result_type .. " " .. name .. "(" .. joined(values, ", ") .. ")"
-    called(w, result_type, words)
+    let result = if memory != "" { "void" } else { w.type_text(signature.result) }
+    called(w, result, "call " .. result .. " " .. name .. "(" .. joined(all, ", ") .. ")")
 }
 
 fn call_pointer(
     w ^Writer, at usize, callee usize, arguments usize<>, memory str
 ) str {
     let position = position_of(w, at)
-    let shape = match w^.program.types.kinds.<ty_of(w, callee)> {
-        Type::function(at) -> w^.program.types.functions.<at>.copy(),
+    let at_shape = match w^.program.types.kinds.<ty_of(w, callee)> {
+        Type::function(at) -> at,
         _ -> { return "" }
     }
+    let shape = w^.program.types.functions.<at_shape>.copy()
+    let signature = Signature {
+        true, shape.parameters.copy(), shape.kept.copy(), shape.result, shape.sources.copy()
+    }
     let function = expr(w, callee)
-    let values str<> = <>
-    for argument in arguments { values.push(expr(w, argument)) }
+    let given = given_values(w, signature, arguments, "")
     if w^.profile.is_debug {
         let exists = w.result("icmp ne ptr " .. function .. ", null")
         w.demand(exists, position, "this function pointer is `None`, so it cannot be called")
     }
-    let signature = Signature { true, shape.parameters, <>, shape.result, <> }
-    foreign_call(w, position, function, signature, false, values, memory)
+    if shape.is_raw {
+        return foreign_call(w, position, function, signature, false, given.values, memory)
+    }
+    if w^.profile.is_debug and w^.trusts_raw { keep_apart(w, given.pointers, position) }
+    w.require_stack(shape_name(at_shape), position)
+    pass_place(w, shape, position)
+    own_call(w, function, signature, given.values, memory)
 }
 
 fn keep_apart(w ^Writer, pointers Passed<>, position Position) {
@@ -1023,7 +1045,9 @@ fn keep_apart(w ^Writer, pointers Passed<>, position Position) {
             if is_free { continue }
             let is_before = ends_before(w, first, second)
             let is_after = ends_before(w, second, first)
-            let is_apart = w.result("or i1 " .. is_before .. ", " .. is_after)
+            let is_nowhere = w.result("icmp eq ptr " .. first.value .. ", null")
+            let is_either = w.result("or i1 " .. is_before .. ", " .. is_after)
+            let is_apart = w.result("or i1 " .. is_either .. ", " .. is_nowhere)
             w.demand(
                 is_apart, position,
                 "two pointers in this call share a place, and one of them can change it"
@@ -1085,7 +1109,8 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
         },
         Builtin::text_byte -> text_byte(w, receiver, arguments.<1>),
         Builtin::to_text -> text_of(w, receiver),
-        Builtin::text_bytes -> text_bytes(w, receiver),
+        Builtin::text_bytes -> text_items(w, "@astry_rt_bytes", U8, receiver),
+        Builtin::text_chars -> text_items(w, "@astry_rt_chars", CHAR, receiver),
         Builtin::text_to_c -> text_to_c(w, position, receiver),
         Builtin::text_from_bytes -> text_from_bytes(w, position, receiver),
         Builtin::text_from_c -> text_from_c(w, position, receiver),
@@ -1139,15 +1164,15 @@ fn text_byte(w ^Writer, receiver usize, index usize) str {
     load(w, U8, item_address(w, U8, bytes, at))
 }
 
-fn text_bytes(w ^Writer, receiver usize) str {
+fn text_items(w ^Writer, name str, item usize, receiver usize) str {
     let text = expr(w, receiver)
     let bytes = w.text_part(text, 0)
     let length = w.text_part(text, 1)
-    let ty = w^.program.types.dynamic_array(U8)
+    let ty = w^.program.types.dynamic_array(item)
     let out = w.reserve(ty)
-    w.declare("@astry_rt_bytes", "void @astry_rt_bytes(ptr nocapture, ptr, i64)")
+    w.declare(name, "void " .. name .. "(ptr nocapture, ptr, i64)")
     w.emit(
-        "call void @astry_rt_bytes(ptr " .. out .. ", ptr " .. bytes .. ", i64 " .. length .. ")"
+        "call void " .. name .. "(ptr " .. out .. ", ptr " .. bytes .. ", i64 " .. length .. ")"
     )
     load(w, ty, out)
 }

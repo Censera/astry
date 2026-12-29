@@ -1,4 +1,4 @@
-use check/types { Types }
+use check/types { FunctionType, Type, Types }
 use common/diagnostics { Position }
 use common/map { Maybe }
 use common/numbers { Number }
@@ -37,6 +37,10 @@ pub struct Program {
     types Types,
     exprs Expr<>,
     functions Function<>,
+    given Given<>,
+    present usize<>,
+    demanded usize<>,
+    loops Loop<>,
     globals Global<>,
     parts Part<>,
     first_parts usize<>,
@@ -45,6 +49,46 @@ pub struct Program {
     marks Mark<>,
     owning bool<>,
     dropping bool<>
+}
+
+pub struct Loop {
+    first usize,
+    body usize
+}
+
+pub struct Given {
+    function usize,
+    shape usize
+}
+
+apply Program {
+    fn find_given(self ^Program) {
+        for expr in self^.exprs {
+            let function = match expr.kind {
+                ExprKind::function(function) -> function,
+                _ -> { continue }
+            }
+            let shape = match self^.types.kinds.<expr.ty> {
+                Type::function(at) -> at,
+                _ -> { continue }
+            }
+            if self^.types.functions.<shape>.is_raw or self.is_given(function) { continue }
+            self^.given.push(Given { function, shape })
+        }
+    }
+
+    fn is_given(self ^const Program, function usize) bool {
+        for known in self^.given { if known.function == function { return true } }
+        false
+    }
+
+    fn given_to(self ^const Program, shape FunctionType) usize<> {
+        let found usize<> = <>
+        for next in self^.given {
+            if self^.types.functions.<next.shape>.takes_same(shape) { found.push(next.function) }
+        }
+        found
+    }
 }
 
 pub struct Signature {
@@ -61,6 +105,18 @@ pub struct Function {
     parameters usize<>,
     conditions Condition<>,
     body Maybe
+}
+
+apply Function {
+    fn takes_place(self ^const Function) bool {
+        for condition in self^.conditions {
+            match condition.kind {
+                ConditionKind::requires -> { return true },
+                _ -> { }
+            }
+        }
+        false
+    }
 }
 
 pub struct Condition {
@@ -154,6 +210,7 @@ pub enum Builtin {
     text_length,
     text_byte,
     text_bytes,
+    text_chars,
     text_to_c,
     to_text,
     dynamic_array_length,

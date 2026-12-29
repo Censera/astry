@@ -1,7 +1,9 @@
 use check/declarations { Declarations, Entity, Errors, name_of }
 use check/names { LocalKind, Names }
-use check/typed { Constant, ExprKind, Global, Measure, Overflow, Part, Signature }
-use check/types { FAILED, NEVER, NOTHING, STR, STRING, Type, Types, builtin_name }
+use check/typed { Constant, ExprKind, Global, Loop, Measure, Overflow, Part, Signature }
+use check/types {
+    CHAR, FAILED, NEVER, NOTHING, STR, STRING, Type, Types, U8, builtin_name
+}
 use common/diagnostics { Place, Position, Problem }
 use common/map { Maybe }
 use common/text { joined }
@@ -10,6 +12,8 @@ use syntax/ast { ItemKind, MaybeName, Name, OverflowMode, Path }
 const MAX_DEPTH usize = 400
 
 pub const NO_POINTER_TO_POINTER = "there are no pointers to pointers"
+pub const WHOLE_CHARACTER =
+    "a `u8` is one byte, `s.chars()` gives the whole characters of a text"
 pub const NO_STORED_POINTER =
     "a pointer cannot be stored here, store the position of an item in a dynamic array"
 
@@ -41,6 +45,9 @@ pub struct Checker {
     errors Errors,
     types Types,
     exprs typed::Expr<>,
+    present usize<>,
+    demanded usize<>,
+    loops Loop<>,
     locals usize<>,
     lent bool<>,
     constants usize<>,
@@ -68,7 +75,8 @@ apply Checker {
         }
         let c = Checker {
             declarations = declarations, names = names, errors = errors,
-            types = Types::new(), exprs = <failed>, locals = <>, lent = <>, constants = <>,
+            types = Types::new(), exprs = <failed>, present = <>,
+            demanded = <>, loops = <>, locals = <>, lent = <>, constants = <>,
             globals = <>, signatures = <>, parts = <>, measures = <>, first_parts = <>, open = <>,
             depth = 0, context = empty_context(0)
         }
@@ -159,6 +167,20 @@ apply Checker {
         }
     }
 
+    pri fn names_function(self ^const Checker, at usize) bool {
+        match self^.exprs.<at>.kind {
+            ExprKind::function(_) -> true,
+            _ -> false
+        }
+    }
+
+    fn is_raw_function(self ^const Checker, ty usize) bool {
+        match self^.types.kinds.<ty> {
+            Type::function(at) -> self^.types.functions.<at>.is_raw,
+            _ -> false
+        }
+    }
+
     fn raw_target(self ^const Checker, ty usize) usize {
         match self^.types.kinds.<ty> {
             Type::untracked { _, target } -> target,
@@ -183,6 +205,16 @@ apply Checker {
     fn fail(self ^Checker, position Position, message own str) usize {
         self.fail_in(self^.context.unit, position, message)
     }
+
+    fn fail_with(
+        self ^Checker, position Position, message own str, help own str
+    ) usize {
+        let problem = Problem::new(position, message).with_help(help)
+        self^.errors.add_problem(self^.context.unit, problem)
+        FAILED
+    }
+
+    fn is_text(self ^const Checker, ty usize) bool { ty == STR or ty == STRING }
 
     fn fail_in(self ^Checker, unit usize, position Position, message own str) usize {
         self^.errors.add(unit, position, message)
@@ -226,17 +258,34 @@ apply Checker {
         let found = self.ty_of(at)
         if found == ty and ty != NEVER { return at }
         if found == STRING and ty == STR { return self.viewed(at) }
-        match self^.types.kinds.<found> {
+        let wanted = self^.types.inside(ty)
+        if self^.types.inside(found) == wanted and wanted != NEVER {
+            return self.turned(at, ty)
+        }
+        match self^.types.kinds.<self^.types.inside(found)> {
             Type::pointer { read_only, target } ->
-                if not read_only and ty == self^.types.pointer(true, target) {
-                    self^.exprs.<at>.ty = ty
-                    return at
+                if not read_only and wanted == self^.types.pointer(true, target) {
+                    return self.turned(at, ty)
                 },
             Type::untracked { read_only, target } ->
-                if not read_only and ty == self^.types.untracked(true, target) {
-                    self^.exprs.<at>.ty = ty
-                    return at
+                if not read_only and wanted == self^.types.untracked(true, target) {
+                    return self.turned(at, ty)
                 },
+            Type::function(found) -> match self^.types.kinds.<wanted> {
+                Type::function(wanted) -> {
+                    let shape = self^.types.functions.<found>.copy()
+                    let place = self^.types.functions.<wanted>.copy()
+                    if shape.fits(place) { return self.turned(at, ty) }
+                    if shape.takes_same(place) {
+                        return self.fail(
+                            self.value_position(at),
+                            "the pointer that this function returns can come from other " ..
+                            "parameters than `from` names here"
+                        )
+                    }
+                },
+                _ -> { }
+            },
             _ -> { }
         }
 
@@ -255,12 +304,41 @@ apply Checker {
             return FAILED
         }
         let is_full = self.type_name(ty) == self.type_name(found)
-        self.fail(
+        let problem = Problem::new(
             position,
             "expected `" .. self.describe(ty, is_full) .. "`, found `" ..
             self.describe(found, is_full) .. "`"
         )
+        let is_for_c = self.is_raw_function(ty) and self.is_function(found) and
+            not self.is_raw_function(found)
+        if is_for_c {
+            problem = problem.with_help("to give a function to C, declare it with `ext fn`")
+        }
+        if found == U8 and ty == CHAR { problem = problem.with_help(WHOLE_CHARACTER) }
+        if self.names_function(at) and not self.is_function(wanted) {
+            problem = problem.with_help("to call the function, write `( )` after it")
+        }
+        self^.errors.add_problem(self^.context.unit, problem)
+        FAILED
     }
+
+    pri fn turned(self ^Checker, at usize, ty usize) usize {
+        let was_optional = self.is_optional(self.ty_of(at))
+        let is_optional = self.is_optional(ty)
+        if was_optional and not is_optional { self^.demanded.push(at) }
+        if is_optional and not was_optional { self^.present.push(at) }
+        self^.exprs.<at>.ty = ty
+        at
+    }
+
+    fn demand(self ^Checker, at usize) usize {
+        if at == FAILED { return FAILED }
+        self.turned(at, self^.types.inside(self.ty_of(at)))
+    }
+
+    fn is_optional(self ^const Checker, ty usize) bool { self^.types.inside(ty) != ty }
+
+    fn may_point(self ^const Checker, ty usize) bool { self.is_pointer(self^.types.inside(ty)) }
 
     fn viewed(self ^Checker, at usize) usize {
         if at == FAILED or self.ty_of(at) != STRING { return at }
@@ -286,11 +364,16 @@ apply Checker {
             Type::array { element, length } ->
                 self.describe(element, full) .. "[" .. length.to_str() .. "]",
             Type::dynamic_array(element) -> self.describe(element, full) .. "<>",
+            Type::optional(target) -> "?" .. self.describe(target, full),
             Type::function(at) -> {
                 let shape = self^.types.functions.<at>.copy()
                 let names str<> = <>
-                for parameter in shape.parameters { names.push(self.describe(parameter, full)) }
-                "raw fn(" .. joined(names, ", ") .. ")" .. if shape.result == NOTHING {
+                for i in 0..shape.parameters.len() {
+                    let mark = if shape.kept.<i> { "own " } else { "" }
+                    names.push(mark .. self.describe(shape.parameters.<i>, full))
+                }
+                let start = if shape.is_raw { "raw fn(" } else { "fn(" }
+                start .. joined(names, ", ") .. ")" .. if shape.result == NOTHING {
                     ""
                 } else {
                     " " .. self.describe(shape.result, full)
@@ -422,7 +505,7 @@ apply Checker {
                 )
             }
         }
-        if self.is_pointer(self.ty_of(place)) {
+        if self.may_point(self.ty_of(place)) {
             return self.fail(position, NO_POINTER_TO_POINTER)
         }
         let ty = if self.is_behind_raw(place) {

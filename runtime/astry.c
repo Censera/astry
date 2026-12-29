@@ -197,6 +197,27 @@ void astry_rt_bytes(DynamicArray *out, const char *bytes, uint64_t length) {
     out->capacity = length;
 }
 
+void astry_rt_chars(DynamicArray *out, const char *bytes, uint64_t length) {
+    uint64_t count = 0;
+    for (uint64_t i = 0; i < length; i++) {
+        count += (bytes[i] & 0xC0) != 0x80;
+    }
+    uint32_t *items = astry_rt_allocate(count, sizeof(uint32_t));
+    uint64_t at = 0;
+    for (uint64_t i = 0; i < count; i++) {
+        unsigned char first = (unsigned char)bytes[at++];
+        int more = first >= 0xF0 ? 3 : first >= 0xE0 ? 2 : first >= 0xC0 ? 1 : 0;
+        uint32_t c = more == 0 ? first : first & (0x3F >> more);
+        for (; more > 0; more--) {
+            c = c << 6 | (bytes[at++] & 0x3F);
+        }
+        items[i] = c;
+    }
+    out->items = (char *)items;
+    out->length = count;
+    out->capacity = count;
+}
+
 static bool is_valid_text(const unsigned char *bytes, uint64_t length) {
     uint64_t at = 0;
     while (at < length) {

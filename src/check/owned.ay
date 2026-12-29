@@ -162,6 +162,9 @@ apply Owners {
             self^.effects.push(Effects { <>, if is_in_c { offered.copy() } else { <> } })
         }
         self^.effects.push(Effects { <>, offered })
+        for shape in self^.program.types.functions.copy() {
+            self^.effects.push(Effects { <>, self^.program.given_to(shape) })
+        }
     }
 
     pri fn spreads(self ^Owners) bool {
@@ -241,6 +244,7 @@ apply Owners {
 
     pri fn loans_of(self ^const Owners, at usize) Loan<> {
         match self^.program.exprs.<at>.kind {
+            ExprKind::nowhere -> <>,
             ExprKind::address_of(place) -> self.loans_at(self.place(place)),
             ExprKind::assign { _, _, place, _ } -> self.loans_of(place),
             ExprKind::update { place, _ } -> self.loans_of(place),
@@ -248,6 +252,18 @@ apply Owners {
                 let all Loan<> = <>
                 for source in self^.program.functions.<function>.signature.sources {
                     all = joined_loans(all, self.loans_of(arguments.<source>))
+                }
+                inside_of(all)
+            },
+            ExprKind::call_pointer { callee, arguments } -> {
+                let all Loan<> = <>
+                match self.shape_of(callee) {
+                    Maybe::some(shape) -> {
+                        for source in self^.program.types.functions.<shape>.sources {
+                            all = joined_loans(all, self.loans_of(arguments.<source>))
+                        }
+                    },
+                    Maybe::none -> { }
                 }
                 inside_of(all)
             },
@@ -1259,28 +1275,26 @@ apply Owners {
                 for value in values { self.release(value) }
             },
             ExprKind::call { function, arguments } -> {
-                let kept = self^.program.functions.<function>.signature.kept.copy()
-                for i in 0..arguments.len() {
-                    if kept.<i> {
-                        self.take(arguments.<i>)
-                    } else {
-                        self.look(arguments.<i>)
-                        self.hold_value(arguments.<i>)
-                    }
-                }
-                self.enter(at, function, arguments)
-                for i in 0..arguments.len() {
-                    if not kept.<i> { self.release(arguments.<i>) }
-                }
+                let signature = self^.program.functions.<function>.signature.copy()
+                self.arguments(at, function, signature.parameters, signature.kept, arguments)
             },
             ExprKind::call_pointer { callee, arguments } -> {
                 self.look(callee)
-                self.look_all(arguments)
-                let position = self^.program.exprs.<at>.position
-                self.affect(
-                    self^.program.functions.len(), position, self.first_expr() + at,
-                    Broken::changed(position)
-                )
+                match self.shape_of(callee) {
+                    Maybe::some(at_shape) -> {
+                        let shape = self^.program.types.functions.<at_shape>.copy()
+                        let effect = self^.program.functions.len() + 1 + at_shape
+                        self.arguments(at, effect, shape.parameters, shape.kept, arguments)
+                    },
+                    Maybe::none -> {
+                        self.look_all(arguments)
+                        let position = self^.program.exprs.<at>.position
+                        self.affect(
+                            self^.program.functions.len(), position, self.first_expr() + at,
+                            Broken::changed(position)
+                        )
+                    }
+                }
             },
             ExprKind::builtin { function, arguments } -> match function {
                 Builtin::dynamic_array_push -> {
@@ -1386,11 +1400,40 @@ apply Owners {
         }
     }
 
-    pri fn enter(self ^Owners, at usize, function usize, arguments usize<>) {
+    pri fn shape_of(self ^const Owners, callee usize) Maybe {
+        match self^.program.types.kinds.<self.ty_of(callee)> {
+            Type::function(at) -> if self^.program.types.functions.<at>.is_raw {
+                Maybe::none
+            } else {
+                Maybe::some(at)
+            },
+            _ -> Maybe::none
+        }
+    }
+
+    pri fn arguments(
+        self ^Owners, at usize, effect usize, parameters usize<>, kept bool<>, arguments usize<>
+    ) {
+        for i in 0..arguments.len() {
+            if kept.<i> {
+                self.take(arguments.<i>)
+            } else {
+                self.look(arguments.<i>)
+                self.hold_value(arguments.<i>)
+            }
+        }
+        self.enter(at, effect, parameters, arguments)
+        for i in 0..arguments.len() {
+            if not kept.<i> { self.release(arguments.<i>) }
+        }
+    }
+
+    pri fn enter(
+        self ^Owners, at usize, effect usize, parameters usize<>, arguments usize<>
+    ) {
         for argument in arguments { self.set_waiting(self.first_expr() + argument, false) }
         for i in 0..arguments.len() {
-            let ty = self^.program.functions.<function>.signature.parameters.<i>
-            match self^.program.types.kinds.<ty> {
+            match self^.program.types.kinds.<parameters.<i>> {
                 Type::pointer { read_only, _ } -> {
                     let holder = self.first_expr() + arguments.<i>
                     if self.has_broken(holder) { continue }
@@ -1407,7 +1450,7 @@ apply Owners {
             }
         }
         let position = self^.program.exprs.<at>.position
-        self.affect(function, position, self.first_expr() + at, Broken::changed(position))
+        self.affect(effect, position, self.first_expr() + at, Broken::changed(position))
     }
 
     pri fn run_drop(self ^Owners, function usize, position Position) {

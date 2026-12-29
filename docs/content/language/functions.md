@@ -57,6 +57,88 @@ $ astry run main.ay
 
 Numbers are copied into a parameter. Text and dynamic arrays are lent to the function, see [Ownership](@/language/ownership.md).
 
+## Functions as values
+
+The name of a function without `( )` is a value. It can be passed to another function, stored, and called later:
+
+```astry
+fn add_two(x i32) i32 { x + 2 }
+fn double(x i32) i32 { x * 2 }
+
+fn twice(n i32, f fn(i32) i32) i32 { f(f(n)) }
+
+fn main() {
+    println("{}", twice(5, add_two))
+    let f = double
+    println("{}", f(4))
+}
+```
+
+```terminal
+$ astry run main.ay
+9
+8
+```
+
+`fn(i32) i32` is the type of a function that takes an `i32` and gives an `i32`. `fn(i32)` gives no result. Parameters can have names, which are only for the reader, and `type` gives the type a shorter name:
+
+```astry
+type Change = fn(amount i32) i32
+
+struct Button { name str, on_click fn() }
+
+fn greet() { println("hello") }
+
+fn main() {
+    let button = Button { "ok", greet };
+    (button.on_click)()
+}
+```
+
+```terminal
+$ astry run main.ay
+hello
+```
+
+- A `fn` value always points to a function, so a call needs no check. It cannot be `None`.
+- A function in a field is called with parentheses around the field.
+- The types must match exactly, including `own` and `^const`.
+- When a function returns a pointer, its type can state where the pointer comes from: `fn(a ^Item, b ^Item) ^str from a`.
+- `Item::size` is the value of a function in `apply`. Its first parameter is `self`.
+- Function values cannot be compared.
+- Built-in functions, such as `println`, are not values.
+
+`?fn` is a function value that may be `None`. As with [optional pointers](@/language/pointers.md#optional-pointers), a call needs a check first:
+
+```astry
+struct Button { name str, on_click ?fn() }
+
+fn greet() { println("hello") }
+
+fn click(button Button) {
+    if button.on_click != None {
+        (button.on_click)()
+    } else {
+        println("{} does nothing", button.name)
+    }
+}
+
+fn main() {
+    click(Button { "ok", greet })
+    click(Button { "cancel", None })
+}
+```
+
+```terminal
+$ astry run main.ay
+hello
+cancel does nothing
+```
+
+A call through a function value counts as a call to every function with the same type that the program uses as a value. When one of them changes a value outside functions, no pointer to that value can be in use during the call.
+
+Functions for C have their own type, `raw fn`, see [Callbacks](@/language/c-functions.md#callbacks).
+
 ## Built-in functions
 
 | Function | Description |
