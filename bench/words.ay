@@ -45,7 +45,7 @@ fn main() {
         for letter in text {
             if letter == 32 {
                 add(&words, str::from(letters))
-                letters = <>
+                letters.clear()
             } else {
                 letters.push(letter)
             }

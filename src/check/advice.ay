@@ -126,8 +126,9 @@ apply Reads {
                     _ -> { }
                 },
             ExprKind::builtin { function, arguments } -> match function {
-                Builtin::dynamic_array_push | Builtin::dynamic_array_pop | Builtin::string_push |
-                Builtin::string_pop | Builtin::string_clear -> self.change(arguments.<0>),
+                Builtin::dynamic_array_push | Builtin::dynamic_array_pop |
+                Builtin::dynamic_array_clear | Builtin::string_push | Builtin::string_pop |
+                Builtin::string_clear -> self.change(arguments.<0>),
                 _ -> { }
             },
             ExprKind::block { statements, _ } -> {

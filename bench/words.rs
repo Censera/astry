@@ -54,7 +54,7 @@ fn main() {
         for &letter in &text {
             if letter == b' ' {
                 add(&mut words, String::from_utf8(letters.clone()).unwrap());
-                letters = Vec::new();
+                letters.clear();
             } else {
                 letters.push(letter);
             }

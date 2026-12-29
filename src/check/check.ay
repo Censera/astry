@@ -1472,16 +1472,16 @@ fn method_call(
     if place == FAILED { return FAILED }
     let ty = c.ty_of(place)
     match c^.types.kinds.<ty> {
-        Type::dynamic_array(element) -> if text == "push" or text == "pop" {
+        Type::dynamic_array(element) -> if text == "push" or text == "pop" or text == "clear" {
             if not c.require_writable(place) { return FAILED }
             let all = <place>
             let is_push = text == "push"
             let wanted usize<> = if is_push { <element> } else { <> }
             if not arguments(c, name.position, wanted, <>, 0, values, &all) { return FAILED }
-            return if is_push {
-                builtin(c, position, Builtin::dynamic_array_push, NOTHING, all)
-            } else {
-                builtin(c, position, Builtin::dynamic_array_pop, element, all)
+            return match text {
+                "push" -> builtin(c, position, Builtin::dynamic_array_push, NOTHING, all),
+                "pop" -> builtin(c, position, Builtin::dynamic_array_pop, element, all),
+                _ -> builtin(c, position, Builtin::dynamic_array_clear, NOTHING, all)
             }
         },
         _ -> { }

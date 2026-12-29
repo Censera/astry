@@ -84,10 +84,7 @@ int main(void) {
                 Name name = {malloc(used), used};
                 memcpy(name.letters, letters, used);
                 add(&words, name);
-                free(letters);
-                letters = NULL;
                 used = 0;
-                space = 0;
             } else {
                 push(&letters, &used, &space, text[i]);
             }

@@ -236,6 +236,7 @@ pub enum Builtin {
     copy,
     dynamic_array_push,
     dynamic_array_pop,
+    dynamic_array_clear,
     string_push,
     string_pop,
     string_clear,

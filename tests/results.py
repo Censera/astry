@@ -251,7 +251,7 @@ def memory(r, _):
     for _ in range(400):
         name, text = r.choice(list(lists)), r.choice(list(texts))
         items, number = lists[name], r.randint(-99, 99)
-        form = r.randrange(14)
+        form = r.randrange(15)
         if form == 0:
             lists[f"v{count}"] = list(items)
             lines.append(f"let v{count} = {name}.copy()")
@@ -290,6 +290,9 @@ def memory(r, _):
             other = r.choice(list(lists))
             lists[name] = list(lists[other])
             lines.append(f"{name} = {other}.copy()")
+        elif form == 14 and len(items) > 6:
+            items.clear()
+            lines.append(f"{name}.clear()")
     start = """fn total(v i32<>) i32 { let sum = 0 for x in v { sum += x } sum }
 fn sort(v ^i32<>) {
     for i in 1..v^.len() {

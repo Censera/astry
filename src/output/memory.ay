@@ -137,6 +137,12 @@ pub fn set_length(w ^Writer, dynamic_array str, length str) {
     w.emit("store i64 " .. length .. ", ptr " .. place)
 }
 
+pub fn empty(w ^Writer, element usize, address str) {
+    let parts = dynamic_array_at(w, address)
+    set_length(w, address, "0")
+    if w.owns(element) { each_item(w, Work::drop, element, parts.items, parts.length) }
+}
+
 pub fn copier(w ^Writer, ty usize) str { helper(w, Work::copy, ty) }
 
 pub fn drop_at(w ^Writer, ty usize, address str) {

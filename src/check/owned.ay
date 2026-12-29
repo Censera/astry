@@ -1472,6 +1472,15 @@ apply Owners {
                     self.release(arguments.<0>)
                     self.change(arguments.<0>)
                 },
+                Builtin::dynamic_array_clear -> {
+                    self.visit(arguments.<0>)
+                    self.change(arguments.<0>)
+                    self.hold_place(arguments.<0>)
+                    self.end_value(
+                        self.ty_of(arguments.<0>), self^.program.exprs.<at>.position
+                    )
+                    self.release(arguments.<0>)
+                },
                 Builtin::dynamic_array_pop | Builtin::string_pop | Builtin::string_clear -> {
                     self.visit(arguments.<0>)
                     self.change(arguments.<0>)

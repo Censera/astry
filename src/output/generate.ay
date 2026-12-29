@@ -20,7 +20,7 @@ use output/manual {
     raw_target, resize_raw
 }
 use output/memory {
-    allocate, clear, copier, copy_from, drop_at, field_address, fill, item_address, load,
+    allocate, clear, copier, copy_from, drop_at, empty, field_address, fill, item_address, load,
     new_dynamic_array, payload, push, set_length, store, dynamic_array_at, dynamic_array_parts
 }
 use output/values {
@@ -1154,6 +1154,10 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
         Builtin::dynamic_array_pop -> {
             let item = pop(w, position, receiver)
             load(w, w.element_of(ty_of(w, receiver)), item)
+        },
+        Builtin::dynamic_array_clear -> {
+            empty(w, w.element_of(ty_of(w, receiver)), address(w, place(w, receiver)))
+            ""
         },
         Builtin::string_push -> {
             add_texts(w, arguments)
