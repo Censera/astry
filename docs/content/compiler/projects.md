@@ -22,7 +22,7 @@ hello/
     main.ay
 ```
 
-`astry init` makes the current folder a project. It never changes files that exist.
+`astry init` makes the current folder a project. It takes the name from the folder: in `Ping-Pong`, the project is named `ping_pong`. It never changes files that exist.
 
 `astry build` writes the program to `target/debug/hello`, or to `target/release/hello` with `--release`. Commands also work in the folders inside a project.
 
@@ -41,7 +41,7 @@ checks = true
 
 | Setting | Description | Without it |
 | --- | --- | --- |
-| `name` | The name of the program. Up to 64 English letters, digits, `_`, and `-`, starting with a letter | Required |
+| `name` | The name of the program. Up to 64 lowercase English letters, digits, and `_`, starting with a letter | Required |
 | `main` | The path of the main file | `src/main.ay` |
 
 `[debug]` changes normal builds, and `[release]` changes builds with `--release`:

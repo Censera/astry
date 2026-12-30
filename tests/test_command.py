@@ -351,11 +351,64 @@ def project_results(compiler):
         )
         check("debug without checks", (1, "", unchecked), hello, "run")
 
+        settings.write_text('name = "hello"\n')
+        (hello / "src/parts").mkdir()
+        (hello / "src/parts/one.ay").write_text("use parts/two\npub fn Go( ) i32{two::go()}\n")
+        (hello / "src/parts/two.ay").write_text("pub fn go() i32 { 7 } // seven")
+        (hello / "src/main.ay").write_text(
+            'use parts/one\nfn main(){let a=1;println("{}",one::Go()+a)}\n'
+        )
+        wrong = (
+            "advice: the name of a function is written in small letters with `_` between words\n"
+            "  src/parts/one.ay:2:8\n  2 | pub fn Go( ) i32{two::go()}\n    |        ^^\n"
+            "  help: call it `go`\n"
+            "  2 - pub fn Go( ) i32{two::go()}\n  2 + pub fn go( ) i32{two::go()}\n\n"
+            "advice: the spaces here do not follow the style\n"
+            "  src/parts/one.ay:2:12\n  2 | pub fn Go( ) i32{two::go()}\n    |            ^\n"
+            "  help: write it this way\n"
+            "  2 - pub fn Go( ) i32{two::go()}\n  2 + pub fn Go() i32 { two::go() }\n\n"
+        )
+        missing = (
+            "advice: an empty line is missing here\n"
+            "  src/parts/one.ay:2:1\n  2 | pub fn Go( ) i32{two::go()}\n    | ^^^\n"
+            "  help: add it\n  2 + \n\n"
+        )
+        shown = missing + wrong + "error: 3 places in 1 file to change\n"
+        check("format checks", (1, "", shown), hello, "format", "--check", "src/parts/one.ay")
+        one = (hello / "src/parts/one.ay").read_text()
+        found.append(("checks change nothing", "use parts/two\npub fn Go( ) i32{two::go()}\n", one))
+        check("format one file", (0, "", "Formatted 1 of 1 file in TIME\n"), hello, "format", "src/parts/one.ay")
+        check("format", (0, "", "Formatted 2 of 3 files in TIME\n"), hello, "format")
+        check("format again", (0, "", "Formatted 0 of 3 files in TIME\n"), hello, "format")
+        right = "Checked 1 file in TIME\n"
+        check("format checks after", (0, "", right), hello, "format", "src/main.ay", "--check")
+        fast = "error: `--fast` is not an option of `format`" + see
+        check("format option", (1, "", fast), hello, "format", "--fast")
+        texts = [
+            "use parts/one\n\nfn main() {\n    let a = 1\n    println(\"{}\", one::Go() + a)\n}\n",
+            "use parts/two\n\npub fn Go() i32 { two::go() }\n",
+            "pub fn go() i32 { 7 } // seven\n",
+        ]
+        written = [
+            (hello / "src" / name).read_text() for name in ("main.ay", "parts/one.ay", "parts/two.ay")
+        ]
+        found.append(("formatted files", texts, written))
+        (hello / "src/main.ay").write_text("fn main() {   let }\n")
+        code, _, _ = run(compiler, hello, "format")
+        found.append(("format with an error", 1, code))
+        found.append(("file with an error", "fn main() {   let }\n", (hello / "src/main.ay").read_text()))
         old = top / "my old"
         old.mkdir()
         (old / "main.ay").write_text('fn main() { print("old\\n") }\n')
         (old / ".gitignore").write_text("keep\n")
-        code, _, shown = run(compiler, old, "init")
+        wrong_name = (
+            "error: a project's name has up to 64 lowercase English letters, digits, and `_`, "
+            "and begins with a letter, as in `my_old`"
+        )
+        check("new wrong name", (1, "", wrong_name + "\n"), top, "new", "My-Old")
+        unfit = top / "é"
+        unfit.mkdir()
+        code, _, shown = run(compiler, unfit, "init")
         printing = top / "printing"
         printing.mkdir()
         (printing / "main.ay").write_text(
@@ -391,10 +444,10 @@ def project_results(compiler):
             "error: `eprintln` cannot show `i32<>`",
         ], messages))
 
-        found.append(("init name", (1, True), (code, "`my old` does not fit" in shown)))
-        check("init", (0, "", "Created astry.toml\n"), old, "init", "old")
+        found.append(("init name", (1, True), (code, "does not fit" in shown)))
+        check("init", (0, "", "Created astry.toml\n"), old, "init")
         written = [(old / name).read_text() for name in ("astry.toml", ".gitignore")]
-        found.append(("init files", ['name = "old"\nmain = "main.ay"\n', "keep\n"], written))
+        found.append(("init files", ['name = "my_old"\nmain = "main.ay"\n', "keep\n"], written))
         check("init run", (0, "old\n", ""), old, "run")
     return found
 

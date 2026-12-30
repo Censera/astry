@@ -3,7 +3,31 @@ use common/map { Maybe }
 
 pub struct Tree {
     exprs Expr<>,
-    types Type<>
+    types Type<>,
+    marks Mark<>
+}
+
+pub struct Mark {
+    at usize,
+    role Role
+}
+
+pub enum Role {
+    item,
+    attributed,
+    method,
+    statement,
+    contract,
+    body,
+    block,
+    arms,
+    group,
+    binary(i32),
+    unary,
+    postfix,
+    open_angle,
+    close_angle,
+    owned(usize)
 }
 
 pub struct Name {

@@ -1,0 +1,269 @@
+use common/diagnostics { FileProblem, Fix, Position, Problem }
+use common/names { is_lower, is_upper, snake }
+use common/text { character_end, part }
+use syntax/ast
+use syntax/load { Unit }
+
+enum Style {
+    small,
+    large,
+    pascal
+}
+
+struct Checker {
+    file str,
+    source str,
+    advice FileProblem<>
+}
+
+pub fn wrong_names(unit Unit, source str) FileProblem<> {
+    let c = Checker { unit.file.copy(), source.copy(), <> }
+    for item in unit.items { c.item(item) }
+    for expr in unit.tree.exprs {
+        match expr.kind {
+            ExprKind::block(block) -> c.block(block),
+            ExprKind::unsafe_block(block) -> c.block(block),
+            ExprKind::mode { _, block } -> c.block(block),
+            ExprKind::condition { _, then, _ } -> c.block(then),
+            ExprKind::lambda { parameters, _ } -> {
+                for parameter in parameters { c.name("a variable", parameter.name, Style::small) }
+            },
+            ExprKind::choice { _, arms } -> {
+                for arm in arms { for pattern in arm.patterns { c.pattern(pattern) } }
+            },
+            _ -> { }
+        }
+    }
+    c.advice
+}
+
+pub fn in_order(advice FileProblem<>) FileProblem<> {
+    let sorted = advice.copy()
+    for i in 1..sorted.len() {
+        let at = i
+        while at > 0 and
+            is_before(sorted.<at>.problem.position, sorted.<at - 1>.problem.position) {
+            let moved = sorted.<at>.copy()
+            sorted.<at> = sorted.<at - 1>.copy()
+            sorted.<at - 1> = moved
+            at -= 1
+        }
+    }
+    sorted
+}
+
+fn is_before(a Position, b Position) bool {
+    a.line < b.line or a.line == b.line and a.column < b.column
+}
+
+apply Checker {
+    fn item(self ^Checker, item Item) {
+        match item.kind {
+            ItemKind::function(function) -> self.function(
+                function, item.is_foreign and has_no_c_name(item)
+            ),
+            ItemKind::external(signature) -> self.signature(signature, has_no_c_name(item)),
+            ItemKind::structure { name, fields } -> {
+                self.name("a type", name, Style::pascal)
+                for field in fields { self.name("a field", field.name, Style::small) }
+            },
+            ItemKind::enumeration { name, variants } -> {
+                self.name("a type", name, Style::pascal)
+                for variant in variants { self.variant(variant) }
+            },
+            ItemKind::second_name { name, _ } -> self.name("a type", name, Style::pascal),
+            ItemKind::methods { _, functions } -> {
+                for method in functions { self.function(method.function, false) }
+            },
+            ItemKind::binding(binding) -> self.binding(binding, "a constant", Style::large)
+        }
+    }
+
+    fn variant(self ^Checker, variant Variant) {
+        self.name("a variant", variant.name, Style::small)
+        match variant.payload {
+            Payload::record(fields) -> {
+                for field in fields { self.name("a field", field.name, Style::small) }
+            },
+            _ -> { }
+        }
+    }
+
+    fn function(self ^Checker, function Function, needs_c_name bool) {
+        self.signature(function.signature, needs_c_name)
+        for condition in function.conditions { self.block(condition.block) }
+        self.block(function.body)
+    }
+
+    fn signature(self ^Checker, signature Signature, needs_c_name bool) {
+        if needs_c_name {
+            self.foreign(signature.name)
+        } else if not signature.is_operator {
+            self.name("a function", signature.name, Style::small)
+        }
+        for parameter in signature.parameters {
+            self.name("a variable", parameter.name, Style::small)
+        }
+    }
+
+    fn foreign(self ^Checker, name Name) {
+        let better = snake(name.text)
+        if is_styled(name.text, Style::small) or better == "" { return }
+        let problem = Problem::new(name.position, message("a function", Style::small))
+        let line = self.line_of(name)
+        let indent usize = 0
+        while indent < line.len() and line.<indent> == ' ' as u8 { indent += 1 }
+        let kept = "![name(\"" .. name.text .. "\")]"
+        let help = "call it `" .. better .. "`, and write `" .. kept .. "` above it for C"
+        let after = <part(line, 0, indent) .. kept, replaced(line, name, better)>
+        let fix = Fix::replace { name.position.line, <line>, after }
+        self.add(problem.with_fix(help, fix))
+    }
+
+    fn line_of(self ^const Checker, name Name) str {
+        let start usize = 0
+        let line i32 = 1
+        while line < name.position.line and start < self^.source.len() {
+            if self^.source.<start> == '\n' as u8 { line += 1 }
+            start += 1
+        }
+        let end = start
+        while end < self^.source.len() and self^.source.<end> != '\n' as u8 and
+            self^.source.<end> != '\r' as u8 { end += 1 }
+        part(self^.source, start, end)
+    }
+
+    fn binding(self ^Checker, binding Binding, what str, style Style) {
+        if binding.mutable {
+            self.name("a variable", binding.name, Style::small)
+        } else {
+            self.name(what, binding.name, style)
+        }
+    }
+
+    fn block(self ^Checker, block Block) {
+        for statement in block.statements {
+            match statement.kind {
+                StatementKind::binding(binding) -> {
+                    self.binding(binding, "a constant inside a function", Style::small)
+                },
+                StatementKind::endless { _, body } -> self.block(body),
+                StatementKind::repeat { _, body } -> self.block(body),
+                StatementKind::range { variable, _, _, _, body } -> {
+                    self.name("a variable", variable, Style::small)
+                    self.block(body)
+                },
+                StatementKind::each { variable, _, body } -> {
+                    self.name("a variable", variable, Style::small)
+                    self.block(body)
+                },
+                _ -> { }
+            }
+        }
+    }
+
+    fn pattern(self ^Checker, pattern Pattern) {
+        match pattern.kind {
+            PatternKind::variant { _, fields } -> match fields {
+                PatternFields::tuple(names) -> {
+                    for name in names { self.name("a variable", name, Style::small) }
+                },
+                _ -> { }
+            },
+            _ -> { }
+        }
+    }
+
+    fn name(self ^Checker, what str, name Name, style Style) {
+        if name.text == "" or is_styled(name.text, style) { return }
+        let better = styled(name.text, style)
+        let problem = Problem::new(name.position, message(what, style))
+        if better == "" {
+            self.add(problem)
+            return
+        }
+        let line = self.line_of(name)
+        let after = replaced(line, name, better)
+        let fix = Fix::replace { name.position.line, <line>, <after> }
+        self.add(problem.with_fix("call it `" .. better .. "`", fix))
+    }
+
+    fn add(self ^Checker, problem own Problem) {
+        self^.advice.push(FileProblem { self^.file.copy(), problem })
+    }
+}
+
+fn has_no_c_name(item Item) bool {
+    match item.c_name {
+        MaybeName::some(_) -> false,
+        MaybeName::none -> true
+    }
+}
+
+fn replaced(line str, name Name, better str) str {
+    let start usize = 0
+    for _ in 1..name.position.column {
+        if start < line.len() { start = character_end(line, start) }
+    }
+    part(line, 0, start) .. better .. part(line, start + name.text.len(), line.len())
+}
+
+fn message(what str, style Style) str {
+    let form = match style {
+        Style::small -> "in small letters with `_` between words",
+        Style::large -> "in capital letters with `_` between words",
+        Style::pascal -> "with a capital letter for each word and no `_`"
+    }
+    "the name of " .. what .. " is written " .. form
+}
+
+fn is_styled(name str, style Style) bool {
+    for byte in name.bytes() {
+        let is_wrong = match style {
+            Style::small -> is_upper(byte),
+            Style::large -> is_lower(byte),
+            Style::pascal -> byte == '_' as u8
+        }
+        if is_wrong { return false }
+    }
+    match style {
+        Style::pascal -> is_upper(name.<0>),
+        _ -> true
+    }
+}
+
+fn styled(name str, style Style) str {
+    let small = snake(name)
+    match style {
+        Style::small -> { return small },
+        _ -> { }
+    }
+    let is_pascal = match style {
+        Style::pascal -> true,
+        _ -> false
+    }
+    let found = String::new()
+    let starts_word = true
+    for byte in small.bytes() {
+        if byte == '_' as u8 and is_pascal {
+            starts_word = true
+            continue
+        }
+        let is_changed = is_lower(byte) and (starts_word or not is_pascal)
+        found.push("{}", (if is_changed { byte - 32 } else { byte }) as char)
+        starts_word = false
+    }
+    found.to_str()
+}
+
+fn expect(ok bool) require { ok } { }
+
+![test]
+fn names_are_styled() {
+    expect(styled("init_window", Style::pascal) == "InitWindow")
+    expect(styled("rAudioBuffer", Style::pascal) == "RAudioBuffer")
+    expect(styled("maxSize", Style::large) == "MAX_SIZE")
+    expect(styled("isPaused", Style::small) == "is_paused")
+    expect(is_styled("Vec2", Style::pascal) and not is_styled("vec2", Style::pascal))
+    expect(is_styled("_", Style::small) and is_styled("A1", Style::large))
+}

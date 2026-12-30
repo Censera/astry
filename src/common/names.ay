@@ -1,0 +1,36 @@
+use common/text { is_word_byte }
+
+pub fn is_lower(byte u8) bool { byte >= 'a' as u8 and byte <= 'z' as u8 }
+
+pub fn is_upper(byte u8) bool { byte >= 'A' as u8 and byte <= 'Z' as u8 }
+
+pub fn is_digit(byte u8) bool { byte >= '0' as u8 and byte <= '9' as u8 }
+
+pub fn snake(name str) str {
+    let found = String::new()
+    let last u8 = '_' as u8
+    for i in 0..name.len() {
+        let byte = name.<i>
+        let next u8 = if i + 1 < name.len() { name.<i + 1> } else { 0 }
+        if not is_word_byte(byte) { byte = '_' as u8 }
+        let starts_word = is_upper(byte) and
+            (is_lower(last) or (is_upper(last) or is_digit(last)) and is_lower(next))
+        if starts_word { found.push("_") }
+        if byte != '_' as u8 or last != '_' as u8 { found.push("{}", lower(byte) as char) }
+        last = byte
+    }
+    found.to_str()
+}
+
+fn lower(byte u8) u8 { if is_upper(byte) { byte + 32 } else { byte } }
+
+fn expect(ok bool) require { ok } { }
+
+![test]
+fn names_become_snake() {
+    expect(snake("ping-pong") == "ping_pong" and snake("Ping Pong") == "ping_pong")
+    expect(snake("isPaused") == "is_paused" and snake("InitWindow") == "init_window")
+    expect(snake("HTTPServer") == "http_server" and snake("Vec2Add") == "vec2_add")
+    expect(snake("Screen2D") == "screen2d" and snake("already_right") == "already_right")
+    expect(snake("a--b") == "a_b" and snake("MAX_SIZE") == "max_size" and snake("") == "")
+}

@@ -34,9 +34,11 @@ fn help_text(has_color bool) str {
         Entry { "check", "look for errors, build nothing" },
         Entry { "build", "build the program" },
         Entry { "run", "build the program and start it" },
-        Entry { "test", "run the tests" }
+        Entry { "test", "run the tests" },
+        Entry { "format", "write every file in the one style of Astry" }
     >
     let options = <
+        Entry { "--check", "show what is not in the style and change nothing, for `format`" },
         Entry { "--release", "build a fast program, for `build`, `run`, and `test`" },
         Entry { "--no-stack-check", "do not stop when calls go too deep" },
         Entry { "-o <name>", "choose the file to write, for `build`" },

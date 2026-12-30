@@ -8,6 +8,7 @@ use syntax/parser { Parser }
 pub struct ParsedHeader {
     header Header,
     items_at usize,
+    marks Mark<>,
     problems Problem<>
 }
 
@@ -19,11 +20,16 @@ pub struct ParsedItems {
 
 pub fn parse_header(tokens own Token<>, types own VisibleTypes) ParsedHeader {
     let p = Parser::new(tokens, 0, types)
+    p.mark(Role::item)
     let module = if p.eat_word("mod") { Module::named(module_path(&p)) } else { Module::unnamed }
     let uses Use<> = <>
-    while p.eat_word("use") { use_line(&p, &uses) }
+    while p.word() == "use" {
+        p.mark(Role::item)
+        p.advance()
+        use_line(&p, &uses)
+    }
     ParsedHeader {
-        header = Header { module, uses }, items_at = p.at,
+        header = Header { module, uses }, items_at = p.at, marks = p.tree.marks.copy(),
         problems = if p.failed { <p.problem> } else { <> }
     }
 }
@@ -51,7 +57,12 @@ pub fn parse_items(
 
 fn module_path(p ^Parser) Path {
     let segments = <p.name("a module name")>
-    while p.eat("/") { segments.push(p.name("a name after `/`")) }
+    while p.is("/") {
+        p.mark(Role::postfix)
+        p.mark(Role::unary)
+        p.advance()
+        segments.push(p.name("a name after `/`"))
+    }
     if p.is("::") { p.fail("the path of a module is written with `/`, not `::`") }
     Path { segments }
 }
@@ -94,7 +105,10 @@ struct Attributes {
 
 fn attributes(p ^Parser) Attributes {
     let found = Attributes { false, StatedSize::none, MaybeName::none }
-    while p.eat("!") {
+    while p.is("!") {
+        p.mark(Role::unary)
+        p.advance()
+        p.mark(Role::postfix)
         p.expect("[")
         loop {
             let name = p.name("the name of an attribute")
@@ -130,6 +144,7 @@ fn attributes(p ^Parser) Attributes {
 }
 
 fn stated_size(p ^Parser) StatedSize {
+    p.mark(Role::postfix)
     p.expect("(")
     let position = p.position()
     match p.kind() {
@@ -146,6 +161,7 @@ fn stated_size(p ^Parser) StatedSize {
 }
 
 fn stated_name(p ^Parser) Name {
+    p.mark(Role::postfix)
     p.expect("(")
     let position = p.position()
     match p.kind() {
@@ -196,7 +212,9 @@ fn check_test(p ^Parser, kind ItemKind, position Position) {
 
 fn item(p ^Parser) Item {
     let start = p.position()
+    p.mark(Role::item)
     let attributes = attributes(p)
+    p.mark(Role::attributed)
     let position = p.position()
     let visibility = visibility(p)
     let is_foreign = false
@@ -333,6 +351,7 @@ fn methods(p ^Parser) ItemKind {
     p.expect("{")
     let functions Method<> = <>
     while not p.eat("}") and not p^.failed {
+        p.mark(Role::method)
         if p.is("!") { p.fail("functions inside `apply` cannot have attributes") }
         let visibility = visibility(p)
         if not p.is("fn") and p.word() != "operator" { p.fail_expected("`fn` or `}`") }
@@ -349,7 +368,10 @@ fn function(p ^Parser, in_apply bool) Function {
 fn function_with(p ^Parser, signature own Signature) Function {
     let outer = p^.locals.len()
     for parameter in signature.parameters { p^.locals.push(parameter.name.text.copy()) }
+    let start = p^.function_at
     let conditions = conditions(p)
+    if conditions.len() > 0 { p.mark(Role::body) }
+    p.mark(Role::owned(start))
     let body = p.block()
     p.drop_locals(outer)
     Function { signature, conditions, body }
@@ -369,6 +391,7 @@ fn conditions(p ^Parser) Condition<> {
             },
             _ -> { return conditions }
         }
+        p.mark(Role::contract)
         p.advance()
         let outer = p^.locals.len()
         if word == "ensure" { p^.locals.push("result") }
@@ -379,9 +402,11 @@ fn conditions(p ^Parser) Condition<> {
 }
 
 fn signature(p ^Parser, in_apply bool) Signature {
+    p^.function_at = p^.at
     let is_operator = in_apply and p.eat_word("operator")
     if not is_operator { p.expect("fn") }
     let name = if is_operator { operator_name(p) } else { p.name("a function name") }
+    p.mark(Role::postfix)
     p.expect("(")
     let has_receiver = false
     let parameters Parameter<> = <>
@@ -434,6 +459,7 @@ fn variants(p ^Parser) Variant<> {
     while not p.is("}") {
         let visibility = visibility(p)
         let name = p.name("a variant name")
+        if p.is("(") { p.mark(Role::postfix) }
         let payload = if p.eat("(") {
             Payload::tuple(types(p))
         } else if p.eat("{") {

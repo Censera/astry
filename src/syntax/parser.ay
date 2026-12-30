@@ -34,7 +34,8 @@ pub struct Parser {
     height usize,
     failed bool,
     failed_at usize,
-    problem Problem
+    problem Problem,
+    function_at usize
 }
 
 enum Operator {
@@ -61,9 +62,9 @@ apply Parser {
     fn new(tokens own Token<>, start usize, types own VisibleTypes) Parser {
         Parser {
             tokens = tokens, at = start, types = types,
-            tree = Tree { exprs = <>, types = <> }, locals = <>, context = PLAIN,
+            tree = Tree { exprs = <>, types = <>, marks = <> }, locals = <>, context = PLAIN,
             depth = 0, height = 0, failed = false, failed_at = 0,
-            problem = Problem::new(Position { 0, 0 }, "")
+            problem = Problem::new(Position { 0, 0 }, ""), function_at = 0
         }
     }
 
@@ -97,9 +98,14 @@ apply Parser {
         spelling(self.kind()) == text
     }
 
+    fn mark(self ^Parser, role Role) { self^.tree.marks.push(Mark { self^.at, role }) }
+
     fn eat(self ^Parser, text str) bool {
         let found = self.is(text)
-        if found { self.advance() }
+        if found {
+            if text == ">" { self.mark(Role::close_angle) }
+            self.advance()
+        }
         found
     }
 
@@ -365,6 +371,8 @@ apply Parser {
                 let problem = Problem::new(self.position(), "this belongs to the `resize` above")
                 self.fail_with(problem.with_fix("write it on one line", self.one_line("<", Around::none)))
             }
+            self.mark(Role::postfix)
+            self.mark(Role::open_angle)
             self.expect("<")
             let count = self.expression_in(ANGLE)
             self.expect(">")
@@ -449,6 +457,7 @@ apply Parser {
                         self.fail("comparisons do not chain, join them with `and`")
                     }
                     compared = strength == COMPARISON
+                    self.mark(Role::binary(strength))
                     self.advance()
                     let right = self.operators(strength + 1)
                     let position = self.position_of(left)
@@ -555,6 +564,7 @@ apply Parser {
                     Kind::float(value) -> ExprKind::float(-value),
                     _ -> { return self.unary(UnaryOperator::negate) }
                 }
+                self.mark(Role::unary)
                 self.advance()
                 self.advance()
                 return self.postfix(self.with_suffix(self.add(position, literal)))
@@ -575,6 +585,7 @@ apply Parser {
 
     pri fn unary(self ^Parser, operator UnaryOperator) usize {
         let position = self.position()
+        self.mark(Role::unary)
         self.advance()
         let beside = self.enter()
         let operand = self.prefix()
@@ -588,12 +599,14 @@ apply Parser {
             let kind = match spelling(self.kind()) {
                 "(" -> {
                     self.reject_unclear_line()
+                    self.mark(Role::postfix)
                     self.advance()
                     let arguments = self.expressions_until(ENCLOSED, ")")
                     ExprKind::call { callee = value, arguments = arguments }
                 },
                 "[" -> {
                     self.reject_unclear_line()
+                    self.mark(Role::postfix)
                     self.advance()
                     let index = self.expression_in(ENCLOSED)
                     self.expect("]")
@@ -604,6 +617,7 @@ apply Parser {
                     self.after_dot(value)
                 },
                 "^" -> {
+                    self.mark(Role::postfix)
                     self.advance()
                     ExprKind::dereference(value)
                 },
@@ -620,7 +634,9 @@ apply Parser {
     }
 
     pri fn after_dot(self ^Parser, base usize) ExprKind {
-        if self.eat("<") {
+        if self.is("<") {
+            self.mark(Role::open_angle)
+            self.advance()
             let index = self.expression_in(INDEX)
             if self.eat("..") {
                 let end = self.expression_in(INDEX)
@@ -633,6 +649,7 @@ apply Parser {
         let name = self.name("a field, a method, or `<` after `.`")
         if not self.is("(") { return ExprKind::member { base, name } }
         self.reject_unclear_line()
+        self.mark(Role::postfix)
         self.advance()
         let arguments = self.expressions_until(ENCLOSED, ")")
         ExprKind::method_call { receiver = base, name = name, arguments = arguments }
@@ -723,6 +740,7 @@ apply Parser {
                 ExprKind::boolean(word == "true")
             },
             "(" -> {
+                self.mark(Role::group)
                 self.advance()
                 let inner = self.expression_in(ENCLOSED)
                 self.expect(")")
@@ -733,6 +751,7 @@ apply Parser {
                 ExprKind::array(self.expressions_until(ENCLOSED, "]"))
             },
             "<" -> {
+                self.mark(Role::open_angle)
                 self.advance()
                 ExprKind::dynamic_array(self.expressions_until(ANGLE, ">"))
             },
@@ -826,8 +845,10 @@ apply Parser {
 
     pri fn if_expression(self ^Parser) usize {
         let position = self.position()
+        let start = self^.at
         self.advance()
         let condition = self.expression_in(HEADER)
+        self.mark(Role::owned(start))
         let then = self.block()
         match self.kind() {
             Kind::identifier(word) -> if word == "elif" {
@@ -850,8 +871,11 @@ apply Parser {
     }
 
     pri fn match_expression(self ^Parser) ExprKind {
+        let start = self^.at
         self.advance()
         let value = self.expression_in(HEADER)
+        self.mark(Role::arms)
+        self.mark(Role::owned(start))
         self.expect("{")
         let outer = self^.context
         self^.context = ENCLOSED
@@ -902,6 +926,7 @@ apply Parser {
                 "true" | "false" -> PatternKind::boolean(word == "true"),
                 "self" -> { return self.variant_pattern() },
                 "-" -> {
+                    self.mark(Role::unary)
                     self.advance()
                     match self.kind() {
                         Kind::integer(magnitude) ->
@@ -939,6 +964,7 @@ apply Parser {
                 "`, and `_` matches anything"
             )
         }
+        if self.is("(") { self.mark(Role::postfix) }
         let fields = if self.eat("(") {
             PatternFields::tuple(self.pattern_names(")"))
         } else if self.eat("{") {
@@ -962,6 +988,7 @@ apply Parser {
 
     fn block(self ^Parser) Block {
         let position = self.position()
+        self.mark(Role::block)
         self.expect("{")
         let locals = self^.locals.len()
         let beside = self.enter()
@@ -972,6 +999,8 @@ apply Parser {
         let value = Maybe::none
         while not self.is("}") and not self^.failed {
             let start = self.position()
+            let first = self^.at
+            self.mark(Role::statement)
             let ending = self.ending()
             if ending.found {
                 statements.push(Statement { position = start, kind = ending.kind })
@@ -991,6 +1020,7 @@ apply Parser {
                 "while" -> {
                     self.advance()
                     let condition = self.expression_in(HEADER)
+                    self.mark(Role::owned(first))
                     StatementKind::repeat { condition = condition, body = self.block() }
                 },
                 "for" -> self.for_statement(),
@@ -1088,6 +1118,7 @@ apply Parser {
     }
 
     pri fn for_statement(self ^Parser) StatementKind {
+        let first = self^.at
         self.advance()
         let variable = self.name_or_underscore("a name for the loop variable")
         if not self.eat_word("in") { self.fail_expected("`in`") }
@@ -1101,6 +1132,7 @@ apply Parser {
         }
 
         self^.locals.push(variable.text.copy())
+        self.mark(Role::owned(first))
         let body = self.block()
         self^.locals.pop()
         match end {
@@ -1184,9 +1216,14 @@ apply Parser {
     pri fn layers(self ^Parser) Layer<> {
         let layers Layer<> = <>
         loop {
-            if self.eat("[") {
+            if self.is("[") {
+                self.mark(Role::postfix)
+                self.advance()
                 layers.push(Layer { false, self.size(ENCLOSED, "]") })
-            } else if self.eat("<") {
+            } else if self.is("<") {
+                self.mark(Role::postfix)
+                self.mark(Role::open_angle)
+                self.advance()
                 layers.push(Layer { true, self.size(ANGLE, ">") })
             } else {
                 return layers
@@ -1229,6 +1266,7 @@ apply Parser {
     pri fn pointer(self ^Parser, in_cast bool) usize {
         let position = self.position()
         let is_raw = self.eat_word("raw")
+        self.mark(Role::unary)
         self.expect("^")
         let read_only = self.eat("const")
         let beside = self.enter()
@@ -1239,6 +1277,7 @@ apply Parser {
 
     pri fn optional(self ^Parser) usize {
         let position = self.position()
+        self.mark(Role::unary)
         self.advance()
         let beside = self.enter()
         let target = self.ty()
@@ -1271,6 +1310,7 @@ apply Parser {
         let layers = self.layers()
         let sizes = self^.height
         self^.height = 0
+        self.mark(Role::postfix)
         self.expect("(")
         let parameters Parameter<> = <>
         while not self.is(")") {

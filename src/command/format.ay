@@ -1,0 +1,90 @@
+use command/feedback { Feedback }
+use command/report { advise, counted, report, stop }
+use common/diagnostics { FileProblem }
+use common/files { real_path }
+use format/changes { changes }
+use format/format { Formatted, formatted }
+use format/names { in_order, wrong_names }
+use project/project { Found, find_project }
+use syntax/load { Source, SourceFile, read_source }
+
+pub fn format_file(file str, only_checks bool) i32 {
+    match find_project() {
+        Found::project(project) -> {
+            let wanted = real_path(file)
+            for unit in load::load(project.main).units {
+                if real_path(unit.file) == wanted {
+                    return format(project.main, unit.file, only_checks)
+                }
+            }
+        },
+        _ -> { }
+    }
+    format(file, file, only_checks)
+}
+
+pub fn format(main str, only str, only_checks bool) i32 {
+    let feedback = Feedback::new()
+    feedback.step(
+        if only_checks { "Checking" } else { "Formatting" },
+        if only == "" { main.copy() } else { only.copy() }
+    )
+    let loaded = load::load(main)
+    if loaded.problems.len() > 0 {
+        feedback.clear()
+        return report(loaded.problems, "")
+    }
+    let files SourceFile<> = <>
+    for unit in loaded.units {
+        match read_source(unit.file) {
+            Source::text(source) -> files.push(SourceFile { unit.file.copy(), source }),
+            Source::failed(_) -> { }
+        }
+    }
+    let found = match formatted(files, main) {
+        Formatted::files(found) -> found,
+        Formatted::wrong(problems) -> {
+            feedback.clear()
+            return report(problems, "")
+        },
+        Formatted::failed(file) -> {
+            feedback.clear()
+            return stop(
+                "`" .. file .. "` cannot be formatted without changing its meaning\n" ..
+                "this is a mistake in Astry, no file was changed"
+            )
+        }
+    }
+    let all = counted(if only == "" { files.len() } else { 1 }, "file")
+    if only_checks {
+        let advice FileProblem<> = <>
+        for i in 0..files.len() {
+            if only != "" and files.<i>.path != only { continue }
+            let of_file = changes(files.<i>.path, files.<i>.source, found.<i>.source)
+            for unit in loaded.units {
+                if unit.file != files.<i>.path { continue }
+                for wrong in wrong_names(unit, files.<i>.source) { of_file.push(wrong.copy()) }
+            }
+            for next in in_order(of_file) { advice.push(next.copy()) }
+        }
+        feedback.clear()
+        advise(advice)
+        if advice.len() == 0 {
+            feedback.finish("Checked", all)
+            return 0
+        }
+        return stop(counted(advice.len(), "place") .. " in " .. all .. " to change")
+    }
+    let changed usize = 0
+    for i in 0..files.len() {
+        if only != "" and files.<i>.path != only { continue }
+        if files.<i>.source == found.<i>.source { continue }
+        if not write_file(files.<i>.path, found.<i>.source.bytes()) {
+            feedback.clear()
+            return stop("cannot write " .. files.<i>.path)
+        }
+        changed += 1
+    }
+    feedback.finish("Formatted", changed.to_str() .. " of " .. all)
+    0
+}

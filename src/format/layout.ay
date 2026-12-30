@@ -1,0 +1,479 @@
+use common/text { filled }
+use format/pieces { NOWHERE, Piece, Shape, Start }
+
+const WIDTH usize = 100
+const INDENT usize = 4
+const EARLY usize = 50
+const JOINS i32 = 5
+const LINE_STEPS usize = 200
+
+pub struct Layout {
+    pieces Piece<>
+}
+
+apply Layout {
+    fn new(pieces own Piece<>) Layout { Layout { pieces } }
+
+    fn written(self ^Layout) str {
+        self.begin()
+        self.settle()
+        self.arrange()
+        self.fit()
+        self.space_items()
+        self.text()
+    }
+
+    pri fn begin(self ^Layout) {
+        for i in 1..self^.pieces.len() {
+            let is_operator = self^.pieces.<i>.strength > 0
+            if not is_operator or not self^.pieces.<i>.has_line { continue }
+            if self^.pieces.<i>.comments.len() > 0 { continue }
+            self^.pieces.<i>.has_line = false
+            self^.pieces.<i + 1>.has_line = true
+        }
+        for i in 0..self^.pieces.len() {
+            let is_needed = self.needs_line(i)
+            if not is_needed and not self.may_break(i) { self^.pieces.<i>.has_line = false }
+            if is_needed { self^.pieces.<i>.has_line = true }
+        }
+    }
+
+    pri fn needs_line(self ^const Layout, at usize) bool {
+        for comment in self^.pieces.<at>.comments {
+            if comment.begins_line or comment.ends_line { return true }
+        }
+        match self^.pieces.<at>.start {
+            Start::item | Start::attributed | Start::method -> true,
+            _ -> self^.pieces.<at>.text == ""
+        }
+    }
+
+    pri fn may_break(self ^const Layout, at usize) bool {
+        if at == 0 { return false }
+        let piece = &self^.pieces.<at>
+        if piece^.is_contract or piece^.is_body or piece^.is_close { return true }
+        match piece^.start {
+            Start::statement -> { return true },
+            _ -> { }
+        }
+        let before = &self^.pieces.<at - 1>
+        if before^.strength > 0 or before^.is_open { return true }
+        piece^.word == "." or match before^.word {
+            "," | "=" | "->" | "|->" -> true,
+            _ -> false
+        }
+    }
+
+    pri fn settle(self ^Layout) {
+        self.settle_contracts()
+        let at = self^.pieces.len()
+        while at > 0 {
+            at -= 1
+            if self^.pieces.<at>.is_open and self^.pieces.<at>.pair != NOWHERE {
+                self.settle_pair(at, self^.pieces.<at>.pair)
+            }
+        }
+    }
+
+    pri fn settle_contracts(self ^Layout) {
+        let contracts usize<> = <>
+        for i in 0..self^.pieces.len() {
+            if self^.pieces.<i>.is_contract { contracts.push(i) }
+            if not self^.pieces.<i>.is_body { continue }
+            let is_split = contracts.len() > 1 or self^.pieces.<i>.has_line
+            for at in contracts { if self^.pieces.<at>.has_line { is_split = true } }
+            for at in contracts { self^.pieces.<at>.has_line = is_split }
+            self^.pieces.<i>.has_line = is_split
+            contracts = <>
+        }
+    }
+
+    pri fn settle_pair(self ^Layout, open usize, close usize) {
+        if close == open + 1 {
+            if self^.pieces.<close>.comments.len() == 0 { self^.pieces.<close>.has_line = false }
+            return
+        }
+        match self^.pieces.<open>.shape {
+            Shape::group -> {
+                self.keep_line(open + 1, false)
+                self.keep_line(close, false)
+            },
+            Shape::list -> {
+                let is_split = self.is_method_list(open) or self.is_split_list(open, close)
+                self.keep_line(open + 1, is_split)
+                self.keep_line(close, is_split)
+            },
+            Shape::block | Shape::arms -> {
+                let starts = self.starts_in(open, close)
+                let is_block = match self^.pieces.<open>.shape {
+                    Shape::block -> true,
+                    _ -> false
+                }
+                let is_split = is_block and starts.len() > 1
+                for i in open + 1..=close { if self^.pieces.<i>.has_line { is_split = true } }
+                for at in starts { self.keep_line(at, is_split) }
+                self.keep_line(close, is_split)
+            }
+        }
+    }
+
+    pri fn keep_line(self ^Layout, at usize, wanted bool) {
+        self^.pieces.<at>.has_line = wanted or
+            self^.pieces.<at>.comments.len() > 0 and self.needs_line(at)
+    }
+
+    pri fn is_method_list(self ^const Layout, open usize) bool {
+        match self^.pieces.<open + 1>.start {
+            Start::method -> true,
+            _ -> false
+        }
+    }
+
+    pri fn is_split_list(self ^const Layout, open usize, close usize) bool {
+        for i in open + 1..=close {
+            let is_inside = i == close or
+                self^.pieces.<i>.parent == open and not self^.pieces.<i>.is_close
+            if is_inside and self^.pieces.<i>.has_line and not self.follows_value(i) {
+                return true
+            }
+        }
+        false
+    }
+
+    pri fn follows_value(self ^const Layout, at usize) bool {
+        self^.pieces.<at>.word == "." or self^.pieces.<at - 1>.word == "="
+    }
+
+    pri fn starts_in(self ^const Layout, open usize, close usize) usize<> {
+        let starts = <open + 1>
+        for i in open + 2..close {
+            if self^.pieces.<i>.parent != open { continue }
+            let is_start = match self^.pieces.<open>.shape {
+                Shape::block -> match self^.pieces.<i>.start {
+                    Start::statement -> true,
+                    _ -> false
+                },
+                _ -> self^.pieces.<i - 1>.word == ","
+            }
+            if is_start { starts.push(i) }
+        }
+        starts
+    }
+
+    pri fn arrange(self ^Layout) {
+        let level usize = 0
+        for i in 0..self^.pieces.len() {
+            if self^.pieces.<i>.has_line { level = self.level_at(i) }
+            self^.pieces.<i>.level = level
+        }
+    }
+
+    pri fn level_at(self ^const Layout, at usize) usize {
+        let piece = &self^.pieces.<at>
+        if piece^.is_close { return self.base_of(piece^.pair) }
+        if piece^.is_body { return self^.pieces.<piece^.owner>.level }
+        let inside = self.level_inside(piece^.parent)
+        if at == 0 or piece^.is_contract { return if at == 0 { 0 } else { inside + 1 } }
+        match piece^.start {
+            Start::none -> { },
+            _ -> { return inside }
+        }
+        let before = &self^.pieces.<at - 1>
+        let is_element = piece^.text == "" or before^.is_open or before^.word == ","
+        if is_element or before^.strength > 0 and self.is_plain_element(at) {
+            inside
+        } else {
+            inside + 1
+        }
+    }
+
+    pri fn is_plain_element(self ^const Layout, at usize) bool {
+        let parent = self^.pieces.<at>.parent
+        if parent == NOWHERE or not self^.pieces.<parent + 1>.has_line { return false }
+        match self^.pieces.<parent>.shape {
+            Shape::list | Shape::arms -> { },
+            _ -> { return false }
+        }
+        let i = at - 1
+        while i > parent {
+            if self^.pieces.<i>.parent == parent {
+                match self^.pieces.<i>.word {
+                    "," -> { return true },
+                    "=" | "->" | "|->" -> { return false },
+                    _ -> { }
+                }
+            }
+            i -= 1
+        }
+        true
+    }
+
+    pri fn base_of(self ^const Layout, open usize) usize {
+        let owner = self^.pieces.<open>.owner
+        if owner == NOWHERE { self^.pieces.<open>.level } else { self^.pieces.<owner>.level }
+    }
+
+    pri fn level_inside(self ^const Layout, inner usize) usize {
+        let open = inner
+        while open != NOWHERE {
+            if self^.pieces.<open + 1>.has_line { return self.base_of(open) + 1 }
+            open = self^.pieces.<open>.parent
+        }
+        0
+    }
+
+    pri fn fit(self ^Layout) {
+        let first usize = 0
+        let steps usize = 0
+        while first < self^.pieces.len() {
+            let end = self.line_end(first)
+            if steps < LINE_STEPS and self.width(first, end) > WIDTH and self.split(first, end) {
+                self.settle()
+                self.arrange()
+                while first > 0 and not self^.pieces.<first>.has_line { first -= 1 }
+                steps += 1
+                continue
+            }
+            first = end
+            steps = 0
+        }
+    }
+
+    pri fn line_end(self ^const Layout, first usize) usize {
+        let end = first + 1
+        while end < self^.pieces.len() and not self^.pieces.<end>.has_line { end += 1 }
+        end
+    }
+
+    pri fn width(self ^const Layout, first usize, end usize) usize {
+        let width = self^.pieces.<first>.level * INDENT
+        for i in first..end {
+            if i > first and self.has_space(i) { width += 1 }
+            width += characters(self^.pieces.<i>.text)
+        }
+        width
+    }
+
+    pri fn split(self ^Layout, first usize, end usize) bool {
+        let parent = self^.pieces.<first>.parent
+        for i in first..end {
+            if self^.pieces.<i>.is_contract and not self^.pieces.<i>.has_line {
+                self^.pieces.<i>.has_line = true
+                return true
+            }
+        }
+        if self.split_after_comma(first, end, parent) { return true }
+        if self.split_blocks(first, end, parent) { return true }
+        if self.split_after_operator(first, end, parent, EARLY) { return true }
+        if self.split_list(first, end, parent) { return true }
+        if self.split_after_operator(first, end, parent, 0) { return true }
+        if self.split_blocks(first, end, NOWHERE - 1) { return true }
+        if self.split_list(first, end, NOWHERE - 1) { return true }
+        self.split_after_operator(first, end, NOWHERE - 1, 0)
+    }
+
+    pri fn is_here(self ^const Layout, at usize, parent usize) bool {
+        parent == NOWHERE - 1 or self^.pieces.<at>.parent == parent
+    }
+
+    pri fn split_after_comma(self ^Layout, first usize, end usize, parent usize) bool {
+        if parent == NOWHERE or not self^.pieces.<parent + 1>.has_line { return false }
+        let found usize = 0
+        for i in first..end - 1 {
+            if self^.pieces.<i>.word != "," or self^.pieces.<i>.parent != parent { continue }
+            if self.width(first, i + 1) > WIDTH { break }
+            found = i + 1
+        }
+        if found > 0 { self^.pieces.<found>.has_line = true }
+        found > 0
+    }
+
+    pri fn split_blocks(self ^Layout, first usize, end usize, parent usize) bool {
+        let has_split = false
+        for i in first..end - 1 {
+            let is_block = match self^.pieces.<i>.shape {
+                Shape::block | Shape::arms -> true,
+                _ -> false
+            }
+            let is_whole = is_block and self^.pieces.<i>.pair < end
+            if not is_whole or self^.pieces.<i>.pair == i + 1 { continue }
+            if not self.is_here(i, parent) or self.is_in_contract(i) { continue }
+            self^.pieces.<i + 1>.has_line = true
+            has_split = true
+            if parent == NOWHERE - 1 { return true }
+        }
+        has_split
+    }
+
+    pri fn is_in_contract(self ^const Layout, at usize) bool {
+        at > 0 and self^.pieces.<at - 1>.is_contract
+    }
+
+    pri fn split_after_operator(
+        self ^Layout, first usize, end usize, parent usize, least usize
+    ) bool {
+        let found usize = 0
+        let loosest i32 = 100
+        for i in first..end - 1 {
+            let strength = self^.pieces.<i>.strength
+            if strength == 0 or strength > loosest or not self.is_here(i, parent) { continue }
+            if least > 0 and strength > JOINS { continue }
+            let width = self.width(first, i + 1)
+            if width > WIDTH or width < least { continue }
+            found = i + 1
+            loosest = strength
+        }
+        if found > 0 { self^.pieces.<found>.has_line = true }
+        found > 0
+    }
+
+    pri fn split_list(self ^Layout, first usize, end usize, parent usize) bool {
+        let found usize = NOWHERE
+        for i in first..end - 1 {
+            let piece ^const Piece = &self^.pieces.<i>
+            let is_list = match piece^.shape {
+                Shape::list -> piece^.is_open and piece^.pair < end and piece^.pair > i + 1,
+                _ -> false
+            }
+            if not is_list or not self.is_here(i, parent) { continue }
+            let is_index = piece^.word == "[" and piece^.is_postfix or
+                piece^.word == "<" and i > 0 and
+                (piece^.is_postfix or self^.pieces.<i - 1>.word == ".")
+            if is_index or self.width(first, i + 1) > WIDTH { continue }
+            found = i
+            if parent == NOWHERE - 1 { break }
+        }
+        if found == NOWHERE { return false }
+        self^.pieces.<found + 1>.has_line = true
+        true
+    }
+
+    pri fn space_items(self ^Layout) {
+        let last = NOWHERE
+        for i in 0..self^.pieces.len() {
+            let is_item = match self^.pieces.<i>.start {
+                Start::item -> true,
+                _ -> false
+            }
+            let is_first = i == 0 or self^.pieces.<i - 1>.is_open
+            if is_first or self^.pieces.<i>.is_close or not self^.pieces.<i>.has_line {
+                self^.pieces.<i>.has_gap = false
+            }
+            match self^.pieces.<i>.start {
+                Start::attributed -> { self^.pieces.<i>.has_gap = false },
+                _ -> { }
+            }
+            if is_item {
+                if last != NOWHERE and self.needs_gap(last, i) { self.add_gap(i) }
+                last = i
+            }
+        }
+    }
+
+    pri fn add_gap(self ^Layout, at usize) {
+        for i in 0..self^.pieces.<at>.comments.len() {
+            if self^.pieces.<at>.comments.<i>.begins_line {
+                self^.pieces.<at>.comments.<i>.has_gap = true
+                return
+            }
+        }
+        self^.pieces.<at>.has_gap = true
+    }
+
+    pri fn needs_gap(self ^const Layout, first usize, second usize) bool {
+        let is_use = self.is_header(first)
+        if is_use and self.is_header(second) { return false }
+        is_use or self.is_large(first) or self.is_large(second)
+    }
+
+    pri fn is_header(self ^const Layout, at usize) bool {
+        self^.pieces.<at>.text == "use" or self^.pieces.<at>.text == "mod"
+    }
+
+    pri fn is_large(self ^const Layout, start usize) bool {
+        for i in start + 1..self^.pieces.len() {
+            match self^.pieces.<i>.start {
+                Start::item -> { return false },
+                Start::attributed -> { },
+                _ -> if self^.pieces.<i>.has_line and self^.pieces.<i>.word == "}" { return true }
+            }
+            let is_body = match self^.pieces.<i>.shape {
+                Shape::block -> self^.pieces.<i>.parent == NOWHERE and
+                    self^.pieces.<i>.owner != NOWHERE,
+                _ -> false
+            }
+            if is_body { return true }
+        }
+        false
+    }
+
+    pri fn has_space(self ^const Layout, at usize) bool {
+        let before = &self^.pieces.<at - 1>
+        let piece = &self^.pieces.<at>
+        if before^.is_open { return before^.word == "{" }
+        if piece^.is_close { return piece^.word == "}" }
+        if before^.is_unary or piece^.is_postfix { return false }
+        if before^.strength > 0 or piece^.strength > 0 { return true }
+        if is_tight(before^.word) or is_tight(piece^.word) { return false }
+        piece^.word != "," and piece^.word != ";" and not is_suffix(before^.text, piece)
+    }
+
+    pri fn text(self ^const Layout) str {
+        let text = String::new()
+        for i in 0..self^.pieces.len() {
+            let piece ^const Piece = &self^.pieces.<i>
+            let is_new = i == 0
+            let is_beside = false
+            let is_after_open = i == 0 or self^.pieces.<i - 1>.is_open
+            for at in 0..piece^.comments.len() {
+                let comment = piece^.comments.<at>.copy()
+                let needs_line = comment.begins_line or at > 0 and
+                    piece^.comments.<at - 1>.ends_line
+                if needs_line and not is_new {
+                    let has_gap = comment.has_gap and not (is_after_open and at == 0)
+                    text.push("{}", if has_gap { "\n\n" } else { "\n" })
+                }
+                if needs_line {
+                    text.push("{}", self.comment_indent(i))
+                } else if not is_new {
+                    text.push(" ")
+                }
+                text.push("{}", comment.text)
+                is_new = false
+                is_beside = not comment.ends_line and (needs_line or not piece^.has_line)
+            }
+            if piece^.text == "" { break }
+            if piece^.has_line and not is_beside {
+                if not is_new { text.push("{}", if piece^.has_gap { "\n\n" } else { "\n" }) }
+                text.push("{}", filled(" ", piece^.level * INDENT))
+            } else if i > 0 and (is_beside or self.has_space(i)) or is_beside {
+                text.push(" ")
+            }
+            text.push("{}", piece^.text)
+        }
+        if text.len() > 0 { text.push("\n") }
+        text.to_str()
+    }
+
+    pri fn comment_indent(self ^const Layout, at usize) str {
+        let piece = &self^.pieces.<at>
+        filled(" ", INDENT * if piece^.is_close { piece^.level + 1 } else { piece^.level })
+    }
+}
+
+fn is_tight(word str) bool { word == "." or word == "::" or word == ".." or word == "..=" }
+
+fn is_suffix(before str, piece ^const Piece) bool {
+    if before == "" or piece^.text == "" or piece^.word != "" { return false }
+    is_digit(before.<0>) and is_letter(piece^.text.<0>)
+}
+
+fn is_digit(byte u8) bool { byte >= '0' as u8 and byte <= '9' as u8 }
+
+fn is_letter(byte u8) bool { byte >= 'a' as u8 and byte <= 'z' as u8 }
+
+fn characters(text str) usize {
+    let count usize = 0
+    for byte in text.bytes() { if byte AND 0xC0 != 0x80 { count += 1 } }
+    count
+}

@@ -1,4 +1,5 @@
 use common/diagnostics { Position, Problem }
+use common/names { is_digit, is_lower, snake }
 use common/text { character_end, contains, ends_with, is_word_byte, part, starts_with }
 
 pub const DEFAULT_MAIN = "src/main.ay"
@@ -84,12 +85,19 @@ pub fn read_settings(source str) Settings {
 }
 
 pub fn name_mistake(name str) str {
-    let is_right = name.len() > 0 and name.len() <= 64 and is_letter(name.<0>)
-    for i in 0..name.len() {
-        if not is_word_byte(name.<i>) and name.<i> != '-' as u8 { is_right = false }
+    if is_project_name(name) { return "" }
+    let better = snake(name)
+    let example = if is_project_name(better) { better } else { "hello" }
+    "a project's name has up to 64 lowercase English letters, digits, and `_`, " ..
+        "and begins with a letter, as in `" .. example .. "`"
+}
+
+fn is_project_name(name str) bool {
+    if name.len() == 0 or name.len() > 64 or not is_lower(name.<0>) { return false }
+    for byte in name.bytes() {
+        if not is_lower(byte) and not is_digit(byte) and byte != '_' as u8 { return false }
     }
-    if is_right { return "" }
-    "a project's name has up to 64 English letters, digits, `_`, and `-`, and begins with a letter"
+    true
 }
 
 fn main_mistake(main str) str {
@@ -114,10 +122,6 @@ fn path_mistake(path str) str {
     }
     if ends_with(path, ".a") or ends_with(path, ".so") or contains(path, ".so.") { return "" }
     "a library is `\"system\"`, or a path that ends in `.a` or `.so`"
-}
-
-fn is_letter(byte u8) bool {
-    byte >= 'a' as u8 and byte <= 'z' as u8 or byte >= 'A' as u8 and byte <= 'Z' as u8
 }
 
 apply Reader {
@@ -397,9 +401,9 @@ fn settings_are_read() {
     let settings = read_settings("name = \"hello\"\n")
     expect(settings.problems.len() == 0)
     expect(settings.name == "hello" and settings.main == DEFAULT_MAIN)
-    let settings = read_settings("# é\r\n\r\n  main=\"a/é.ay\"# x\r\n\tname = \"a-1_b\" # y")
+    let settings = read_settings("# é\r\n\r\n  main=\"a/é.ay\"# x\r\n\tname = \"a1_b\" # y")
     expect(settings.problems.len() == 0)
-    expect(settings.name == "a-1_b" and settings.main == "a/é.ay")
+    expect(settings.name == "a1_b" and settings.main == "a/é.ay")
     expect(settings.main_position.line == 3 and settings.main_position.column == 8)
 }
 
@@ -505,5 +509,9 @@ fn wrong_settings_are_explained() {
         name .. "main = \"/a.ay\"", 2, 8,
         "`main` is a path inside the project, without `/` in front"
     )
-    for name in <"", "1a", "-a", "a b", "a/b", "é"> { expect(name_mistake(name) != "") }
+    for name in <"", "1a", "_a", "a b", "a/b", "é", "a-b", "Hello"> {
+        expect(name_mistake(name) != "")
+    }
+    expect(ends_with(name_mistake("Ping-Pong"), "as in `ping_pong`"))
+    expect(ends_with(name_mistake("1a"), "as in `hello`"))
 }

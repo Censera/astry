@@ -1,6 +1,7 @@
 use common/diagnostics { FileProblem, Position, Problem }
 use common/files { current_folder, exists, make_folder }
 use common/map { Maybe }
+use common/names { snake }
 use common/text { last_of, part }
 use project/settings { Building, DEFAULT_MAIN, Library, name_mistake, read_settings }
 use syntax/load { Source, read_source }
@@ -93,7 +94,7 @@ pub fn begin_project(written_name str) str {
     let mistake = name_mistake(name)
     if mistake != "" {
         let hint = if written_name == "" {
-            "\n`" .. name .. "` does not fit, write another name, as in `astry init hello`"
+            "\nthe name of this folder does not fit, write a name, as in `astry init hello`"
         } else {
             ""
         }
@@ -124,7 +125,7 @@ fn fill_project(folder str, name str) str {
 
 fn last_name(path str) str {
     match last_of(path, '/' as u8) {
-        Maybe::some(at) -> part(path, at + 1, path.len()),
-        Maybe::none -> path.copy()
+        Maybe::some(at) -> snake(part(path, at + 1, path.len())),
+        Maybe::none -> snake(path)
     }
 }

@@ -60,7 +60,18 @@ fn drawn_as(title str, color str, found FileProblem, source str, has_color bool)
             note.position.line as usize, note.position.column as usize, note.label.copy(), false
         })
     }
-    let width = marks.<marks.len() - 1>.line.to_str().len()
+    let last = marks.<marks.len() - 1>.line
+    for help in problem.helps {
+        match help.fix {
+            Fix::replace { line, before, after } -> {
+                let longest = if before.len() > after.len() { before.len() } else { after.len() }
+                let end = line as usize + longest
+                if end > last + 1 { last = end - 1 }
+            },
+            _ -> { }
+        }
+    }
+    let width = last.to_str().len()
     let at usize = 0
     while at < marks.len() {
         let end = at + 1
@@ -148,8 +159,50 @@ fn draw_fix(lines ^str<>, source str, fix Fix, width usize, has_color bool) {
         },
         Fix::rename { before, line, uses, name, added } ->
             draw_rename(lines, source, before, line, uses, name, added, width, has_color),
+        Fix::replace { line, before, after } ->
+            draw_replacement(lines, line, before, after, width, has_color),
         Fix::none -> { }
     }
+}
+
+fn draw_replacement(
+    lines ^str<>, line i32, before str<>, after str<>, width usize, has_color bool
+) {
+    let is_paired = before.len() == after.len()
+    for i in 0..before.len() {
+        let spans = if is_paired {
+            compared(before.<i>, after.<i>)
+        } else {
+            <Span { before.<i>.copy(), false }>
+        }
+        draw_change(lines, line + i as i32, "-", spans, width, has_color)
+    }
+    for i in 0..after.len() {
+        let spans = if is_paired {
+            compared(after.<i>, before.<i>)
+        } else {
+            <Span { after.<i>.copy(), false }>
+        }
+        draw_change(lines, line + i as i32, "+", spans, width, has_color)
+    }
+}
+
+fn compared(line str, other str) Span<> {
+    let mine = characters_of(line)
+    let theirs = characters_of(other)
+    let shorter = if mine.len() < theirs.len() { mine.len() } else { theirs.len() }
+    let start usize = 0
+    while start < shorter and mine.<start> == theirs.<start> { start += 1 }
+    let end usize = 0
+    while end < shorter - start and
+        mine.<mine.len() - 1 - end> == theirs.<theirs.len() - 1 - end> { end += 1 }
+    let middle = mine.len() - end
+    let spans = <Span { "", false }, Span { "", true }, Span { "", false }>
+    for i in 0..mine.len() {
+        let at usize = if i < start { 0 } else if i < middle { 1 } else { 2 }
+        spans.<at>.text = spans.<at>.text .. mine.<i>
+    }
+    spans
 }
 
 fn draw_rename(
