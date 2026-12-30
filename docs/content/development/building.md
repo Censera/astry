@@ -16,4 +16,4 @@ The new compiler is `target/release/astry`.
 
 This compiler contains code that the older release generated. To get one that the current source generated, build again with the new compiler. [Bootstrap](@/compiler/bootstrap.md) explains the full process.
 
-After a change to `runtime/astry.c`, its [copy](@/development/compiler.md#runtime) in the compiler must be updated before the build.
+After changing `runtime/astry.c` or the modules in `std/`, run `python3 -I runtime/embed.py` before building to update the [embedded sources](@/development/compiler.md#runtime).

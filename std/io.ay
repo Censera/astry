@@ -1,0 +1,89 @@
+mod std/io
+
+![name("read")]
+ext fn native_read(fd i32, buffer ^u8, count usize) isize
+![name("write")]
+ext fn native_write(fd i32, buffer ^const u8, count usize) isize
+
+pub const stdin i32 = 0
+pub const stdout i32 = 1
+pub const stderr i32 = 2
+
+pub fn write(fd i32, text str) bool {
+    write_bytes(fd, text.bytes())
+}
+
+pub fn write_bytes(fd i32, bytes u8<>) bool {
+    let offset usize = 0
+    while offset < bytes.len() {
+        let count = native_write(fd, &bytes.<offset>, bytes.len() - offset)
+        if count <= 0 { return false }
+        offset += count as usize
+    }
+    true
+}
+
+pub enum BytesResult { ok(u8<>), failed }
+
+pub fn read_bytes(fd i32) BytesResult {
+    let bytes u8<> = <>
+    let buffer u8[4096, 0]
+    loop {
+        let count = native_read(fd, &buffer[0], 4096)
+        if count < 0 { return BytesResult::failed }
+        if count == 0 { return BytesResult::ok(bytes) }
+        for i in 0..count as usize { bytes.push(buffer[i]) }
+    }
+}
+
+fn check(ok bool) require { ok } { }
+
+pub fn print(s str) {
+    let written = write(stdout, s)
+    if not written { eprintln("error: cannot write to standard output") }
+    check(written)
+}
+
+pub fn println(s str) { print(s .. "\n") }
+pub fn eprint(s str) { _ = write(stderr, s) }
+pub fn eprintln(s str) { eprint(s .. "\n") }
+
+pub fn flush() { }
+
+const LF u8 = 10
+const CR u8 = 13
+
+pub enum LineResult { ok(str), eof, failed }
+
+pub fn read(fd i32) LineResult {
+    let bytes u8<> = <>
+    loop {
+        let byte u8 = 0
+        let count = native_read(fd, &byte, 1)
+        if count < 0 { return LineResult::failed }
+        let size = bytes.len()
+        if count == 0 and size == 0 { return LineResult::eof }
+        if count == 0 { break }
+        if byte == LF {
+            if size > 0 and bytes.<size - 1> == CR { _ = bytes.pop() }
+            break
+        }
+        bytes.push(byte)
+    }
+    LineResult::ok(str::from(bytes))
+}
+
+pub fn read_line() LineResult { read(stdin) }
+
+pub fn input(prompt str) str {
+    print(prompt)
+    match read_line() {
+        LineResult::ok(line) -> line,
+        LineResult::eof -> "",
+        LineResult::failed -> {
+            eprintln("error: cannot read a UTF-8 line from standard input")
+            check(false)
+            ""
+        }
+    }
+}

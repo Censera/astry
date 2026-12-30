@@ -1,0 +1,30 @@
+use std/time
+
+fn expect(ok bool) require { ok } { }
+
+![test]
+fn duration_units() {
+    expect(time::seconds(1) == 1000000000)
+    expect(time::millis(1) == time::micros(1000))
+    expect(time::micros(1) == 1000)
+    expect(time::seconds(2) + time::millis(500) == time::millis(2500))
+}
+
+![test]
+fn monotonic_clock() {
+    let start = time::now()
+    expect(time::now() >= start)
+    expect(time::sleep(time::millis(2)))
+    expect(time::elapsed(start) >= time::millis(2))
+    expect(time::sleep(0))
+}
+
+![test]
+fn unix_clock() {
+    let before = time::unix()
+    let stamp = time::unix_ms()
+    let after = time::unix()
+    expect(before > 0)
+    expect(stamp / 1000 >= before)
+    expect(stamp / 1000 <= after)
+}

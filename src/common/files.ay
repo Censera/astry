@@ -1,12 +1,9 @@
-use common/text { is_utf8 }
+use std/utf8 { is_utf8 }
 
-ext fn access(path ^const u8, mode i32) i32
-ext fn getcwd(path ^u8, size usize) raw ^u8
 ext fn mkdir(path ^const u8, mode u32) i32
 ext fn realpath(path ^const u8, found ^u8) raw ^u8
 
 pub const LONGEST_PATH usize = 4096
-const EVERYONE u32 = 511
 
 pub fn c_path(path str) u8[LONGEST_PATH] {
     let bytes u8[LONGEST_PATH, 0]
@@ -14,22 +11,9 @@ pub fn c_path(path str) u8[LONGEST_PATH] {
     bytes
 }
 
-pub fn make_folder(path str) bool { make_folder_for(path, EVERYONE) }
-
 pub fn make_folder_for(path str, users u32) bool {
     let bytes = c_path(path)
     mkdir(&bytes[0], users) == 0
-}
-
-pub fn exists(path str) bool {
-    if path.len() >= LONGEST_PATH { return false }
-    let bytes = c_path(path)
-    access(&bytes[0], 0) == 0
-}
-
-pub fn current_folder() str {
-    let bytes u8[LONGEST_PATH, 0]
-    if getcwd(&bytes[0], LONGEST_PATH) == None { "" } else { text_in(bytes) }
 }
 
 pub fn real_path(path str) str {
@@ -39,7 +23,7 @@ pub fn real_path(path str) str {
     if realpath(&given[0], &bytes[0]) == None { path.copy() } else { text_in(bytes) }
 }
 
-fn text_in(bytes u8[LONGEST_PATH]) str {
+pub fn text_in(bytes u8[LONGEST_PATH]) str {
     let found u8<> = <>
     for byte in bytes {
         if byte == 0 { break }

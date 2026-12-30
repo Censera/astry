@@ -12,6 +12,7 @@ use check/types { NOTHING, STR, STRING, Type }
 use common/diagnostics { Fix, Position, Problem }
 use common/map { Maybe }
 use common/text { starts_with }
+use syntax/load { IO_UNIT }
 use syntax/ast { BinaryOperator, Compound, ConditionKind }
 
 enum Reach {
@@ -166,14 +167,21 @@ apply Owners {
         for at in 0..self^.program.functions.len() {
             if self^.declarations.is_offered(at) { offered.push(at) }
         }
-        let runtime = self^.declarations.units.len() - 1
         for at in 0..self^.program.functions.len() {
-            let is_in_c = match self^.program.functions.<at>.body {
-                Maybe::none ->
-                    self^.declarations.unit_of(self^.declarations.functions.<at>.item) != runtime,
+            let may_call_back = match self^.program.functions.<at>.body {
+                Maybe::none -> {
+                    let item = self^.declarations.functions.<at>.item
+                    let unit = self^.declarations.unit_of(item)
+                    // Only io's private POSIX read and write are known not to call user code.
+                    let direct_io = unit == IO_UNIT and match self^.declarations.c_name(item) {
+                        "read" | "write" -> true,
+                        _ -> false
+                    }
+                    not direct_io
+                },
                 Maybe::some(_) -> false
             }
-            self^.effects.push(Effects { <>, if is_in_c { offered.copy() } else { <> } })
+            self^.effects.push(Effects { <>, if may_call_back { offered.copy() } else { <> } })
         }
         self^.effects.push(Effects { <>, offered })
         for shape in self^.program.types.functions.copy() {

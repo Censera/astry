@@ -1,10 +1,16 @@
 use common/diagnostics { FileProblem, Position, Problem }
 use common/map { Map, Maybe }
-use common/text { is_utf8, last_of, part }
-use syntax/ast { Header, Item, Module, Tree }
+use common/text { last_of, part, starts_with }
+use std/fs
+use std/utf8 { is_utf8 }
+use std { ENV, FMT, IO, MEM, TEXT, UTF8 }
+use syntax/ast { Header, Item, ItemKind, Module, Tree }
 use syntax/index { TypeIndex, VisibleTypes, follow_names, scan_types }
 use syntax/items { parse_header, parse_items }
 use syntax/lexer { Token }
+
+pub const IO_UNIT usize = 1
+pub const IMPLICIT_UNITS usize = 5
 
 pub struct Unit {
     file str,
@@ -49,7 +55,7 @@ pub enum Source {
 }
 
 pub fn read_source(file str) Source {
-    match read_file(file) {
+    match fs::read(file) {
         ReadResult::failed -> Source::failed("the file does not exist or cannot be read"),
         ReadResult::ok(bytes) -> if is_utf8(bytes) {
             Source::text(str::from(bytes))
@@ -77,20 +83,28 @@ pub fn load_from(files Files, main str) Loaded {
         Maybe::none -> ""
     }
     let main_module = module_of(part(main, root.len(), main.len()))
-    let problems FileProblem<> = <>
-    let waiting Waiting<> = <>
-    match source_from(files, main) {
-        Source::text(source) -> waiting.push(Waiting { main.copy(), main_module.copy(), source }),
+    let entry = match source_from(files, main) {
+        Source::text(source) -> Waiting { main.copy(), main_module, source },
         Source::failed(why) -> {
             let problem = Problem::new(Position { 1, 1 }, "cannot read this file: " .. why)
             return Loaded { units = <>, problems = <FileProblem { main.copy(), problem }> }
         }
     }
+    load_units(files, root, entry)
+}
 
+fn load_units(files Files, root str, entry own Waiting) Loaded {
+    let problems FileProblem<> = <>
+    let waiting = <entry>
+    waiting.push(Waiting { "std/io.ay", "std/io", IO })
+    waiting.push(Waiting { "std/utf8.ay", "std/utf8", UTF8 })
+    waiting.push(Waiting { "std/fmt.ay", "std/fmt", FMT })
+    waiting.push(Waiting { "std/text.ay", "std/text", TEXT })
+    waiting.push(Waiting { "std/mem.ay", "std/mem", MEM })
     let units Indexed<> = <>
     let indexes TypeIndex<> = <>
     let places = Map::new()
-    places.set(main_module, 0)
+    for i in 0..waiting.len() { places.set(waiting.<i>.module.copy(), i) }
     let next usize = 0
     while next < waiting.len() {
         let file = waiting.<next>.copy()
@@ -103,6 +117,19 @@ pub fn load_from(files Files, main str) Loaded {
             let wanted = line.module.module()
             if places.has(wanted) { continue }
             places.set(wanted.copy(), 0)
+            if starts_with(wanted, "std/") {
+                let name = part(wanted, 4, wanted.len())
+                match std::source(name) {
+                    std::Module::found(source) ->
+                        waiting.push(Waiting { "std/" .. name .. ".ay", wanted, source }),
+                    std::Module::missing -> {
+                        let message = "no standard module named `" .. wanted .. "`"
+                        let problem = Problem::new(line.module.position(), message)
+                        problems.push(FileProblem { file.file.copy(), problem })
+                    }
+                }
+                continue
+            }
             let path = root .. wanted .. ".ay"
             match source_from(files, path) {
                 Source::text(source) -> waiting.push(Waiting { path, wanted, source }),
@@ -133,22 +160,30 @@ pub fn load_from(files Files, main str) Loaded {
     Loaded { units = parsed, problems = problems }
 }
 
-const PRELUDE =
-    "pub enum ReadResult { ok(u8<>), failed }\n" ..
-    "pub ext fn print(s str)\n" ..
-    "pub ext fn println(s str)\n" ..
-    "pub ext fn eprint(s str)\n" ..
-    "pub ext fn eprintln(s str)\n" ..
-    "pub ext fn read_file(path str) ReadResult\n" ..
-    "pub ext fn write_file(path str, data u8<>) bool\n" ..
-    "pub ext fn run(args str<>) i32\n"
-
-pub fn prelude() Unit {
-    let nothing = Header { module = Module::unnamed, uses = <> }
-    let places = Map::new()
-    let types = VisibleTypes::new(TypeIndex::new(), nothing, &places, <>)
-    let parsed = parse_items(lexer::lex(PRELUDE).tokens, 0, types)
-    Unit { "prelude.ay", "astry", nothing, parsed.items, parsed.tree }
+pub fn include_arguments(units ^Unit<>) FileProblem<> {
+    let needed = false
+    for item in units^.<0>.items {
+        match item.kind {
+            ItemKind::function(f) -> if f.signature.name.text == "main" {
+                needed = f.signature.parameters.len() == 1
+            },
+            _ -> { }
+        }
+    }
+    if not needed { return <> }
+    for unit in units^ {
+        if unit.module == "std/env" { return <> }
+    }
+    let entry = Waiting { "std/env.ay", "std/env", ENV }
+    let loaded = load_units(Files::memory(<>), "", entry)
+    for extra in loaded.units {
+        let present = false
+        for unit in units^ {
+            if unit.module == extra.module { present = true }
+        }
+        if not present { units^.push(extra.copy()) }
+    }
+    loaded.problems
 }
 
 fn module_of(file str) str {

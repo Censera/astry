@@ -1,6 +1,6 @@
 use check/types { NOTHING, STRING, Type, U8, USIZE }
 use common/map { Maybe }
-use output/writer { DYNAMIC_ARRAY_TYPE, LOCATION, Writer, empty_code }
+use output/writer { DYNAMIC_ARRAY_TYPE, LOCATION, TEXT_TYPE, Writer, empty_code }
 
 enum Work { copy, drop }
 
@@ -48,11 +48,15 @@ pub fn store(w ^Writer, ty usize, value str, address str) {
         w.emit("store " .. w.type_text(ty) .. " " .. value .. ", ptr " .. address)
         return
     }
+    copy_bytes(w, value, address, w.layout(ty).size.to_str())
+}
+
+pub fn copy_bytes(w ^Writer, value str, address str, length str) {
     let name = "@llvm.memcpy.p0.p0.i64"
     w.declare(name, "void " .. name .. "(ptr, ptr, i64, i1)")
     w.emit(
         "call void " .. name .. "(ptr " .. address .. ", ptr " .. value .. ", i64 " ..
-        w.layout(ty).size.to_str() .. ", i1 false)"
+        length .. ", i1 false)"
     )
 }
 
@@ -108,9 +112,42 @@ pub fn new_dynamic_array(w ^Writer, items str, length str, capacity str) str {
 }
 
 pub fn allocate(w ^Writer, element usize, count str) str {
-    w.declare("@astry_rt_allocate", "ptr @astry_rt_allocate(i64, i64)")
-    let size = w.layout(element).size
-    w.result("call ptr @astry_rt_allocate(i64 " .. count .. ", i64 " .. size.to_str() .. ")")
+    heap(w, "null", count, w.layout(element).size.to_str())
+}
+
+pub fn heap(w ^Writer, memory str, count str, size str) str {
+    let args = "ptr " .. memory .. ", i64 " .. count .. ", i64 " .. size
+    checked_pointer(w, w.result("call ptr @\"std/mem::resize\"(" .. args .. ")"))
+}
+
+pub fn text_buffer(w ^Writer, length str) str {
+    checked_pointer(w, w.result("call ptr @\"std/mem::buffer\"(i64 " .. length .. ")"))
+}
+
+fn checked_pointer(w ^Writer, result own str) str {
+    require_memory(w, w.result("icmp ne ptr " .. result .. ", null"))
+    result
+}
+
+fn storage(w ^Writer, name str, address str, element usize) {
+    let args = "ptr " .. address .. ", i64 " .. w.layout(element).size.to_str()
+    let ok = w.result("call i1 @\"std/mem::" .. name .. "\"(" .. args .. ")")
+    require_memory(w, ok)
+}
+
+fn require_memory(w ^Writer, ok str) {
+    let failed = w.new_block()
+    let ready = w.new_block()
+    w.branch(ok, ready, failed)
+    w.begin(failed)
+    w.declare("@astry_rt_out_of_memory", "void @astry_rt_out_of_memory() cold noreturn")
+    w.emit("call void @astry_rt_out_of_memory()")
+    w.end("unreachable")
+    w.begin(ready)
+}
+
+pub fn release(w ^Writer, memory str) {
+    w.emit("call void @\"std/mem::release\"(ptr " .. memory .. ")")
 }
 
 pub fn push(w ^Writer, ty usize, value str, address str) {
@@ -120,9 +157,7 @@ pub fn push(w ^Writer, ty usize, value str, address str) {
     let ready = w.new_block()
     w.branch(is_full, grow, ready)
     w.begin(grow)
-    w.declare("@astry_rt_grow", "void @astry_rt_grow(ptr nocapture, i64)")
-    let size = w.layout(ty).size
-    w.emit("call void @astry_rt_grow(ptr " .. address .. ", i64 " .. size.to_str() .. ")")
+    storage(w, "grow", address, ty)
     w.jump(ready)
 
     w.begin(ready)
@@ -215,12 +250,13 @@ fn helper(w ^Writer, work Work, ty usize) str {
             w.jump(after)
             w.begin(after)
         },
-        _ -> if ty == STRING {
+        _ -> if is_copy {
+            copy_text(w, ty == STRING)
+        } else if ty == STRING {
             dynamic_array_work(w, work, U8)
         } else {
-            let function = if is_copy { "@astry_rt_copy_text" } else { "@astry_rt_free_text" }
-            w.declare(function, "void " .. function .. "(ptr nocapture)")
-            w.emit("call void " .. function .. "(ptr %value)")
+            let bytes = w.result("load ptr, ptr %value")
+            w.emit("call void @\"std/mem::discard\"(ptr " .. bytes .. ")")
         }
     }
     w.end("ret void")
@@ -230,6 +266,32 @@ fn helper(w ^Writer, work Work, ty usize) str {
     if w^.profile.checks_stack { w.record_frame(name, w^.code.frame) }
     w^.code = outer
     name
+}
+
+fn copy_text(w ^Writer, growing bool) {
+    let text = w.result("load " .. TEXT_TYPE .. ", ptr %value")
+    let done = w.new_block()
+    if not growing {
+        let bytes = w.text_part(text, 0)
+        let literal = w.result("call i1 @\"std/mem::literal\"(ptr " .. bytes .. ")")
+        let copy = w.new_block()
+        w.branch(literal, done, copy)
+        w.begin(copy)
+    }
+    let function = "@\"std/text::bytes\""
+    if w^.profile.checks_stack {
+        w.stop_unless(w.stack_fits(function), LOCATION, "this is nested too deeply to copy")
+    }
+    let args = TEXT_TYPE .. " " .. text
+    let data = w.result("call " .. DYNAMIC_ARRAY_TYPE .. " " .. function .. "(" .. args .. ")")
+    if growing {
+        w.emit("store " .. DYNAMIC_ARRAY_TYPE .. " " .. data .. ", ptr %value")
+    } else {
+        let items = w.result("extractvalue " .. DYNAMIC_ARRAY_TYPE .. " " .. data .. ", 0")
+        w.emit("store ptr " .. items .. ", ptr %value")
+    }
+    w.jump(done)
+    w.begin(done)
 }
 
 fn start_drop(w ^Writer, item usize, name str) {
@@ -269,11 +331,7 @@ fn holds(w ^const Writer, item usize, wanted usize, seen ^usize<>) bool {
 
 fn dynamic_array_work(w ^Writer, work Work, element usize) {
     match work {
-        Work::copy -> {
-            let size = w.layout(element).size
-            w.declare("@astry_rt_copy_items", "void @astry_rt_copy_items(ptr nocapture, i64)")
-            w.emit("call void @astry_rt_copy_items(ptr %value, i64 " .. size.to_str() .. ")")
-        },
+        Work::copy -> storage(w, "clone", "%value", element),
         Work::drop -> { }
     }
     if w.owns(element) {
@@ -282,10 +340,7 @@ fn dynamic_array_work(w ^Writer, work Work, element usize) {
     }
     match work {
         Work::copy -> { },
-        Work::drop -> {
-            w.declare("@astry_rt_free", "void @astry_rt_free(ptr)")
-            w.emit("call void @astry_rt_free(ptr " .. dynamic_array_at(w, "%value").items .. ")")
-        }
+        Work::drop -> release(w, dynamic_array_at(w, "%value").items)
     }
 }
 

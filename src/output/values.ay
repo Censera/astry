@@ -2,7 +2,7 @@ use check/typed { Given, Signature }
 use check/types { FunctionType }
 use common/diagnostics { Position }
 use common/text { joined }
-use output/memory { drop_at }
+use output/memory { drop_at, heap, release }
 use output/writer { Writer, empty_code, related_name }
 
 const PLACE_TYPES str[4] = ["ptr", "i64", "i32", "i32"]
@@ -35,8 +35,7 @@ pub fn part_address(w ^Writer, ty str, value str, part usize) str {
 
 pub fn new_value(w ^Writer, ty str) str {
     let size = "ptrtoint (ptr getelementptr (" .. ty .. ", ptr null, i64 1) to i64)"
-    w.declare("@astry_rt_allocate", "ptr @astry_rt_allocate(i64, i64)")
-    w.result("call ptr @astry_rt_allocate(i64 1, i64 " .. size .. ")")
+    heap(w, "null", "1", size)
 }
 
 pub fn write_start(w ^Writer, function usize, ty str, value str, is_kept bool) {
@@ -143,8 +142,7 @@ fn offer_drop(w ^Writer, given Given) {
         let element = w^.program.captured_type(given.function, i)
         if w.owns(element) { drop_at(w, element, part_address(w, ty, "%value", i + 3)) }
     }
-    w.declare("@astry_rt_free", "void @astry_rt_free(ptr)")
-    w.emit("call void @astry_rt_free(ptr %value)")
+    release(w, "%value")
     w.end("ret void")
     if w^.profile.checks_stack { w.record_frame(name, w^.code.frame) }
     finish(w, "define internal void " .. name, <"ptr %value">)

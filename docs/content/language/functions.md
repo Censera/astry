@@ -277,22 +277,80 @@ clicked
 
 Functions for C have their own type, `raw fn`, see [Callbacks](@/language/c-functions.md#callbacks).
 
-## Built-in functions
+## Standard io
+
+The compiler imports `std/io` automatically. Use `input` for a prompt, or `read_line` to tell an empty line apart from the end of input.
+
+```astry
+fn main() {
+    let name = input("Name: ")
+    io::println("Hello, {name}!")
+}
+```
+
+### Reading from a descriptor
+
+`io::read(fd)` reads one UTF-8 line from an `i32` file descriptor. It removes a final LF or CRLF and leaves the descriptor open. `read_line()` is shorthand for `io::read(stdin)`.
+
+```astry
+fn main() {
+    match io::read(stdin) {
+        LineResult::ok(line) -> println(line),
+        LineResult::eof -> println("End of input"),
+        LineResult::failed -> eprintln("Cannot read input")
+    }
+}
+```
+
+Both functions return a `LineResult` with one of three outcomes.
+
+- `LineResult::ok(line)` includes empty lines and a final line without a newline.
+- `LineResult::eof` means there is no more input.
+- `LineResult::failed` means the descriptor reported a read error.
+
+Both functions convert the line with `str::from`. Invalid UTF-8 stops the program.
+
+`input(prompt)` writes the prompt immediately and returns the line as a `str`. It returns `""` at the end of input and stops on a read error or invalid UTF-8. Astry writes directly to standard output. The `flush()` function remains available for compatibility and has no buffered data to send.
 
 | Function | Description |
 | --- | --- |
 | `print(text)` | Writes to standard output |
 | `println(text)` | Writes to standard output and ends the line. Without a text, it writes an empty line |
 | `eprint(text)` `eprintln(text)` | The same as `print` and `println`, but writes to standard error |
-| `read_file(path)` | Reads a file. The result is `ReadResult::ok(bytes)` or `ReadResult::failed` |
-| `write_file(path, bytes)` | Writes a file. The result is `true` when it worked |
-| `run(words)` | Starts another program and waits for it. The result is its exit code |
+
+### Writing literal text
+
+`io::write(fd, text)` writes the text exactly as given, including braces, without adding a newline. The public `i32` descriptors are `stdin` (0), `stdout` (1) and `stderr` (2). You can also qualify them as `io::stdin`, `io::stdout` and `io::stderr`.
 
 ```astry
 fn main() {
-    match read_file("missing.txt") {
-        ReadResult::ok(bytes) -> println("{} bytes", bytes.len()),
-        ReadResult::failed -> println("cannot read the file")
+    if not io::write(stdout, "Hello") { return }
+    _ = io::write(io::stdout, " {name}\n")
+}
+```
+
+```terminal
+$ astry run main.ay
+Hello {name}
+```
+
+`write` returns `true` when all bytes were written and `false` on a reported write error. Some bytes may already have been written before the error. Check the result or explicitly discard it with `_ =`.
+
+Use `io::read_bytes(fd)` to read from the current position through EOF. It returns `BytesResult::ok(bytes)` or `BytesResult::failed`. Use `io::write_bytes(fd, bytes)` to write a `u8<>` and get a `bool`. Neither function closes the descriptor. See [files and directories](@/language/fs.md) for opening and closing files.
+
+## Standard library functions
+
+Import [`std/process`](@/language/process.md) to start programs. `process::run(words)` waits for the child and returns its exit code.
+
+Import [`std/fs`](@/language/fs.md) to read and write files.
+
+```astry
+use std/fs
+
+fn main() {
+    match fs::read("missing.txt") {
+        fs::ReadResult::ok(bytes) -> println("{} bytes", bytes.len()),
+        fs::ReadResult::failed -> println("cannot read the file")
     }
 }
 ```
@@ -302,4 +360,4 @@ $ astry run main.ay
 cannot read the file
 ```
 
-There is no standard library yet. Other functions can come from C, see [C functions](@/language/c-functions.md).
+Other functions can come from C, see [C functions](@/language/c-functions.md).

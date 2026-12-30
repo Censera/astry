@@ -1,0 +1,86 @@
+mod std/utf8
+
+fn width(first u8) usize {
+    if first < 0x80 { return 1 }
+    if first < 0xC2 { return 0 }
+    if first < 0xE0 { return 2 }
+    if first < 0xF0 { return 3 }
+    if first < 0xF5 { return 4 }
+    0
+}
+
+fn continuation(byte u8) bool { (byte AND 0xC0) == 0x80 }
+
+pub fn is_utf8(bytes u8<>) bool {
+    let at usize = 0
+    while at < bytes.len() {
+        let first = bytes.<at>
+        at += 1
+        if first < 0x80 { continue }
+        let size = width(first)
+        if size == 0 or bytes.len() - at < size - 1 { return false }
+        let second = bytes.<at>
+        if first == 0xE0 and second < 0xA0 { return false }
+        if first == 0xED and second >= 0xA0 { return false }
+        if first == 0xF0 and second < 0x90 { return false }
+        if first == 0xF4 and second >= 0x90 { return false }
+        for _ in 1..size {
+            if not continuation(bytes.<at>) { return false }
+            at += 1
+        }
+    }
+    true
+}
+
+fn decode(text str, at usize) char {
+    let first = text.<at>
+    if first < 0x80 { return first as char }
+    let size = width(first)
+    let value = first as u32 AND (0x7F SHR size as u32)
+    for i in 1..size {
+        let next = text.<at + i> AND 0x3F
+        value = (value SHL 6) OR next as u32
+    }
+    value as char
+}
+
+fn chars(text str) char<> {
+    let count usize = 0
+    for i in 0..text.len() {
+        if not continuation(text.<i>) { count += 1 }
+    }
+    let result char<count>
+    let at usize = 0
+    while at < text.len() {
+        result.push(decode(text, at))
+        at += width(text.<at>)
+    }
+    result
+}
+
+fn pop(text str, length ^usize) char {
+    let at = text.len() - 1
+    while continuation(text.<at>) { at -= 1 }
+    length^ = at
+    decode(text, at)
+}
+
+fn encode(c char, buffer ^u8[4]) usize {
+    let value = c as u32
+    if value < 0x80 {
+        buffer^[0] = value as u8
+        return 1
+    }
+    let size usize = 2
+    if value >= 0x800 { size = 3 }
+    if value >= 0x10000 { size = 4 }
+    let i = size
+    while i > 1 {
+        i -= 1
+        buffer^[i] = 0x80 OR (value AND 0x3F) as u8
+        value SHR= 6
+    }
+    let prefix u8[3] = [0xC0, 0xE0, 0xF0]
+    buffer^[0] = prefix[size - 2] OR value as u8
+    size
+}

@@ -1,11 +1,10 @@
-use common/files { LONGEST_PATH, c_path, make_folder_for }
-use common/text
+use common/files { LONGEST_PATH, make_folder_for }
 use project/settings { Optimize }
 use runtime { RUNTIME }
+use std/env
+use std/fs
+use std/process
 use syntax/load { Source, read_source }
-
-ext fn getpid() i32
-ext fn remove(path ^const u8) i32
 
 const ONLY_OWNER u32 = 448
 const MOST_FOLDERS i32 = 1000
@@ -16,7 +15,7 @@ pub enum Folder {
 }
 
 pub fn temporary_folder() Folder {
-    let start = system_folder() .. "/astry-" .. getpid().to_str() .. "-"
+    let start = system_folder() .. "/astry-" .. process::id().to_str() .. "-"
     if start.len() + 32 > LONGEST_PATH {
         return Folder::failed("the path of the folder for temporary files is too long")
     }
@@ -28,19 +27,19 @@ pub fn temporary_folder() Folder {
 }
 
 pub fn remove_folder(folder str) {
-    for file in ["/program.ll", "/astry.c", "/program", "/errors", ""] {
-        let path = c_path(folder .. file)
-        _ = remove(&path[0])
+    for file in ["/program.ll", "/astry.c", "/program", "/errors"] {
+        _ = fs::remove(folder .. file)
     }
+    _ = fs::rmdir(folder)
 }
 
 pub fn link(lines str<>, optimize Optimize, libraries str<>, folder str, output str) str {
     let program = folder .. "/program.ll"
     let runtime = folder .. "/astry.c"
-    if not write_file(program, bytes_of(lines)) { return "cannot write " .. program }
+    if not fs::write_bytes(program, bytes_of(lines)) { return "cannot write " .. program }
     let runtime_lines str<> = <>
     for line in RUNTIME { runtime_lines.push(line .. "\n") }
-    if not write_file(runtime, bytes_of(runtime_lines)) { return "cannot write " .. runtime }
+    if not fs::write_bytes(runtime, bytes_of(runtime_lines)) { return "cannot write " .. runtime }
 
     let level = match optimize {
         Optimize::none -> "-O0",
@@ -86,25 +85,8 @@ pub fn bytes_of(lines str<>) u8<> {
 }
 
 fn system_folder() str {
-    let words = match read_file("/proc/self/environ") {
-        ReadResult::ok(words) -> words.copy(),
-        ReadResult::failed -> { return "/tmp" }
+    match env::get("TMPDIR") {
+        env::Result::ok(path) -> if path == "" { "/tmp" } else { path },
+        env::Result::missing -> "/tmp"
     }
-    let wanted = "TMPDIR="
-    let start usize = 0
-    while start < words.len() {
-        let end = start
-        while end < words.len() and words.<end> != 0 { end += 1 }
-        let is_it = end - start > wanted.len()
-        for i in 0..wanted.len() {
-            if is_it and words.<start + i> != wanted.<i> { is_it = false }
-        }
-        if is_it {
-            let folder u8<> = <>
-            for i in start + wanted.len()..end { folder.push(words.<i>) }
-            return if text::is_utf8(folder) { str::from(folder) } else { "/tmp" }
-        }
-        start = end + 1
-    }
-    "/tmp"
 }

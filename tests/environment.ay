@@ -1,0 +1,66 @@
+use std/env
+use std/process
+
+fn expect(ok bool) require { ok } { }
+
+fn value_of(name str) str {
+    match env::get(name) {
+        env::Result::ok(value) -> value,
+        env::Result::missing -> { expect(false) "" }
+    }
+}
+
+![test]
+fn empty_and_missing() {
+    let key = "ASTRY_TEST_EMPTY"
+    expect(env::unset(key))
+    expect(not env::has(key))
+    match env::get(key) {
+        env::Result::missing -> { },
+        _ -> expect(false)
+    }
+    expect(env::set(key, ""))
+    expect(env::has(key))
+    expect(value_of(key) == "")
+    expect(env::unset(key))
+    expect(env::unset(key))
+}
+
+![test]
+fn copies_and_replacement() {
+    let key = "ASTRY_TEST_COPY"
+    expect(env::set(key, "héllo = 🌍"))
+    let first = value_of(key)
+    expect(env::set(key, "second"))
+    expect(value_of(key) == "second")
+    expect(env::unset(key))
+    expect(first == "héllo = 🌍")
+    expect(not env::has(key))
+}
+
+![test]
+fn invalid_inputs() {
+    let key = "ASTRY_TEST_VALID"
+    expect(env::set(key, "original"))
+    for name in ["", "A=B", "ASTRY_TEST_VALID\0suffix"] {
+        expect(not env::set(name, "bad"))
+        expect(not env::has(name))
+        expect(not env::unset(name))
+        match env::get(name) {
+            env::Result::missing -> { },
+            _ -> expect(false)
+        }
+    }
+    expect(not env::set(key, "bad\0value"))
+    expect(value_of(key) == "original")
+    expect(env::unset(key))
+}
+
+![test]
+fn child_environment() {
+    let key = "ASTRY_TEST_CHILD"
+    expect(env::set(key, "two words"))
+    expect(process::run(<"sh", "-c", "test \"$ASTRY_TEST_CHILD\" = 'two words'">) == 0)
+    expect(env::unset(key))
+    expect(process::run(<"sh", "-c", "test -z \"${ASTRY_TEST_CHILD+x}\"">) == 0)
+}

@@ -93,7 +93,8 @@ def without_time(text):
 def shown_in_terminal(compiler, folder, *words, **variables):
     terminal, end = pty.openpty()
     environment = {**os.environ, "TERM": "xterm", **variables}
-    environment.pop("NO_COLOR", None)
+    if "NO_COLOR" not in variables:
+        environment.pop("NO_COLOR", None)
     process = subprocess.Popen(
         [compiler, *words], cwd=folder, stdin=end, stdout=end, stderr=end, env=environment
     )
@@ -285,6 +286,10 @@ def project_results(compiler):
             check(f"help {words}", (0, shown, ""), top, *words)
         colored = shown_in_terminal(compiler, top, "--help")
         found.append(("colored help", True, "\x1b[1;36mbuild\x1b[0m" in str(colored)))
+        plain = shown_in_terminal(compiler, top, "--help", NO_COLOR="1")
+        found.append(("NO_COLOR disables color", False, "\x1b" in plain))
+        empty = shown_in_terminal(compiler, top, "--help", NO_COLOR="")
+        found.append(("empty NO_COLOR keeps color", colored, empty))
         see = "\nsee `astry --help`\n"
         check("unknown", (1, "", "error: `biuld` is not a command" + see), top, "biuld")
         no_name = "error: `new` needs one name, as in `astry new hello`" + see
@@ -604,11 +609,255 @@ def apply_results(compiler):
     return found
 
 
+def io_results(compiler):
+    found = []
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        # Implicit and explicit std/io must both ignore the local io.ay.
+        (root / "io.ay").write_text("this file should never be parsed")
+        (root / "helper.ay").write_text(
+            'pub fn greet(name str) { io::println("Hello {name}") }\n'
+        )
+        (root / "main.ay").write_text(
+            'use helper\nuse std/io as console\n'
+            'fn main() {\n'
+            '    greet(input("Name: "))\n'
+            '    loop {\n'
+            '        match console::read(stdin) {\n'
+            '            LineResult::ok(line) -> println("[{line}]"),\n'
+            '            LineResult::eof -> { break },\n'
+            '            LineResult::failed -> eprintln("failed")\n'
+            '        }\n'
+            '    }\n'
+            '}\n'
+        )
+        # Include NUL, multibyte UTF-8 and a final line without LF.
+        line = "é🚀".encode() * 1000 + b"\0end"
+        data = b"Ada\r\n\n" + line + b"\nlast\r"
+        expected = (0, b"Name: Hello Ada\n[]\n[" + line + b"]\n[last\r]\n", b"")
+        for mode in ([], ["--release"]):
+            result = subprocess.run(
+                [compiler, "run", "main.ay", *mode], cwd=root, capture_output=True,
+                input=data, timeout=60,
+            )
+            found.append((f"standard io {mode}", expected,
+                          (result.returncode, result.stdout, result.stderr)))
+            invalid = subprocess.run(
+                [compiler, "run", "main.ay", *mode], cwd=root, capture_output=True,
+                input=b"Ada\n\xed\xa0\x80\n", timeout=60,
+            )
+            found.append((f"invalid UTF-8 input {mode}", (101, True),
+                          (invalid.returncode, b"these bytes are not valid UTF-8" in invalid.stderr)))
+        (root / "main.ay").write_text(
+            'use std/io\nfn println() { io::println("local") }\nfn main() { println() flush() }\n'
+        )
+        found.append(("explicit io", (0, "local\n", ""), run(compiler, folder, "run", "main.ay")))
+
+        (root / "main.ay").write_text(
+            'fn main() {\n'
+            '    if stdin != 0 or io::stdin != stdin { println("unexpected stdin") }\n'
+            '    if not io::write(stdout, "Hello") { println("failed stdout") }\n'
+            '    _ = io::write(io::stdout, " {literal}\\0")\n'
+            '    if not write(stderr, "warning") { println("failed stderr") }\n'
+            '    if io::write(-1, "x") { println("unexpected success") }\n'
+            '    if write(stdout, "") { _ = write(io::stderr, "!") }\n'
+            '}\n'
+        )
+        for mode in ([], ["--release"]):
+            found.append((f"literal write {mode}", (0, "Hello {literal}\0", "warning!"),
+                          run(compiler, folder, "run", "main.ay", *mode)))
+        (root / "main.ay").write_text(
+            'fn main() {\n'
+            '    match io::read(-1) { LineResult::failed -> println("failed"), _ -> { } }\n'
+            '    match io::read(io::stdin) { LineResult::ok(s) -> println(s), _ -> { } }\n'
+            '    match read_line() { LineResult::ok(s) -> println(s), _ -> { } }\n'
+            '    match read(stdin) { LineResult::eof -> println("eof"), _ -> { } }\n'
+            '}\n'
+        )
+        result = subprocess.run(
+            [compiler, "run", "main.ay"], cwd=root, capture_output=True,
+            input=b"first\r\nsecond", timeout=60,
+        )
+        found.append(("descriptor read", (0, b"failed\nfirst\nsecond\neof\n", b""),
+                      (result.returncode, result.stdout, result.stderr)))
+
+        for binding in ("native_read", "native_write"):
+            (root / "main.ay").write_text(f"fn main() {{ _ = io::{binding} }}\n")
+            code, _, errors = run(compiler, folder, "check", "main.ay")
+            found.append((f"private {binding} binding", (1, True),
+                          (code, f"`{binding}` is private in `std/io`" in errors)))
+
+        (root / "io.ay").write_text('pub fn label() str { "local" }')
+        (root / "math.ay").write_text('pub fn twice(x i32) i32 { x * 2 }')
+        (root / "main.ay").write_text(
+            'use { io, math, std/io as console, std/math as numbers }\n'
+            'fn main() { console::println("{} {} {}", io::label(), math::twice(3), numbers::gcd(6, 9)) }\n'
+        )
+        found.append(("local and standard modules", (0, "local 6 3\n", ""),
+                      run(compiler, folder, "run", "main.ay")))
+        (root / "std").mkdir()
+        (root / "std" / "missing.ay").write_text("pub const value = 1")
+        (root / "main.ay").write_text("use std/missing\nfn main() { }\n")
+        code, _, errors = run(compiler, folder, "check", "main.ay")
+        found.append(("reserved std namespace", (1, True),
+                      (code, "no standard module named `std/missing`" in errors)))
+    return found
+
+
+def fs_results(compiler):
+    found = []
+    source = Path(__file__).parent / "fixtures" / "filesystem.ay"
+    data = bytes(range(256)) * 40
+    for mode in ([], ["--release"]):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "main.ay").write_bytes(source.read_bytes())
+            (root / "binary").write_bytes(data)
+            result = run(compiler, folder, "run", "main.ay", *mode)
+            found.append((f"filesystem {mode}", (0, str(root.resolve()) + "\n", ""), result))
+            copy = root / "copy"
+            found.append((f"binary contents {mode}", True, copy.exists() and copy.read_bytes() == data))
+    return found
+
+
+def argument_results(compiler):
+    found = []
+    source = """use std/env
+
+fn main(args str<>) i32 {
+    println(env::program())
+    let first = env::args()
+    first.clear()
+    let second = env::args()
+    if args.len() != second.len() { return 1 }
+    for i in 0..args.len() {
+        if args.<i> != second.<i> { return 2 }
+        println("[{}]", args.<i>)
+    }
+    0
+}
+"""
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        for mode in ([], ["--release"]):
+            def build(code):
+                (root / "main.ay").write_text(code)
+                subprocess.run([compiler, "build", "main.ay", "-o", "app", *mode],
+                               cwd=root, check=True, capture_output=True, timeout=60)
+
+            def check(label, words, expected):
+                result = subprocess.run(words, executable=root / "app", cwd=root,
+                                        capture_output=True, timeout=10)
+                found.append((f"{label} {mode}", expected,
+                              (result.returncode, result.stdout, result.stderr)))
+
+            build(source)
+            check("invocation name", ["custom name"], (0, b"custom name\n", b""))
+            check("argument copies", ["alias", "", "two words", "héllo", "--"],
+                  (0, "alias\n[]\n[two words]\n[héllo]\n[--]\n".encode(), b""))
+            invalid = (101, b"", b"error: argument 2 is not valid UTF-8\n")
+            check("invalid main argument", ["app", "good", b"\xff"], invalid)
+            build("use std/env\nfn main() { _ = env::args() }\n")
+            check("invalid env argument", ["app", "good", b"\xff"], invalid)
+            build("use std/env\nfn main() { println(env::program()) }\n")
+            check("invalid invocation", [b"\xff"], (101, b"", b"error: argument 0 is not valid UTF-8\n"))
+            check("program alone", ["alias", b"\xff"], (0, b"alias\n", b""))
+    return found
+
+
+def process_results(compiler):
+    found = []
+    with tempfile.TemporaryDirectory() as folder:
+        Path(folder, "main.ay").write_text(
+            'use std/process\n'
+            'fn main() {\n'
+            '    if process::run(<"printenv", "ASTRY_PROCESS_TEST">) != 0 { return }\n'
+            '    if process::run(<"printf", "%s", "$HOME * ; two  words">) != 0 { return }\n'
+            '    process::exit(37)\n'
+            '}\n'
+        )
+        for mode in ([], ["--release"]):
+            result = subprocess.run(
+                [compiler, "run", "main.ay", *mode], cwd=folder, capture_output=True,
+                env={**os.environ, "ASTRY_PROCESS_TEST": "inherited value"}, timeout=60,
+            )
+            found.append((f"process arguments and exit {mode}", (37, b"inherited value\n$HOME * ; two  words", b""),
+                          (result.returncode, result.stdout, result.stderr)))
+    return found
+
+
+def storage_results(compiler):
+    source = (Path(__file__).resolve().parents[1] / "std/mem.ay").read_text()
+    checks = """
+fn main() i32 {
+    let empty = Storage { None, 0, 0 }
+    if not grow(&empty, 0) or empty.capacity != 4 { return 1 }
+    if not grow(&empty, 0) or empty.capacity != 8 { return 2 }
+    release(empty.items)
+    let half usize = 1 SHL 63
+    let full = Storage { None, half, half }
+    if grow(&full, 0) or full.capacity != half { return 3 }
+    let large = Storage { None, half / 4, half / 4 }
+    if grow(&large, 8) or large.capacity != half / 4 { return 4 }
+    if clone(&full, 2) or full.items != None { return 5 }
+    0
+}
+"""
+    found = []
+    with tempfile.TemporaryDirectory() as folder:
+        Path(folder, "main.ay").write_text(source.removeprefix("mod std/mem") + checks)
+        for mode in ([], ["--release"]):
+            result = subprocess.run([compiler, "run", "main.ay", *mode], cwd=folder,
+                                    capture_output=True, timeout=60)
+            found.append((f"array storage {mode}", (0, b""), (result.returncode, result.stderr)))
+    return found
+
+
+def heap_results(compiler):
+    found = []
+    cases = {
+        "allocate": "unsafe { let p = alloc u16<n> free p }",
+        "resize": "unsafe { let p = alloc u16<1> resize p<n> free p }",
+        "array": "let data u16<n> data.push(1)",
+    }
+    with tempfile.TemporaryDirectory() as folder:
+        for name, body in cases.items():
+            source = f"fn main() {{ let n usize = 1 SHL 63 {body} }}\n"
+            Path(folder, "main.ay").write_text(source)
+            for mode in ([], ["--release"]):
+                result = subprocess.run([compiler, "run", "main.ay", *mode], cwd=folder,
+                                        capture_output=True, timeout=60)
+                found.append((f"{name} overflow {mode}", (101, b"error: out of memory\n"),
+                              (result.returncode, result.stderr)))
+    return found
+
+
+def text_overflow_results(compiler):
+    found = []
+    source = (Path(__file__).resolve().parents[1] / "std/text.ay").read_text()
+    helpers = source.removeprefix("mod std/text")
+    cases = {
+        "combined text length": 'total(18446744073709551614, <"a", "b">)',
+        "string capacity": 'growth(9223372036854775808, 9223372036854775809)',
+    }
+    with tempfile.TemporaryDirectory() as folder:
+        for name, expression in cases.items():
+            code = helpers + f"\nfn main() {{ _ = {expression} }}\n"
+            Path(folder, "main.ay").write_text(code)
+            for mode in ([], ["--release"]):
+                result = subprocess.run([compiler, "run", "main.ay", *mode], cwd=folder,
+                                        capture_output=True, timeout=60)
+                found.append((f"{name} overflow {mode}", 101, result.returncode))
+    return found
+
+
 def main():
     compiler = str(Path(sys.argv[1]).resolve())
     results = results_of(compiler) + memory_results(compiler) + feedback_results(compiler)
     results += project_results(compiler) + library_results(compiler) + fix_results(compiler)
-    results += apply_results(compiler) + callback_results(compiler)
+    results += apply_results(compiler) + callback_results(compiler) + io_results(compiler)
+    results += fs_results(compiler) + process_results(compiler) + argument_results(compiler)
+    results += text_overflow_results(compiler) + heap_results(compiler) + storage_results(compiler)
     wrong = [result for result in results if result[1] != result[2]]
     for name, wanted, found in wrong:
         print(f"--- {name}\nwanted: {wanted}\nfound:  {found}")

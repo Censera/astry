@@ -1,0 +1,73 @@
+mod std/mem
+
+ext fn realloc(memory raw ^u8, size usize) raw ^u8
+ext fn free(memory raw ^u8)
+
+fn resize(memory raw ^u8, count usize, size usize) raw ^u8 {
+    if size != 0 and count > usize::max / size { return None }
+    let bytes = count * size
+    if bytes == 0 { bytes = 1 }
+    realloc(memory, bytes)
+}
+
+fn release(memory raw ^u8) { self::free(memory) }
+
+fn buffer(length usize) raw ^u8 { self::resize(None, length, 1) }
+
+fn literal(memory raw ^u8) bool {
+    let address = unsafe { ((&memory) as raw ^const usize)^ }
+    address % 2 == 1
+}
+
+fn discard(memory raw ^u8) {
+    if not literal(memory) { release(memory) }
+}
+
+struct Storage {
+    items raw ^u8,
+    length usize,
+    capacity usize
+}
+
+fn grow(data ^Storage, size usize) bool {
+    let room = data^.capacity
+    if room > usize::max / 2 { return false }
+    if room == 0 { room = 4 } else { room *= 2 }
+    let items = self::resize(data^.items, room, size)
+    if items == None { return false }
+    data^.items = items
+    data^.capacity = room
+    true
+}
+
+fn clone(data ^Storage, size usize) bool {
+    let count = data^.length
+    let items = self::resize(None, count, size)
+    if items == None { return false }
+    unsafe {
+        for i in 0..count * size { let items.<i> = data^.items.<i> }
+    }
+    data^.items = items
+    data^.capacity = count
+    true
+}
+
+pub fn copy(dest ^u8<>, source u8<>)
+require { dest^.len() >= source.len() }
+{
+    for i in 0..source.len() { dest^.<i> = source.<i> }
+}
+
+pub fn fill(dest ^u8<>, value u8) {
+    for i in 0..dest^.len() { dest^.<i> = value }
+}
+
+pub fn zero(dest ^u8<>) { fill(dest, 0) }
+
+pub fn equal(a u8<>, b u8<>) bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        if a.<i> != b.<i> { return false }
+    }
+    true
+}

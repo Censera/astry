@@ -1,0 +1,110 @@
+use std/io
+use std/env
+use std/fs
+use std/math
+use std/mem
+use std/process
+use std/time
+use std/utf8
+
+const SCALE i32 = 2
+type Adjust = ?fn(i32) i32
+
+struct Point { x i32, y i32 }
+
+apply Point {
+    fn distance(self Point) f64 {
+        let x = self.x as f64
+        let y = self.y as f64
+        math::sqrt(x * x + y * y)
+    }
+
+    fn shift(self ^Point, dx i32, dy i32) {
+        self^.x += dx
+        self^.y += dy
+    }
+}
+
+enum Move { right(i32), up(i32), reset }
+
+fn advance(point ^Point, step Move) {
+    match step {
+        Move::right(n) -> { point^.x += n },
+        Move::up(n) -> { point^.y += n },
+        Move::reset -> { point^ = Point { 0, 0 } }
+    }
+}
+
+fn adjust(n i32, change Adjust) i32 {
+    if change == None { return n }
+    change(n)
+}
+
+fn total(values i32<>) i32 require { values.len() > 0 } {
+    let sum = 0
+    for value in values { sum += value }
+    sum
+}
+
+fn inspect(path str) {
+    match fs::read(path) {
+        fs::ReadResult::ok(bytes) -> {
+            let copy u8<> = <>
+            for byte in bytes { copy.push(0) }
+            mem::copy(&copy, bytes)
+            println("{path} has {} bytes, valid UTF-8 = {}", bytes.len(), utf8::is_utf8(copy))
+        },
+        fs::ReadResult::failed -> println("Could not read {path}")
+    }
+}
+
+fn main(args str<>) i32 {
+    let start = time::now()
+    let name = match env::get("USER") {
+        env::Result::ok(value) -> value,
+        env::Result::missing -> "traveler"
+    }
+    io::println("Hello, {name}! Running process {}", process::id())
+
+    let point = Point { 1, 1 }
+    point.shift(-1, -1)
+    let route = [Move::right(3), Move::up(4)]
+    for step in route { advance(&point, step) }
+    println("Distance from origin = {}", point.distance())
+
+    println("Square root of 25 = {}", math::sqrt(25.0))
+    println("Absolute value of -27 = {}", math::abs(-27.0))
+    println("2 to the fourth = {}", math::powi(2.0, 4))
+
+    let offset = point.x
+    let steps fn<>(i32) i32 = <x |-> x * SCALE, x |-> x + offset>
+    let values i32<> = <>
+    let line = String::new()
+    for i in 1..5 {
+        let value = i as i32
+        for transform in steps { value = transform(value) }
+        values.push(value)
+        line.push(" {value}")
+    }
+    println("Values = {}", line)
+    println("Total = {}", adjust(total(values), None))
+    values.clear()
+    line.clear()
+
+    if args.len() > 1 { inspect(args.<1>) }
+    else { inspect("main.ay") }
+    println("Elapsed = {} ns", time::elapsed(start))
+    return 0
+}
+
+![test]
+fn examples() {
+    let point = Point { 3, 4 }
+    expect(point.distance() == 5.0)
+    advance(&point, Move::reset)
+    expect(point.distance() == 0.0)
+    expect(adjust(4, x |-> x * SCALE) == 8)
+    expect(total(<1, 2, 3>) == 6)
+}
+
+fn expect(ok bool) require { ok } { }

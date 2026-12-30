@@ -675,3 +675,9 @@ pub fn related_name(function str, what str) str {
 pub fn local_name(local usize) str { "%local" .. local.to_str() }
 
 pub fn has_no_value(ty usize) bool { ty == NOTHING or ty == NEVER }
+
+pub fn std_call(w ^Writer, position Position, name str, result str, args str) str {
+    let function = "@\"std/" .. name .. "\""
+    w.require_stack(function, position)
+    w.result("call " .. result .. " " .. function .. "(" .. args .. ")")
+}

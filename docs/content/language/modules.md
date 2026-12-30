@@ -4,7 +4,24 @@ description = "Splitting a program into files."
 weight = 14
 +++
 
-Each file is a module. Its name is its path, seen from the folder of the main file.
+Each file is a module. Astry looks for `use shapes/circle` in `shapes/circle.ay` relative to the folder of the main file.
+
+The `std/` prefix is reserved for modules bundled with the compiler. For example, [`use std/math`](@/language/math.md) imports the standard math module, while `use math` imports a local `math.ay`. [`use std/time`](@/language/time.md) provides clocks and sleep. A missing standard module is an error even if a project has a file with that path.
+
+Every module gets the public names of [`std/io`](@/language/functions.md#standard-io) automatically. Both `println("Hello")` and `io::println("Hello")` work without a `use` line. Local declarations and explicit imports take priority over implicit names. If you import a local `io.ay`, use `use std/io as console` to refer to the standard module as `console::`.
+
+```astry
+use { std/io as console, std/math }
+
+fn main() {
+    console::println("{}", math::lcm(24, 40))
+}
+```
+
+```terminal
+$ astry run main.ay
+120
+```
 
 ```text
 main.ay

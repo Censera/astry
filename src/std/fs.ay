@@ -1,0 +1,34 @@
+mod std/fs
+
+use common/files { LONGEST_PATH, c_path, make_folder_for, text_in }
+
+ext fn access(path ^const u8, mode i32) i32
+ext fn getcwd(path ^u8, size usize) raw ^u8
+ext fn unlinkat(fd i32, path ^const u8, flags i32) i32
+
+const AT_FDCWD i32 = -100
+const AT_REMOVEDIR i32 = 512
+
+pub fn read(path str) ReadResult { read_file(path) }
+pub fn write(path str, text str) bool { write_file(path, text.bytes()) }
+pub fn write_bytes(path str, bytes u8<>) bool { write_file(path, bytes) }
+pub fn mkdir(path str) bool { make_folder_for(path, 511) }
+
+pub fn exists(path str) bool {
+    if path.len() >= LONGEST_PATH { return false }
+    let name = c_path(path)
+    access(&name[0], 0) == 0
+}
+
+pub fn cwd() str {
+    let bytes u8[LONGEST_PATH, 0]
+    if getcwd(&bytes[0], LONGEST_PATH) == None { "" } else { text_in(bytes) }
+}
+
+fn unlink_path(path str, flags i32) bool {
+    let name = c_path(path)
+    unlinkat(AT_FDCWD, &name[0], flags) == 0
+}
+
+pub fn remove(path str) bool { unlink_path(path, 0) }
+pub fn rmdir(path str) bool { unlink_path(path, AT_REMOVEDIR) }

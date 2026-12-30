@@ -1,0 +1,111 @@
+mod std/fs
+
+use std/io
+
+ext fn fopen(path ^const u8, mode ^const u8) raw ^u8
+ext fn fileno(stream raw ^u8) i32
+ext fn fclose(stream raw ^u8) i32
+ext fn dup(fd i32) i32
+ext fn access(path ^const u8, mode i32) i32
+ext fn unlink(path ^const u8) i32
+ext fn getcwd(buffer ^u8, size usize) raw ^u8
+
+![name("close")]
+ext fn native_close(fd i32) i32
+![name("rename")]
+ext fn native_rename(source ^const u8, target ^const u8) i32
+![name("mkdir")]
+ext fn native_mkdir(path ^const u8, mode u32) i32
+![name("rmdir")]
+ext fn native_rmdir(path ^const u8) i32
+
+pub const READ i32 = 0
+pub const WRITE i32 = 1
+pub const APPEND i32 = 2
+
+fn valid(path str) bool {
+    if path.len() == 0 { return false }
+    for i in 0..path.len() {
+        if path.<i> == 0 { return false }
+    }
+    true
+}
+
+pub fn open(path str, mode i32) i32 {
+    if not valid(path) { return -1 }
+    if mode != READ and mode != WRITE and mode != APPEND { return -1 }
+    let flags = if mode == READ { "rb" } else if mode == WRITE { "wb" } else { "ab" }
+    let name = path.to_c()
+    let options = flags.to_c()
+    let stream = fopen(&name.<0>, &options.<0>)
+    if stream == None { return -1 }
+    unsafe {
+        let fd = dup(fileno(stream))
+        _ = fclose(stream)
+        fd
+    }
+}
+
+pub fn close(fd i32) bool { native_close(fd) == 0 }
+
+pub enum ReadResult { ok(u8<>), failed }
+
+pub fn read(path str) ReadResult {
+    let fd = open(path, READ)
+    if fd < 0 { return ReadResult::failed }
+    let result = io::read_bytes(fd)
+    if not close(fd) { return ReadResult::failed }
+    match result {
+        BytesResult::ok(bytes) -> ReadResult::ok(bytes),
+        BytesResult::failed -> ReadResult::failed
+    }
+}
+
+fn save(path str, bytes u8<>, mode i32) bool {
+    let fd = open(path, mode)
+    if fd < 0 { return false }
+    let written = io::write_bytes(fd, bytes)
+    close(fd) and written
+}
+
+pub fn write(path str, text str) bool { save(path, text.bytes(), WRITE) }
+pub fn write_bytes(path str, bytes u8<>) bool { save(path, bytes, WRITE) }
+pub fn append(path str, text str) bool { save(path, text.bytes(), APPEND) }
+
+pub fn exists(path str) bool {
+    if not valid(path) { return false }
+    let name = path.to_c()
+    access(&name.<0>, 0) == 0
+}
+
+pub fn remove(path str) bool {
+    if not valid(path) { return false }
+    let name = path.to_c()
+    unlink(&name.<0>) == 0
+}
+
+pub fn rename(source str, target str) bool {
+    if not valid(source) or not valid(target) { return false }
+    let from = source.to_c()
+    let to = target.to_c()
+    native_rename(&from.<0>, &to.<0>) == 0
+}
+
+pub fn mkdir(path str) bool {
+    if not valid(path) { return false }
+    let name = path.to_c()
+    native_mkdir(&name.<0>, 511) == 0
+}
+
+pub fn rmdir(path str) bool {
+    if not valid(path) { return false }
+    let name = path.to_c()
+    native_rmdir(&name.<0>) == 0
+}
+
+pub fn cwd() str {
+    let buffer u8[4096, 0]
+    let path = getcwd(&buffer[0], 4096)
+    if path == None { return "" }
+    unsafe { str::from_c(path) }
+}

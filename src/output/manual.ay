@@ -1,6 +1,6 @@
 use check/types { Type }
 use common/diagnostics { Position }
-use output/memory { allocate, item_address }
+use output/memory { allocate, heap, item_address, release }
 use output/writer { Writer }
 
 pub enum Access {
@@ -69,12 +69,12 @@ pub fn allocate_raw(w ^Writer, element usize, count str, position Position) str 
 }
 
 pub fn resize_raw(w ^Writer, element usize, base str, count str, position Position) str {
-    let values = "ptr " .. base .. ", i64 " .. count .. ", i64 " .. size_of(w, element)
+    let size = size_of(w, element)
     if w^.profile.is_debug {
+        let values = "ptr " .. base .. ", i64 " .. count .. ", i64 " .. size
         return with_location(w, "astry_rt_resize_checked", values, "ptr, i64, i64", position)
     }
-    w.declare("@astry_rt_resize", "ptr @astry_rt_resize(ptr, i64, i64)")
-    w.result("call ptr @astry_rt_resize(" .. values .. ")")
+    heap(w, base, count, size)
 }
 
 pub fn free_raw(w ^Writer, base str, position Position) {
@@ -84,8 +84,7 @@ pub fn free_raw(w ^Writer, base str, position Position) {
         w.emit("call void @astry_rt_free_checked(ptr " .. base .. ", " .. location .. ")")
         return
     }
-    w.declare("@astry_rt_free", "void @astry_rt_free(ptr)")
-    w.emit("call void @astry_rt_free(ptr " .. base .. ")")
+    release(w, base)
 }
 
 pub fn filled_places(
