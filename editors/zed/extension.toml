@@ -9,4 +9,4 @@ languages = ["languages/astry"]
 
 [grammars.astry]
 repository = "https://github.com/Censera/tree-sitter-astry"
-rev = "REPLACE_WITH_GRAMMAR_COMMIT"
+rev = "b4af95f3fde8b3458d30f916863f47ae5110972d"
