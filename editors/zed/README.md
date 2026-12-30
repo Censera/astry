@@ -1,22 +1,20 @@
 # Astry for Zed
 
-- `grammar/grammar.js`: the Tree-sitter grammar.
-- `grammar/src/scanner.c`: reads block comments, which can be nested.
-- `grammars/astry.wasm`: the built grammar that Zed loads.
-- `languages/astry/`: colours, outline, indentation and brackets.
+Syntax highlighting for [Astry](https://github.com/Censera/astry) in the [Zed](https://zed.dev) editor.
 
-## Install
+- `extension.toml`: the description of the extension, and the commit of the grammar that it uses.
+- `languages/astry/`: colors, outline, indentation, and brackets.
 
-Close Zed, then link this folder into Zed's extensions:
+The grammar is in [tree-sitter-astry](https://github.com/Censera/tree-sitter-astry).
 
-```sh
-ln -s "$PWD" ~/.local/share/zed/extensions/installed/astry
-```
+## Install from this folder
 
-## After changing the grammar
+1. Install Rust with [rustup](https://rustup.rs), which Zed needs for extensions from a folder.
+2. In Zed, run `zed: install dev extension` from the command palette.
+3. Choose this folder. Zed downloads the grammar and builds it.
 
-```sh
-cd grammar
-tree-sitter generate --abi 14
-tree-sitter build --wasm -o ../grammars/astry.wasm .
-```
+## Use a newer grammar
+
+1. Set `rev` in `extension.toml` to the new commit of `tree-sitter-astry`.
+2. When the grammar has new names, add them to `languages/astry/highlights.scm`.
+3. In Zed, open the list of extensions and select **Rebuild** for Astry.
