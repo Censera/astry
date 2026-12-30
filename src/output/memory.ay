@@ -120,9 +120,17 @@ pub fn push(w ^Writer, ty usize, value str, address str) {
     let ready = w.new_block()
     w.branch(is_full, grow, ready)
     w.begin(grow)
-    w.declare("@astry_rt_grow", "void @astry_rt_grow(ptr nocapture, i64)")
+    w.declare("@astry_rt_grow", "{ ptr, i64 } @astry_rt_grow(ptr, i64, i64) cold")
     let size = w.layout(ty).size
-    w.emit("call void @astry_rt_grow(ptr " .. address .. ", i64 " .. size.to_str() .. ")")
+    let room = w.result(
+        "call { ptr, i64 } @astry_rt_grow(ptr " .. before.items .. ", i64 " .. before.capacity ..
+        ", i64 " .. size.to_str() .. ")"
+    )
+    let items = w.result("extractvalue { ptr, i64 } " .. room .. ", 0")
+    let capacity = w.result("extractvalue { ptr, i64 } " .. room .. ", 1")
+    w.emit("store ptr " .. items .. ", ptr " .. address)
+    let place = field_address(w, DYNAMIC_ARRAY_TYPE, address, 2)
+    w.emit("store i64 " .. capacity .. ", ptr " .. place)
     w.jump(ready)
 
     w.begin(ready)

@@ -133,6 +133,16 @@ fn overflowing(
         let trust = if is_trusting(overflow) { " n" .. sign .. "w " } else { " " }
         return w.result(operation .. trust .. ty .. " " .. a .. ", " .. b)
     }
+    if operation == "mul" and not saturates and not is_signed(kind) {
+        let factor = if is_constant(a) { constant(a) } else { constant(b) }
+        if factor > 0 {
+            let other = if is_constant(a) { b.copy() } else { a.copy() }
+            let limit = (largest(kind).magnitude / factor).to_str()
+            let fits = w.result("icmp ule " .. ty .. " " .. other .. ", " .. limit)
+            w.demand(fits, position, does_not_fit(kind))
+            return w.result("mul nuw " .. ty .. " " .. a .. ", " .. b)
+        }
+    }
     let name = "@llvm." .. sign .. operation .. ".with.overflow." .. ty
     let pair = "{ " .. ty .. ", i1 }"
     w.declare(name, pair .. " " .. name .. "(" .. ty .. ", " .. ty .. ")")
@@ -150,6 +160,17 @@ fn overflowing(
     let fits = w.result("xor i1 " .. failed .. ", true")
     w.demand(fits, position, does_not_fit(kind))
     value
+}
+
+fn is_constant(value str) bool {
+    value.len() > 0 and value.<0> >= 48 and value.<0> <= 57
+}
+
+fn constant(value str) u64 {
+    if not is_constant(value) { return 0 }
+    let magnitude u64 = 0
+    for i in 0..value.len() { magnitude = magnitude * 10 + (value.<i> - 48) as u64 }
+    magnitude
 }
 
 fn limited(w ^Writer, kind usize, operation str, a str, b str) str {

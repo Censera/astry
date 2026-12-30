@@ -18,7 +18,7 @@ fn sort(items ^i32<>, start usize, end usize) {
 }
 
 fn main() {
-    let items i32<> = <>
+    let items i32<4000000>
     let state u32 = 1
     for _ in 0..4000000 {
         state = wrap { state * 1664525 + 1013904223 }

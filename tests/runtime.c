@@ -9,13 +9,11 @@ int32_t astry_main(void) {
 }
 
 static void grow_empty_items(void) {
-    DynamicArray full = {NULL, half, half};
-    astry_rt_grow(&full, 0);
+    (void)astry_rt_grow(NULL, half, 0);
 }
 
 static void grow_large_items(void) {
-    DynamicArray full = {NULL, half / 4, half / 4};
-    astry_rt_grow(&full, 8);
+    (void)astry_rt_grow(NULL, half / 4, 8);
 }
 
 static void join_too_much(void) {
@@ -48,8 +46,7 @@ static void small_values(void) {
     for (int i = 0; i < 100; i++) {
         astry_rt_add_texts(&string, small, 2);
     }
-    DynamicArray empty = {NULL, 0, 0};
-    astry_rt_grow(&empty, 0);
+    Room empty = astry_rt_grow(NULL, 0, 0);
     bool is_right = out.length == 3 && memcmp(out.bytes, "abc", 3) == 0 &&
                     string.length == 300 && memcmp(string.items + 297, "abc", 3) == 0 &&
                     empty.capacity == 4;

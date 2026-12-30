@@ -1,6 +1,7 @@
 """Compare release programs in Astry, C, and Rust: python3 bench/run.py [<astry>] [<program>...]"""
 
 import math
+import os
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROUNDS = 5
 LANGUAGES = ("ay", "c", "rs")
+HAS_COLOR = sys.stdout.isatty() and "NO_COLOR" not in os.environ
 
 
 def build(compiler, name, language, folder):
@@ -46,6 +48,11 @@ def is_same(one, other):
     return len(one) == len(other) and all(map(is_equal, one, other))
 
 
+def ratio(value, width):
+    text = f"{value:{width}.2f}x"
+    return f"\033[32m{text}\033[0m" if HAS_COLOR and round(value, 2) < 1 else text
+
+
 def main():
     words = sys.argv[1:]
     compiler = str(HERE.parent / "target/release/astry")
@@ -71,9 +78,9 @@ def main():
             to_c.append(best["ay"] / best["c"])
             to_rust.append(best["ay"] / best["rs"])
             times = "".join(f"{best[language] * 1000:6.0f} ms" for language in LANGUAGES)
-            print(f"{name:8}{times}{to_c[-1]:7.2f}x{to_rust[-1]:8.2f}x", flush=True)
+            print(f"{name:8}{times}{ratio(to_c[-1], 7)}{ratio(to_rust[-1], 8)}", flush=True)
         middle = [math.prod(ratios) ** (1 / len(ratios)) for ratios in (to_c, to_rust)]
-        print(f"{'average':35}{middle[0]:7.2f}x{middle[1]:8.2f}x")
+        print(f"{'average':35}{ratio(middle[0], 7)}{ratio(middle[1], 8)}")
 
 
 main()
