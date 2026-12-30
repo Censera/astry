@@ -12,14 +12,14 @@ use check/manual {
 use check/names { Local, LocalKind }
 use check/placeholders { Piece, pieces }
 use check/typed {
-    BoundField, Builtin, Constant, ExprKind, FieldInfo, Loop, Measure, Part, Pattern, Signature,
-    StatementKind
+    BoundField, Builtin, Constant, ExprKind, FieldInfo, Loop, Measure, Overflow, Part, Pattern,
+    Signature, StatementKind
 }
 use check/types {
     BOOL, CHAR, F32, F64, FAILED, FunctionType, I32, ISIZE, NEVER, NOTHING, STR, STRING,
     Type, U32, U8, USIZE, bits, builtin_name, is_builtin, is_float, is_integer, is_signed
 }
-use common/diagnostics { Position, Problem }
+use common/diagnostics { Place, Position, Problem }
 use common/map { Maybe }
 use common/numbers { largest, number, smallest, whole }
 use common/text
@@ -263,8 +263,19 @@ fn mode_block(
         )
     }
     let outer = c.overflow_in(mode)
+    let was_reordered = c^.context.is_reordered
+    let before = c^.reordered
+    let is_reorder = match mode {
+        OverflowMode::reordering -> true,
+        _ -> false
+    }
+    if is_reorder { c^.context.is_reordered = true }
     let found = block(c, written, usage)
     c^.context.overflow = outer
+    c^.context.is_reordered = was_reordered
+    if is_reorder and c^.reordered == before {
+        c^.idle.push(Place { c^.context.unit, position })
+    }
     found
 }
 
@@ -656,6 +667,7 @@ fn lambda_body(c ^Checker, written usize, result ^usize) usize {
     let outer = c^.context
     c^.context = checker::empty_context(outer.unit)
     c^.context.overflow = outer.overflow
+    c^.context.is_reordered = outer.is_reordered
     c^.context.result = result^
     c^.context.is_open = result^ == FAILED
     c^.context.in_condition = outer.in_condition
@@ -803,7 +815,7 @@ fn cast(c ^Checker, position Position, written usize, target usize) usize {
     match c.written(written).kind {
         ast::ExprKind::integer { negative, magnitude } -> if ty != STR {
             let known = Constant::integer(number(negative, magnitude))
-            return calculated(c, position, ty, constants::cast(known, ty))
+            return calculated(c, position, ty, constants::cast(known, ty, Overflow::none))
         },
         _ -> { }
     }
@@ -822,9 +834,11 @@ fn cast(c ^Checker, position Position, written usize, target usize) usize {
             "`as` cannot convert `" .. c.type_name(from) .. "` to `" .. builtin_name(ty) .. "`"
         )
     }
+    let overflow = c^.context.overflow
     match c^.exprs.<found>.kind {
-        ExprKind::constant(known) -> calculated(c, position, ty, constants::cast(known, ty)),
-        _ -> c.add(ty, position, ExprKind::cast(found))
+        ExprKind::constant(known) ->
+            calculated(c, position, ty, constants::cast(known, ty, overflow)),
+        _ -> c.add(ty, position, ExprKind::cast { value = found, overflow = overflow })
     }
 }
 
@@ -907,6 +921,7 @@ fn binary(
         },
         _ -> { }
     }
+    let overflow = c.overflow_for(operand)
     c.add(ty, position, ExprKind::binary { operator, overflow, left, right })
 }
 
@@ -1188,7 +1203,10 @@ fn assign(
             value
         }
     }
-    let overflow = c^.context.overflow
+    let overflow = match operator {
+        Compound::plain -> c^.context.overflow,
+        _ -> c.overflow_for(ty)
+    }
     c.add(ty, position, ExprKind::assign { operator, overflow, place, value })
 }
 

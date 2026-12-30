@@ -40,6 +40,15 @@ pub fn advice(program own Program, declarations Declarations) FileProblem<> {
             })
         }
     }
+    for place in r.program.idle {
+        let problem = Problem::new(
+            place.position, "`reorder` does nothing here, the block has no `f32` or `f64` math"
+        )
+        found.push(FileProblem {
+            declarations.units.<place.unit>.file.copy(),
+            problem.with_help("it covers math written inside the block, not the functions it calls")
+        })
+    }
     for unit in declarations.units {
         for ty in unit.tree.types {
             if not is_hard_to_read(&unit.tree, ty.kind) { continue }

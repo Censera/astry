@@ -109,6 +109,10 @@
         },
         {
           "name": "keyword.control.astry",
+          "match": "\\breorder(?=\\s*\\{)"
+        },
+        {
+          "name": "keyword.control.astry",
           "match": "\\btype(?=\\s+[A-Za-z_]\\w*\\s*=)"
         },
         {

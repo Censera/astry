@@ -108,6 +108,7 @@ let digit = '7' as i32 - '0' as i32
 | `x.trunc() as i32` | `x` without its decimals. `floor()`, `ceil()`, and `round()` also give a whole number |
 | `x as f32` | Stops when `f32` cannot hold the `f64` value exactly |
 | `x.to_f32()` | The nearest `f32` |
-| `(n AND 255) as u8` | Keeps only the low 8 bits |
+| `wrap { n as u8 }` | Keeps only the low 8 bits |
+| `saturate { n as u8 }` | The nearest value of `u8`, also when `n` is a float |
 
 `as` binds tighter than arithmetic: `a + b as i64` converts only `b`.

@@ -375,7 +375,7 @@ apply Flow {
             ExprKind::dereference(value) -> self.expr(value),
             ExprKind::viewed(value) -> self.expr(value),
             ExprKind::address_of(value) -> self.expr(value),
-            ExprKind::cast(value) -> self.expr(value),
+            ExprKind::cast { value, _ } -> self.expr(value),
             ExprKind::allocation(value) -> self.expr(value),
             ExprKind::release(value) -> self.expr(value),
             ExprKind::taking(value) -> self.expr(value),

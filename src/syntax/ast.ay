@@ -221,7 +221,8 @@ pub enum OverflowMode {
     wrapping,
     saturating,
     trusting,
-    checking
+    checking,
+    reordering
 }
 
 pub enum ExprKind {

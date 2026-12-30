@@ -469,7 +469,7 @@ fn value(w ^Writer, at usize) str {
         ExprKind::call_pointer { callee, arguments } -> call_pointer(w, at, callee, arguments, ""),
         ExprKind::builtin { function, arguments } ->
             builtin(w, position_of(w, at), function, arguments),
-        ExprKind::cast(value) -> {
+        ExprKind::cast { value, overflow } -> {
             let from = ty_of(w, value)
             let value = expr(w, value)
             if is_raw(w, ty) or is_function(w, ty) { return value }
@@ -477,7 +477,7 @@ fn value(w ^Writer, at usize) str {
                 let element = raw_target(w, from)
                 return raw_place(w, element, value, "0", Access::look, position_of(w, at))
             }
-            cast(w, position_of(w, at), value, from, ty)
+            cast(w, position_of(w, at), overflow, value, from, ty)
         },
         ExprKind::unary { operator, overflow, operand } -> {
             let operand = self::operand(w, operand)

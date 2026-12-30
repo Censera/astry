@@ -669,9 +669,16 @@ apply Parser {
         let position = self.position()
         let path = self.path("a value")
         if not self.is("{") or not self.takes_fields(path) {
-            let is_old = path.segments.len() == 1 and path.segments.<0>.text == "unchecked"
-            if is_old and self.is("{") and not self^.context.header {
-                self.fail_at(position, "`unchecked` is now called `trusted`")
+            if path.segments.len() == 1 and self.is("{") and not self^.context.header {
+                let word = path.segments.<0>.text.copy()
+                if word == "reorder" {
+                    let mode = OverflowMode::reordering
+                    let block = self.block()
+                    return self.add(position, ExprKind::mode { mode, block })
+                }
+                if word == "unchecked" {
+                    self.fail_at(position, "`unchecked` is now called `trusted`")
+                }
             }
             return self.add(position, ExprKind::path(path))
         }

@@ -12389,3 +12389,49 @@ E [main.ay][1][21] this result does not fit in `u8`
 fn main() { match 5 { 5u8 -> { }, _ -> { } } }
 --- answer
 E [main.ay][1][24] a number in a pattern has the type of the matched value, leave out `u8`
+===
+--- main.ay
+fn main() { let a = wrap { 300 as u8 } println("{}", a) }
+--- answer
+E [main.ay][1][28] `300` does not fit in `u8`
+===
+--- main.ay
+fn main() { let a = saturate { 300u8 } println("{}", a) }
+--- answer
+E [main.ay][1][32] `300` does not fit in `u8`
+===
+--- main.ay
+const BIG f64 = 1e30
+fn main() { let a = wrap { BIG as i32 } println("{}", a) }
+--- answer
+E [main.ay][2][28] `1000000000000000019884624838656` does not fit in `i32`
+===
+--- main.ay
+fn n() i32 { 300 }
+fn main() { let a = wrap { checked { n() as u8 } } println("{}", a) }
+--- answer
+accepted
+===
+--- main.ay
+fn n() f64 { 0.5 }
+fn main() { let a = saturate { n() as u8 } println("{}", a) }
+--- answer
+accepted
+===
+--- main.ay
+fn n() i32 { -1 }
+fn main() { let a = wrap { n() as char } println("{}", a) }
+--- answer
+accepted
+===
+--- main.ay
+fn n() i32 { i32::max }
+fn main() { let a = reorder { n() + 1 } println("{}", a) }
+--- answer
+accepted
+===
+--- main.ay
+fn n() f64 { 0.0 }
+fn main() { let a = reorder { 1.0 / n() } println("{}", a) }
+--- answer
+accepted

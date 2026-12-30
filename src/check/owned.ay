@@ -1493,7 +1493,7 @@ apply Owners {
             ExprKind::array_fill(value) -> self.fill(value),
             ExprKind::dynamic_array_with_capacity(value) -> self.look(value),
             ExprKind::address_of(value) -> self.visit(value),
-            ExprKind::cast(value) -> self.look(value),
+            ExprKind::cast { value, _ } -> self.look(value),
             ExprKind::allocation(count) -> self.look(count),
             ExprKind::release(memory) -> self.look(memory),
             ExprKind::taking(place) -> self.inner(place),

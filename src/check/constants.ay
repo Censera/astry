@@ -20,7 +20,7 @@ pub fn integer(value Number, ty usize) Calculated {
     }
 }
 
-pub fn cast(value Constant, target usize) Calculated {
+pub fn cast(value Constant, target usize, overflow Overflow) Calculated {
     let number = match value {
         Constant::integer(value) -> value,
         Constant::character(value) -> whole(value as u64),
@@ -41,11 +41,15 @@ pub fn cast(value Constant, target usize) Calculated {
             }
             let size = if float < 0.0 { -float } else { float }
             if size >= 18446744073709551616.0 {
+                if is_integer(target) and is_saturating(overflow) {
+                    return outside(float < 0.0, target, overflow)
+                }
                 return failed(
                     "`" .. large_float_text(float) .. "` does not fit in `" ..
                     builtin_name(target) .. "`"
                 )
             }
+            if not is_saturating(overflow) { overflow = Overflow::none }
             Number { float < 0.0, size as u64 }
         },
         Constant::text(_) -> { return Calculated::value(value.copy()) }
@@ -74,6 +78,7 @@ pub fn cast(value Constant, target usize) Calculated {
             Calculated::value(Constant::boolean(number.magnitude == 1))
         }
     }
+    if is_wrapping(overflow) or is_saturating(overflow) { return fit(number, target, overflow) }
     integer(number, target)
 }
 
@@ -274,6 +279,13 @@ fn outside(is_negative bool, ty usize, overflow Overflow) Calculated {
 
 fn does_not_fit(ty usize) Calculated {
     failed("this result does not fit in `" .. builtin_name(ty) .. "`")
+}
+
+fn is_saturating(overflow Overflow) bool {
+    match overflow {
+        Overflow::saturating -> true,
+        _ -> false
+    }
 }
 
 fn is_wrapping(overflow Overflow) bool {

@@ -213,6 +213,15 @@ def results_of(compiler):
         )
         code, printed, shown = run(compiler, folder, "check", "main.ay")
         found.append(("array advice", (0, "", hard), (code, printed, shown.split("Checked")[0])))
+        main.write_text("fn main() { let n = 1 reorder { n += 1 } }")
+        idle = (
+            "advice: `reorder` does nothing here, the block has no `f32` or `f64` math\n"
+            "  main.ay:1:23\n  1 | fn main() { let n = 1 reorder { n += 1 } }\n"
+            "    |                       ^^^^^^^\n"
+            "  help: it covers math written inside the block, not the functions it calls\n\n"
+        )
+        code, printed, shown = run(compiler, folder, "check", "main.ay")
+        found.append(("idle advice", (0, "", idle), (code, printed, shown.split("Checked")[0])))
         code, _, shown = run(compiler, folder, "build", "main.ay")
         found.append(("no advice", (0, False), (code, "advice" in shown)))
         main.write_text("fn main() { }")

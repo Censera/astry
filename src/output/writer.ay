@@ -126,7 +126,7 @@ apply Writer {
     pri fn has_trusted_pointer(self ^const Writer) bool {
         for expr in self^.program.exprs {
             match expr.kind {
-                ExprKind::cast(value) -> {
+                ExprKind::cast { value, _ } -> {
                     let from = self^.program.exprs.<value>.ty
                     if self.is_tracked(expr.ty) and not self.is_tracked(from) { return true }
                 },

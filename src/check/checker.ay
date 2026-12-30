@@ -4,7 +4,7 @@ use check/typed {
     Constant, ExprKind, Function, Global, Loop, Measure, Overflow, Part, Signature
 }
 use check/types {
-    CHAR, FAILED, NEVER, NOTHING, STR, STRING, Type, Types, U8, builtin_name
+    CHAR, FAILED, NEVER, NOTHING, STR, STRING, Type, Types, U8, builtin_name, is_float
 }
 use common/diagnostics { Place, Position, Problem }
 use common/map { Maybe }
@@ -22,6 +22,7 @@ pub const NO_STORED_POINTER =
 pub struct Context {
     unit usize,
     overflow Overflow,
+    is_reordered bool,
     result usize,
     in_condition bool,
     is_open bool,
@@ -77,13 +78,15 @@ pub struct Checker {
     first_parts usize<>,
     open usize<>,
     depth usize,
+    reordered usize,
+    idle Place<>,
     context Context
 }
 
 pub fn empty_context(unit usize) Context {
     Context {
-        unit = unit, overflow = Overflow::none, result = FAILED, in_condition = false,
-        is_open = false, in_unsafe = false, loops = <>, loop_count = 0
+        unit = unit, overflow = Overflow::none, is_reordered = false, result = FAILED,
+        in_condition = false, is_open = false, in_unsafe = false, loops = <>, loop_count = 0
     }
 }
 
@@ -99,7 +102,7 @@ apply Checker {
             captured = <>, changed = <>, homes = <>, frames = <>,
             globals = <>, signatures = <>,
             lambdas = <>, parts = <>, measures = <>, first_parts = <>, open = <>,
-            depth = 0, context = empty_context(0)
+            depth = 0, reordered = 0, idle = <>, context = empty_context(0)
         }
         for _ in 0..c.names.locals.len() {
             c.add_local(FAILED, false, false)
@@ -498,9 +501,22 @@ apply Checker {
             OverflowMode::wrapping -> Overflow::wrapping,
             OverflowMode::saturating -> Overflow::saturating,
             OverflowMode::trusting -> Overflow::trusting,
-            OverflowMode::checking -> Overflow::checking
+            OverflowMode::checking -> Overflow::checking,
+            OverflowMode::reordering -> outer
         }
         outer
+    }
+
+    fn overflow_for(self ^Checker, ty usize) Overflow {
+        let overflow = self^.context.overflow
+        if not self^.context.is_reordered or not is_float(ty) { return overflow }
+        match overflow {
+            Overflow::checking -> overflow,
+            _ -> {
+                self^.reordered += 1
+                Overflow::reordering
+            }
+        }
     }
 
     fn access(self ^const Checker, at usize) Access {

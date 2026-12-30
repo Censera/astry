@@ -16,7 +16,7 @@ Both sides must have the same type. [Structs and enums](#operators-for-a-type) c
 
 ## Overflow
 
-An integer result that does not fit its type stops the program, in debug and in release. A block chooses the behavior for the arithmetic written inside it:
+An integer result that does not fit its type stops the program, in debug and in release. A block chooses the behavior for the arithmetic and the [conversions](@/language/types.md#conversions) to integers written inside it:
 
 | Block | Result that does not fit |
 | --- | --- |
@@ -24,7 +24,7 @@ An integer result that does not fit its type stops the program, in debug and in 
 | `checked { }` | Stops, also inside another block. In release, it also stops for a float result that is infinite or not a number |
 | `wrap { }` | Wraps around |
 | `saturate { }` | Becomes the smallest or largest value of the type |
-| `trusted { }`, only inside `unsafe` | Stops in debug, undefined in release |
+| `trusted { }`, only inside `unsafe` | Stops in debug, undefined in release. Conversions stop in both |
 
 ```astry
 fn main() {
@@ -44,6 +44,36 @@ $ astry run main.ay
 A block does not change the functions that it calls.
 
 `unsafe { trusted { a + b } }` leaves out the check for faster code. It is only correct when the result always fits.
+
+## Order of float math
+
+A float result is rounded, so `(a + b) + c` and `a + (b + c)` can differ in the last digits. The compiler keeps the written order, which prevents it from adding several numbers at once. `reorder { }` allows another order:
+
+```astry
+fn total(values ^const f64<>) f64 {
+    let sum = 0.0
+    reorder {
+        for i in 0..values^.len() { sum += values^.<i> }
+    }
+    sum
+}
+
+fn main() {
+    let values = <1.5, 2.5, 3.0>
+    println("{}", total(&values))
+}
+```
+
+```terminal
+$ astry run main.ay
+7.0
+```
+
+- Only `f32` and `f64` math written inside the block changes. Functions that it calls do not.
+- The last digits of a release program can differ from those of a debug program, which keeps the written order.
+- Integers inside the block keep their overflow check.
+- Inside `checked { }`, float math keeps its order.
+- `reorder` is not a reserved word. It has this meaning only directly before `{`.
 
 ## Comparison
 

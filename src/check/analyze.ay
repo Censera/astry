@@ -41,7 +41,7 @@ pub fn analyze(units own Unit<>, needs_main bool) Analysis {
         types = c.types, exprs = c.exprs, functions = functions, given = <>,
         present = c.present, demanded = c.demanded, loops = c.loops, globals = c.globals,
         parts = c.parts, first_parts = c.first_parts, locals = c.locals,
-        captured = c.captured,
+        captured = c.captured, idle = c.idle,
         uses = <>, marks = <>, owning = <>, dropping = <>
     }
     program.types.drop_optional()
