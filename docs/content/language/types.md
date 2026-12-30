@@ -58,7 +58,10 @@ $ astry run main.ay
 
 | Literal | Examples |
 | --- | --- |
-| Integer | `255` `1_000` `0xFF` |
+| Integer | `255` `1_000` |
+| Hexadecimal | `0xFF` |
+| Octal | `0o755` |
+| Binary | `0b1010_0101` |
 | Float | `2.5` `1e5` `2.5e-3` |
 
 A literal takes the type that its place needs. Without such a place, an integer is `i32` and a float is `f64`. A literal that does not fit its type is an error:
@@ -67,6 +70,20 @@ A literal takes the type that its place needs. Without such a place, an integer 
 let small u8 = 255
 let large u8 = 256      // error: `256` does not fit in `u8`
 ```
+
+A type directly after a number gives the literal that type. `5u8` means the same as `5 as u8`:
+
+```astry
+let level = 200u8
+let mask = 0b1111_0000u8
+let half = 0.5f32
+```
+
+- Every integer type and float type can be a suffix.
+- A float literal takes only `f32` or `f64`. An integer literal takes both kinds, so `3f32` is `3.0`. In a hexadecimal number, `f32` is read as digits.
+- A `_` stands between two digits, not before the suffix.
+- An integer does not start with `0`, so `017` is an error.
+- A number in a pattern has the type of the matched value and takes no suffix.
 
 `u8::max` and `u8::min` give the limits of an integer type.
 

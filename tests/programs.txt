@@ -12309,3 +12309,83 @@ E [main.ay][2][46] `total` cannot change here, `p` still uses it
   [2][46] the `drop` of this value changes it
   [2][56] `p` uses it here
   help: end this value after the last use of `p`
+===
+--- main.ay
+fn main() { let a = 256u8 println("{}", a) }
+--- answer
+E [main.ay][1][21] `256` does not fit in `u8`
+===
+--- main.ay
+fn main() { let a = -5u8 println("{}", a) }
+--- answer
+E [main.ay][1][21] `-5` does not fit in `u8`
+===
+--- main.ay
+fn main() { let a = 0b102 println("{}", a) }
+--- answer
+E [main.ay][1][21] `2` is not a digit of a binary number
+===
+--- main.ay
+fn main() { let a = 0b println("{}", a) }
+--- answer
+E [main.ay][1][21] digits are missing after `0b`
+===
+--- main.ay
+fn main() { let a = 0o18 println("{}", a) }
+--- answer
+E [main.ay][1][21] `8` is not a digit of an octal number
+===
+--- main.ay
+fn main() { let a = 0x println("{}", a) }
+--- answer
+E [main.ay][1][21] digits are missing after `0x`
+===
+--- main.ay
+fn main() { let a = 0XFF println("{}", a) }
+--- answer
+E [main.ay][1][21] `0x`, `0o`, and `0b` are written in small letters
+===
+--- main.ay
+fn main() { let a = 017 println("{}", a) }
+--- answer
+E [main.ay][1][21] a number does not start with `0`, an octal number starts with `0o`
+===
+--- main.ay
+fn main() { let a = 1e3u32 println("{}", a) }
+--- answer
+E [main.ay][1][21] this number is a float, so `u32` cannot follow it
+===
+--- main.ay
+fn main() { let a = 5_u8 println("{}", a) }
+--- answer
+E [main.ay][1][21] `_` in a number must stand between two digits
+===
+--- main.ay
+fn main() { let a = 5abc println("{}", a) }
+--- answer
+E [main.ay][1][21] `abc` cannot follow a number, only a number type such as `u8` can
+===
+--- main.ay
+fn main() { let a = 16777217f32 println("{}", a) }
+--- answer
+E [main.ay][1][21] `f32` cannot hold `16777217` exactly
+===
+--- main.ay
+fn main() { let a = 1e39f32 println("{}", a) }
+--- answer
+E [main.ay][1][21] `1e+39` does not fit in `f32`
+===
+--- main.ay
+fn main() { let a = 2u8 + 3u16 println("{}", a) }
+--- answer
+E [main.ay][1][21] `+` cannot take `u8` and `u16`
+===
+--- main.ay
+fn main() { let a = 200u8 + 100 println("{}", a) }
+--- answer
+E [main.ay][1][21] this result does not fit in `u8`
+===
+--- main.ay
+fn main() { match 5 { 5u8 -> { }, _ -> { } } }
+--- answer
+E [main.ay][1][24] a number in a pattern has the type of the matched value, leave out `u8`

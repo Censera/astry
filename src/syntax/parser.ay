@@ -156,6 +156,7 @@ apply Parser {
             Kind::identifier(name) -> "`" .. name .. "`",
             Kind::label(name) -> "the label `'" .. name .. "`",
             Kind::integer(_) | Kind::float(_) -> "a number",
+            Kind::suffix(name) -> "the suffix `" .. name .. "`",
             Kind::character(_) -> "a character",
             Kind::text(_) -> "text",
             Kind::keyword(word) -> "`" .. word .. "`",
@@ -556,7 +557,7 @@ apply Parser {
                 }
                 self.advance()
                 self.advance()
-                return self.postfix(self.add(position, literal))
+                return self.postfix(self.with_suffix(self.add(position, literal)))
             },
             "!" | "not" -> UnaryOperator::logic_not,
             "NOT" -> UnaryOperator::bit_not,
@@ -648,7 +649,20 @@ apply Parser {
             _ -> { return self.spelled_primary() }
         }
         self.advance()
-        self.add(position, literal)
+        self.with_suffix(self.add(position, literal))
+    }
+
+    pri fn with_suffix(self ^Parser, value usize) usize {
+        let position = self.position()
+        match self.kind() {
+            Kind::suffix(text) -> {
+                self.advance()
+                let path = Path { <Name { text, position }> }
+                let target = self.add_type(position, TypeKind::named(path))
+                self.add(self.position_of(value), ExprKind::cast { value, target })
+            },
+            _ -> value
+        }
     }
 
     pri fn path_or_literal(self ^Parser) usize {
@@ -898,6 +912,13 @@ apply Parser {
             }
         }
         self.advance()
+        match self.kind() {
+            Kind::suffix(name) -> self.fail(
+                "a number in a pattern has the type of the matched value, leave out `" .. name ..
+                "`"
+            ),
+            _ -> { }
+        }
         Pattern { position, kind }
     }
 

@@ -66,6 +66,7 @@ fn shown(kind Kind) str {
         Kind::label(name) -> "label " .. name,
         Kind::integer(value) -> "integer " .. value.to_str(),
         Kind::float(value) -> "float " .. value.to_str(),
+        Kind::suffix(name) -> "suffix " .. name,
         Kind::character(value) -> "character " .. value.to_str(),
         Kind::text(value) -> "text " .. value,
         Kind::keyword(word) -> "keyword " .. word,
