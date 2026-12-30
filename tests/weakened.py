@@ -202,6 +202,16 @@ EXAMPLES = {
         "fn hooked(p ^str) Hook { Hook { () |-> show(p^), 1 } }\n"
         "fn main() { let s = \"a\" .. H let h = hooked(&s) s = \"b\" .. H "
         "if h.go != None { (h.go)() } }\n",
+    "returned pointer to a value outside functions":
+        "fn f() ^const str { &H }\n"
+        "fn main() { _ = global(1) let p = f() shrink() show(p^) }\n",
+    "calls to C change nothing":
+        "let rows str<> = <> ext fn emptied() { rows = <> }\n"
+        "fn main() { rows = <\"a\" .. H> let p ^const str = &rows.<0> let done i32 = 0 "
+        "_ = pthread_once(&done, emptied) show(p^) }\n",
+    "a change of a part reaches the whole":
+        "fn f(p ^str<>, q ^const Item) { let r = &q^.parts.<0> p^ = <> show(r^) }\n"
+        "fn main() { let x = make(1) f(&x.parts, &x) }\n",
     "only the last arm of a match":
         "fn main() { let x = make(1) match x.size() { 2 -> eat(x), _ -> { } } show(x.name) }\n",
 }
