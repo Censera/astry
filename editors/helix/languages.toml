@@ -11,4 +11,4 @@ indent = { tab-width = 4, unit = "    " }
 
 [[grammar]]
 name = "astry"
-source = { git = "https://github.com/Censera/tree-sitter-astry", rev = "b4af95f3fde8b3458d30f916863f47ae5110972d" }
+source = { git = "https://github.com/Censera/tree-sitter-astry", rev = "c23382b7cda0e0ae84d4c82b376065b9918915ca" }
