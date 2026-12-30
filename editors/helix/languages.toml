@@ -1,0 +1,14 @@
+use-grammars = { only = ["astry"] }
+
+[[language]]
+name = "astry"
+scope = "source.astry"
+file-types = ["ay"]
+roots = ["astry.toml"]
+comment-token = "//"
+block-comment-tokens = { start = "/*", end = "*/" }
+indent = { tab-width = 4, unit = "    " }
+
+[[grammar]]
+name = "astry"
+source = { git = "https://github.com/Censera/tree-sitter-astry", rev = "b4af95f3fde8b3458d30f916863f47ae5110972d" }

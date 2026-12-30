@@ -18,5 +18,6 @@ The compiler, its tests, and this documentation are in one [repository](https://
 | `runtime` | The C code that is part of every program |
 | `tests` `bench` | Tests and benchmarks |
 | `editors/zed` | The extension for the Zed editor |
+| `editors/neovim` `editors/helix` | Files for the Neovim and Helix editors |
 | `docs` | These pages |
 | `.github/workflows` | The checks on GitHub, the release, and publishing these pages |
