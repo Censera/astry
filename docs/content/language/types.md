@@ -82,7 +82,7 @@ let half = 0.5f32
 - Every integer type and float type can be a suffix.
 - A float literal takes only `f32` or `f64`. An integer literal takes both kinds, so `3f32` is `3.0`. In a hexadecimal number, `f32` is read as digits.
 - A `_` stands between two digits, not before the suffix.
-- An integer does not start with `0`, so `017` is an error.
+- Zeros at the start of a decimal number change nothing: `017` is `17`. Only `0o` makes a number octal.
 - A number in a pattern has the type of the matched value and takes no suffix.
 
 `u8::max` and `u8::min` give the limits of an integer type.

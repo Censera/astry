@@ -513,9 +513,6 @@ fn is_number_type(name str) bool {
 }
 
 fn digits_problem(digits u8<>, base u64) str {
-    if base == 10 and digits.len() > 1 and digits.<0> == '0' as u8 {
-        return "a number does not start with `0`, an octal number starts with `0o`"
-    }
     for digit in digits {
         if digit != '_' as u8 and digit_value(digit) >= base {
             let kind = if base == 2 { "a binary" } else { "an octal" }

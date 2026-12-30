@@ -12348,7 +12348,7 @@ E [main.ay][1][21] `0x`, `0o`, and `0b` are written in small letters
 --- main.ay
 fn main() { let a = 017 println("{}", a) }
 --- answer
-E [main.ay][1][21] a number does not start with `0`, an octal number starts with `0o`
+accepted
 ===
 --- main.ay
 fn main() { let a = 1e3u32 println("{}", a) }

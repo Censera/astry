@@ -1376,7 +1376,8 @@ E [main.ay][26][71] this text has no closing `"`
 === 1 580
 E [main.ay][21][5] expected a value, found `let`
 === 1 581
-E [main.ay][1][29] a number does not start with `0`, an octal number starts with `0o`
+E [main.ay][6][33] expected `,` or `)`, found `i32`
+E [main.ay][23][21] expected a value, found `]`
 === 1 582
 E [main.ay][3][47] expected `,` or `}`, found `h`
 E [main.ay][18][3] expected a value, found `,`
@@ -1721,7 +1722,7 @@ E [main.ay][21][29] expected `,` or `]`, found a number
 === 1 729
 accepted
 === 1 730
-E [main.ay][13][8] a number does not start with `0`, an octal number starts with `0o`
+E [main.ay][13][8] `_` in a number must stand between two digits
 === 1 731
 accepted
 === 1 732
@@ -2271,7 +2272,7 @@ E [main.ay][1][15] expected `=`, because a `const` needs a value, found a number
 E [main.ay][23][6] expected a value, found `.`
 === 1 960
 E [main.ay][9][27] `:` has no meaning here
-E [main.ay][13][9] a number does not start with `0`, an octal number starts with `0o`
+E [main.ay][13][9] `_` in a number must stand between two digits
 E [main.ay][27][74] `:` has no meaning here
 === 1 961
 E [main.ay][12][30] expected `->`, found `Point`
@@ -3524,7 +3525,8 @@ E [main.ay][26][71] expected a function, a type, `apply`, `let`, or `const`, fou
 === 2 481
 E [main.ay][17][50] this text has no closing `"`
 === 2 482
-E [main.ay][9][95] a number does not start with `0`, an octal number starts with `0o`
+E [main.ay][6][60] expected a value, found `}`
+E [main.ay][21][24] expected a value, found `]`
 === 2 483
 accepted
 === 2 484
@@ -8799,13 +8801,13 @@ E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 825
 E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 826
-E [main.ay][28][33] a number does not start with `0`, an octal number starts with `0o`
+E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 827
 E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 828
 E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 829
-E [main.ay][27][19] a number does not start with `0`, an octal number starts with `0o`
+E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 830
 E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 831
