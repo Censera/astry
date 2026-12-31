@@ -1,0 +1,90 @@
+fn expect(ok bool) require { ok } { }
+
+![test]
+fn equality_checks_bytes_after_zero() {
+    let text = "é\0a".copy()
+    expect(text == "é\0a")
+    expect(text != "é\0b")
+    expect(text != "é")
+    let found = match text {
+        "é\0b" -> false,
+        "é\0a" -> true,
+        _ -> false
+    }
+    expect(found)
+    expect("".copy() == "")
+}
+
+![test]
+fn byte_copies_are_independent() {
+    let text = "é\0a"
+    let bytes = text.bytes()
+    expect(bytes.len() == 4)
+    expect(bytes.<0> == 0xC3 and bytes.<1> == 0xA9)
+    expect(bytes.<2> == 0 and bytes.<3> == 97)
+    bytes.<0> = 0
+    expect(text.<0> == 0xC3)
+    expect("".bytes().len() == 0)
+}
+
+![test]
+fn c_strings_include_one_terminator() {
+    let text = "😀"
+    let bytes = text.to_c()
+    expect(bytes.len() == 5 and bytes.<4> == 0)
+    for i in 0..text.len() { expect(bytes.<i> == text.<i>) }
+    bytes.<0> = 0
+    expect(text.<0> == 0xF0)
+}
+
+![test]
+fn copies_survive_growth_and_replacement() {
+    let text = "a\0" .. "é😀"
+    let saved = text.copy()
+    text = "new"
+    expect(saved == "a\0é😀")
+    let out = String::new()
+    out.push(saved)
+    let copy = out.copy()
+    out.push("{out}:{out}")
+    expect(out == saved .. saved .. ":" .. saved)
+    expect(copy == saved)
+    copy.push("!")
+    expect(copy == saved .. "!")
+}
+
+![test]
+fn repeated_appends_preserve_all_parts() {
+    let out = String::new()
+    let part = "ab".copy() .. "c"
+    for _ in 0..100 { out.push("{}{}", "ab", "c") }
+    expect(out.len() == 300)
+    for i in 0..out.len() { expect(out.<i> == part.<i % 3>) }
+}
+
+![test]
+fn literal_and_owned_text_can_share_an_array() {
+    let empty u8<> = <>
+    let bytes u8<> = <65, 0, 66>
+    let values = <"", str::from(empty), "A\0B", str::from(bytes), "a" .. "b">
+    let saved = values.copy()
+    values.clear()
+    expect(saved.<0> == "" and saved.<1> == "")
+    expect(saved.<2> == "A\0B" and saved.<3> == saved.<2>)
+    expect(saved.<4> == "ab")
+}
+
+![test]
+fn formatted_text_survives_reassignment() {
+    let text = "literal"
+    for _ in 0..32 {
+        text = '😀'.to_str()
+        let saved = text.copy()
+        text = i64::min.to_str()
+        expect(text == "-9223372036854775808")
+        text = (0.125).to_str()
+        expect(text == "0.125" and saved == "😀")
+        text = true.to_str()
+        expect(text == "true")
+    }
+}

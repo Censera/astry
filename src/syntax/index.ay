@@ -200,6 +200,19 @@ apply VisibleTypes {
         let visible = VisibleTypes {
             declared = declared, imported = TypeIndex::new(), qualifiers = Map::new(), modules = <>
         }
+        // Explicit imports below take precedence over the implicit io names.
+        match places^.find("std/io") {
+            Maybe::some(at) -> {
+                for entry in indexes.<at>.entries {
+                    if entry.public { visible.imported.add(entry.copy()) }
+                }
+                if not visible.declared.names.has("io") {
+                    visible.qualifiers.set("io", visible.modules.len())
+                    visible.modules.push(indexes.<at>.copy())
+                }
+            },
+            Maybe::none -> { }
+        }
         for line in header.uses {
             let place = match places^.find(line.module.module()) {
                 Maybe::some(place) -> place,

@@ -6,6 +6,7 @@ use format/changes { changes }
 use format/format { Formatted, formatted }
 use format/names { in_order, wrong_names }
 use project/project { Found, find_project }
+use std/fs
 use syntax/load { Source, SourceFile, read_source }
 
 pub fn format_file(file str, only_checks bool) i32 {
@@ -79,7 +80,7 @@ pub fn format(main str, only str, only_checks bool) i32 {
     for i in 0..files.len() {
         if only != "" and files.<i>.path != only { continue }
         if files.<i>.source == found.<i>.source { continue }
-        if not write_file(files.<i>.path, found.<i>.source.bytes()) {
+        if not fs::write(files.<i>.path, found.<i>.source) {
             feedback.clear()
             return stop("cannot write " .. files.<i>.path)
         }

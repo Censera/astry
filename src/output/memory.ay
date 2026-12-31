@@ -1,6 +1,6 @@
 use check/types { NOTHING, STRING, Type, U8, USIZE }
 use common/map { Maybe }
-use output/writer { DYNAMIC_ARRAY_TYPE, LOCATION, Writer, empty_code }
+use output/writer { DYNAMIC_ARRAY_TYPE, LOCATION, TEXT_TYPE, Writer, empty_code }
 
 enum Work { copy, drop }
 
@@ -48,16 +48,24 @@ pub fn store(w ^Writer, ty usize, value str, address str) {
         w.emit("store " .. w.type_text(ty) .. " " .. value .. ", ptr " .. address)
         return
     }
+    copy_bytes(w, value, address, w.layout(ty).size.to_str())
+}
+
+pub fn copy_bytes(w ^Writer, value str, address str, length str) {
     let name = "@llvm.memcpy.p0.p0.i64"
     w.declare(name, "void " .. name .. "(ptr, ptr, i64, i1)")
     w.emit(
         "call void " .. name .. "(ptr " .. address .. ", ptr " .. value .. ", i64 " ..
-        w.layout(ty).size.to_str() .. ", i1 false)"
+        length .. ", i1 false)"
     )
 }
 
 pub fn copy_from(w ^Writer, ty usize, from str, to str) {
-    if w.is_in_memory(ty) { store(w, ty, from, to) } else { store(w, ty, load(w, ty, from), to) }
+    if w.is_in_memory(ty) {
+        store(w, ty, from, to)
+    } else {
+        store(w, ty, load(w, ty, from), to)
+    }
 }
 
 pub fn start_repeat(w ^Writer, count str) Repeat {
@@ -108,9 +116,41 @@ pub fn new_dynamic_array(w ^Writer, items str, length str, capacity str) str {
 }
 
 pub fn allocate(w ^Writer, element usize, count str) str {
-    w.declare("@astry_rt_allocate", "ptr @astry_rt_allocate(i64, i64)")
-    let size = w.layout(element).size
-    w.result("call ptr @astry_rt_allocate(i64 " .. count .. ", i64 " .. size.to_str() .. ")")
+    heap(w, "null", count, w.layout(element).size.to_str())
+}
+
+pub fn heap(w ^Writer, memory str, count str, size str) str {
+    let args = "ptr " .. memory .. ", i64 " .. count .. ", i64 " .. size
+    checked_pointer(w, w.result("call ptr @\"std/mem::resize\"(" .. args .. ")"))
+}
+
+pub fn text_buffer(w ^Writer, length str) str {
+    checked_pointer(w, w.result("call ptr @\"std/mem::buffer\"(i64 " .. length .. ")"))
+}
+
+fn checked_pointer(w ^Writer, result own str) str {
+    require_memory(w, w.result("icmp ne ptr " .. result .. ", null"))
+    result
+}
+
+fn storage(w ^Writer, name str, address str, element usize) {
+    let args = "ptr " .. address .. ", i64 " .. w.layout(element).size.to_str()
+    let ok = w.result("call i1 @\"std/mem::" .. name .. "\"(" .. args .. ")")
+    require_memory(w, ok)
+}
+
+fn require_memory(w ^Writer, ok str) {
+    let failed = w.new_block()
+    let ready = w.new_block()
+    w.branch(ok, ready, failed)
+    w.begin(failed)
+    w.emit("call void @\"std/runtime::oom\"()")
+    w.end("unreachable")
+    w.begin(ready)
+}
+
+pub fn release(w ^Writer, memory str) {
+    w.emit("call void @\"std/mem::release\"(ptr " .. memory .. ")")
 }
 
 pub fn push(w ^Writer, ty usize, value str, address str) {
@@ -120,14 +160,9 @@ pub fn push(w ^Writer, ty usize, value str, address str) {
     let ready = w.new_block()
     w.branch(is_full, grow, ready)
     w.begin(grow)
-    w.declare("@astry_rt_grow", "{ ptr, i64 } @astry_rt_grow(ptr, i64, i64) cold")
-    let size = w.layout(ty).size
-    let room = w.result(
-        "call { ptr, i64 } @astry_rt_grow(ptr " .. before.items .. ", i64 " .. before.capacity ..
-        ", i64 " .. size.to_str() .. ")"
-    )
-    let items = w.result("extractvalue { ptr, i64 } " .. room .. ", 0")
-    let capacity = w.result("extractvalue { ptr, i64 } " .. room .. ", 1")
+    let size = w.layout(ty).size.to_str()
+    let capacity = w.result("call i64 @\"std/mem::larger\"(i64 " .. before.capacity .. ")")
+    let items = heap(w, before.items, capacity, size)
     w.emit("store ptr " .. items .. ", ptr " .. address)
     let place = field_address(w, DYNAMIC_ARRAY_TYPE, address, 2)
     w.emit("store i64 " .. capacity .. ", ptr " .. place)
@@ -148,13 +183,19 @@ pub fn set_length(w ^Writer, dynamic_array str, length str) {
 pub fn empty(w ^Writer, element usize, address str) {
     let parts = dynamic_array_at(w, address)
     set_length(w, address, "0")
-    if w.owns(element) { each_item(w, Work::drop, element, parts.items, parts.length) }
+    if w.owns(element) {
+        each_item(w, Work::drop, element, parts.items, parts.length)
+    }
 }
 
-pub fn copier(w ^Writer, ty usize) str { helper(w, Work::copy, ty) }
+pub fn copier(w ^Writer, ty usize) str {
+    helper(w, Work::copy, ty)
+}
 
 pub fn drop_at(w ^Writer, ty usize, address str) {
-    if w^.code.block == "" or not w.owns(ty) { return }
+    if w^.code.block == "" or not w.owns(ty) {
+        return
+    }
     let name = helper(w, Work::drop, ty)
     w.emit("call void " .. name .. "(ptr " .. address .. ")")
 }
@@ -177,8 +218,16 @@ fn helper(w ^Writer, work Work, ty usize) str {
         Work::copy -> true,
         Work::drop -> false
     }
-    let known = if is_copy { &w^.copiers } else { &w^.droppers }
-    for i in 0..known^.len() { if known^.<i> == ty { return helper_name(work, i) } }
+    let known = if is_copy {
+        &w^.copiers
+    } else {
+        &w^.droppers
+    }
+    for i in 0..known^.len() {
+        if known^.<i> == ty {
+            return helper_name(work, i)
+        }
+    }
     let name = helper_name(work, known^.len())
     known^.push(ty)
 
@@ -191,11 +240,15 @@ fn helper(w ^Writer, work Work, ty usize) str {
         Type::dynamic_array(element) -> dynamic_array_work(w, work, element),
         Type::array { element, length } -> each_item(w, work, element, "%value", length.to_str()),
         Type::structure(item) -> {
-            if not is_copy { start_drop(w, item, name) }
+            if not is_copy {
+                start_drop(w, item, name)
+            }
             each_field(w, work, w.type_name(item), w.part_of(item, 0), "%value")
         },
         Type::enumeration(item) -> {
-            if not is_copy { start_drop(w, item, name) }
+            if not is_copy {
+                start_drop(w, item, name)
+            }
             each_variant(w, work, item)
         },
         Type::function(_) -> {
@@ -211,7 +264,11 @@ fn helper(w ^Writer, work Work, ty usize) str {
             w.begin(has_work)
             let place = w.result("getelementptr inbounds i64, ptr " .. value .. ", i64 2")
             let count = w.result("load i64, ptr " .. place)
-            let change = if is_copy { ", 1" } else { ", -1" }
+            let change = if is_copy {
+                ", 1"
+            } else {
+                ", -1"
+            }
             let left = w.result("add i64 " .. count .. change)
             w.emit("store i64 " .. left .. ", ptr " .. place)
             if not is_copy {
@@ -223,21 +280,56 @@ fn helper(w ^Writer, work Work, ty usize) str {
             w.jump(after)
             w.begin(after)
         },
-        _ -> if ty == STRING {
+        _ -> if is_copy {
+            copy_text(w, ty == STRING)
+        } else if ty == STRING {
             dynamic_array_work(w, work, U8)
         } else {
-            let function = if is_copy { "@astry_rt_copy_text" } else { "@astry_rt_free_text" }
-            w.declare(function, "void " .. function .. "(ptr nocapture)")
-            w.emit("call void " .. function .. "(ptr %value)")
+            let bytes = w.result("load ptr, ptr %value")
+            w.emit("call void @\"std/mem::discard\"(ptr " .. bytes .. ")")
         }
     }
     w.end("ret void")
-    let location = if is_copy { ", " .. LOCATION } else { "" }
+    let location = if is_copy {
+        ", " .. LOCATION
+    } else {
+        ""
+    }
     let lines = w.finish("define internal void " .. name .. "(ptr %value" .. location .. ")")
-    for line in lines { w^.helpers.push(line.copy()) }
-    if w^.profile.checks_stack { w.record_frame(name, w^.code.frame) }
+    for line in lines {
+        w^.helpers.push(line.copy())
+    }
+    if w^.profile.checks_stack {
+        w.record_frame(name, w^.code.frame)
+    }
     w^.code = outer
     name
+}
+
+fn copy_text(w ^Writer, growing bool) {
+    let text = w.result("load " .. TEXT_TYPE .. ", ptr %value")
+    let done = w.new_block()
+    if not growing {
+        let bytes = w.text_part(text, 0)
+        let literal = w.result("call i1 @\"std/mem::literal\"(ptr " .. bytes .. ")")
+        let copy = w.new_block()
+        w.branch(literal, done, copy)
+        w.begin(copy)
+    }
+    let function = "@\"std/text::bytes\""
+    if w^.profile.checks_stack {
+        w.stop_unless(w.stack_fits(function), LOCATION, "this is nested too deeply to copy")
+    }
+    let args = TEXT_TYPE .. " " .. text
+    let data = w.result("call " .. DYNAMIC_ARRAY_TYPE .. " " .. function .. "(" .. args .. ")")
+    if growing {
+        w.emit("store " .. DYNAMIC_ARRAY_TYPE .. " " .. data .. ", ptr %value")
+    } else {
+        let items = w.result("extractvalue " .. DYNAMIC_ARRAY_TYPE .. " " .. data .. ", 0")
+        w.emit("store ptr " .. items .. ", ptr %value")
+    }
+    w.jump(done)
+    w.begin(done)
 }
 
 fn start_drop(w ^Writer, item usize, name str) {
@@ -258,18 +350,26 @@ fn start_drop(w ^Writer, item usize, name str) {
 }
 
 fn holds(w ^const Writer, item usize, wanted usize, seen ^usize<>) bool {
-    for known in seen^ { if known == item { return false } }
+    for known in seen^ {
+        if known == item {
+            return false
+        }
+    }
     seen^.push(item)
     for variant in 0..w.part_count(item) {
         for field in w^.program.parts.<w.part_of(item, variant)>.fields {
             let ty = field.ty
-            while w.element_of(ty) != NOTHING { ty = w.element_of(ty) }
+            while w.element_of(ty) != NOTHING {
+                ty = w.element_of(ty)
+            }
             let next = match w^.program.types.kinds.<ty> {
                 Type::structure(next) -> next,
                 Type::enumeration(next) -> next,
                 _ -> { continue }
             }
-            if next == wanted or holds(w, next, wanted, seen) { return true }
+            if next == wanted or holds(w, next, wanted, seen) {
+                return true
+            }
         }
     }
     false
@@ -277,11 +377,7 @@ fn holds(w ^const Writer, item usize, wanted usize, seen ^usize<>) bool {
 
 fn dynamic_array_work(w ^Writer, work Work, element usize) {
     match work {
-        Work::copy -> {
-            let size = w.layout(element).size
-            w.declare("@astry_rt_copy_items", "void @astry_rt_copy_items(ptr nocapture, i64)")
-            w.emit("call void @astry_rt_copy_items(ptr %value, i64 " .. size.to_str() .. ")")
-        },
+        Work::copy -> storage(w, "clone", "%value", element),
         Work::drop -> { }
     }
     if w.owns(element) {
@@ -290,15 +386,14 @@ fn dynamic_array_work(w ^Writer, work Work, element usize) {
     }
     match work {
         Work::copy -> { },
-        Work::drop -> {
-            w.declare("@astry_rt_free", "void @astry_rt_free(ptr)")
-            w.emit("call void @astry_rt_free(ptr " .. dynamic_array_at(w, "%value").items .. ")")
-        }
+        Work::drop -> release(w, dynamic_array_at(w, "%value").items)
     }
 }
 
 fn work_at(w ^Writer, work Work, ty usize, address str) {
-    if not w.owns(ty) { return }
+    if not w.owns(ty) {
+        return
+    }
     let name = helper(w, work, ty)
     let location = match work {
         Work::copy -> ", " .. LOCATION,
@@ -312,7 +407,9 @@ fn each_variant(w ^Writer, work Work, item usize) {
     let after = w.new_block()
     for variant in 0..w^.declarations.variants(item).len() {
         let part = w.part_of(item, variant)
-        if not w.part_owns(part) { continue }
+        if not w.part_owns(part) {
+            continue
+        }
         let yes = w.new_block()
         let no = w.new_block()
         w.branch(w.result("icmp eq i64 " .. tag .. ", " .. variant.to_str()), yes, no)
@@ -336,7 +433,9 @@ fn each_item(w ^Writer, work Work, element usize, items str, count str) {
 fn each_field(w ^Writer, work Work, owner str, part usize, base str) {
     for at in 0..w^.program.parts.<part>.fields.len() {
         let ty = w^.program.parts.<part>.fields.<at>.ty
-        if not w.owns(ty) { continue }
+        if not w.owns(ty) {
+            continue
+        }
         let address = field_address(w, owner, base, at)
         work_at(w, work, ty, address)
     }

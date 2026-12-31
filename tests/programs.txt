@@ -2291,14 +2291,14 @@ fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(((n as u32 + 30000000
 accepted
 ===
 --- main.ay
-mod main
-fn f() { print("") u8::max i32::min str::from read_file("") ReadResult::failed }
+mod main use std/fs
+fn f() { print("") u8::max i32::min str::from fs::read("") ReadResult::failed }
 fn main() { }
 --- answer
 E [main.ay][2][20] this value is not used, write `_ =` to ignore it
 E [main.ay][2][28] this value is not used, write `_ =` to ignore it
 E [main.ay][2][37] `str::from` is a function, call it with `( )`
-E [main.ay][2][61] this value is not used, write `_ =` to ignore it
+E [main.ay][2][60] this value is not used, write `_ =` to ignore it
 ===
 --- main.ay
 fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((checked { (n + 65536) * 65536 }).to_str()) }
@@ -2311,7 +2311,8 @@ fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(({ let v = <1> _ = v.
 accepted
 ===
 --- main.ay
-fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(({ let none str<> = <> run(none) }).to_str()) }
+use std/process
+fn main() { let none str<> = <> print(process::run(none).to_str()) }
 --- answer
 accepted
 ===
@@ -5192,8 +5193,8 @@ fn main() { }
 E [main.ay][2][200] `x` may not have a value yet
 ===
 --- main.ay
-mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
-fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { print(n.to_str()) _ = f.round() _ = ok.to_str() _ = write_file(s, s.bytes()) }
+mod main use std/fs struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { print(n.to_str()) _ = f.round() _ = ok.to_str() _ = fs::write_bytes(s, s.bytes()) }
 fn main() { }
 --- answer
 accepted
@@ -5490,9 +5491,24 @@ E [main.ay][16][25] `todo` cannot change here, the loop still uses it
   help: to change it in every round, let the loop go over a `.copy()`
 ===
 --- main.ay
+fn main() {
+    _ = read_file("old")
+    _ = write_file("old", "".bytes())
+    _ = ReadResult::failed
+    _ = run(<"true">)
+}
+--- answer
+E [main.ay][2][9] `read_file` does not exist
+E [main.ay][3][9] `write_file` does not exist
+E [main.ay][4][9] `ReadResult` does not exist
+E [main.ay][5][9] `run` does not exist
+===
+--- main.ay
+use std/fs
+use std/process
 
 fn show(path str) {
-    match read_file(path) {
+    match fs::read(path) {
         ReadResult::ok(bytes) -> { print(bytes.len().to_str()) print(" ") },
         ReadResult::failed -> print("failed ")
     }
@@ -5501,17 +5517,17 @@ fn main() {
     let path = "/tmp/astry-331447-196/fïle"
     let bytes = <0 as u8, 255, 10>
     show(path)
-    print(write_file(path, bytes).to_str()) show(path)
+    print(fs::write_bytes(path, bytes).to_str()) show(path)
     for _ in 0..20000 { bytes.push(7) }
-    print(write_file(path, bytes).to_str()) show(path)
-    print(write_file(path, "".bytes()).to_str()) show(path)
+    print(fs::write_bytes(path, bytes).to_str()) show(path)
+    print(fs::write_bytes(path, "".bytes()).to_str()) show(path)
     show("/tmp/astry-331447-196") show("") show("a\0b")
-    print(write_file("/tmp/astry-331447-196", bytes).to_str()) print(write_file("a\0b", bytes).to_str())
+    print(fs::write_bytes("/tmp/astry-331447-196", bytes).to_str()) print(fs::write_bytes("a\0b", bytes).to_str())
     print("\n")
-    print(run(<"sh", "-c", "echo \"$1\"; exit 7", "sh", "two  words">).to_str()) print(" ")
-    print(run(<"sh", "-c", "kill -9 $$">).to_str()) print(" ")
-    print(run(<"no such program">).to_str()) print(" ")
-    print(run(<"sh", "a\0b">).to_str())
+    print(process::run(<"sh", "-c", "echo \"$1\"; exit 7", "sh", "two  words">).to_str()) print(" ")
+    print(process::run(<"sh", "-c", "kill -9 $$">).to_str()) print(" ")
+    print(process::run(<"no such program">).to_str()) print(" ")
+    print(process::run(<"sh", "a\0b">).to_str())
 }
 
 --- answer
@@ -11337,7 +11353,7 @@ E [main.ay][6][38] `i32` is not a struct or an enum
 E [main.ay][6][52] `str` is not a struct or an enum
 E [main.ay][6][66] `missing` does not exist
 E [main.ay][6][84] `free_function` is not a struct or an enum
-E [main.ay][6][108] `ReadResult` is a built-in type
+E [main.ay][6][108] `ReadResult` does not exist
 E [main.ay][6][129] `s` is a module, write `s::` and a name
 ===
 --- main.ay

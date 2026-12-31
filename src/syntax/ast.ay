@@ -268,6 +268,7 @@ pub enum ExprKind {
     float(f64),
     character(char),
     text(str),
+    embedded { path str, value str },
     boolean(bool),
     nowhere,
     path(Path),

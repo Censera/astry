@@ -87,7 +87,7 @@ Comments with `/*` can contain other comments, and each `/*` needs its own `*/`.
 | `fn main() i32` | The result is the exit code |
 | `fn main(args str<>) i32` | `args` holds the words after the program's name |
 
-`astry run main.ay -- one two` passes `one` and `two` to the program.
+`astry run main.ay -- one two` passes `one` and `two` to the program. You can also read these arguments and the invocation name with [`std/env`](@/language/env.md#command-line-arguments).
 
 ## Statements and lines
 

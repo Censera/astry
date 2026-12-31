@@ -3,7 +3,7 @@ use check/types { Type, is_float }
 use common/diagnostics { Position }
 use common/text { joined }
 use output/memory { store }
-use output/writer { LOCATION, Writer, empty_code, extension, round_up }
+use output/writer { Writer, debug_call, empty_code, extension, round_up }
 
 const INTEGERS i32 = 6
 const FLOATS i32 = 8
@@ -49,7 +49,9 @@ fn shape(w ^Writer, signature Signature) Shape {
         } else if places.<i>.pieces.len() == 0 {
             types.push("ptr byval(" .. w.type_text(ty) .. ") align 8")
         }
-        for piece in places.<i>.pieces { types.push(piece.ty.copy()) }
+        for piece in places.<i>.pieces {
+            types.push(piece.ty.copy())
+        }
     }
     let returned = if is_hidden {
         "void"
@@ -81,18 +83,31 @@ pub fn foreign_call(
 ) str {
     let result = signature.result
     let parameters = signature.parameters.copy()
-    if w^.profile.is_debug {
+    let allocator = w^.modules.<w^.code.unit> == "std/mem" and (name == "@realloc" or name == "@free")
+    if w.tracks_memory() and not allocator {
         for i in 0..values.len() {
-            if is_written(w, parameters.<i>) { let_c_write(w, values.<i>, position) }
+            if is_written(w, parameters.<i>) {
+                let_c_write(w, values.<i>, position)
+            }
         }
     }
     let shape = shape(w, signature)
-    if is_known { declare_shape(w, name, signature, shape) }
-    let kept = if shape.is_hidden { w.reserve(result) } else { "" }
+    if is_known {
+        declare_shape(w, name, signature, shape)
+    }
+    let kept = if shape.is_hidden {
+        w.reserve(result)
+    } else {
+        ""
+    }
     let given str<> = <>
-    if shape.is_hidden { given.push(kept.copy()) }
+    if shape.is_hidden {
+        given.push(kept.copy())
+    }
     for i in 0..parameters.len() {
-        if shape.places.<i>.pieces.len() == 0 { given.push(values.<i>.copy()) }
+        if shape.places.<i>.pieces.len() == 0 {
+            given.push(values.<i>.copy())
+        }
         for piece in shape.places.<i>.pieces {
             let address = piece_address(w, values.<i>, piece)
             given.push(w.result(
@@ -101,12 +116,16 @@ pub fn foreign_call(
             ))
         }
     }
-    for i in 0..given.len() { given.<i> = shape.types.<i> .. " " .. given.<i> }
+    for i in 0..given.len() {
+        given.<i> = shape.types.<i> .. " " .. given.<i>
+    }
     let call = "call " .. extended(result) .. shape.returned .. " " .. name .. "(" ..
         joined(given, ", ") .. ")"
     if shape.returned == "void" {
         w.emit(call)
-        if shape.is_hidden { store(w, result, kept, memory) }
+        if shape.is_hidden {
+            store(w, result, kept, memory)
+        }
         return ""
     }
     let value = w.result(call)
@@ -119,7 +138,11 @@ pub fn foreign_call(
         }
         store_piece(w, part, memory, piece, result)
     }
-    if shape.back.len() == 0 { value } else { "" }
+    if shape.back.len() == 0 {
+        value
+    } else {
+        ""
+    }
 }
 
 fn piece_address(w ^Writer, base str, piece Piece) str {
@@ -142,14 +165,19 @@ pub fn offer_to_c(w ^Writer, at usize, takes_location bool) {
     let result = signature.result
     w^.code = empty_code(w^.declarations.unit_of(item))
     if w^.profile.checks_stack {
-        w.declare("@astry_rt_enter", "void @astry_rt_enter()")
-        w.emit("call void @astry_rt_enter()")
+        w.enter_stack()
     }
 
     let shape = shape(w, signature)
     let received str<> = <>
-    for i in 0..shape.types.len() { received.push(shape.types.<i> .. " %a" .. i.to_str()) }
-    let next usize = if shape.is_hidden { 1 } else { 0 }
+    for i in 0..shape.types.len() {
+        received.push(shape.types.<i> .. " %a" .. i.to_str())
+    }
+    let next usize = if shape.is_hidden {
+        1
+    } else {
+        0
+    }
     let memory = if shape.is_hidden {
         "%a0"
     } else if shape.back.len() > 0 {
@@ -158,7 +186,9 @@ pub fn offer_to_c(w ^Writer, at usize, takes_location bool) {
         ""
     }
     let values str<> = <>
-    if memory != "" { values.push("ptr " .. memory) }
+    if memory != "" {
+        values.push("ptr " .. memory)
+    }
     for i in 0..signature.parameters.len() {
         let ty = signature.parameters.<i>
         let value = if shape.places.<i>.pieces.len() == 0 {
@@ -173,13 +203,21 @@ pub fn offer_to_c(w ^Writer, at usize, takes_location bool) {
         }
         values.push(w.passed_type(ty) .. " " .. value)
     }
-    if takes_location { values.push(w.location(position)) }
+    if takes_location {
+        values.push(w.location(position))
+    }
 
     w.require_stack(inner, position)
     let returned = w.returned_type(result)
     let call = "call " .. returned .. " " .. inner .. "(" .. joined(values, ", ") .. ")"
-    let value = if returned == "void" { "" } else { w.result(call) }
-    if returned == "void" { w.emit(call) }
+    let value = if returned == "void" {
+        ""
+    } else {
+        w.result(call)
+    }
+    if returned == "void" {
+        w.emit(call)
+    }
     for i in 0..shape.back.len() {
         let piece = shape.back.<i>.copy()
         let address = piece_address(w, memory, piece)
@@ -189,7 +227,11 @@ pub fn offer_to_c(w ^Writer, at usize, takes_location bool) {
         value = if shape.back.len() == 1 {
             part
         } else {
-            let before = if i == 0 { "poison" } else { value }
+            let before = if i == 0 {
+                "poison"
+            } else {
+                value
+            }
             w.result(
                 "insertvalue " .. shape.returned .. " " .. before .. ", " .. piece.ty .. " " ..
                 part .. ", " .. i.to_str()
@@ -200,7 +242,9 @@ pub fn offer_to_c(w ^Writer, at usize, takes_location bool) {
     let name = w.foreign_name(at)
     let header = "define " .. extended(result) .. shape.returned .. " " .. name .. "(" ..
         joined(received, ", ") .. ")"
-    for line in w.finish(header) { w^.functions.push(line.copy()) }
+    for line in w.finish(header) {
+        w^.functions.push(line.copy())
+    }
 }
 
 fn is_written(w ^const Writer, ty usize) bool {
@@ -211,9 +255,7 @@ fn is_written(w ^const Writer, ty usize) bool {
 }
 
 fn let_c_write(w ^Writer, value str, position Position) {
-    let name = "@astry_rt_let_c_write"
-    w.declare(name, "void " .. name .. "(ptr, " .. LOCATION .. ")")
-    w.emit("call void " .. name .. "(ptr " .. value .. ", " .. w.location(position) .. ")")
+    _ = debug_call(w, position, "initialize", "void", "ptr " .. value)
 }
 
 fn extended(ty usize) str {
@@ -225,24 +267,36 @@ fn extended(ty usize) str {
 }
 
 fn returned_pieces(pieces Piece<>) str {
-    if pieces.len() == 1 { return pieces.<0>.ty.copy() }
+    if pieces.len() == 1 {
+        return pieces.<0>.ty.copy()
+    }
     "{ " .. pieces.<0>.ty .. ", " .. pieces.<1>.ty .. " }"
 }
 
-fn alignment(w ^Writer, ty usize) str { w.layout(ty).align.to_str() }
+fn alignment(w ^Writer, ty usize) str {
+    w.layout(ty).align.to_str()
+}
 
 fn places(w ^Writer, parameters usize<>, is_hidden bool) Place<> {
     let free = Free { if is_hidden { INTEGERS - 1 } else { INTEGERS }, FLOATS }
     let places Place<> = <>
     for ty in parameters {
         if not w.is_in_memory(ty) {
-            if is_float(ty) { free.floats -= 1 } else { free.integers -= 1 }
+            if is_float(ty) {
+                free.floats -= 1
+            } else {
+                free.integers -= 1
+            }
             places.push(Place { true, <> })
             continue
         }
         let pieces = pieces(w, ty)
         let floats i32 = 0
-        for piece in pieces { if piece.is_float { floats += 1 } }
+        for piece in pieces {
+            if piece.is_float {
+                floats += 1
+            }
+        }
         let integers = pieces.len() as i32 - floats
         let has_room = (integers == 0 or integers <= free.integers) and
             (floats == 0 or floats <= free.floats)
@@ -259,14 +313,22 @@ fn places(w ^Writer, parameters usize<>, is_hidden bool) Place<> {
 
 fn pieces(w ^Writer, ty usize) Piece<> {
     let found Piece<> = <>
-    if not w.is_in_memory(ty) { return found }
+    if not w.is_in_memory(ty) {
+        return found
+    }
     let size = w.layout(ty).size
-    if size > LARGEST { return found }
+    if size > LARGEST {
+        return found
+    }
     let has_integers bool[2, false]
     find_integers(w, ty, 0, &has_integers)
     let offset u64 = 0
     while offset < size {
-        let length = if size - offset < 8 { size - offset } else { 8 }
+        let length = if size - offset < 8 {
+            size - offset
+        } else {
+            8
+        }
         let is_float = not has_integers[(offset / 8) as usize]
         let text = if not is_float {
             "i" .. (length * 8).to_str()
@@ -285,7 +347,9 @@ fn find_integers(w ^Writer, ty usize, offset u64, found ^bool[2]) {
     match w^.program.types.kinds.<ty> {
         Type::array { element, length } -> {
             let size = w.layout(element).size
-            for i in 0..length { find_integers(w, element, offset + i * size, found) }
+            for i in 0..length {
+                find_integers(w, element, offset + i * size, found)
+            }
         },
         Type::structure(item) -> {
             let at = offset

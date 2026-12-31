@@ -76,7 +76,7 @@ RULES = {
         OWNED, "            if size_of(self^.state) <= size { break }\n",
         "            if size_of(self^.state) >= size or size == 0 { break }\n"),
     "calls to C change nothing": (
-        OWNED, "if is_in_c { offered.copy() }", "if is_in_c and at > 99999 { offered.copy() }"),
+        OWNED, "if may_call_back { offered.copy() }", "if may_call_back and false { offered.copy() }"),
     "calls change nothing outside functions": (
         OWNED, "                self.touch(loans, holder, next.writes, broken)\n",
         "                if at_drop(changed) { self.touch(loans, holder, next.writes, broken) }\n"),
@@ -158,6 +158,12 @@ EXTRA = {
         "        Broken::dropped(_) -> true,\n        _ -> false\n    }\n}\n",
 }
 EXAMPLES = {
+    "returned pointer to a variable":
+        "fn f(x ^Item) ^str { let y = make(2) part(&y) }\n"
+        "fn main() { let x = make(1) let p = f(&x) show(p^) }\n",
+    "returned pointer to a value outside functions":
+        "fn f(x ^Item) ^str { &H }\n"
+        "fn main() { let x = make(1) H = \"a\" .. G[0] let p = f(&x) late(p^) }\n",
     "returned pointer not named after from":
         "fn f(a ^Item, b ^Item) ^str from a { part(b) }\n"
         "fn main() { let x = make(1) let y = make(2) let p = f(&x, &y) y = make(9) show(p^) }\n",
@@ -196,8 +202,8 @@ EXAMPLES = {
         "fn main() { let h = hooked() shrink() if h.go != None { (h.go)() } }\n",
     "a lambda that runs again before it ends":
         "fn high(f fn(fn())) { f(() |-> f(() |-> { })) }\n"
-        "fn main() { let s = \"a\" .. H "
-        "high(f |-> { let p ^const str = &s f() show(p^) s = \"b\" .. H }) }\n",
+        "fn main() { let s = <\"a\" .. H> "
+        "high(f |-> { let p ^const str = &s.<0> f() show(p^) s = <\"b\" .. H> }) }\n",
     "a pointer in a kept lambda":
         "fn hooked(p ^str) Hook { Hook { () |-> show(p^), 1 } }\n"
         "fn main() { let s = \"a\" .. H let h = hooked(&s) s = \"b\" .. H "
@@ -226,7 +232,7 @@ def load_test():
 
 
 def weakened_compiler(compiler, folder, name):
-    for part in ("src", "runtime"):
+    for part in ("src", "std"):
         shutil.copytree(PROJECT / part, folder / part)
     shutil.copy(PROJECT / "astry.toml", folder)
     changes = RULES[name]
@@ -260,7 +266,7 @@ def result_of(job):
                 if safety.is_accepted(compiler, place, files["main.ay"]):
                     continue
                 used += 1
-                why = safety.mistake_in(weak, place, base / "runtime.o", True)
+                why = safety.mistake_in(weak, place, True)
             except (safety.Endless, subprocess.TimeoutExpired):
                 why = ""
             except RuntimeError as error:
@@ -274,7 +280,7 @@ def result_of(job):
             place.mkdir()
             (place / "main.ay").write_text(safety.START + EXAMPLES[name])
             is_refused = safety.run([compiler, "check", "main.ay"], place).returncode == 1
-            if is_refused and safety.mistake_in(weak, place, base / "runtime.o", True):
+            if is_refused and safety.mistake_in(weak, place, True):
                 return name, f"found by its example, {used} random programs used the hole"
         return name, f"NOT FOUND, {used} of {count} programs used the hole"
     except RuntimeError as error:
@@ -294,7 +300,6 @@ def main():
     wrong = 0
     with tempfile.TemporaryDirectory() as folder:
         base = Path(folder)
-        safety.build_runtimes(base)
         jobs = [(safety, compiler, base, at, name, seed, count) for at, name in enumerate(names)]
         with ThreadPoolExecutor(os.cpu_count()) as pool:
             for name, found in pool.map(result_of, jobs):

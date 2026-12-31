@@ -15,7 +15,7 @@ use common/diagnostics { FileProblem, Position }
 use common/map { Map, Maybe }
 use common/text { starts_with }
 use syntax/ast { ItemKind, Module }
-use syntax/load { Unit, prelude }
+use syntax/load { Unit, include_arguments, include_env }
 
 pub enum Analysis {
     fine { program Program, declarations Declarations },
@@ -23,7 +23,8 @@ pub enum Analysis {
 }
 
 pub fn analyze(units own Unit<>, needs_main bool) Analysis {
-    units.push(prelude())
+    let problems = if needs_main { include_arguments(&units) } else { include_env(&units) }
+    if problems.len() > 0 { return Analysis::failed(problems) }
     let errors = Errors { <> }
     let declarations = Declarations::collect(units, &errors)
     let names = resolve(&declarations, &errors)
@@ -216,16 +217,14 @@ fn check_external(
         _ = c.fail(written.name.position, "a C function can only return a `raw` pointer")
         return false
     }
-    if c^.context.unit + 1 != c^.declarations.units.len() {
-        for i in 0..written.parameters.len() {
-            if not crosses_to_c(c, written.parameters.<i>.ty, signature.parameters.<i>) {
-                return false
-            }
+    for i in 0..written.parameters.len() {
+        if not crosses_to_c(c, written.parameters.<i>.ty, signature.parameters.<i>) {
+            return false
         }
-        match written.result {
-            Maybe::some(ty) -> if not crosses_to_c(c, ty, signature.result) { return false },
-            Maybe::none -> { }
-        }
+    }
+    match written.result {
+        Maybe::some(ty) -> if not crosses_to_c(c, ty, signature.result) { return false },
+        Maybe::none -> { }
     }
     functions^.<at> = Function {
         is_checked = true, signature = signature.copy(),
@@ -298,7 +297,6 @@ fn compare_externals(c ^Checker) bool {
     let is_fine = true
     for at in 0..c^.declarations.items.len() {
         let unit = c^.declarations.unit_of(at)
-        if unit + 1 == c^.declarations.units.len() { break }
         let name = match c^.declarations.kind(at) {
             ItemKind::external(written) -> written.name,
             ItemKind::function(written) -> {
@@ -325,7 +323,10 @@ fn compare_externals(c ^Checker) bool {
                     c^.declarations.module_of(first) .. "`"
                 _ = c.fail_in(unit, name.position, message)
                 is_fine = false
-            } else if not is_same_signature(signature(c, first), found) {
+            } else if is_standard(c, first) {
+                known.set(text, function)
+            } else if not is_standard(c, function) and
+                not is_same_signature(signature(c, first), found) {
                 let message = "the C function `" .. text ..
                     "` is already declared with other types"
                 _ = c.fail_in(unit, name.position, message)
@@ -334,6 +335,10 @@ fn compare_externals(c ^Checker) bool {
         }
     }
     is_fine
+}
+
+fn is_standard(c ^const Checker, function usize) bool {
+    starts_with(c^.declarations.module_of(function), "std/")
 }
 
 fn is_same_signature(a Signature, b Signature) bool {

@@ -35,6 +35,8 @@ Hello, Astry: 12 bytes
 | `s.copy()` | A second text |
 | `x.to_str()` | The text of a number, `bool`, or `char` |
 
+To check bytes before calling `str::from`, add `use std/utf8` and call `utf8::is_utf8(bytes)`. It returns `false` for invalid or incomplete sequences. The usual text operations need no import.
+
 A character takes 1 to 4 bytes, so `s.<i>` and `s.len()` count bytes, not characters. `s.chars()` gives whole characters:
 
 ```astry

@@ -1,0 +1,138 @@
+use std/env
+use std/fs
+use std/io
+use std/math
+use std/mem
+use std/process
+use std/time
+use std/utf8
+
+fn environment() {
+    println("Program {} in {}", env::program(), fs::cwd())
+    println("PID {} (parent {})", process::id(), process::parent_id())
+    match env::get("USER") {
+        env::Result::ok(name) -> println("Hello, {name}!"),
+        env::Result::missing -> println("Hello, guest!")
+    }
+
+    let key = "ASTRY_DEMO_" .. process::id().to_str()
+    if not env::has(key) and env::set(key, "ready") {
+        println("Temporary variable set = {}", env::has(key))
+        if not env::unset(key) { eprintln("Could not unset {key}") }
+    }
+}
+
+fn numbers() {
+    let x = -3.75
+    println("π = {}, τ = {}, e = {}", math::pi, math::tau, math::e)
+    println("abs({x}) = {}, sign = {}", math::abs(x), math::sign(x))
+    println("floor {}, ceil {}, round {}, trunc {}", math::floor(x), math::ceil(x), math::round(x), math::trunc(x))
+    let low = math::min(3.0, 4.0)
+    let high = math::max(3.0, 4.0)
+    let distance = math::sqrt(math::powi(low, 2) + math::powi(high, 2))
+    println("Distance = {}, midpoint = {}", distance, math::lerp(low, high, 0.5))
+    println("Clamped to [{low}, {high}] = {}", math::clamp(distance, low, high))
+    println("Finite {}, infinite {}, NaN {}", math::is_finite(distance), math::is_infinite(distance), math::is_nan(distance))
+    println("For 12 and 18, gcd = {}, lcm = {}", math::gcd(12, 18), math::lcm(12, 18))
+}
+
+fn memory(message str) {
+    let source = message.bytes()
+    let buffer = message.bytes()
+    mem::fill(&buffer, 255)
+    println("Filled buffer is UTF-8 = {}", utf8::is_utf8(buffer))
+    mem::copy(&buffer, source)
+    println("Copied {} bytes, equal = {}", buffer.len(), mem::equal(source, buffer))
+    if utf8::is_utf8(buffer) {
+        _ = io::write_bytes(io::stdout, buffer)
+    }
+    mem::zero(&buffer)
+    println("Zeroed buffer is UTF-8 = {}", utf8::is_utf8(buffer))
+}
+
+fn read_back(path str) bool {
+    let fd = fs::open(path, fs::READ)
+    if fd < 0 { return false }
+    let line = io::read(fd)
+    if not fs::close(fd) { return false }
+    match line {
+        io::LineResult::ok(value) -> println("First line = {value}"),
+        _ -> { return false }
+    }
+    let file = fs::open(path, fs::READ)
+    if file < 0 { return false }
+    let data = io::read_bytes(file)
+    if not fs::close(file) { return false }
+    match data {
+        io::BytesResult::ok(bytes) -> {
+            match fs::read(path) {
+                fs::ReadResult::ok(all) -> mem::equal(bytes, all),
+                fs::ReadResult::failed -> false
+            }
+        },
+        io::BytesResult::failed -> false
+    }
+}
+
+fn files(message str) bool {
+    let dir = ".astry-demo-" .. process::id().to_str()
+    if not fs::mkdir(dir) { return false }
+    let path = dir .. "/message.txt"
+    let target = dir .. "/saved.txt"
+    let ok = fs::write(path, message) and fs::append(path, "Second line\n")
+    if ok { ok = read_back(path) and fs::rename(path, target) }
+    if ok { ok = fs::write_bytes(path, message.bytes()) }
+    if fs::exists(path) and not fs::remove(path) { ok = false }
+    if fs::exists(target) and not fs::remove(target) { ok = false }
+    fs::rmdir(dir) and ok
+}
+
+fn children() bool {
+    let program = env::program()
+    let pid = process::spawn(<program.copy(), "--child">)
+    if pid < 0 { return false }
+    let status = process::wait(pid)
+    let other = process::run(<program, "--child">)
+    println("Child exit codes = {status}, {other}")
+    status == 0 and other == 0
+}
+
+fn main() i32 {
+    let args = env::args()
+    if args.len() > 0 and args.<0> == "--child" { process::exit(0) }
+    let start = time::now()
+    environment()
+    numbers()
+
+    let message = String::new()
+    if args.len() > 0 and args.<0> == "--interactive" {
+        message.push(io::input("Your name? "))
+        io::print("Your favorite language? ")
+        io::flush()
+        match io::read_line() {
+            io::LineResult::ok(line) -> message.push(" likes {line}"),
+            io::LineResult::eof -> { },
+            io::LineResult::failed -> { return 1 }
+        }
+    } else {
+        message.push("Hello, Astry 🌍")
+        for arg in args { message.push(" {arg}") }
+    }
+    message.push("\n")
+    memory(message)
+    if not files(message) {
+        io::eprint("File demo failed in ")
+        io::eprintln(fs::cwd())
+        return 1
+    }
+    if not children() {
+        _ = io::write(io::stderr, "Child process failed\n")
+        return 1
+    }
+
+    println("Unix time = {} s ({} ms)", time::unix(), time::unix_ms())
+    println("One second = {} ns, one millisecond = {} ns", time::seconds(1), time::millis(1))
+    if not time::sleep(time::micros(500)) { return 1 }
+    io::println("Elapsed = {} ns", time::elapsed(start))
+    return 0
+}

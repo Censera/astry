@@ -58,3 +58,28 @@ An index outside the dynamic array stops the program, in debug and in release.
 `>` ends an index. A comparison inside an index needs parentheses: `v.<(a > b)>`.
 
 A dynamic array has one owner and is freed automatically, see [Ownership](@/language/ownership.md).
+
+## Byte buffers
+
+Use `std/mem` to work with dynamic byte arrays (`u8<>`). These operations keep the length of each array unchanged.
+
+```astry
+use std/mem
+
+fn main() {
+    let data u8<4, 0>
+    mem::fill(&data, 255)
+    mem::copy(&data, <1, 2>)
+    println("{}", mem::equal(data, <1, 2, 255, 255>))
+    mem::zero(&data)
+}
+```
+
+```terminal
+$ astry run main.ay
+true
+```
+
+`mem::copy(&dest, source)` copies every source byte into the start of `dest` and leaves any remaining bytes untouched. It stops before copying if `dest.len()` is smaller than `source.len()`. Use `u8<4, 0>` for four initialized bytes. A declaration with `u8<4>` reserves space but starts empty.
+
+`mem::fill` sets every byte to the given value. `mem::zero` fills with zero. `mem::equal` checks that both lengths and all bytes match.

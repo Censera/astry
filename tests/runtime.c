@@ -1,86 +1,84 @@
-#include "../runtime/astry.c"
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <pthread.h>
+#include <stdbool.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
-static uint64_t half = (uint64_t)1 << 63;
-static Text huge[2];
-static Text small[2] = {{"ab", 2}, {"c", 1}};
+uint16_t *test_allocate(size_t count);
+uint16_t *test_resize(uint16_t *memory, size_t count);
+void test_free(uint16_t *memory);
 
-int32_t astry_main(void) {
-    return 0;
-}
-
-static void grow_empty_items(void) {
-    (void)astry_rt_grow(NULL, half, 0);
-}
-
-static void grow_large_items(void) {
-    (void)astry_rt_grow(NULL, half / 4, 8);
-}
-
-static void join_too_much(void) {
-    Text out;
-    astry_rt_join(&out, huge, 2);
-}
-
-static void add_too_much(void) {
-    DynamicArray string = {NULL, 0, 0};
-    astry_rt_add_texts(&string, huge, 2);
-}
-
-static void add_to_a_full_string(void) {
-    DynamicArray string = {NULL, half, half};
-    astry_rt_add_texts(&string, small, 1);
-}
+static const size_t half = SIZE_MAX / 2 + 1;
 
 static void allocate_too_much(void) {
-    (void)astry_rt_allocate(half, 2);
+    (void)test_allocate(half);
 }
 
 static void resize_too_much(void) {
-    (void)astry_rt_resize(NULL, half, 2);
+    (void)test_resize(NULL, half);
 }
 
-static void small_values(void) {
-    Text out;
-    astry_rt_join(&out, small, 2);
-    DynamicArray string = {NULL, 0, 0};
-    for (int i = 0; i < 100; i++) {
-        astry_rt_add_texts(&string, small, 2);
+static void foreign_memory(void) {
+    uint16_t *memory = malloc(sizeof *memory);
+    if (!memory) _Exit(1);
+    memory[0] = 42;
+    memory = test_resize(memory, 4);
+    if (memory[0] != 42) {
+        _Exit(1);
     }
-    Room empty = astry_rt_grow(NULL, 0, 0);
-    bool is_right = out.length == 3 && memcmp(out.bytes, "abc", 3) == 0 &&
-                    string.length == 300 && memcmp(string.items + 297, "abc", 3) == 0 &&
-                    empty.capacity == 4;
-    _Exit(is_right ? 0 : 1);
+    memory[3] = 1;
+    test_free(memory);
 }
 
-static int failures = 0;
+static void *worker(void *unused) {
+    for (int i = 0; i < 400; i++) {
+        uint16_t *memory = test_allocate(1);
+        memory[0] = (uint16_t)i;
+        memory = test_resize(memory, 2);
+        if (memory[0] != (uint16_t)i) {
+            _Exit(1);
+        }
+        test_free(memory);
+    }
+    return NULL;
+}
 
-static void expect(const char *name, void (*work)(void), int wanted) {
+static void concurrent_memory(void) {
+    pthread_t threads[4];
+    for (int i = 0; i < 4; i++) {
+        if (pthread_create(&threads[i], NULL, worker, NULL) != 0) {
+            _Exit(1);
+        }
+    }
+    for (int i = 0; i < 4; i++) {
+        if (pthread_join(threads[i], NULL) != 0) _Exit(1);
+    }
+}
+
+static bool overflow(const char *name, void (*work)(void)) {
     fflush(stdout);
     pid_t child = fork();
+    if (child < 0) return false;
     if (child == 0) {
         freopen("/dev/null", "w", stderr);
         work();
         _Exit(2);
     }
-    int status = 0;
-    waitpid(child, &status, 0);
-    bool is_right = WIFEXITED(status) && WEXITSTATUS(status) == wanted;
-    printf("%s  %s\n", is_right ? "ok    " : "failed", name);
-    failures += !is_right;
+    int status;
+    if (waitpid(child, &status, 0) != child) return false;
+    bool ok = WIFEXITED(status) && WEXITSTATUS(status) == 101;
+    printf("%s  %s\n", ok ? "ok    " : "failed", name);
+    return ok;
 }
 
-__attribute__((constructor)) static void run_all(void) {
-    huge[0] = (Text){"a", half};
-    huge[1] = (Text){"b", half};
-    expect("grow_empty_items", grow_empty_items, 101);
-    expect("grow_large_items", grow_large_items, 101);
-    expect("join_too_much", join_too_much, 101);
-    expect("add_too_much", add_too_much, 101);
-    expect("add_to_a_full_string", add_to_a_full_string, 101);
-    expect("allocate_too_much", allocate_too_much, 101);
-    expect("resize_too_much", resize_too_much, 101);
-    expect("small_values", small_values, 0);
-    fflush(stdout);
-    _Exit(failures > 0);
+int32_t run_checks(void) {
+    bool allocated = overflow("allocate_too_much", allocate_too_much);
+    bool resized = overflow("resize_too_much", resize_too_much);
+    foreign_memory();
+    puts("ok      foreign_memory");
+    concurrent_memory();
+    puts("ok      concurrent_memory");
+    return !allocated || !resized;
 }

@@ -1,0 +1,71 @@
+mod std/runtime
+
+ext fn fflush(stream raw ^u8) i32
+ext fn write(fd i32, buffer ^const u8, count usize) isize
+ext fn _Exit(code i32)
+
+let output raw ^u8 = None
+
+fn init(stream raw ^u8) {
+    output = stream
+}
+
+fn send(data raw ^const u8, size usize) {
+    let at usize = 0
+    while at < size {
+        let count = unsafe {
+            write(2, (&data.<at>) as ^const u8, size - at)
+        }
+        if count <= 0 {
+            return
+        }
+        at += count as usize
+    }
+}
+
+fn print(text str) {
+    let bytes u8[32, 0]
+    for i in 0..text.len() {
+        bytes[i] = text.<i>
+    }
+    unsafe {
+        send((&bytes[0]) as raw ^const u8, text.len())
+    }
+}
+
+fn number(value u32) {
+    let bytes u8[11, 0]
+    let at usize = 11
+    loop {
+        at -= 1
+        bytes[at] = '0' as u8 + (value % 10) as u8
+        value /= 10
+        if value == 0 {
+            break
+        }
+    }
+    at -= 1
+    bytes[at] = ':' as u8
+    unsafe {
+        send((&bytes[at]) as raw ^const u8, 11 - at)
+    }
+}
+
+pub fn stop(file raw ^const u8, length usize, line u32, column u32,
+    message raw ^const u8, size usize) {
+    _ = fflush(output)
+    print("error: ")
+    send(message, size)
+    print("\n  ")
+    send(file, length)
+    number(line)
+    number(column)
+    print("\n")
+    _Exit(101)
+}
+
+pub fn oom() {
+    _ = fflush(output)
+    print("error: out of memory\n")
+    _Exit(101)
+}

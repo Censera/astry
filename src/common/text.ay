@@ -24,35 +24,6 @@ pub fn ends_with(text str, end str) bool {
     true
 }
 
-pub fn is_utf8(bytes u8<>) bool {
-    let at usize = 0
-    while at < bytes.len() {
-        let first = bytes.<at> as i32
-        let length usize = if first < 0x80 {
-            1
-        } else if first >= 0xC2 and first < 0xE0 {
-            2
-        } else if first >= 0xE0 and first < 0xF0 {
-            3
-        } else if first >= 0xF0 and first < 0xF5 {
-            4
-        } else {
-            return false
-        }
-        if bytes.len() - at < length { return false }
-        let value = if length == 1 { first } else { first AND (0x7F SHR length) }
-        for i in 1..length {
-            let next = bytes.<at + i> as i32
-            if next AND 0xC0 != 0x80 { return false }
-            value = value SHL 6 OR next AND 0x3F
-        }
-        let is_too_long = length == 3 and value < 0x800 or length == 4 and value < 0x10000
-        if is_too_long or value > 0x10FFFF or value >= 0xD800 and value < 0xE000 { return false }
-        at += length
-    }
-    true
-}
-
 pub fn character_end(text str, start usize) usize {
     let at = start + 1
     while at < text.len() and text.<at> AND 0xC0 == 0x80 { at += 1 }

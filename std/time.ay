@@ -1,0 +1,56 @@
+mod std/time
+
+ext fn clock_gettime(clock i32, value ^i64) i32
+ext fn nanosleep(request ^const i64, remaining ^i64) i32
+
+const REALTIME i32 = 0
+const MONOTONIC i32 = 1
+const NANOS_PER_SECOND u64 = 1000000000
+
+pub fn seconds(n u64) u64 {
+    n * NANOS_PER_SECOND
+}
+
+pub fn millis(n u64) u64 {
+    n * 1000000
+}
+
+pub fn micros(n u64) u64 {
+    n * 1000
+}
+
+fn check_clock(status i32)
+require { status == 0 }
+{ }
+
+fn read_clock(clock i32) i64[2] {
+    let value i64[2, 0]
+    check_clock(clock_gettime(clock, &value[0]))
+    value
+}
+
+pub fn now() u64 {
+    let value = read_clock(MONOTONIC)
+    seconds(value[0] as u64) + value[1] as u64
+}
+
+pub fn elapsed(start u64) u64 {
+    now() - start
+}
+
+pub fn unix() i64 {
+    read_clock(REALTIME)[0]
+}
+
+pub fn unix_ms() i64 {
+    let value = read_clock(REALTIME)
+    value[0] * 1000 + value[1] / 1000000
+}
+
+pub fn sleep(duration u64) bool {
+    let sec = duration / NANOS_PER_SECOND
+    let nsec = duration % NANOS_PER_SECOND
+    let request i64[2] = [sec as i64, nsec as i64]
+    let remaining i64[2, 0]
+    nanosleep(&request[0], &remaining[0]) == 0
+}

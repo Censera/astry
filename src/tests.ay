@@ -6,6 +6,7 @@ use common/text { character_end, ends_with, joined, part, starts_with }
 use format/format { Formatted, formatted }
 use output/generate { generate }
 use output/writer { Profile }
+use std/fs
 use syntax/lexer { Kind, lex }
 use syntax/load { Files, Source, SourceFile, load_from, read_source }
 
@@ -126,7 +127,7 @@ apply Report {
         if self^.wrong == 0 { return }
         print("{} answers differ from {}\n", self^.wrong, file)
         let new_file = "target/" .. part(file, "tests/".len(), file.len())
-        if write_file(new_file, bytes_of(self^.lines)) {
+        if fs::write_bytes(new_file, bytes_of(self^.lines)) {
             print("if the new answers are right, replace it with {}\n", new_file)
         }
         expect(false)

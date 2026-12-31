@@ -40,6 +40,26 @@ MISTAKES = [
         'alloc str<1> let p.<0> = "a" resize p<0> free p', 49,
         "this cuts off a place that still holds a value, take it out with `own` first",
     ),
+    (
+        "alloc u8<19> p.<3..19> = 1 resize p<11> resize p<19> _ = p.<11> free p", 77,
+        "this place is empty, put a value in it with `let` first",
+    ),
+    (
+        'alloc str<1> let p.<0> = "a" resize p<3> free p', 61,
+        "a place in this memory still holds a value, take it out with `own` first",
+    ),
+    (
+        "alloc u8<1> free p for i in 0..1100 { let q = alloc u8<1> free q } free p", 87,
+        "this memory was already freed at main.ay:{line}:32",
+    ),
+    (
+        "alloc i32<1> let q = alloc i32<1> _ = p.distance(q) free q free p", 60,
+        "these pointers belong to different memory, so there is no distance",
+    ),
+    (
+        "alloc i32<2> p = &p.<1> resize p<3> free p", 44,
+        "`resize` needs the pointer to the start of the memory from main.ay:{line}:20",
+    ),
     ("alloc i32<2>", 20, "this memory was never freed"),
     (
         "alloc i32<2> p = &p.<1> free p", 44,
@@ -93,7 +113,8 @@ def without_time(text):
 def shown_in_terminal(compiler, folder, *words, **variables):
     terminal, end = pty.openpty()
     environment = {**os.environ, "TERM": "xterm", **variables}
-    environment.pop("NO_COLOR", None)
+    if "NO_COLOR" not in variables:
+        environment.pop("NO_COLOR", None)
     process = subprocess.Popen(
         [compiler, *words], cwd=folder, stdin=end, stdout=end, stderr=end, env=environment
     )
@@ -138,6 +159,7 @@ def strayed_pointers(compiler):
     for move, wanted in (
         ("&p.<2>", fine), ("&p.<0>", fine), ("&none.<0>", fine), ("&p.<3>", leaves),
         ("&p.<-1>", leaves), ("&p.<1000000000>", leaves), ("&p.<-1000000000>", leaves),
+        ("&p.<i64::min>", leaves), ("&p.<i64::max>", leaves),
         ("&p.<2>.b", place), ("&p.<1>.b", fine), ("&none.<1>", empty), ("&none.<0>.b", empty),
     ):
         source = (
@@ -294,6 +316,10 @@ def project_results(compiler):
             check(f"help {words}", (0, shown, ""), top, *words)
         colored = shown_in_terminal(compiler, top, "--help")
         found.append(("colored help", True, "\x1b[1;36mbuild\x1b[0m" in str(colored)))
+        plain = shown_in_terminal(compiler, top, "--help", NO_COLOR="1")
+        found.append(("NO_COLOR disables color", False, "\x1b" in plain))
+        empty = shown_in_terminal(compiler, top, "--help", NO_COLOR="")
+        found.append(("empty NO_COLOR keeps color", colored, empty))
         see = "\nsee `astry --help`\n"
         check("unknown", (1, "", "error: `biuld` is not a command" + see), top, "biuld")
         no_name = "error: `new` needs one name, as in `astry new hello`" + see
@@ -674,11 +700,414 @@ def apply_results(compiler):
     return found
 
 
+def io_results(compiler):
+    found = []
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        # Implicit and explicit std/io must both ignore the local io.ay.
+        (root / "io.ay").write_text("this file should never be parsed")
+        (root / "helper.ay").write_text(
+            'pub fn greet(name str) { io::println("Hello {name}") }\n'
+        )
+        (root / "main.ay").write_text(
+            'use helper\nuse std/io as console\n'
+            'fn main() {\n'
+            '    greet(input("Name: "))\n'
+            '    loop {\n'
+            '        match console::read(stdin) {\n'
+            '            LineResult::ok(line) -> println("[{line}]"),\n'
+            '            LineResult::eof -> { break },\n'
+            '            LineResult::failed -> eprintln("failed")\n'
+            '        }\n'
+            '    }\n'
+            '}\n'
+        )
+        # Include NUL, multibyte UTF-8 and a final line without LF.
+        line = "é🚀".encode() * 1000 + b"\0end"
+        data = b"Ada\r\n\n" + line + b"\nlast\r"
+        expected = (0, b"Name: Hello Ada\n[]\n[" + line + b"]\n[last\r]\n", b"")
+        for mode in ([], ["--release"]):
+            result = subprocess.run(
+                [compiler, "run", "main.ay", *mode], cwd=root, capture_output=True,
+                input=data, timeout=60,
+            )
+            found.append((f"standard io {mode}", expected,
+                          (result.returncode, result.stdout, result.stderr)))
+            invalid = subprocess.run(
+                [compiler, "run", "main.ay", *mode], cwd=root, capture_output=True,
+                input=b"Ada\n\xed\xa0\x80\n", timeout=60,
+            )
+            found.append((f"invalid UTF-8 input {mode}", (101, True),
+                          (invalid.returncode, b"these bytes are not valid UTF-8" in invalid.stderr)))
+        (root / "main.ay").write_text(
+            'use std/io\nfn println() { io::println("local") }\nfn main() { println() flush() }\n'
+        )
+        found.append(("explicit io", (0, "local\n", ""), run(compiler, folder, "run", "main.ay")))
+
+        (root / "main.ay").write_text(
+            'fn main() {\n'
+            '    if stdin != 0 or io::stdin != stdin { println("unexpected stdin") }\n'
+            '    if not io::write(stdout, "Hello") { println("failed stdout") }\n'
+            '    _ = io::write(io::stdout, " {literal}\\0")\n'
+            '    if not write(stderr, "warning") { println("failed stderr") }\n'
+            '    if io::write(-1, "x") { println("unexpected success") }\n'
+            '    if write(stdout, "") { _ = write(io::stderr, "!") }\n'
+            '}\n'
+        )
+        for mode in ([], ["--release"]):
+            found.append((f"literal write {mode}", (0, "Hello {literal}\0", "warning!"),
+                          run(compiler, folder, "run", "main.ay", *mode)))
+        (root / "main.ay").write_text(
+            'use std/process\n'
+            'ext fn puts(text ^const u8) i32\n'
+            'ext fn write(fd i32, bytes raw ^const u8, count u64) i64\n'
+            'ext fn fwrite(bytes raw ^const u8, size u64, count u64, file raw ^u8) u64\n'
+            'fn next() i32 { println("next") 5 }\n'
+            'fn main() {\n'
+            '    print("a ")\n'
+            '    println("{} {}", next(), 1.5)\n'
+            '    let text = "from C".to_c()\n'
+            '    _ = puts(&text.<0>)\n'
+            '    println("b")\n'
+            '    _ = process::run(<"echo", "c">)\n'
+            '    println()\n'
+            '    _ = io::write(stdout, "d\\n")\n'
+            '    eprintln("e")\n'
+            '    println("f")\n'
+            '    if args_end().len() > 0 { println("g") }\n'
+            '}\n'
+            'fn args_end() str { "x" }\n'
+        )
+        for mode in ([], ["--release"]):
+            subprocess.run([compiler, "build", "main.ay", "-o", "order", *mode], cwd=root,
+                           check=True, capture_output=True, timeout=60)
+            result = subprocess.run([root / "order"], stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, timeout=60)
+            found.append((f"order of output {mode}",
+                          (0, b"a next\n5 1.5\nfrom C\nb\nc\n\nd\ne\nf\ng\n"),
+                          (result.returncode, result.stdout)))
+        for last in ("", 'eprintln("y")'):
+            (root / "main.ay").write_text(f'fn main() {{ println("x") {last} }}\n')
+            subprocess.run([compiler, "build", "main.ay", "-o", "full"], cwd=root,
+                           check=True, capture_output=True, timeout=60)
+            with open("/dev/full", "w") as full:
+                result = subprocess.run([root / "full"], stdout=full, stderr=subprocess.PIPE,
+                                        timeout=60)
+            found.append((f"full disk {last}", (101, True),
+                          (result.returncode, b"cannot write to standard output" in result.stderr)))
+        (root / "main.ay").write_text(
+            'fn main() {\n'
+            '    match io::read(-1) { LineResult::failed -> println("failed"), _ -> { } }\n'
+            '    match io::read(io::stdin) { LineResult::ok(s) -> println(s), _ -> { } }\n'
+            '    match read_line() { LineResult::ok(s) -> println(s), _ -> { } }\n'
+            '    match read(stdin) { LineResult::eof -> println("eof"), _ -> { } }\n'
+            '}\n'
+        )
+        result = subprocess.run(
+            [compiler, "run", "main.ay"], cwd=root, capture_output=True,
+            input=b"first\r\nsecond", timeout=60,
+        )
+        found.append(("descriptor read", (0, b"failed\nfirst\nsecond\neof\n", b""),
+                      (result.returncode, result.stdout, result.stderr)))
+
+        for binding in ("native_read", "native_write"):
+            (root / "main.ay").write_text(f"fn main() {{ _ = io::{binding} }}\n")
+            code, _, errors = run(compiler, folder, "check", "main.ay")
+            found.append((f"private {binding} binding", (1, True),
+                          (code, f"`{binding}` is private in `std/io`" in errors)))
+
+        (root / "io.ay").write_text('pub fn label() str { "local" }')
+        (root / "math.ay").write_text('pub fn twice(x i32) i32 { x * 2 }')
+        (root / "main.ay").write_text(
+            'use { io, math, std/io as console, std/math as numbers }\n'
+            'fn main() { console::println("{} {} {}", io::label(), math::twice(3), numbers::gcd(6, 9)) }\n'
+        )
+        found.append(("local and standard modules", (0, "local 6 3\n", ""),
+                      run(compiler, folder, "run", "main.ay")))
+        (root / "std").mkdir()
+        (root / "std" / "missing.ay").write_text("pub const value = 1")
+        (root / "main.ay").write_text("use std/missing\nfn main() { }\n")
+        code, _, errors = run(compiler, folder, "check", "main.ay")
+        found.append(("reserved std namespace", (1, True),
+                      (code, "no standard module named `std/missing`" in errors)))
+    return found
+
+
+def fs_results(compiler):
+    found = []
+    source = Path(__file__).parent / "fixtures" / "filesystem.ay"
+    data = bytes(range(256)) * 40
+    for mode in ([], ["--release"]):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "main.ay").write_bytes(source.read_bytes())
+            (root / "binary").write_bytes(data)
+            result = run(compiler, folder, "run", "main.ay", *mode)
+            found.append((f"filesystem {mode}", (0, str(root.resolve()) + "\n", ""), result))
+            copy = root / "copy"
+            found.append((f"binary contents {mode}", True, copy.exists() and copy.read_bytes() == data))
+    return found
+
+
+def argument_results(compiler):
+    found = []
+    source = """use std/env
+
+fn main(args str<>) i32 {
+    println(env::program())
+    let first = env::args()
+    first.clear()
+    let second = env::args()
+    if args.len() != second.len() { return 1 }
+    for i in 0..args.len() {
+        if args.<i> != second.<i> { return 2 }
+        println("[{}]", args.<i>)
+    }
+    0
+}
+"""
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        for mode in ([], ["--release"]):
+            def build(code):
+                (root / "main.ay").write_text(code)
+                subprocess.run([compiler, "build", "main.ay", "--emit-llvm", "-o", "app", *mode],
+                               cwd=root, check=True, capture_output=True, timeout=60)
+
+            def check(label, words, expected):
+                result = subprocess.run(words, executable=root / "app", cwd=root,
+                                        capture_output=True, timeout=10)
+                found.append((f"{label} {mode}", expected,
+                              (result.returncode, result.stdout, result.stderr)))
+
+            build("fn main() {}\n")
+            ir = (root / "app.ll").read_text()
+            found.append((f"unused env {mode}", False, 'std/env::init' in ir))
+            found.append((f"native entry {mode}", True, "define i32 @main(i32 %argc, ptr %argv)" in ir))
+            found.append((f"finish output {mode}", True, 'call void @"std/io::flush"(' in ir))
+            build("fn main(args str<>) i32 { println(args.len().to_str()) return 0 }\n")
+            ir = (root / "app.ll").read_text()
+            found.append((f"env init {mode}", True, 'call void @"std/env::init"(i32 %argc, ptr %argv)' in ir))
+            found.append((f"legacy runtime symbols {mode}", False, "@astry_rt_" in ir))
+            check("implicit empty args", ["app"], (0, b"0\n", b""))
+            check("implicit args", ["app", "", "abc"], (0, b"2\n", b""))
+            build(source)
+            check("invocation name", ["custom name"], (0, b"custom name\n", b""))
+            check("argument copies", ["alias", "", "two words", "héllo", "--"],
+                  (0, "alias\n[]\n[two words]\n[héllo]\n[--]\n".encode(), b""))
+            invalid = (101, b"", b"error: argument 2 is not valid UTF-8\n")
+            check("invalid main argument", ["app", "good", b"\xff"], invalid)
+            build("use std/env\nfn main() { _ = env::args() }\n")
+            check("invalid env argument", ["app", "good", b"\xff"], invalid)
+            build("use std/env\nfn main() { println(env::program()) }\n")
+            check("invalid invocation", [b"\xff"], (101, b"", b"error: argument 0 is not valid UTF-8\n"))
+            check("program alone", ["alias", b"\xff"], (0, b"alias\n", b""))
+    return found
+
+
+def process_results(compiler):
+    found = []
+    with tempfile.TemporaryDirectory() as folder:
+        Path(folder, "main.ay").write_text(
+            'use std/process\n'
+            'fn main() {\n'
+            '    if process::run(<"printenv", "ASTRY_PROCESS_TEST">) != 0 { return }\n'
+            '    if process::run(<"printf", "%s", "$HOME * ; two  words">) != 0 { return }\n'
+            '    process::exit(37)\n'
+            '}\n'
+        )
+        for mode in ([], ["--release"]):
+            result = subprocess.run(
+                [compiler, "run", "main.ay", *mode], cwd=folder, capture_output=True,
+                env={**os.environ, "ASTRY_PROCESS_TEST": "inherited value"}, timeout=60,
+            )
+            found.append((f"process arguments and exit {mode}", (37, b"inherited value\n$HOME * ; two  words", b""),
+                          (result.returncode, result.stdout, result.stderr)))
+    return found
+
+
+def tracker_results(compiler):
+    found = []
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        (root / "debug.ay").write_text("""ext fn memset(dest raw ^u8, byte i32, count usize) raw ^u8
+
+fn main() {
+    unsafe {
+        let p = alloc u8<2>
+        p.<0..2> = 0
+        let q = &p.<1>
+        _ = q.distance(p)
+        _ = memset(p, 0, 2)
+        _ = str::from_c(p)
+        _ = p^
+        resize p<4>
+        free p
+    }
+}
+""")
+        for mode in ([], ["--release"]):
+            subprocess.run([compiler, "build", "debug.ay", "--emit-llvm", "-o", "app", *mode],
+                           cwd=root, capture_output=True, check=True, timeout=60)
+            ir = (root / "app.ll").read_text()
+            bodies = dict(re.findall(r'^define internal [^\n]*?@"([^"]+)"\([^\n]*\{\n(.*?)^\}',
+                                     ir, re.M | re.S))
+            tracker = "std/debug::address"
+            found.append((f"tracker inclusion {mode}", not mode, tracker in bodies))
+            for helper in ("allocate", "grow", "dispose", "transfer", "copy"):
+                found.append((f"tracker {helper} {mode}", not mode, "std/debug::" + helper in bodies))
+            hooks = ("allocate", "resize", "free", "place", "point", "fill", "scan", "initialize", "distance")
+            found.append((f"legacy tracker symbols {mode}", False, "@astry_rt_" in ir))
+            found.append((f"tracker shutdown {mode}", not mode, 'call void @"std/debug::leaks"()' in ir))
+            if not mode:
+                for helper in ("report", "message", "write", "number"):
+                    body = bodies["std/debug::" + helper]
+                    found.append((f"diagnostic {helper} avoids string cleanup", False, "#drop" in body))
+                for name, body in bodies.items():
+                    if not name.startswith("std/debug::"):
+                        continue
+                    for hook in hooks:
+                        found.append((f"{name} {hook}", False, f'@"std/debug::{hook}"(' in body))
+                for helper, native in (("reserve", "mmap"), ("enable", "mprotect"), ("pages", "madvise")):
+                    body = bodies["std/mem::" + helper]
+                    found.append((f"virtual memory {helper}", True, f"@{native}(" in body))
+                    for hook in hooks:
+                        found.append((f"{helper} avoids {hook}", False, f'@"std/debug::{hook}"(' in body))
+                for name in ("std/mem::resize", "std/mem::release"):
+                    found.append((name, False, '@"std/debug::initialize"(' in bodies[name]))
+            for hook in hooks:
+                found.append((f"local debug.ay {hook} {mode}", not mode,
+                              f'@"std/debug::{hook}"(' in bodies["debug::main"]))
+            result = subprocess.run([root / "app"], cwd=root, capture_output=True, timeout=10)
+            found.append((f"local debug.ay {mode}", (0, b""), (result.returncode, result.stderr)))
+    return found
+
+
+def embed_results(compiler):
+    found = []
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        package = root / "src" / "views"
+        package.mkdir(parents=True)
+        main = root / "src" / "main.ay"
+        main.write_text('use views/page\nfn main() { print(page::body) print(embed("end.txt")) }\n')
+        (package / "page.ay").write_text('mod views/page\npub const body = embed("page.txt")\n')
+        body = package / "page.txt"
+        end = main.parent / "end.txt"
+        data = 'héllo {name} "😀"\r\n\0'.encode()
+        for mode in ([], ["--release"]):
+            body.write_bytes(data)
+            end.write_bytes(b"{}")
+            subprocess.run([compiler, "build", "src/main.ay", "-o", "app", *mode],
+                           cwd=root, check=True, capture_output=True, timeout=60)
+            body.unlink()
+            end.unlink()
+            result = subprocess.run([root / "app"], cwd=root, capture_output=True, timeout=10)
+            found.append((f"standalone embed {mode}", (0, data + b"{}", b""),
+                          (result.returncode, result.stdout, result.stderr)))
+        end.write_bytes(b"")
+        body.write_bytes(b"changed")
+        result = subprocess.run([compiler, "run", main], cwd=root, capture_output=True, timeout=60)
+        found.append(("rebuild with empty embed", (0, b"changed"), (result.returncode, result.stdout)))
+        body.write_bytes(b"\xff")
+        for path, message in [('embed("views/page.txt")', "not valid UTF-8"),
+                              ('embed("absent")', "cannot embed"),
+                              ('embed("")', "nonempty path"),
+                              ('embed("a\\0b")', "zero bytes"),
+                              ('embed(name)', "string literal")]:
+            main.write_text(f'fn main() {{ _ = {path} }}\n')
+            result = subprocess.run([compiler, "check", main], cwd=root, capture_output=True,
+                                    text=True, timeout=10)
+            found.append((path, (1, True), (result.returncode, message in result.stderr)))
+    return found
+
+
+def storage_results(compiler):
+    source = (Path(__file__).resolve().parents[1] / "std/mem.ay").read_text()
+    checks = """
+fn main() i32 {
+    let empty = Storage { None, 0, 0 }
+    if larger(0) != 4 or larger(4) != 8 { return 1 }
+    empty.items = self::resize(empty.items, larger(empty.capacity), 0)
+    if empty.items == None { return 2 }
+    release(empty.items)
+    let half usize = 1 SHL 63
+    let full = Storage { None, half, half }
+    if larger(half) != usize::max or larger(usize::max) != usize::max { return 3 }
+    let large = Storage { None, half / 4, half / 4 }
+    if self::resize(None, larger(large.capacity), 8) != None { return 4 }
+    if clone(&full, 2) or full.items != None { return 5 }
+    let size usize = 0
+    let start = reserve(&size)
+    if start == 0 or size < 1 SHL 30 { return 6 }
+    if enable(start, 0, PAGE * 3) != STEP { return 7 }
+    unsafe {
+        let data = ((&start) as raw ^const raw ^u8)^
+        let data.<0> = 1
+        let data.<PAGE> = 2
+        let data.<PAGE * 2> = 3
+        pages(start + 1, start + PAGE * 3 - 1)
+        if data.<0> != 1 or data.<PAGE> != 0 or data.<PAGE * 2> != 3 { return 8 }
+    }
+    0
+}
+"""
+    found = []
+    with tempfile.TemporaryDirectory() as folder:
+        Path(folder, "main.ay").write_text(source.removeprefix("mod std/mem") + checks)
+        for mode in ([], ["--release"]):
+            result = subprocess.run([compiler, "run", "main.ay", *mode], cwd=folder,
+                                    capture_output=True, timeout=60)
+            found.append((f"array storage {mode}", (0, b""), (result.returncode, result.stderr)))
+    return found
+
+
+def heap_results(compiler):
+    found = []
+    cases = {
+        "allocate": "unsafe { let p = alloc u16<n> free p }",
+        "resize": "unsafe { let p = alloc u16<1> resize p<n> free p }",
+        "array": "let data u16<n> data.push(1)",
+    }
+    with tempfile.TemporaryDirectory() as folder:
+        for name, body in cases.items():
+            source = f"fn main() {{ let n usize = 1 SHL 63 {body} }}\n"
+            Path(folder, "main.ay").write_text(source)
+            for mode in ([], ["--release"]):
+                result = subprocess.run([compiler, "run", "main.ay", *mode], cwd=folder,
+                                        capture_output=True, timeout=60)
+                found.append((f"{name} overflow {mode}", (101, b"error: out of memory\n"),
+                              (result.returncode, result.stderr)))
+    return found
+
+
+def text_overflow_results(compiler):
+    found = []
+    source = (Path(__file__).resolve().parents[1] / "std/text.ay").read_text()
+    helpers = source.removeprefix("mod std/text")
+    cases = {
+        "combined text length": 'total(18446744073709551614, <"a", "b">)',
+        "string capacity": 'growth(9223372036854775808, 9223372036854775809)',
+    }
+    with tempfile.TemporaryDirectory() as folder:
+        for name, expression in cases.items():
+            code = helpers + f"\nfn main() {{ _ = {expression} }}\n"
+            Path(folder, "main.ay").write_text(code)
+            for mode in ([], ["--release"]):
+                result = subprocess.run([compiler, "run", "main.ay", *mode], cwd=folder,
+                                        capture_output=True, timeout=60)
+                found.append((f"{name} overflow {mode}", 101, result.returncode))
+    return found
+
+
 def main():
     compiler = str(Path(sys.argv[1]).resolve())
     results = results_of(compiler) + memory_results(compiler) + feedback_results(compiler)
     results += project_results(compiler) + library_results(compiler) + fix_results(compiler)
-    results += apply_results(compiler) + callback_results(compiler)
+    results += apply_results(compiler) + callback_results(compiler) + io_results(compiler)
+    results += fs_results(compiler) + process_results(compiler) + argument_results(compiler)
+    results += text_overflow_results(compiler) + heap_results(compiler) + storage_results(compiler)
+    results += embed_results(compiler) + tracker_results(compiler)
     wrong = [result for result in results if result[1] != result[2]]
     for name, wanted, found in wrong:
         print(f"--- {name}\nwanted: {wanted}\nfound:  {found}")
