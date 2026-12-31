@@ -26,7 +26,7 @@ both() {
 }
 
 both compiler &
-both programs src/tests.ay &
+both programs src/tests.ay --jobs 4 &
 try runtime tests/runtime.sh "$compiler" &
 try command python3 -I tests/test_command.py "$compiler" &
 for file in $(grep -l '^!\[test\]' tests/*.ay); do

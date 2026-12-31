@@ -1,0 +1,2372 @@
+=== 1 1
+E [main.ay][4][1] expected a function, a type, `apply`, `let`, or `const`, found `{`
+=== 1 2
+E [main.ay][2][34] expected a function, a type, `apply`, `let`, or `const`, found `}`
+E [main.ay][3][48] expected `,` or `}`, found `h`
+E [main.ay][15][1] expected a value, found `,`
+=== 1 3
+E [main.ay][13][11] expected `->`, found `-`
+E [main.ay][22][23] expected a value, found `>`
+=== 1 4
+E [main.ay][8][17] expected `,` or `)`, found `.`
+E [main.ay][27][56] expected a value, found `)`
+=== 1 5
+E [main.ay][16][25] expected a type, found `<`
+=== 1 6
+E [main.ay][5][29] `x` cannot follow a number, only a number type such as `u8` can
+E [main.ay][13][14] digits are missing after `0x`
+=== 1 7
+E [main.ay][22][50] expected a name, found `=`
+=== 1 8
+E [main.ay][10][3] expected a value, found `=`
+=== 1 9
+accepted
+=== 1 10
+E [main.ay][22][5] expected `,` or `]`, found `let`
+=== 1 11
+accepted
+=== 1 12
+E [main.ay][18][44] expected `,` or `}`, found `{`
+E [main.ay][23][29] expected `,` or `)`, found `i32`
+=== 1 13
+E [main.ay][3][1] expected `,` or `}`, found `enum`
+=== 1 14
+E [main.ay][25][46] expected a character or a label after `'`
+=== 1 15
+E [main.ay][8][7] expected `fn` or `struct`, found `abs`
+E [main.ay][24][5] expected `,` or `)`, found `for`
+=== 1 16
+E [main.ay][9][37] expected a value, found `require`
+=== 1 17
+E [main.ay][4][1] expected a function, a type, `apply`, `let`, or `const`, found `apply2`
+E [main.ay][21][14] expected a type or `=`, found `[`
+=== 1 18
+accepted
+=== 1 19
+E [main.ay][18][23] expected `->`, found text
+E [main.ay][29][1] expected a value, found the end of the file
+=== 1 20
+E [main.ay][25][47] this is never reached, `break` ends the block
+=== 1 21
+accepted
+=== 1 22
+E [main.ay][24][64] this is never reached, `continue` ends the block
+=== 1 23
+E [main.ay][23][11] `i32<>` has no `pushPoint`
+=== 1 24
+E [main.ay][23][16] `grid` does not exist
+=== 1 25
+E [main.ay][18][43] expected a value, found `_`
+=== 1 26
+E [main.ay][25][6] expected a function, a type, `apply`, `let`, or `const`, found `loop`
+=== 1 27
+E [main.ay][16][8] expected `(`, found `{`
+=== 1 28
+accepted
+=== 1 29
+E [main.ay][9][30] expected `,` or `)`, found `{`
+=== 1 30
+accepted
+=== 1 31
+E [main.ay][25][25] `:` has no meaning here
+E [main.ay][27][53] `:` has no meaning here
+=== 1 32
+E [main.ay][21][45] expected `,` or `]`, found `}`
+E [main.ay][23][5] expected a function, a type, `apply`, `let`, or `const`, found `items`
+=== 1 33
+E [main.ay][12][14] `:` has no meaning here
+=== 1 34
+accepted
+=== 1 35
+accepted
+=== 1 36
+accepted
+=== 1 37
+E [main.ay][27][65] expected `,` or `)`, found `{`
+=== 1 38
+E [main.ay][5][43] this text has no closing `"`
+=== 1 39
+accepted
+=== 1 40
+E [main.ay][16][17] this text has no closing `"`
+E [main.ay][17][50] this text has no closing `"`
+=== 1 41
+E [main.ay][9][45] expected `{`, found `out`
+=== 1 42
+E [main.ay][11][26] expected `->`, found `-`
+E [main.ay][18][1] expected a value, found `>`
+=== 1 43
+accepted
+=== 1 44
+E [main.ay][18][38] expected `->`, found `-`
+=== 1 45
+E [main.ay][8][14] expected a type, found `)`
+E [main.ay][11][9] expected `->`, found `Shape`
+=== 1 46
+E [main.ay][21][42] this text has no closing `"`
+=== 1 47
+E [main.ay][6][49] `selfy` does not exist
+=== 1 48
+accepted
+=== 1 49
+E [main.ay][11][26] expected a value, found `->`
+E [main.ay][24][13] expected `in`, found a number
+=== 1 50
+E [main.ay][3][52] expected a type, found `}`
+E [main.ay][24][84] expected a value, found `}`
+=== 1 51
+E [main.ay][6][6] expected a function name, found `fn`
+E [main.ay][9][97] expected a value, found `|`
+=== 1 52
+E [main.ay][6][24] `:` has no meaning here
+E [main.ay][27][53] `:` has no meaning here
+=== 1 53
+E [main.ay][16][28] expected a parameter name, found `>`
+E [main.ay][27][74] expected a name after `::`, found `,`
+=== 1 54
+E [main.ay][5][18] expected a type, found `,`
+=== 1 55
+E [main.ay][13][11] expected `->`, found `-`
+=== 1 56
+E [main.ay][3][53] this text has no closing `"`
+=== 1 57
+E [main.ay][12][41] `SHLw` does not exist
+=== 1 58
+accepted
+=== 1 59
+E [main.ay][20][1] expected a value, found `fn`
+=== 1 60
+accepted
+=== 1 61
+E [main.ay][11][37] `r` does not exist
+E [main.ay][24][67] `later` does not exist
+E [main.ay][26][26] `later` does not exist
+E [main.ay][26][78] `later` does not exist
+E [main.ay][27][22] `later` does not exist
+E [main.ay][27][81] `later` does not exist
+=== 1 62
+E [main.ay][4][9] expected a type name, found `{`
+E [main.ay][12][33] expected a value, found `>`
+E [main.ay][18][58] expected `,` or `}`, found `later`
+=== 1 63
+E [main.ay][6][17] `Pointlist` does not exist
+=== 1 64
+E [main.ay][21][33] expected a value, found `)`
+=== 1 65
+E [main.ay][13][7] expected a pattern, found `*`
+=== 1 66
+E [main.ay][18][24] expected a value, found `|`
+=== 1 67
+E [main.ay][11][17] expected a name after `::`, found `(`
+=== 1 68
+E [main.ay][13][9] expected a pattern, found `=`
+=== 1 69
+E [main.ay][26][77] `nlater` does not exist
+=== 1 70
+E [main.ay][17][31] this `{}` has no value after the text
+=== 1 71
+E [main.ay][12][4] expected a pattern, found `=`
+=== 1 72
+E [main.ay][5][47] expected `fn` or `}`, found `w`
+=== 1 73
+E [main.ay][6][8] expected a function name, found `(`
+E [main.ay][20][1] expected a value, found `fn`
+=== 1 74
+E [main.ay][22][6] expected a value, found `let`
+=== 1 75
+E [main.ay][16][1] expected a value, found `fn`
+=== 1 76
+accepted
+=== 1 77
+E [main.ay][21][32] expected a value, found `>`
+=== 1 78
+E [main.ay][18][25] this text has no closing `"`
+=== 1 79
+E [main.ay][6][3] expected `fn` or `}`, found `.`
+E [main.ay][18][53] comparisons do not chain, join them with `and`
+=== 1 80
+E [main.ay][13][9] expected a whole number, found `_`
+E [main.ay][16][14] expected a type, found `,`
+E [main.ay][27][42] expected a value, found `+`
+=== 1 81
+accepted
+=== 1 82
+E [main.ay][27][5] `i32` is not a pointer
+=== 1 83
+E [main.ay][21][18] `:` has no meaning here
+E [main.ay][27][49] `:` has no meaning here
+=== 1 84
+E [main.ay][1][28] expected a value, found `.`
+E [main.ay][5][46] expected a value, found `}`
+E [main.ay][20][15] expected a type, found `<`
+=== 1 85
+E [main.ay][3][20] expected `,` or `}`, found `circle`
+=== 1 86
+E [main.ay][21][25] expected a value, found `]`
+=== 1 87
+accepted
+=== 1 88
+E [main.ay][9][69] expected a value, found `>`
+E [main.ay][22][15] expected `in`, found `i32`
+=== 1 89
+accepted
+=== 1 90
+E [main.ay][9][96] this text has no closing `"`
+=== 1 91
+E [main.ay][24][68] expected a value, found `=`
+=== 1 92
+E [main.ay][8][19] expected a function, a type, `apply`, `let`, or `const`, found a number
+E [main.ay][25][18] expected `{`, found `while`
+=== 1 93
+E [main.ay][6][12] `self` can only be the first parameter of a function in `apply`
+E [main.ay][24][23] expected a field, a method, or `<` after `.`, found `(`
+=== 1 94
+E [main.ay][3][47] expected a field name, found the label `'h`
+E [main.ay][25][47] this is never reached, `break` ends the block
+=== 1 95
+E [main.ay][27][50] `:` has no meaning here
+=== 1 96
+E [main.ay][11][1] expected a pattern, found `=`
+=== 1 97
+E [main.ay][27][72] `:` has no meaning here
+=== 1 98
+E [main.ay][23][29] expected `,` or `)`, found `i32`
+=== 1 99
+E [main.ay][18][46] expected a value, found `else`
+E [main.ay][22][22] expected a value, found `=`
+=== 1 100
+E [main.ay][12][53] this is never reached, `return` ends the block
+=== 1 101
+E [main.ay][26][51] `\` has no meaning here
+=== 1 102
+E [main.ay][9][28] expected a type, found `)`
+E [main.ay][24][14] expected `in`, found a number
+=== 1 103
+accepted
+=== 1 104
+E [main.ay][8][4] expected `fn` or `struct`, found `-`
+E [main.ay][9][1] expected `{`, found `fn`
+E [main.ay][9][25] expected a type, found `.`
+=== 1 105
+E [main.ay][9][20] `:` has no meaning here
+E [main.ay][27][72] `:` has no meaning here
+=== 1 106
+accepted
+=== 1 107
+E [main.ay][13][15] expected `,` or `}`, found `{`
+=== 1 108
+E [main.ay][5][5] expected `{`, found `fn`
+E [main.ay][6][12] `self` can only be the first parameter of a function in `apply`
+=== 1 109
+accepted
+=== 1 110
+E [main.ay][17][40] `ensure` does not exist
+=== 1 111
+E [main.ay][2][32] expected a type, found `}`
+=== 1 112
+E [main.ay][23][2] expected a value, found `)`
+=== 1 113
+E [main.ay][26][37] expected a value, found `else`
+=== 1 114
+E [main.ay][11][9] expected a pattern, found `.`
+E [main.ay][18][5] expected `{`, found `match`
+=== 1 115
+E [main.ay][19][2] expected `->`, found text
+=== 1 116
+E [main.ay][27][66] expected `,` or `)`, found `Shape`
+=== 1 117
+E [main.ay][3][20] `circle` cannot follow a number, only a number type such as `u8` can
+=== 1 118
+E [main.ay][13][11] expected `->`, found `-`
+=== 1 119
+E [main.ay][6][40] expected `{`, found `self`
+E [main.ay][11][4] expected a pattern, found `{`
+=== 1 120
+accepted
+=== 1 121
+E [main.ay][1][1] expected a function, a type, `apply`, `let`, or `const`, found `constN`
+E [main.ay][6][7] expected `fn` or `}`, found `sum`
+E [main.ay][11][7] expected a pattern, found `fn`
+=== 1 122
+accepted
+=== 1 123
+accepted
+=== 1 124
+E [main.ay][2][23] expected a field name, found a number
+=== 1 125
+accepted
+=== 1 126
+E [main.ay][26][89] `:` has no meaning here
+=== 1 127
+E [main.ay][6][45] expected a field, a method, or `<` after `.`, found `[`
+E [main.ay][21][28] expected `]`, found `,`
+=== 1 128
+E [main.ay][11][1] expected a pattern, found `wrap`
+=== 1 129
+accepted
+=== 1 130
+E [main.ay][3][42] expected a type, found `[`
+E [main.ay][21][35] expected a value, found `,`
+=== 1 131
+E [main.ay][5][42] expected a value, found `.`
+=== 1 132
+E [main.ay][3][28] `i323` does not exist
+=== 1 133
+E [main.ay][16][1] expected a value, found `fn`
+=== 1 134
+E [main.ay][12][26] expected a value, found `_`
+=== 1 135
+E [main.ay][5][34] expected a value, found `,`
+E [main.ay][6][12] `self` can only be the first parameter of a function in `apply`
+=== 1 136
+E [main.ay][9][90] this is never true
+E [main.ay][12][9] expected 2 names, found 1, `_` skips a value
+E [main.ay][24][24] `3` is outside this array of 3
+=== 1 137
+E [main.ay][10][4] expected a value, found `]`
+E [main.ay][22][5] expected `,` or `]`, found `let`
+=== 1 138
+E [main.ay][21][17] expected a value, found `]`
+=== 1 139
+accepted
+=== 1 140
+E [main.ay][16][32] expected `{`, found `}`
+=== 1 141
+E [main.ay][18][44] expected a value, found `=`
+=== 1 142
+E [main.ay][17][11] expected `in`, found `?`
+=== 1 143
+E [main.ay][1][30] `\` has no meaning here
+=== 1 144
+E [main.ay][17][41] expected a value, found `..`
+=== 1 145
+E [main.ay][9][15] expected a type, found `,`
+E [main.ay][21][15] expected a type or `=`, found `[`
+=== 1 146
+E [main.ay][6][19] expected a type, found `,`
+E [main.ay][11][6] a pattern names a variant with its type, such as `Type::self`, and `_` matches anything
+E [main.ay][16][13] expected a type, found `{`
+=== 1 147
+E [main.ay][1][9] one name is declared at a time
+=== 1 148
+E [main.ay][17][46] expected a field, a method, or `<` after `.`, found `)`
+=== 1 149
+E [main.ay][22][25] expected a value, found `,`
+=== 1 150
+E [main.ay][5][35] expected a value, found `,`
+E [main.ay][11][6] expected a pattern, found `>`
+=== 1 151
+E [main.ay][27][44] expected a value, found `::`
+=== 1 152
+E [main.ay][25][10] expected a character or a label after `'`
+=== 1 153
+E [main.ay][9][1] expected a type, found `fn`
+=== 1 154
+accepted
+=== 1 155
+E [main.ay][26][14] expected a field, a method, or `<` after `.`, found `(`
+=== 1 156
+E [main.ay][20][1] expected a function, a type, `apply`, `let`, or `const`, found `fnShapemain`
+=== 1 157
+E [main.ay][6][5] expected a value, found `fn`
+=== 1 158
+E [main.ay][11][35] a pattern names a variant with its type, such as `Type::name`, and `_` matches anything
+=== 1 159
+E [main.ay][11][35] expected `)`, found `,`
+E [main.ay][25][38] this is never reached, `break` ends the block
+=== 1 160
+E [main.ay][12][30] expected `->`, found `{`
+=== 1 161
+E [main.ay][5][35] expected a value, found `,`
+E [main.ay][20][1] expected a value, found `fn`
+=== 1 162
+E [main.ay][3][33] expected a variant name, found `.`
+E [main.ay][9][97] expected a value, found `}`
+=== 1 163
+E [main.ay][21][38] expected `]`, found `,`
+=== 1 164
+E [main.ay][12][35] expected a character or a label after `'`
+=== 1 165
+accepted
+=== 1 166
+E [main.ay][9][27] expected a type, found `)`
+=== 1 167
+E [main.ay][24][38] `and` cannot follow a number, only a number type such as `u8` can
+=== 1 168
+accepted
+=== 1 169
+E [main.ay][21][35] expected a value, found `]`
+=== 1 170
+E [main.ay][18][43] expected a value, found `_`
+E [main.ay][22][8] declarations cannot be grouped, write one per name
+=== 1 171
+E [main.ay][18][29] expected `->`, found `>`
+=== 1 172
+E [main.ay][20][14] this text has no closing `"`
+=== 1 173
+E [main.ay][22][52] `\` has no meaning here
+=== 1 174
+E [main.ay][9][23] expected a parameter name, found `^`
+=== 1 175
+E [main.ay][6][38] expected `{`, found `+`
+E [main.ay][9][16] expected a type, found `,`
+=== 1 176
+E [main.ay][6][64] this text has no closing `"`
+E [main.ay][17][24] this text has no closing `"`
+=== 1 177
+E [main.ay][18][22] expected a value, found `|`
+E [main.ay][27][87] expected `,` or `)`, found a number
+=== 1 178
+E [main.ay][18][26] this text has no closing `"`
+E [main.ay][27][49] this text has no closing `"`
+=== 1 179
+E [main.ay][1][9] expected `=`, because a `const` needs a value, found a number
+=== 1 180
+E [main.ay][4][2] expected an enum name, found `{`
+=== 1 181
+E [main.ay][17][50] this text has no closing `"`
+E [main.ay][26][76] this text has no closing `"`
+E [main.ay][27][71] `:` has no meaning here
+=== 1 182
+E [main.ay][11][1] expected a character or a label after `'`
+=== 1 183
+E [main.ay][17][47] expected a field, a method, or `<` after `.`, found text
+E [main.ay][21][12] expected `)`, found `u8`
+=== 1 184
+E [main.ay][3][1] expected a function, a type, `apply`, `let`, or `const`, found `=`
+E [main.ay][23][26] expected `,` or `)`, found `]`
+=== 1 185
+E [main.ay][18][27] this text has no closing `"`
+=== 1 186
+accepted
+=== 1 187
+E [main.ay][11][26] expected a value, found `->`
+=== 1 188
+E [main.ay][27][49] `:` has no meaning here
+E [main.ay][27][51] `:` has no meaning here
+=== 1 189
+E [main.ay][1][1] expected a function, a type, `apply`, `let`, or `const`, found `constmoreN`
+E [main.ay][6][29] expected a type, found `)`
+E [main.ay][25][36] expected `{`, found `break`
+=== 1 190
+E [main.ay][20][25] expected `{`, found `SHL`
+E [main.ay][23][5] expected a function, a type, `apply`, `let`, or `const`, found `items`
+=== 1 191
+E [main.ay][5][32] expected a value, found `=`
+E [main.ay][9][58] expected `{`, found `ensurex`
+=== 1 192
+accepted
+=== 1 193
+accepted
+=== 1 194
+E [main.ay][2][34] expected a function, a type, `apply`, `let`, or `const`, found `^`
+E [main.ay][16][15] expected a type, found `,`
+=== 1 195
+E [main.ay][9][58] expected a function, a type, `apply`, `let`, or `const`, found `ensure`
+=== 1 196
+E [main.ay][21][32] expected a value, found `,`
+=== 1 197
+E [main.ay][3][46] expected a type, found `,`
+=== 1 198
+E [main.ay][6][40] `+` cannot take `Point` and `i32`
+=== 1 199
+E [main.ay][16][18] expected a parameter name, found `.`
+=== 1 200
+E [main.ay][11][6] expected a pattern, found `^`
+=== 1 201
+E [main.ay][9][52] expected a value, found `-=`
+E [main.ay][18][53] expected a value, found `>`
+=== 1 202
+E [main.ay][12][42] `selfw` does not exist
+=== 1 203
+E [main.ay][9][91] this text has no closing `"`
+=== 1 204
+E [main.ay][26][16] expected `{`, found `)`
+=== 1 205
+E [main.ay][3][11] `\` has no meaning here
+=== 1 206
+E [main.ay][18][56] expected `>`, found `}`
+=== 1 207
+E [main.ay][26][22] `for` cannot follow a number, only a number type such as `u8` can
+=== 1 208
+accepted
+=== 1 209
+E [main.ay][3][54] expected `,` or `}`, found `-`
+E [main.ay][16][23] expected a type, found `(`
+=== 1 210
+E [main.ay][24][81] `i` cannot follow a number, only a number type such as `u8` can
+=== 1 211
+E [main.ay][27][28] `i32` is a type, not a value
+=== 1 212
+E [main.ay][1][6] expected a name, found `,`
+=== 1 213
+E [main.ay][27][31] expected a value, found `}`
+=== 1 214
+E [main.ay][18][53] `str` cannot follow a number, only a number type such as `u8` can
+=== 1 215
+E [main.ay][2][26] expected a field name, found `{`
+=== 1 216
+accepted
+=== 1 217
+E [main.ay][22][19] expected a value, found `>=`
+=== 1 218
+accepted
+=== 1 219
+accepted
+=== 1 220
+E [main.ay][6][41] expected a value, found `.`
+E [main.ay][11][9] expected `{`, found `Shape`
+=== 1 221
+E [main.ay][26][27] expected a value, found `=`
+=== 1 222
+E [main.ay][9][32] expected `,` or `)`, found `i32`
+=== 1 223
+E [main.ay][22][5] expected `]`, found `let`
+=== 1 224
+E [main.ay][16][32] this value is not used, write `_ =` to ignore it
+=== 1 225
+E [main.ay][21][40] expected `,` or `]`, found a number
+=== 1 226
+E [main.ay][9][54] `SHL` cannot follow a number, only a number type such as `u8` can
+=== 1 227
+E [main.ay][25][19] `whiletrue` does not exist
+=== 1 228
+accepted
+=== 1 229
+accepted
+=== 1 230
+E [main.ay][20][1] expected a value, found `fn`
+=== 1 231
+E [main.ay][22][43] expected a type or `=`, found `let`
+=== 1 232
+E [main.ay][2][32] expected a type, found `}`
+=== 1 233
+accepted
+=== 1 234
+accepted
+=== 1 235
+E [main.ay][5][5] expected `{`, found `fn`
+E [main.ay][6][12] `self` can only be the first parameter of a function in `apply`
+E [main.ay][26][75] expected `{`, found `}`
+=== 1 236
+E [main.ay][3][52] expected a type, found `}`
+E [main.ay][20][4] expected a function name, found `(`
+=== 1 237
+accepted
+=== 1 238
+E [main.ay][26][8] expected a value, found `.`
+=== 1 239
+E [main.ay][3][6] `:` has no meaning here
+E [main.ay][27][71] `:` has no meaning here
+=== 1 240
+E [main.ay][13][12] expected `=`, found `->`
+E [main.ay][27][23] expected a value, found `*`
+=== 1 241
+E [main.ay][11][14] `:` has no meaning here
+E [main.ay][24][35] `:` has no meaning here
+=== 1 242
+accepted
+=== 1 243
+E [main.ay][12][17] expected a name after `::`, found `{`
+=== 1 244
+E [main.ay][17][14] `return` must be inside a block: `{ return }`
+=== 1 245
+E [main.ay][6][29] expected a type, found `{`
+=== 1 246
+E [main.ay][25][48] expected a value, found `=`
+=== 1 247
+E [main.ay][24][27] `Shape` is a type, not a value
+=== 1 248
+accepted
+=== 1 249
+E [main.ay][6][39] expected a value, found `.`
+=== 1 250
+E [main.ay][12][18] `:` has no meaning here
+=== 1 251
+E [main.ay][20][3] expected a function, a type, `apply`, `let`, or `const`, found `main`
+=== 1 252
+E [main.ay][24][36] expected a value, found `>`
+=== 1 253
+E [main.ay][11][26] expected a value, found `->`
+=== 1 254
+E [main.ay][11][2] expected a pattern, found `=`
+=== 1 255
+E [main.ay][26][70] this is never reached, `return` ends the block
+=== 1 256
+E [main.ay][9][99] expected a value, found `}`
+=== 1 257
+E [main.ay][9][38] expected `,` or `)`, found `i32`
+=== 1 258
+E [main.ay][5][30] `x` does not exist
+E [main.ay][5][38] `y` does not exist
+=== 1 259
+accepted
+=== 1 260
+E [main.ay][2][1] expected a value, found `struct`
+E [main.ay][2][27] expected a field name, found `{`
+E [main.ay][21][13] expected a type or `=`, found `[`
+=== 1 261
+E [main.ay][20][19] expected a value, found `)`
+=== 1 262
+E [main.ay][9][56] expected a value, found `}`
+=== 1 263
+E [main.ay][3][32] this text has no closing `"`
+E [main.ay][18][24] this text has no closing `"`
+=== 1 264
+E [main.ay][18][27] expected `->`, found `,`
+E [main.ay][25][15] expected `{`, found `later`
+=== 1 265
+E [main.ay][2][16] expected `{`, found `x`
+E [main.ay][2][27] expected a function, a type, `apply`, `let`, or `const`, found `y`
+E [main.ay][6][23] expected a parameter name, found `{`
+=== 1 266
+accepted
+=== 1 267
+E [main.ay][24][74] expected a value, found `=`
+=== 1 268
+E [main.ay][9][21] expected a parameter name, found `=`
+E [main.ay][16][24] expected a type, found `<`
+=== 1 269
+E [main.ay][5][33] expected a value, found `=`
+=== 1 270
+E [main.ay][5][44] expected a value, found `}`
+=== 1 271
+E [main.ay][26][12] `checkedbreak` does not exist
+E [main.ay][26][38] `SHL_` does not exist
+=== 1 272
+E [main.ay][23][1] this value is not used, write `_ =` to ignore it
+=== 1 273
+E [main.ay][17][6] `x` does not exist
+E [main.ay][17][8] `in` does not exist
+E [main.ay][17][26] `x` does not exist
+=== 1 274
+E [main.ay][16][13] expected `(`, found `str`
+=== 1 275
+E [main.ay][23][24] expected `,` or `)`, found a number
+=== 1 276
+E [main.ay][26][46] expected `bool`, found `str`
+=== 1 277
+E [main.ay][22][55] this text has no closing `"`
+E [main.ay][23][2] `\` has no meaning here
+E [main.ay][23][4] this text has no closing `"`
+=== 1 278
+E [main.ay][9][16] expected a type, found `,`
+=== 1 279
+E [main.ay][5][35] expected `)`, found `,`
+E [main.ay][24][69] expected a value, found `=`
+=== 1 280
+E [main.ay][5][37] expected a field name, found `,`
+E [main.ay][24][23] expected a field, a method, or `<` after `.`, found `(`
+=== 1 281
+E [main.ay][3][14] expected a variant name, found `=`
+E [main.ay][22][40] expected a type or `=`, found `let`
+=== 1 282
+E [main.ay][24][14] `abs` cannot follow a number, only a number type such as `u8` can
+=== 1 283
+E [main.ay][9][46] expected `{`, found `out`
+=== 1 284
+E [main.ay][6][29] expected `{`, found `i32`
+E [main.ay][18][53] expected a value, found `>`
+=== 1 285
+E [main.ay][22][55] this text has no closing `"`
+=== 1 286
+accepted
+=== 1 287
+E [main.ay][3][41] expected a field name, found `for`
+=== 1 288
+accepted
+=== 1 289
+E [main.ay][17][5] expected `{`, found `for`
+E [main.ay][23][30] expected a type, found `[`
+=== 1 290
+E [main.ay][25][31] expected a value, found `=`
+=== 1 291
+E [main.ay][4][1] expected `,` or `}`, found `apply`
+=== 1 292
+E [main.ay][27][51] expected a name after `::`, found a number
+=== 1 293
+E [main.ay][11][26] expected `->`, found `-=`
+E [main.ay][22][5] expected `,` or `]`, found `let`
+=== 1 294
+E [main.ay][21][32] expected a value, found `,`
+=== 1 295
+accepted
+=== 1 296
+E [main.ay][7][1] expected `(`, found `self`
+E [main.ay][10][32] expected `,` or `)`, found `i32`
+E [main.ay][17][37] expected a value, found `for`
+E [main.ay][21][26] expected a value, found `}`
+E [main.ay][23][5] expected a function, a type, `apply`, `let`, or `const`, found `items`
+=== 1 297
+E [main.ay][21][28] `:` has no meaning here
+=== 1 298
+E [main.ay][4][1] expected a function, a type, `apply`, `let`, or `const`, found `argsapply`
+E [main.ay][22][20] expected `(`, found `=`
+=== 1 299
+E [main.ay][13][13] expected a value, found `,`
+=== 1 300
+accepted
+=== 1 301
+E [main.ay][10][3] `i32` is a type, not a value
+=== 1 302
+E [main.ay][22][43] expected a type or `=`, found `let`
+=== 1 303
+E [main.ay][9][21] expected a parameter name, found `,`
+=== 1 304
+E [main.ay][5][9] expected a function name, found `(`
+E [main.ay][18][21] expected `->`, found `new`
+E [main.ay][26][70] this is never reached, `return` ends the block
+=== 1 305
+E [main.ay][24][55] expected `{`, found `continue`
+=== 1 306
+accepted
+=== 1 307
+E [main.ay][12][42] `break` must be inside a block: `{ break }`
+E [main.ay][18][18] expected a value, found `|`
+=== 1 308
+E [main.ay][23][21] an index is an integer, not `bool`
+E [main.ay][25][25] expected `bool`, found `i32`
+=== 1 309
+E [main.ay][9][92] expected a value, found `==`
+E [main.ay][17][10] expected `in`, found `(`
+=== 1 310
+accepted
+=== 1 311
+E [main.ay][9][14] expected a type, found `-`
+E [main.ay][22][47] expected a name, found `}`
+=== 1 312
+E [main.ay][6][50] expected a value, found `.`
+E [main.ay][12][30] expected `->`, found `{`
+=== 1 313
+accepted
+=== 1 314
+E [main.ay][1][29] expected a function, a type, `apply`, `let`, or `const`, found a number
+E [main.ay][17][18] expected `{`, found `)`
+=== 1 315
+E [main.ay][16][1] expected a function, a type, `apply`, `let`, or `const`, found `{`
+=== 1 316
+accepted
+=== 1 317
+E [main.ay][6][37] expected `,` or `)`, found `i32`
+E [main.ay][10][5] expected a value, found `,`
+E [main.ay][17][38] expected `,` or `)`, found `match`
+=== 1 318
+E [main.ay][18][16] expected `{`, found `later`
+=== 1 319
+E [main.ay][27][31] expected a value, found `,`
+=== 1 320
+E [main.ay][5][12] expected `(`, found `)`
+E [main.ay][13][9] expected a pattern, found `(`
+=== 1 321
+E [main.ay][18][24] this text has no closing `"`
+=== 1 322
+E [main.ay][17][42] expected a value, found `..`
+=== 1 323
+E [main.ay][13][3] expected a pattern, found `,`
+E [main.ay][21][39] expected `]`, found `,`
+=== 1 324
+E [main.ay][3][47] expected `,` or `}`, found `h`
+=== 1 325
+E [main.ay][5][34] expected a value, found `,`
+=== 1 326
+E [main.ay][17][9] expected a name for the loop variable, found `,`
+E [main.ay][25][1] expected `{`, found `len`
+=== 1 327
+E [main.ay][2][1] expected `>`, found `struct`
+=== 1 328
+accepted
+=== 1 329
+accepted
+=== 1 330
+accepted
+=== 1 331
+accepted
+=== 1 332
+E [main.ay][23][27] expected `,` or `)`, found `asbreaki32`
+=== 1 333
+E [main.ay][27][86] expected a value, found `)`
+=== 1 334
+E [main.ay][25][5] expected `,` or `)`, found `loop`
+=== 1 335
+E [main.ay][29][1] expected a value, found the end of the file
+=== 1 336
+E [main.ay][3][42] expected a type, found `=`
+=== 1 337
+E [main.ay][18][14] expected `in`, found `list`
+=== 1 338
+E [main.ay][24][43] expected a value, found `}`
+=== 1 339
+E [main.ay][1][13] expected a value, found `let`
+E [main.ay][8][5] expected `fn` or `struct`, found `fnabs`
+E [main.ay][25][10] expected a value, found the label `'outer`
+=== 1 340
+E [main.ay][27][79] expected `,` or `)`, found `&`
+=== 1 341
+E [main.ay][24][64] expected a character or a label after `'`
+=== 1 342
+E [main.ay][24][15] `...` is not part of Astry yet
+=== 1 343
+E [main.ay][9][3] expected a function, a type, `apply`, `let`, or `const`, found `area`
+E [main.ay][26][53] expected a value, found `=`
+=== 1 344
+E [main.ay][1][13] expected a function, a type, `apply`, `let`, or `const`, found `,`
+=== 1 345
+E [main.ay][2][21] expected a type, found `,`
+=== 1 346
+accepted
+=== 1 347
+E [main.ay][22][40] expected a type or `=`, found `>`
+=== 1 348
+E [main.ay][17][48] expected a field, a method, or `<` after `.`, found text
+E [main.ay][24][43] expected a value, found `.`
+=== 1 349
+E [main.ay][22][21] `:` has no meaning here
+=== 1 350
+accepted
+=== 1 351
+E [main.ay][2][23] expected `,` or `}`, found `pri`
+E [main.ay][3][52] expected a type, found `}`
+E [main.ay][24][72] expected a value, found `,`
+=== 1 352
+E [main.ay][9][75] expected a value, found `>`
+E [main.ay][18][48] expected a value, found `.`
+E [main.ay][27][37] put `( )` around the whole block to use its value here, or end it with `;`
+=== 1 353
+E [main.ay][18][25] this text has no closing `"`
+=== 1 354
+E [main.ay][3][53] expected a type, found `}`
+E [main.ay][11][4] a pattern names a variant with its type, such as `Type::str`, and `_` matches anything
+E [main.ay][20][15] expected a type, found `<`
+=== 1 355
+E [main.ay][6][47] expected a field, a method, or `<` after `.`, found `+`
+E [main.ay][14][6] expected a function, a type, `apply`, `let`, or `const`, found `}`
+=== 1 356
+E [main.ay][11][10] expected `->`, found `Shape`
+E [main.ay][18][27] expected `->`, found `>`
+=== 1 357
+E [main.ay][6][55] this text has no closing `"`
+E [main.ay][17][50] this text has no closing `"`
+=== 1 358
+E [main.ay][20][19] expected a value, found `)`
+=== 1 359
+E [main.ay][22][55] expected `bool`, found `str`
+E [main.ay][23][7] expected `bool`, but this gives no value
+=== 1 360
+E [main.ay][13][10] expected a pattern, found `->`
+E [main.ay][20][19] expected `,` or `)`, found `i32`
+=== 1 361
+accepted
+=== 1 362
+E [main.ay][17][35] `\` has no meaning here
+E [main.ay][17][50] this text has no closing `"`
+E [main.ay][26][56] this text has no closing `"`
+=== 1 363
+E [main.ay][16][17] expected `,` or `)`, found `.`
+=== 1 364
+accepted
+=== 1 365
+E [main.ay][24][55] expected `{`, found `continue`
+=== 1 366
+E [main.ay][18][40] expected a value, found `>`
+=== 1 367
+E [main.ay][11][3] expected a pattern, found `!`
+E [main.ay][17][48] expected a value, found `)`
+=== 1 368
+E [main.ay][13][13] expected a value, found `=`
+=== 1 369
+E [main.ay][18][34] expected a value, found `}`
+=== 1 370
+E [main.ay][28][2] expected a value, found `*`
+=== 1 371
+E [main.ay][22][19] expected a value, found `>`
+=== 1 372
+E [main.ay][3][33] expected `,` or `}`, found `rect`
+=== 1 373
+E [main.ay][12][9] expected a pattern, found `::`
+E [main.ay][27][86] expected a value, found `)`
+=== 1 374
+E [main.ay][11][35] expected a pattern, found `+`
+=== 1 375
+E [main.ay][6][1] expected `fn` or `}`, found a number
+=== 1 376
+E [main.ay][5][46] expected a value, found `}`
+E [main.ay][23][21] expected `,` or `)`, found a number
+=== 1 377
+E [main.ay][22][18] expected a value, found `>`
+=== 1 378
+E [main.ay][3][6] expected an enum name, found `-`
+=== 1 379
+E [main.ay][27][80] expected `^i32`, found `i32`
+=== 1 380
+E [main.ay][3][51] expected a type, found `}`
+=== 1 381
+E [main.ay][21][27] this text has no closing `"`
+=== 1 382
+accepted
+=== 1 383
+E [main.ay][17][53] `:` has no meaning here
+E [main.ay][27][71] `:` has no meaning here
+=== 1 384
+E [main.ay][8][65] expected `{`, found `<`
+E [main.ay][20][17] expected `,` or `)`, found `{`
+=== 1 385
+E [main.ay][6][39] expected a value, found `,`
+E [main.ay][17][40] expected `,` or `)`, found `name`
+=== 1 386
+E [main.ay][22][56] `\` has no meaning here
+E [main.ay][22][58] this text has no closing `"`
+=== 1 387
+E [main.ay][22][2] expected a character or a label after `'`
+=== 1 388
+E [main.ay][26][77] expected `{`, found `later`
+=== 1 389
+E [main.ay][19][20] this text has no closing `"`
+=== 1 390
+E [main.ay][5][5] expected `fn` or `}`, found `fnnew`
+=== 1 391
+E [main.ay][13][11] there is no `--`, write `-= 1`, or `- -` to subtract a negative
+=== 1 392
+E [main.ay][5][7] expected `fn` or `}`, found `new`
+E [main.ay][13][8] expected a pattern, found `<`
+=== 1 393
+E [main.ay][3][47] expected `,` or `}`, found `h`
+=== 1 394
+E [main.ay][27][70] `:` has no meaning here
+=== 1 395
+E [main.ay][11][29] expected a value, found `.`
+=== 1 396
+E [main.ay][26][32] `i32` is a type, not a value
+=== 1 397
+E [main.ay][3][54] expected a type, found `}`
+=== 1 398
+E [main.ay][6][5] expected `fn` or `}`, found `true`
+E [main.ay][9][2] expected a function, a type, `apply`, `let`, or `const`, found `area`
+E [main.ay][25][25] expected a value, found `fn`
+=== 1 399
+accepted
+=== 1 400
+E [main.ay][2][16] expected `{`, found `x`
+E [main.ay][2][27] expected a function, a type, `apply`, `let`, or `const`, found `y`
+E [main.ay][29][1] expected a value, found the end of the file
+=== 1 401
+accepted
+=== 1 402
+E [main.ay][23][25] expected a value, found `]`
+=== 1 403
+E [main.ay][12][22] expected a name, because a pattern cannot stand inside a pattern, found `=`
+=== 1 404
+accepted
+=== 1 405
+E [main.ay][7][2] expected a function, a type, `apply`, `let`, or `const`, found `.`
+E [main.ay][9][57] expected `{`, found `-`
+=== 1 406
+E [main.ay][6][5] `:` has no meaning here
+=== 1 407
+accepted
+=== 1 408
+E [main.ay][8][12] expected `(`, found `x`
+=== 1 409
+accepted
+=== 1 410
+E [main.ay][5][7] expected a function name, found `)`
+E [main.ay][9][32] expected `,` or `)`, found `i32`
+E [main.ay][26][68] this is never reached, `return` ends the block
+=== 1 411
+E [main.ay][13][11] expected `->`, found `-`
+E [main.ay][17][11] expected `in`, found `loop`
+E [main.ay][25][8] expected a value, found the label `'outer`
+=== 1 412
+E [main.ay][17][52] this value is not used, write `_ =` to ignore it
+=== 1 413
+E [main.ay][23][30] expected a type, found `}`
+=== 1 414
+E [main.ay][5][34] expected `,` or `}`, found a number
+E [main.ay][21][8] expected a name, found `=`
+=== 1 415
+E [main.ay][2][31] expected a type, found `}`
+E [main.ay][6][28] expected a type, found `.`
+E [main.ay][16][14] expected a type, found `,`
+=== 1 416
+E [main.ay][3][14] `:` has no meaning here
+E [main.ay][11][19] `:` has no meaning here
+=== 1 417
+E [main.ay][1][26] expected a function, a type, `apply`, `let`, or `const`, found `==`
+=== 1 418
+E [main.ay][27][67] `:` has no meaning here
+=== 1 419
+E [main.ay][6][40] `i32` is a type, not a value
+E [main.ay][22][40] `self` does not exist
+=== 1 420
+E [main.ay][18][5] expected a value, found `=`
+E [main.ay][27][59] expected a value, found `)`
+=== 1 421
+E [main.ay][20][9] expected a parameter name, found `+`
+=== 1 422
+E [main.ay][24][9] expected a name for the loop variable, found `-`
+=== 1 423
+E [main.ay][23][39] expected a value, found `for`
+=== 1 424
+E [main.ay][27][39] expected a value, found `}`
+=== 1 425
+E [main.ay][8][1] expected a function, a type, `apply`, `let`, or `const`, found `extfn`
+E [main.ay][9][57] expected a function, a type, `apply`, `let`, or `const`, found `ensure`
+=== 1 426
+E [main.ay][16][3] expected a function name, found `{`
+=== 1 427
+E [main.ay][12][30] expected `->`, found `>`
+=== 1 428
+E [main.ay][5][41] expected a value, found `=`
+=== 1 429
+E [main.ay][6][31] expected a type, found `)`
+=== 1 430
+E [main.ay][17][39] expected a value, found `>`
+E [main.ay][23][26] expected `,` or `)`, found `i32as`
+=== 1 431
+E [main.ay][18][34] expected a value, found `,`
+=== 1 432
+E [main.ay][27][56] `sum` cannot follow a number, only a number type such as `u8` can
+=== 1 433
+accepted
+=== 1 434
+E [main.ay][12][15] `:` has no meaning here
+E [main.ay][12][21] `:` has no meaning here
+=== 1 435
+E [main.ay][25][20] this value is not used, write `_ =` to ignore it
+E [main.ay][25][35] this is never reached
+=== 1 436
+accepted
+=== 1 437
+E [main.ay][1][2] expected a function, a type, `apply`, `let`, or `const`, found `N`
+E [main.ay][5][31] expected a value, found `=`
+=== 1 438
+E [main.ay][9][58] expected `{`, found `newensure`
+=== 1 439
+accepted
+=== 1 440
+E [main.ay][9][26] `loopi32` does not exist
+=== 1 441
+E [main.ay][7][1] expected a character or a label after `'`
+=== 1 442
+E [main.ay][20][4] expected a function name, found `(`
+=== 1 443
+accepted
+=== 1 444
+E [main.ay][10][6] expected a function, a type, `apply`, `let`, or `const`, found `match`
+=== 1 445
+accepted
+=== 1 446
+E [main.ay][27][9] `\` has no meaning here
+=== 1 447
+E [main.ay][11][26] expected `,` or `)`, found `->`
+E [main.ay][22][26] expected a value, found `)`
+=== 1 448
+E [main.ay][9][46] `rect` does not exist
+=== 1 449
+E [main.ay][3][13] expected a variant name, found `{`
+E [main.ay][21][44] expected `,` or `]`, found a number
+=== 1 450
+E [main.ay][11][23] expected a name, because a pattern cannot stand inside a pattern, found `,`
+E [main.ay][21][41] expected a value, found `}`
+E [main.ay][23][5] expected a function, a type, `apply`, `let`, or `const`, found `items`
+=== 1 451
+E [main.ay][27][85] expected a value, found `)`
+=== 1 452
+E [main.ay][21][27] expected a value, found `,`
+E [main.ay][23][5] expected a function, a type, `apply`, `let`, or `const`, found `items`
+=== 1 453
+accepted
+=== 1 454
+accepted
+=== 1 455
+E [main.ay][27][12] this value is not used, write `_ =` to ignore it
+=== 1 456
+E [main.ay][12][54] expected `,` or `}`, found `if`
+=== 1 457
+accepted
+=== 1 458
+E [main.ay][16][23] expected a type, found `<`
+=== 1 459
+E [main.ay][27][71] `:` has no meaning here
+=== 1 460
+E [main.ay][26][69] expected `)`, found `}`
+=== 1 461
+E [main.ay][9][57] expected `{`, found `=`
+=== 1 462
+E [main.ay][2][1] this text has no closing `"`
+=== 1 463
+accepted
+=== 1 464
+E [main.ay][26][57] this text has no closing `"`
+=== 1 465
+E [main.ay][3][14] this text has no closing `"`
+E [main.ay][18][30] this text has no closing `"`
+=== 1 466
+E [main.ay][11][32] `r` cannot follow a number, only a number type such as `u8` can
+=== 1 467
+E [main.ay][26][8] `args` does not exist
+=== 1 468
+E [main.ay][1][13] expected a function, a type, `apply`, `let`, or `const`, found `lettotal`
+E [main.ay][9][94] expected a function, a type, `apply`, `let`, or `const`, found `{`
+E [main.ay][26][57] expected `{`, found `require`
+=== 1 469
+E [main.ay][18][53] comparisons do not chain, join them with `and`
+=== 1 470
+E [main.ay][25][3] this text has no closing `"`
+=== 1 471
+accepted
+=== 1 472
+E [main.ay][11][14] `:` has no meaning here
+=== 1 473
+accepted
+=== 1 474
+accepted
+=== 1 475
+E [main.ay][24][30] expected `{`, found `if`
+=== 1 476
+E [main.ay][12][23] expected a name, because a pattern cannot stand inside a pattern, found `,`
+=== 1 477
+E [main.ay][9][74] expected a value, found `,`
+=== 1 478
+accepted
+=== 1 479
+E [main.ay][12][16] this type has no `resultrect`
+=== 1 480
+E [main.ay][27][11] expected `{`, found `checked`
+=== 1 481
+accepted
+=== 1 482
+accepted
+=== 1 483
+E [main.ay][16][1] expected a function, a type, `apply`, `let`, or `const`, found `fnshow`
+E [main.ay][24][14] expected `in`, found a number
+=== 1 484
+E [main.ay][3][6] expected an enum name, found `.`
+=== 1 485
+E [main.ay][23][26] `\` has no meaning here
+=== 1 486
+E [main.ay][3][15] expected a variant name, found `,`
+E [main.ay][25][38] this is never reached, `break` ends the block
+=== 1 487
+E [main.ay][5][12] expected a parameter name, found `>`
+E [main.ay][13][5] expected a pattern, found `not`
+E [main.ay][18][54] expected `>`, found `)`
+=== 1 488
+accepted
+=== 1 489
+E [main.ay][2][21] expected `,` or `}`, found `*`
+E [main.ay][27][28] expected a value, found `,`
+=== 1 490
+E [main.ay][26][33] expected a value, found `)`
+=== 1 491
+E [main.ay][14][9] expected a name, found `}`
+=== 1 492
+E [main.ay][24][37] expected `{`, found a number
+=== 1 493
+E [main.ay][22][5] expected `,` or `]`, found `let`
+=== 1 494
+E [main.ay][6][3] expected `fn` or `}`, found `(`
+E [main.ay][17][38] expected a value, found `,`
+=== 1 495
+E [main.ay][18][40] expected a value, found `*`
+=== 1 496
+accepted
+=== 1 497
+accepted
+=== 1 498
+E [main.ay][13][10] expected a pattern, found `->`
+=== 1 499
+E [main.ay][4][14] expected `fn` or `}`, found `{`
+=== 1 500
+E [main.ay][23][24] expected `,` or `)`, found a number
+=== 1 501
+E [main.ay][2][26] expected `,` or `}`, found `pri`
+E [main.ay][14][5] expected `,` or `}`, found `{`
+=== 1 502
+E [main.ay][6][24] expected `,` or `)`, found `more`
+=== 1 503
+E [main.ay][24][64] expected `{`, found `}`
+=== 1 504
+E [main.ay][6][11] expected `(`, found `>`
+=== 1 505
+E [main.ay][24][18] expected a value, found `.`
+=== 1 506
+E [main.ay][11][26] expected `->`, found `list`
+=== 1 507
+E [main.ay][6][45] expected a value, found `.`
+E [main.ay][11][26] expected a value, found `->`
+E [main.ay][16][28] expected a value, found `)`
+=== 1 508
+E [main.ay][3][28] expected a type, found a number
+E [main.ay][6][33] expected `,` or `)`, found `i32`
+=== 1 509
+E [main.ay][16][13] expected a type, found `,`
+=== 1 510
+accepted
+=== 1 511
+E [main.ay][9][99] expected `{`, found `>`
+E [main.ay][20][19] expected a value, found `)`
+=== 1 512
+accepted
+=== 1 513
+E [main.ay][21][38] expected `]`, found `,`
+=== 1 514
+E [main.ay][2][27] expected a function, a type, `apply`, `let`, or `const`, found `y`
+E [main.ay][9][81] expected a value, found `require`
+=== 1 515
+E [main.ay][18][41] expected `,` or `)`, found `name`
+=== 1 516
+E [main.ay][22][57] `\{` is not a known escape
+=== 1 517
+E [main.ay][20][1] expected a value, found `fn`
+=== 1 518
+E [main.ay][7][1] expected a value, found `}`
+E [main.ay][24][16] expected a value, found `..`
+=== 1 519
+accepted
+=== 1 520
+accepted
+=== 1 521
+E [main.ay][27][28] put `( )` around the whole block to use its value here, or end it with `;`
+=== 1 522
+E [main.ay][11][26] expected `->`, found `}`
+E [main.ay][24][54] expected `{`, found `Shape`
+=== 1 523
+E [main.ay][2][31] expected a type, found `}`
+=== 1 524
+E [main.ay][24][84] expected a value, found `}`
+=== 1 525
+E [main.ay][1][1] expected a function, a type, `apply`, `let`, or `const`, found `constN`
+E [main.ay][8][19] expected `,` or `)`, found `i32`
+E [main.ay][21][14] expected a type or `=`, found `[`
+=== 1 526
+E [main.ay][25][54] this text has no closing `"`
+E [main.ay][26][1] this text has no closing `"`
+=== 1 527
+E [main.ay][18][5] expected `{`, found `match`
+E [main.ay][25][49] expected a value, found the label `'outer`
+=== 1 528
+E [main.ay][23][26] `:` has no meaning here
+E [main.ay][27][50] `:` has no meaning here
+=== 1 529
+E [main.ay][9][36] expected `{`, found `requirer`
+=== 1 530
+E [main.ay][28][1] expected a name after `::`, found `,`
+=== 1 531
+E [main.ay][27][55] expected a value, found `fn`
+=== 1 532
+E [main.ay][8][1] expected a value, found `ext`
+=== 1 533
+E [main.ay][26][58] expected `{`, found text
+=== 1 534
+E [main.ay][18][38] expected `->`, found `>`
+E [main.ay][26][5] expected `{`, found `if`
+=== 1 535
+E [main.ay][2][16] expected a function, a type, `apply`, `let`, or `const`, found `x`
+E [main.ay][2][27] expected a function, a type, `apply`, `let`, or `const`, found `y`
+E [main.ay][16][1] expected a value, found `fn`
+=== 1 536
+E [main.ay][2][1] expected a value, found `struct`
+E [main.ay][13][5] expected a pattern, found `,`
+E [main.ay][21][44] expected `,` or `]`, found a number
+=== 1 537
+E [main.ay][12][9] expected `->`, found `Shape`
+=== 1 538
+E [main.ay][27][31] this text has no closing `"`
+=== 1 539
+E [main.ay][24][5] expected `,` or `)`, found `for`
+=== 1 540
+E [main.ay][17][52] this text has no closing `"`
+=== 1 541
+accepted
+=== 1 542
+E [main.ay][24][14] expected a value, found `..`
+=== 1 543
+E [main.ay][25][2] this text has no closing `"`
+E [main.ay][27][56] this text has no closing `"`
+=== 1 544
+E [main.ay][2][23] expected a field name, found a number
+=== 1 545
+accepted
+=== 1 546
+E [main.ay][6][5] expected a value, found `fn`
+=== 1 547
+E [main.ay][9][27] expected a type, found `)`
+E [main.ay][20][1] expected a value, found `fn`
+=== 1 548
+E [main.ay][24][84] expected a value, found `}`
+=== 1 549
+E [main.ay][6][30] expected a type, found `)`
+E [main.ay][29][1] expected a value, found the end of the file
+=== 1 550
+E [main.ay][1][7] `N` cannot follow a number, only a number type such as `u8` can
+=== 1 551
+E [main.ay][5][3] expected `fn` or `}`, found `{`
+=== 1 552
+E [main.ay][1][13] expected a function, a type, `apply`, `let`, or `const`, found `lettotal`
+E [main.ay][6][41] expected a value, found `.`
+=== 1 553
+accepted
+=== 1 554
+E [main.ay][15][2] expected a function, a type, `apply`, `let`, or `const`, found `letfn`
+E [main.ay][27][39] put `( )` around the whole block to use its value here, or end it with `;`
+=== 1 555
+E [main.ay][12][30] expected `->`, found `-`
+=== 1 556
+E [main.ay][10][17] expected `{`, found `i`
+E [main.ay][24][36] expected a value, found `>`
+=== 1 557
+E [main.ay][5][7] expected `fn` or `}`, found `new`
+E [main.ay][13][9] expected `->`, found `_`
+E [main.ay][21][31] expected a value, found `,`
+=== 1 558
+E [main.ay][27][24] expected a value, found `*`
+=== 1 559
+E [main.ay][9][66] expected `{`, found `result`
+=== 1 560
+E [main.ay][9][92] this text has no closing `"`
+=== 1 561
+E [main.ay][27][71] `:` has no meaning here
+E [main.ay][27][78] `:` has no meaning here
+=== 1 562
+E [main.ay][2][9] expected a function, a type, `apply`, `let`, or `const`, found `{`
+E [main.ay][5][35] expected a value, found `,`
+E [main.ay][20][18] expected a value, found `struct`
+E [main.ay][20][24] expected a struct name, found `)`
+=== 1 563
+E [main.ay][13][10] expected a whole number, found `_`
+=== 1 564
+E [main.ay][8][8] expected a function name, found `=`
+E [main.ay][22][2] expected `,` or `]`, found a number
+=== 1 565
+E [main.ay][12][32] expected a value, found `|`
+E [main.ay][18][24] expected `->`, found text
+=== 1 566
+E [main.ay][9][3] expected a function, a type, `apply`, `let`, or `const`, found `area`
+=== 1 567
+E [main.ay][3][7] expected an enum name, found `{`
+E [main.ay][23][1] expected a type or `=`, found `<`
+=== 1 568
+E [main.ay][25][26] expected a value, found `else`
+=== 1 569
+E [main.ay][26][52] this is a value, not a place that can change
+=== 1 570
+accepted
+=== 1 571
+E [main.ay][5][46] expected a value, found `}`
+=== 1 572
+E [main.ay][5][12] expected a parameter name, found `{`
+=== 1 573
+E [main.ay][3][54] expected `,` or `}`, found `=`
+=== 1 574
+E [main.ay][11][1] expected a pattern, found `>`
+=== 1 575
+E [main.ay][1][11] expected `=`, because a `const` needs a value, found a number
+E [main.ay][1][26] expected a function, a type, `apply`, `let`, or `const`, found `==`
+E [main.ay][8][13] expected a type, found `[`
+E [main.ay][21][18] expected a value, found `]`
+=== 1 576
+E [main.ay][27][34] `SHL2` does not exist
+=== 1 577
+E [main.ay][6][16] expected a type, found `=`
+E [main.ay][12][10] expected `->`, found `Shape`
+=== 1 578
+accepted
+=== 1 579
+E [main.ay][26][71] this text has no closing `"`
+=== 1 580
+E [main.ay][21][5] expected a value, found `let`
+=== 1 581
+E [main.ay][6][33] expected `,` or `)`, found `i32`
+E [main.ay][23][21] expected a value, found `]`
+=== 1 582
+E [main.ay][3][47] expected `,` or `}`, found `h`
+E [main.ay][18][3] expected a value, found `,`
+=== 1 583
+accepted
+=== 1 584
+E [main.ay][8][12] expected a parameter name, found `}`
+=== 1 585
+E [main.ay][17][5] expected `{`, found `for`
+=== 1 586
+E [main.ay][24][35] expected a value, found `>`
+=== 1 587
+E [main.ay][6][21] expected a type, found `,`
+=== 1 588
+E [main.ay][27][81] expected a value, found `)`
+=== 1 589
+E [main.ay][11][26] expected a value, found `->`
+=== 1 590
+E [main.ay][2][1] expected a value, found `struct`
+E [main.ay][5][11] expected `(`, found `[`
+E [main.ay][16][19] expected `,` or `)`, found `list`
+E [main.ay][21][18] expected `)`, found `]`
+=== 1 591
+E [main.ay][1][14] expected a function, a type, `apply`, `let`, or `const`, found `total`
+E [main.ay][16][30] expected `{`, found `.`
+=== 1 592
+accepted
+=== 1 593
+E [main.ay][26][71] expected a value, found `else`
+=== 1 594
+E [main.ay][27][5] this value is not used, write `_ =` to ignore it
+=== 1 595
+E [main.ay][24][26] expected `{`, found `)`
+=== 1 596
+accepted
+=== 1 597
+E [main.ay][18][19] expected a value, found `|`
+E [main.ay][20][18] expected `(`, found `str`
+=== 1 598
+E [main.ay][10][16] expected `{`, found `}`
+=== 1 599
+E [main.ay][18][52] expected a field, a method, or `<` after `.`, found a number
+=== 1 600
+E [main.ay][2][14] expected `{`, found `-`
+E [main.ay][2][27] expected a function, a type, `apply`, `let`, or `const`, found `y`
+E [main.ay][9][81] expected a value, found `require`
+=== 1 601
+E [main.ay][22][55] this text has no closing `"`
+=== 1 602
+E [main.ay][24][14] `ensure` cannot follow a number, only a number type such as `u8` can
+=== 1 603
+accepted
+=== 1 604
+E [main.ay][20][13] expected `(`, found `str`
+=== 1 605
+accepted
+=== 1 606
+E [main.ay][5][19] expected `{`, found `,`
+=== 1 607
+E [main.ay][9][46] expected a value, found `]`
+=== 1 608
+E [main.ay][6][44] this text has no closing `"`
+=== 1 609
+E [main.ay][10][5] expected `{`, found `match`
+E [main.ay][26][8] expected a value, found `.`
+=== 1 610
+accepted
+=== 1 611
+E [main.ay][8][25] expected a function, a type, `apply`, `let`, or `const`, found `area`
+=== 1 612
+E [main.ay][3][21] expected a variant name, found `,`
+=== 1 613
+E [main.ay][9][15] expected a type, found `,`
+=== 1 614
+E [main.ay][3][50] expected a type, found `=`
+E [main.ay][26][38] expected a value, found `,`
+=== 1 615
+E [main.ay][17][35] `\ ` is not a known escape
+=== 1 616
+accepted
+=== 1 617
+E [main.ay][9][22] expected a parameter name, found `,`
+E [main.ay][16][21] expected `,` or `)`, found `list`
+=== 1 618
+E [main.ay][9][51] expected a value, found `>=`
+E [main.ay][18][34] expected `,` or `}`, found `{`
+E [main.ay][27][66] expected `,` or `)`, found `Shape`
+=== 1 619
+accepted
+=== 1 620
+E [main.ay][24][14] expected `in`, found a number
+=== 1 621
+E [main.ay][26][17] expected `{`, found `)`
+=== 1 622
+E [main.ay][25][31] expected `,` or `]`, found `{`
+=== 1 623
+E [main.ay][23][11] expected a function, a type, `apply`, `let`, or `const`, found `push`
+=== 1 624
+accepted
+=== 1 625
+E [main.ay][2][20] expected a type, found `,`
+E [main.ay][24][76] expected a value, found `.`
+=== 1 626
+E [main.ay][12][44] `return` must be inside a block: `{ return }`
+E [main.ay][27][34] put `( )` around the whole block to use its value here, or end it with `;`
+=== 1 627
+E [main.ay][1][29] `resultstruct` cannot follow a number, only a number type such as `u8` can
+=== 1 628
+E [main.ay][1][11] `sum` cannot follow a number, only a number type such as `u8` can
+=== 1 629
+accepted
+=== 1 630
+accepted
+=== 1 631
+E [main.ay][13][11] expected `=`, found `->`
+E [main.ay][20][1] expected a value, found `fn`
+=== 1 632
+E [main.ay][21][33] expected a value, found `>`
+=== 1 633
+accepted
+=== 1 634
+E [main.ay][24][40] expected a value, found `and`
+=== 1 635
+E [main.ay][16][3] expected a function name, found `{`
+=== 1 636
+E [main.ay][27][55] expected a function, a type, `apply`, `let`, or `const`, found `(`
+=== 1 637
+E [main.ay][3][39] this text has no closing `"`
+=== 1 638
+E [main.ay][11][3] `\` has no meaning here
+=== 1 639
+E [main.ay][18][17] expected a value, found `|`
+=== 1 640
+accepted
+=== 1 641
+E [main.ay][23][5] expected a function, a type, `apply`, `let`, or `const`, found `items`
+=== 1 642
+accepted
+=== 1 643
+E [main.ay][5][30] expected a value, found `,`
+E [main.ay][20][1] expected a value, found `fn`
+=== 1 644
+accepted
+=== 1 645
+E [main.ay][22][40] `i32let` does not exist
+E [main.ay][22][47] `text` does not exist
+E [main.ay][26][46] `text` does not exist
+=== 1 646
+E [main.ay][18][28] expected `->`, found `-`
+E [main.ay][24][37] expected a value, found `>`
+=== 1 647
+E [main.ay][17][39] expected `)`, found `,`
+E [main.ay][26][22] expected a value, found `}`
+=== 1 648
+E [main.ay][22][57] `\` has no meaning here
+E [main.ay][22][59] this text has no closing `"`
+=== 1 649
+E [main.ay][16][24] expected a type, found `<`
+E [main.ay][26][9] expected a value, found `.`
+=== 1 650
+E [main.ay][11][30] expected a value, found `*`
+E [main.ay][18][28] expected `->`, found `-`
+=== 1 651
+E [main.ay][26][70] expected a value, found `else`
+=== 1 652
+E [main.ay][18][25] this text has no closing `"`
+=== 1 653
+E [main.ay][3][41] expected `,` or `}`, found `w`
+E [main.ay][9][53] expected a value, found `=`
+=== 1 654
+E [main.ay][11][14] `:` has no meaning here
+E [main.ay][11][16] `:` has no meaning here
+=== 1 655
+E [main.ay][13][9] expected a value, found `_`
+E [main.ay][26][32] expected a value, found `,`
+=== 1 656
+accepted
+=== 1 657
+E [main.ay][1][14] expected a function, a type, `apply`, `let`, or `const`, found `total`
+=== 1 658
+E [main.ay][12][15] `:` has no meaning here
+=== 1 659
+E [main.ay][22][23] this text has no closing `"`
+=== 1 660
+accepted
+=== 1 661
+E [main.ay][17][51] expected `,` or `)`, found `{`
+=== 1 662
+E [main.ay][3][42] expected a type, found `=`
+=== 1 663
+E [main.ay][2][2] expected `=`, because a `const` needs a value, found a number
+E [main.ay][7][2] expected `fn` or `}`, found `false`
+E [main.ay][25][63] expected `{`, found `later`
+=== 1 664
+E [main.ay][26][18] expected `{`, found a number
+=== 1 665
+accepted
+=== 1 666
+E [main.ay][26][5] `if` cannot follow a number, only a number type such as `u8` can
+=== 1 667
+accepted
+=== 1 668
+accepted
+=== 1 669
+E [main.ay][5][34] expected a value, found `=`
+E [main.ay][9][57] expected `{`, found `,`
+=== 1 670
+accepted
+=== 1 671
+E [main.ay][26][70] expected a value, found `else`
+=== 1 672
+accepted
+=== 1 673
+E [main.ay][16][1] expected a value, found `fn`
+=== 1 674
+E [main.ay][14][2] expected `,` or `}`, found `{`
+=== 1 675
+E [main.ay][23][6] expected a value, found `.`
+=== 1 676
+E [main.ay][16][15] expected a type, found `,`
+=== 1 677
+E [main.ay][5][29] `:` has no meaning here
+=== 1 678
+E [main.ay][21][33] expected `,` or `]`, found a number
+=== 1 679
+E [main.ay][8][8] expected a function name, found `,`
+=== 1 680
+E [main.ay][21][20] `items` cannot follow a number, only a number type such as `u8` can
+=== 1 681
+E [main.ay][24][16] `i32` has no field `items`
+=== 1 682
+accepted
+=== 1 683
+E [main.ay][17][11] expected `in`, found `outin`
+E [main.ay][22][5] expected a value, found `let`
+=== 1 684
+E [main.ay][25][46] expected a character or a label after `'`
+=== 1 685
+E [main.ay][20][3] expected a function, a type, `apply`, `let`, or `const`, found `main`
+=== 1 686
+E [main.ay][21][31] `total` cannot follow a number, only a number type such as `u8` can
+=== 1 687
+E [main.ay][11][30] expected `->`, found `)`
+=== 1 688
+accepted
+=== 1 689
+E [main.ay][11][29] expected a value, found `_`
+=== 1 690
+E [main.ay][24][29] expected `{`, found `)`
+=== 1 691
+E [main.ay][9][68] expected a value, found `>`
+E [main.ay][17][45] expected a value, found `..`
+E [main.ay][24][23] expected `{`, found `len`
+=== 1 692
+E [main.ay][3][54] expected `,` or `}`, found a number
+=== 1 693
+accepted
+=== 1 694
+accepted
+=== 1 695
+E [main.ay][24][54] expected `{`, found a number
+=== 1 696
+E [main.ay][21][12] expected a type or `=`, found `[`
+=== 1 697
+E [main.ay][5][8] expected a function name, found `(`
+E [main.ay][26][13] expected a field, a method, or `<` after `.`, found `&`
+=== 1 698
+E [main.ay][8][5] expected `fn` or `struct`, found `fnabs`
+E [main.ay][9][20] expected `,` or `)`, found `*`
+=== 1 699
+E [main.ay][6][49] expected a value, found `)`
+E [main.ay][9][35] expected `,` or `)`, found `i32`
+=== 1 700
+E [main.ay][3][38] expected `,` or `)`, found `{`
+E [main.ay][22][24] expected a value, found `,`
+=== 1 701
+E [main.ay][26][19] expected a value, found `==`
+=== 1 702
+E [main.ay][27][86] expected `,` or `)`, found `{`
+=== 1 703
+E [main.ay][14][5] expected `,` or `}`, found `x`
+=== 1 704
+E [main.ay][9][46] a condition cannot change this, it can only look
+=== 1 705
+E [main.ay][2][21] expected `,` or `}`, found `]`
+=== 1 706
+E [main.ay][23][16] expected a value, found `=`
+=== 1 707
+E [main.ay][5][34] `main1` does not exist
+E [main.ay][6][34] `leti32` does not exist
+E [main.ay][11][38] `r` does not exist
+=== 1 708
+E [main.ay][11][7] expected a pattern, found `.`
+=== 1 709
+E [main.ay][9][93] this text has no closing `"`
+=== 1 710
+accepted
+=== 1 711
+E [main.ay][9][66] expected a value, found `.`
+=== 1 712
+E [main.ay][28][1] expected `,` or `)`, found `}`
+=== 1 713
+accepted
+=== 1 714
+E [main.ay][5][20] expected a type, found `{`
+=== 1 715
+E [main.ay][20][18] `x` does not exist
+E [main.ay][21][23] `x` does not exist
+=== 1 716
+E [main.ay][24][36] expected `{`, found `i`
+=== 1 717
+E [main.ay][28][85] expected `,` or `)`, found `&`
+=== 1 718
+E [main.ay][21][35] expected a value, found `,`
+=== 1 719
+E [main.ay][3][44] expected a type, found `,`
+E [main.ay][5][3] expected `fn` or `}`, found `i32`
+=== 1 720
+E [main.ay][1][12] expected a value, found `let`
+E [main.ay][18][38] expected `->`, found `-`
+E [main.ay][26][70] put `( )` around the whole `if` to use its value here, or end it with `;`
+=== 1 721
+E [main.ay][3][13] expected `{`, found `point`
+=== 1 722
+E [main.ay][6][56] expected a field, a method, or `<` after `.`, found `*`
+E [main.ay][11][26] expected `->`, found `-`
+E [main.ay][18][43] expected a value, found `>`
+=== 1 723
+E [main.ay][18][11] expected a value, found `=`
+=== 1 724
+E [main.ay][8][91] `N` does not exist
+E [main.ay][20][17] `N` does not exist
+=== 1 725
+E [main.ay][1][10] expected `=`, because a `const` needs a value, found a number
+E [main.ay][6][23] expected `,` or `)`, found `more`
+=== 1 726
+E [main.ay][8][1] expected `fn` or `}`, found `ext`
+=== 1 727
+accepted
+=== 1 728
+E [main.ay][21][29] expected `,` or `]`, found a number
+=== 1 729
+accepted
+=== 1 730
+E [main.ay][13][8] `_` in a number must stand between two digits
+=== 1 731
+accepted
+=== 1 732
+E [main.ay][1][22] expected a type or `=`, found `{`
+=== 1 733
+E [main.ay][26][70] this is never reached, `return` ends the block
+=== 1 734
+E [main.ay][6][16] expected a type, found `{`
+=== 1 735
+E [main.ay][3][20] expected `,` or `}`, found `circle`
+E [main.ay][9][51] expected `{`, found `>=`
+E [main.ay][26][38] expected a value, found `else`
+=== 1 736
+accepted
+=== 1 737
+E [main.ay][5][7] expected `fn` or `}`, found `new`
+E [main.ay][20][24] expected `{`, found `}`
+=== 1 738
+E [main.ay][20][1] expected a function, a type, `apply`, `let`, or `const`, found `ensure`
+=== 1 739
+accepted
+=== 1 740
+accepted
+=== 1 741
+E [main.ay][5][1] expected `fn` or `}`, found `area`
+E [main.ay][9][5] expected a function name, found `(`
+=== 1 742
+E [main.ay][2][21] expected `,` or `}`, found `{`
+E [main.ay][27][56] expected a value, found `.`
+=== 1 743
+E [main.ay][23][16] `grid` does not exist
+=== 1 744
+E [main.ay][12][35] expected `,` or `}`, found `out`
+=== 1 745
+E [main.ay][3][38] expected `,` or `)`, found `{`
+E [main.ay][24][16] expected a field, a method, or `<` after `.`, found `=`
+=== 1 746
+E [main.ay][21][12] expected a type or `=`, found `[`
+=== 1 747
+E [main.ay][24][17] `lateritems` does not exist
+=== 1 748
+E [main.ay][19][1] put `( )` around the whole `match` to use its value here, or end it with `;`
+=== 1 749
+E [main.ay][21][14] write the length of this array between `[` and `]`
+=== 1 750
+E [main.ay][7][5] expected a value, found `fn`
+=== 1 751
+E [main.ay][2][19] expected a type, found `,`
+E [main.ay][6][5] expected `fn` or `}`, found `fni32sum`
+=== 1 752
+E [main.ay][1][9] expected a name, found `=`
+E [main.ay][21][35] expected `,` or `]`, found `x`
+=== 1 753
+E [main.ay][2][19] expected a type, found `,`
+E [main.ay][23][23] expected `,` or `)`, found a number
+=== 1 754
+E [main.ay][24][31] expected a value, found `)`
+=== 1 755
+E [main.ay][6][17] expected a type, found `{`
+E [main.ay][27][11] expected `{`, found `checked`
+=== 1 756
+E [main.ay][12][23] expected a name, because a pattern cannot stand inside a pattern, found `{`
+=== 1 757
+accepted
+=== 1 758
+E [main.ay][3][53] expected a type, found `}`
+E [main.ay][24][23] expected a field, a method, or `<` after `.`, found `continue`
+=== 1 759
+accepted
+=== 1 760
+E [main.ay][5][19] expected `{`, found `(`
+E [main.ay][9][94] expected `{`, found `=`
+E [main.ay][25][5] expected a value, found `loop`
+=== 1 761
+E [main.ay][1][13] `let` cannot follow a number, only a number type such as `u8` can
+=== 1 762
+E [main.ay][5][35] expected a value, found `,`
+E [main.ay][6][12] `self` can only be the first parameter of a function in `apply`
+E [main.ay][9][58] expected a value, found `ensure`
+=== 1 763
+E [main.ay][12][30] expected `->`, found `-`
+=== 1 764
+E [main.ay][20][14] expected a type, found `<`
+=== 1 765
+E [main.ay][22][48] expected a type or `=`, found `let`
+=== 1 766
+E [main.ay][8][17] expected `,` or `)`, found `=`
+=== 1 767
+E [main.ay][6][1] expected `(`, found `)`
+E [main.ay][14][2] a pattern names a variant with its type, such as `Type::Point`, and `_` matches anything
+=== 1 768
+E [main.ay][2][16] expected `{`, found `x`
+E [main.ay][2][27] expected a function, a type, `apply`, `let`, or `const`, found `y`
+E [main.ay][6][16] expected a type, found `.`
+E [main.ay][25][13] expected `{`, found `len`
+=== 1 769
+E [main.ay][6][5] expected `fn` or `}`, found `fnsum`
+E [main.ay][18][21] expected a value, found `|`
+=== 1 770
+E [main.ay][18][26] this text has no closing `"`
+=== 1 771
+E [main.ay][25][17] expected `{`, found `<`
+=== 1 772
+accepted
+=== 1 773
+E [main.ay][17][51] expected `,` or `)`, found `for`
+E [main.ay][28][1] expected a value, found the end of the file
+=== 1 774
+E [main.ay][24][5] expected `,` or `)`, found `for`
+=== 1 775
+E [main.ay][6][45] expected `fn` or `}`, found `x`
+E [main.ay][26][71] expected a field, a method, or `<` after `.`, found `else`
+=== 1 776
+E [main.ay][26][52] expected a value, found `.`
+=== 1 777
+E [main.ay][20][1] expected a function, a type, `apply`, `let`, or `const`, found `fnmain`
+=== 1 778
+E [main.ay][13][15] expected `,` or `}`, found `{`
+=== 1 779
+E [main.ay][9][100] `\` has no meaning here
+=== 1 780
+E [main.ay][9][53] expected a value, found `=`
+E [main.ay][26][21] expected a value, found `=`
+=== 1 781
+E [main.ay][9][3] expected a function, a type, `apply`, `let`, or `const`, found `area`
+=== 1 782
+accepted
+=== 1 783
+E [main.ay][3][34] expected `,` or `}`, found `rect`
+E [main.ay][27][38] expected a value, found `,`
+=== 1 784
+E [main.ay][6][39] expected `{`, found `self`
+=== 1 785
+accepted
+=== 1 786
+E [main.ay][9][91] a condition cannot change this, it can only look
+=== 1 787
+accepted
+=== 1 788
+E [main.ay][18][42] expected a value, found `_`
+E [main.ay][24][34] expected a value, found `}`
+=== 1 789
+E [main.ay][3][33] expected a variant name, found `>`
+=== 1 790
+accepted
+=== 1 791
+E [main.ay][12][51] `y` cannot follow a number, only a number type such as `u8` can
+=== 1 792
+accepted
+=== 1 793
+E [main.ay][21][39] expected `]`, found `,`
+=== 1 794
+E [main.ay][17][39] expected `)`, found `,`
+=== 1 795
+E [main.ay][25][32] expected a value, found `,`
+=== 1 796
+E [main.ay][7][1] expected a type, found `)`
+=== 1 797
+E [main.ay][1][30] expected a function, a type, `apply`, `let`, or `const`, found `}`
+E [main.ay][2][6] expected an enum name, found `<`
+E [main.ay][23][89] expected a value, found `}`
+=== 1 798
+E [main.ay][11][23] expected a name, because a pattern cannot stand inside a pattern, found `fn`
+E [main.ay][24][31] expected `{`, found `if`
+=== 1 799
+E [main.ay][9][44] expected `{`, found `)`
+E [main.ay][26][19] expected a value, found `==`
+=== 1 800
+accepted
+=== 1 801
+E [main.ay][18][43] expected `,` or `}`, found `{`
+E [main.ay][20][15] expected a type, found `<`
+=== 1 802
+E [main.ay][14][1] expected a function, a type, `apply`, `let`, or `const`, found `}`
+E [main.ay][20][1] expected a value, found `fn`
+=== 1 803
+E [main.ay][25][46] expected a character or a label after `'`
+=== 1 804
+E [main.ay][18][24] expected `->`, found text
+=== 1 805
+accepted
+=== 1 806
+E [main.ay][23][6] `str` has no `push`
+=== 1 807
+E [main.ay][16][30] expected `,` or `)`, found `{`
+=== 1 808
+E [main.ay][9][36] expected `{`, found `SHL`
+=== 1 809
+E [main.ay][25][56] this text has no closing `"`
+=== 1 810
+E [main.ay][6][50] expected a value, found `.`
+E [main.ay][8][8] expected a function name, found `(`
+=== 1 811
+E [main.ay][27][20] expected `{`, found `not`
+=== 1 812
+E [main.ay][27][81] `later` cannot follow a number, only a number type such as `u8` can
+=== 1 813
+E [main.ay][18][48] expected a value, found `.`
+=== 1 814
+E [main.ay][9][22] expected `,` or `)`, found `out`
+E [main.ay][24][42] expected `{`, found `not`
+=== 1 815
+E [main.ay][21][35] expected a value, found `,`
+=== 1 816
+E [main.ay][16][1] expected a function, a type, `apply`, `let`, or `const`, found `(`
+E [main.ay][23][23] expected `,` or `)`, found a number
+=== 1 817
+accepted
+=== 1 818
+E [main.ay][2][23] expected `,` or `}`, found `pri`
+E [main.ay][9][43] expected `{`, found `,`
+E [main.ay][24][40] expected `{`, found `andnot`
+=== 1 819
+E [main.ay][9][53] expected a value, found `=`
+=== 1 820
+E [main.ay][21][45] expected `)`, found `]`
+=== 1 821
+E [main.ay][27][61] `areaand` does not exist
+=== 1 822
+E [main.ay][3][14] expected `{`, found `point`
+E [main.ay][11][35] expected a value, found `,`
+=== 1 823
+E [main.ay][1][14] expected a function, a type, `apply`, `let`, or `const`, found `total`
+E [main.ay][3][46] expected a type, found `,`
+=== 1 824
+E [main.ay][6][31] expected a type, found `)`
+E [main.ay][22][26] expected `>`, found a number
+=== 1 825
+accepted
+=== 1 826
+E [main.ay][12][51] `x` cannot follow a number, only a number type such as `u8` can
+=== 1 827
+E [main.ay][3][39] expected `,` or `}`, found `area`
+E [main.ay][12][9] expected `,` or `}`, found `Shape`
+=== 1 828
+E [main.ay][6][5] expected `fn` or `}`, found `fnsum`
+=== 1 829
+E [main.ay][9][31] expected `,` or `)`, found `i32`
+=== 1 830
+E [main.ay][18][28] expected `->`, found `,`
+=== 1 831
+E [main.ay][9][58] expected a value, found `ensure`
+=== 1 832
+accepted
+=== 1 833
+E [main.ay][2][8] expected a struct name, found `>`
+E [main.ay][5][35] expected a value, found `,`
+E [main.ay][22][34] expected `>`, found `let`
+=== 1 834
+E [main.ay][9][22] expected `,` or `)`, found `out`
+=== 1 835
+E [main.ay][25][37] expected `{`, found `break`
+=== 1 836
+E [main.ay][9][4] this text has no closing `"`
+=== 1 837
+E [main.ay][20][16] expected a type, found `<`
+=== 1 838
+E [main.ay][12][36] expected `,` or `}`, found `{`
+=== 1 839
+E [main.ay][24][69] expected a value, found `=`
+=== 1 840
+E [main.ay][8][22] expected a function, a type, `apply`, `let`, or `const`, found `-`
+E [main.ay][18][1] expected `->`, found `>`
+=== 1 841
+E [main.ay][12][22] `w` cannot follow a number, only a number type such as `u8` can
+=== 1 842
+E [main.ay][3][42] expected a type, found `=`
+E [main.ay][18][47] expected `=`, found `name`
+=== 1 843
+accepted
+=== 1 844
+E [main.ay][22][43] expected a type or `=`, found `let`
+=== 1 845
+accepted
+=== 1 846
+E [main.ay][12][4] expected a pattern, found `.`
+=== 1 847
+E [main.ay][26][13] `str<>` has no `returnlen`
+=== 1 848
+accepted
+=== 1 849
+E [main.ay][26][24] expected a field, a method, or `<` after `.`, found `{`
+=== 1 850
+E [main.ay][5][37] expected a field name, found `{`
+=== 1 851
+E [main.ay][24][11] expected `in`, found `inshow0`
+=== 1 852
+E [main.ay][2][1] expected a value, found `struct`
+E [main.ay][6][12] expected a parameter name, found `!`
+=== 1 853
+E [main.ay][11][8] expected a pattern, found `{`
+=== 1 854
+E [main.ay][5][38] `:` has no meaning here
+E [main.ay][11][15] `:` has no meaning here
+=== 1 855
+E [main.ay][11][5] a pattern names a variant with its type, such as `Type::len`, and `_` matches anything
+=== 1 856
+E [main.ay][6][45] expected a field, a method, or `<` after `.`, found `(`
+=== 1 857
+E [main.ay][24][65] this is never reached, `continue` ends the block
+=== 1 858
+E [main.ay][16][28] expected `,` or `)`, found `>`
+E [main.ay][27][5] expected `>`, found `wrap`
+=== 1 859
+E [main.ay][18][24] this text has no closing `"`
+E [main.ay][27][56] this text has no closing `"`
+=== 1 860
+accepted
+=== 1 861
+E [main.ay][9][76] expected a function, a type, `apply`, `let`, or `const`, found `require`
+=== 1 862
+E [main.ay][21][13] expected a type or `=`, found `[`
+=== 1 863
+E [main.ay][4][3] expected a function, a type, `apply`, `let`, or `const`, found `Point`
+=== 1 864
+E [main.ay][9][52] this text has no closing `"`
+=== 1 865
+E [main.ay][12][53] this is never reached, `return` ends the block
+=== 1 866
+E [main.ay][2][32] expected a type, found `}`
+E [main.ay][17][13] expected `in`, found `list`
+E [main.ay][22][15] expected a type or `=`, found `]`
+=== 1 867
+E [main.ay][6][2] expected `fn` or `}`, found `require`
+=== 1 868
+E [main.ay][22][55] this text has no closing `"`
+=== 1 869
+E [main.ay][12][2] a pattern names a variant with its type, such as `Type::text`, and `_` matches anything
+=== 1 870
+E [main.ay][4][9] expected a type name, found `{`
+=== 1 871
+accepted
+=== 1 872
+E [main.ay][9][57] expected a value, found `}`
+=== 1 873
+accepted
+=== 1 874
+E [main.ay][24][17] expected a value, found `}`
+=== 1 875
+E [main.ay][18][38] expected `->`, found `-`
+=== 1 876
+E [main.ay][6][1] expected `fn` or `}`, found `=`
+=== 1 877
+accepted
+=== 1 878
+E [main.ay][5][12] expected `(`, found `)`
+E [main.ay][13][5] expected a pattern, found `(`
+=== 1 879
+E [main.ay][21][44] `for6` does not exist
+E [main.ay][26][60] `return2` does not exist
+=== 1 880
+E [main.ay][20][1] expected a value, found `fn`
+=== 1 881
+E [main.ay][21][41] `r` cannot follow a number, only a number type such as `u8` can
+=== 1 882
+E [main.ay][10][5] expected `{`, found `match`
+E [main.ay][24][12] expected `in`, found a number
+=== 1 883
+E [main.ay][6][24] expected `,` or `)`, found `more`
+E [main.ay][9][31] expected `,` or `)`, found `i32`
+E [main.ay][26][60] expected `{`, found `return`
+=== 1 884
+E [main.ay][17][39] expected `)`, found `,`
+E [main.ay][27][28] put `( )` around the whole block to use its value here, or end it with `;`
+=== 1 885
+E [main.ay][25][5] expected a value, found `loop`
+=== 1 886
+E [main.ay][22][7] expected a value, found `let`
+=== 1 887
+accepted
+=== 1 888
+E [main.ay][9][22] expected a parameter name, found a number
+=== 1 889
+accepted
+=== 1 890
+E [main.ay][22][19] `continue` must be inside a block: `{ continue }`
+=== 1 891
+E [main.ay][13][6] expected a pattern, found `?`
+E [main.ay][21][19] expected a type or `=`, found `[`
+=== 1 892
+E [main.ay][6][46] expected a value, found `)`
+E [main.ay][9][80] expected `{`, found `x`
+E [main.ay][28][1] expected `,` or `)`, found `}`
+=== 1 893
+E [main.ay][25][5] expected `,` or `)`, found `loop`
+=== 1 894
+E [main.ay][9][47] `out` does not exist
+E [main.ay][12][35] `out` does not exist
+=== 1 895
+accepted
+=== 1 896
+E [main.ay][18][32] expected a value, found `}`
+=== 1 897
+E [main.ay][2][23] expected `,` or `}`, found `pri`
+E [main.ay][18][42] expected a value, found `_`
+=== 1 898
+accepted
+=== 1 899
+E [main.ay][26][32] `breakPoint` does not exist
+=== 1 900
+E [main.ay][25][38] this is never reached, `break` ends the block
+=== 1 901
+E [main.ay][5][6] expected `fn` or `}`, found `new`
+E [main.ay][11][26] expected a value, found `->`
+E [main.ay][24][62] expected `{`, found `later`
+=== 1 902
+E [main.ay][14][2] this text has no closing `"`
+E [main.ay][21][44] `new` cannot follow a number, only a number type such as `u8` can
+=== 1 903
+E [main.ay][8][1] expected a function, a type, `apply`, `let`, or `const`, found `}`
+=== 1 904
+E [main.ay][2][1] expected a function, a type, `apply`, `let`, or `const`, found `struct1`
+E [main.ay][5][35] expected a value, found `,`
+=== 1 905
+E [main.ay][12][54] expected `,` or `}`, found `]`
+E [main.ay][22][5] expected `]`, found `let`
+=== 1 906
+E [main.ay][10][57] expected a value, found `ensure`
+=== 1 907
+accepted
+=== 1 908
+E [main.ay][23][39] expected a value, found `and`
+=== 1 909
+E [main.ay][6][5] expected a value, found `fn`
+=== 1 910
+E [main.ay][24][67] `lateri32` does not exist
+=== 1 911
+E [main.ay][21][30] `out` does not exist
+=== 1 912
+accepted
+=== 1 913
+E [main.ay][24][42] expected `{`, found a number
+=== 1 914
+E [main.ay][8][1] expected a function, a type, `apply`, `let`, or `const`, found `textext`
+E [main.ay][9][1] expected `{`, found `fn`
+=== 1 915
+E [main.ay][6][58] `circlemore` does not exist
+=== 1 916
+E [main.ay][8][1] this text has no closing `"`
+=== 1 917
+accepted
+=== 1 918
+accepted
+=== 1 919
+E [main.ay][11][26] expected `->`, found `-`
+E [main.ay][25][17] expected `{`, found `)`
+=== 1 920
+E [main.ay][8][17] expected a type, found `)`
+E [main.ay][18][36] a pattern names a variant with its type, such as `Type::_x`, and `_` matches anything
+=== 1 921
+accepted
+=== 1 922
+E [main.ay][21][38] `rect` cannot follow a number, only a number type such as `u8` can
+=== 1 923
+E [main.ay][11][31] expected `,` or `}`, found a number
+E [main.ay][24][14] expected a value, found `*`
+=== 1 924
+E [main.ay][8][19] expected `,` or `)`, found `i32`
+E [main.ay][15][1] expected a function, a type, `apply`, `let`, or `const`, found `}`
+E [main.ay][21][12] expected a type or `=`, found `[`
+=== 1 925
+accepted
+=== 1 926
+accepted
+=== 1 927
+E [main.ay][1][12] expected a value, found `let`
+E [main.ay][23][21] expected a value, found `,`
+=== 1 928
+E [main.ay][5][8] expected a function name, found `(`
+E [main.ay][9][99] expected `{`, found `_`
+=== 1 929
+E [main.ay][11][32] expected `,` or `}`, found `r`
+=== 1 930
+E [main.ay][9][3] expected a function, a type, `apply`, `let`, or `const`, found `area`
+E [main.ay][17][40] expected `,` or `)`, found `name`
+=== 1 931
+E [main.ay][8][6] expected `fn` or `struct`, found `abs`
+=== 1 932
+E [main.ay][24][23] expected a field, a method, or `<` after `.`, found `(`
+=== 1 933
+E [main.ay][26][71] this is never reached, `return` ends the block
+=== 1 934
+E [main.ay][17][14] `list` does not exist
+=== 1 935
+E [main.ay][9][81] `:` has no meaning here
+=== 1 936
+E [main.ay][21][45] expected `,` or `]`, found a number
+=== 1 937
+accepted
+=== 1 938
+E [main.ay][23][5] expected `=`, found `items`
+=== 1 939
+E [main.ay][20][9] expected a parameter name, found `{`
+=== 1 940
+accepted
+=== 1 941
+E [main.ay][5][35] expected a value, found `,`
+=== 1 942
+E [main.ay][3][20] expected a variant name, found `>`
+E [main.ay][6][64] expected `fn` or `}`, found `new`
+E [main.ay][23][85] expected `>`, found `}`
+=== 1 943
+E [main.ay][3][20] expected `,` or `}`, found `circle`
+=== 1 944
+E [main.ay][1][17] expected a name, found `,`
+=== 1 945
+E [main.ay][3][28] expected a type, found `.`
+=== 1 946
+E [main.ay][21][28] expected `]`, found `,`
+=== 1 947
+E [main.ay][8][19] expected `,` or `)`, found `i32`
+E [main.ay][9][91] expected a value, found `)`
+E [main.ay][18][28] expected `->`, found `-`
+=== 1 948
+E [main.ay][28][1] expected `,` or `)`, found `}`
+=== 1 949
+E [main.ay][1][28] expected a value, found `}`
+=== 1 950
+E [main.ay][6][48] expected a value, found `>`
+E [main.ay][24][38] expected `{`, found a number
+=== 1 951
+E [main.ay][22][26] expected `i32<>`, found `i32`
+=== 1 952
+E [main.ay][3][13] expected a variant name, found `-`
+E [main.ay][23][29] expected a type, found `=`
+=== 1 953
+E [main.ay][10][5] expected a function, a type, `apply`, `let`, or `const`, found `match`
+E [main.ay][26][57] expected `{`, found `,`
+=== 1 954
+E [main.ay][5][42] `a` cannot follow a number, only a number type such as `u8` can
+E [main.ay][27][22] this text has no closing `"`
+=== 1 955
+E [main.ay][27][41] `:` has no meaning here
+E [main.ay][27][72] `:` has no meaning here
+=== 1 956
+E [main.ay][13][9] expected `,` or `}`, found `Shape`
+E [main.ay][25][91] expected a value, found `loop`
+=== 1 957
+E [main.ay][9][55] expected a value, found `}`
+E [main.ay][24][84] expected a value, found `)`
+=== 1 958
+E [main.ay][17][36] `\` has no meaning here
+E [main.ay][17][51] this text has no closing `"`
+E [main.ay][23][27] this text has no closing `"`
+=== 1 959
+E [main.ay][1][15] expected `=`, because a `const` needs a value, found a number
+E [main.ay][23][6] expected a value, found `.`
+=== 1 960
+E [main.ay][9][27] `:` has no meaning here
+E [main.ay][13][9] `_` in a number must stand between two digits
+E [main.ay][27][74] `:` has no meaning here
+=== 1 961
+E [main.ay][12][30] expected `->`, found `Point`
+E [main.ay][27][32] expected a value, found `}`
+=== 1 962
+E [main.ay][3][21] expected `,` or `}`, found `circle`
+=== 1 963
+E [main.ay][3][21] expected a variant name, found `{`
+=== 1 964
+E [main.ay][12][31] expected `->`, found `>`
+E [main.ay][18][10] expected a value, found `=`
+=== 1 965
+E [main.ay][8][12] expected a parameter name, found `{`
+=== 1 966
+E [main.ay][20][1] expected a value, found `fn`
+=== 1 967
+E [main.ay][13][3] a pattern names a variant with its type, such as `Type::items`, and `_` matches anything
+E [main.ay][21][29] expected `,` or `]`, found a number
+=== 1 968
+E [main.ay][18][47] expected `=`, found `name`
+=== 1 969
+E [main.ay][22][5] expected a value, found `let`
+=== 1 970
+accepted
+=== 1 971
+E [main.ay][27][67] expected a value, found `::`
+=== 1 972
+E [main.ay][19][38] expected `->`, found `>`
+E [main.ay][26][36] expected `{`, found `break`
+=== 1 973
+E [main.ay][6][12] expected `(`, found `self`
+E [main.ay][21][46] expected `,` or `]`, found `}`
+E [main.ay][23][5] expected a function, a type, `apply`, `let`, or `const`, found `items`
+=== 1 974
+E [main.ay][4][1] expected `,` or `}`, found `apply`
+=== 1 975
+E [main.ay][2][10] expected a struct name, found `{`
+E [main.ay][5][35] expected a value, found `,`
+E [main.ay][12][45] expected `,` or `]`, found `return`
+=== 1 976
+E [main.ay][21][21] expected a character or a label after `'`
+=== 1 977
+E [main.ay][24][9] this text has no closing `"`
+=== 1 978
+E [main.ay][20][1] expected a value, found `fn`
+=== 1 979
+E [main.ay][22][2] expected a value, found `,`
+=== 1 980
+E [main.ay][19][1] expected a field, a method, or `<` after `.`, found `}`
+=== 1 981
+E [main.ay][24][7] expected a name, found `for`
+=== 1 982
+E [main.ay][8][5] expected `fn` or `struct`, found `infn`
+=== 1 983
+E [main.ay][18][24] this text has no closing `"`
+=== 1 984
+E [main.ay][17][29] write `}}` to show a `}`
+=== 1 985
+E [main.ay][3][11] `:` has no meaning here
+E [main.ay][12][15] `:` has no meaning here
+E [main.ay][25][31] this text has no closing `"`
+=== 1 986
+E [main.ay][12][30] expected `->`, found `-`
+=== 1 987
+E [main.ay][23][23] expected `,` or `)`, found a number
+=== 1 988
+E [main.ay][3][54] expected `,` or `}`, found `)`
+=== 1 989
+E [main.ay][9][8] expected `(`, found `{`
+E [main.ay][20][21] expected `>`, found `)`
+=== 1 990
+E [main.ay][2][27] expected a function, a type, `apply`, `let`, or `const`, found `y`
+E [main.ay][22][5] expected `]`, found `let`
+=== 1 991
+E [main.ay][5][22] expected `{`, found `Point`
+E [main.ay][6][12] `self` can only be the first parameter of a function in `apply`
+E [main.ay][22][5] expected `,` or `]`, found `let`
+=== 1 992
+accepted
+=== 1 993
+accepted
+=== 1 994
+E [main.ay][20][1] expected a value, found `fn`
+=== 1 995
+E [main.ay][2][15] expected `{`, found `x`
+E [main.ay][2][26] expected a function, a type, `apply`, `let`, or `const`, found `y`
+=== 1 996
+E [main.ay][12][1] expected a name after `::`, found `(`
+=== 1 997
+accepted
+=== 1 998
+E [main.ay][17][53] this text has no closing `"`
+E [main.ay][27][41] this text has no closing `"`
+=== 1 999
+E [main.ay][17][10] expected a value, found `for`
+=== 1 1000
+E [main.ay][22][57] `\h` is not a known escape

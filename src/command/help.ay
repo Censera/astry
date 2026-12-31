@@ -41,6 +41,7 @@ fn help_text(has_color bool) str {
         Entry { "--check", "show what is not in the style and change nothing, for `format`" },
         Entry { "--release", "build a fast program, for `build`, `run`, and `test`" },
         Entry { "--no-stack-check", "do not stop when calls go too deep" },
+        Entry { "--jobs <n>", "run up to <n> tests at the same time, for `test`" },
         Entry { "-o <name>", "choose the file to write, for `build`" },
         Entry { "--emit-llvm", "also write the LLVM code, for `build`" },
         Entry { "-- <words>", "give words to the program, for `run`" },

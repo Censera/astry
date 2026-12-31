@@ -133,6 +133,11 @@ def shown_in_terminal(compiler, folder, *words, **variables):
     return without_time(shown.decode().replace("\r\n", "\n"))
 
 
+def shown_without_timer(*given, **variables):
+    shown = shown_in_terminal(*given, **variables)
+    return re.sub(r"\r\x1b\[K\x1b\[\?7l[^\r\n]* \d+ s\x1b\[\?7h", "", shown)
+
+
 def memory_results(compiler):
     source = "ext fn memset(p raw ^i32, n i32, count usize) raw ^i32 "
     source += "fn two(a ^i32, b ^const i32) { a^ = b^ } "
@@ -140,7 +145,7 @@ def memory_results(compiler):
     reported = ""
     for number, (words, column, message) in enumerate(MISTAKES, 1):
         source += f"![test] fn t{number}() {{\n  unsafe {{ let p = {words} }} }}\n"
-        printed += f"failed  t{number}\n"
+        printed += f"failed  t{number} in TIME\n"
         line = number * 2
         reported += f"error: {message.format(line=line)}\n  main.ay:{line}:{column}\n"
     printed += f"0 passed, {len(MISTAKES)} failed in TIME\n"
@@ -183,8 +188,8 @@ def results_of(compiler):
     )
     other = "mod other\n" + EXPECT + "![test] pub fn inner() require { true } { }\n"
     printed = (
-        "ok      first\nhello\nfailed  second\nfailed  third\nfailed  fourth\nfailed  fifth\n"
-        "ok      inner\n2 passed, 4 failed in TIME\n"
+        "ok      first in TIME\nhello\nfailed  second in TIME\nfailed  third in TIME\n"
+        "failed  fourth in TIME\nfailed  fifth in TIME\nok      inner in TIME\n2 passed, 4 failed in TIME\n"
     )
     reported = (
         "error: this call breaks the `require` at other.ay:2:24\n  main.ay:3:41\n"
@@ -281,7 +286,8 @@ def feedback_results(compiler):
         code, _, shown = run(compiler, folder, "check", "bad.ay")
         found.append(("bad check", (1, True), (code, shown.endswith("\n2 errors\n"))))
         printed = (
-            "ok      c::same\nfailed  crash\nok      d::same\n2 passed, 1 failed in TIME\n"
+            "ok      c::same in TIME\nfailed  crash in TIME\nok      d::same in TIME\n"
+            "2 passed, 1 failed in TIME\n"
         )
         shown = "note\nerror: `crash` ended with code 134\n"
         check("crash", (1, printed, shown), "test", "c.ay")
@@ -289,10 +295,36 @@ def feedback_results(compiler):
         green = "\x1b[1;32mBuilt\x1b[0m"
         check(
             "terminal", steps + f"\r\x1b[K{green} a in TIME\n", "build", "a.ay",
-            use=shown_in_terminal,
+            use=shown_without_timer,
         )
-        check("terminal run", steps + "hi\n", "run", "a.ay", use=shown_in_terminal)
-        check("dumb", "Built a in TIME\n", "build", "a.ay", use=shown_in_terminal, TERM="dumb")
+        check("terminal run", steps + "hi\n", "run", "a.ay", use=shown_without_timer)
+        Path(folder, "slow.ay").write_text(
+            "use std/time\n![test] fn slow() { _ = time::sleep(time::millis(1200)) }\n"
+            '![test] fn quick() { println("said") }\n![test] fn wrong() { let v i32<> = <> _ = v.pop() }\n'
+        )
+        testing = "\x1b[1;32mTesting\x1b[0m"
+        ok = "\x1b[1;32mok\x1b[0m      "
+        steps = live("\x1b[1;32mChecking\x1b[0m slow.ay", "\x1b[1;32mCompiling\x1b[0m slow.ay")
+        steps += live(f"{testing} 1 of 3 slow") + f"{ok}slow in TIME\n"
+        steps += live(f"{testing} 2 of 3 quick") + f"said\n{ok}quick in TIME\n"
+        steps += live(f"{testing} 3 of 3 wrong") + "\x1b[1;31mfailed\x1b[0m  wrong in TIME\n\r\x1b[K"
+        steps += "error: this dynamic array is empty\n  slow.ay:4:43\n"
+        steps += "\x1b[1;32m2 passed\x1b[0m, \x1b[1;31m1 failed\x1b[0m in TIME\n"
+        check("terminal test", steps, "test", "slow.ay", use=shown_without_timer)
+        shown = shown_in_terminal(compiler, folder, "test", "slow.ay")
+        found.append(("timer", True, live(f"{testing} 1 of 3 slow 1 s")[:-4] in shown))
+        code, printed, shown = run(compiler, folder, "test", "slow.ay", "--jobs", "3")
+        lines = printed.splitlines()
+        together = (1, "ok      slow in TIME", "error: this dynamic array is empty\n  slow.ay:4:43\n")
+        found.append(("jobs", together, (code, lines[-2], shown)))
+        for words, message in (
+            (("test", "a.ay", "--jobs"), "`--jobs` needs a number from 1 to 256 after it"),
+            (("test", "a.ay", "--jobs", "0"), "`--jobs` needs a number from 1 to 256 after it"),
+            (("test", "a.ay", "--jobs", "257"), "`--jobs` needs a number from 1 to 256 after it"),
+            (("run", "a.ay", "--jobs", "2"), "`--jobs` is only for `test`"),
+        ):
+            check(" ".join(words), (1, "", f"error: {message}\n"), *words)
+        check("dumb", "Built a in TIME\n", "build", "a.ay", use=shown_without_timer, TERM="dumb")
     return found
 
 
@@ -521,7 +553,7 @@ def library_results(compiler):
         wanted = (0, "41 42 3.0\n", "")
         check("libraries", wanted, top, "run")
         check("libraries below", wanted, top / "src", "run", "--release")
-        check("libraries in tests", (0, "ok      works\n1 passed, 0 failed in TIME\n", ""), top, "test")
+        check("libraries in tests", (0, "ok      works in TIME\n1 passed, 0 failed in TIME\n", ""), top, "test")
         check("build with libraries", (0, "", "Built target/debug/app in TIME\n"), top, "build")
         check("build elsewhere", (0, "", "Built app in TIME\n"), top, "build", "-o", "app")
         moved = Path(start) / "moved"

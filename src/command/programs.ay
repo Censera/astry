@@ -1,5 +1,6 @@
 use build {
-    Folder, bytes_of, errors_in, link, remove_folder, run_quietly, show_errors, temporary_folder
+    Folder, STILL_RUNS, bytes_of, code_of, errors_in, first_pause, link, pause, remove_folder,
+    show_errors, start_quietly, temporary_folder
 }
 use check/analyze { Analysis, analyze }
 use check/declarations { Declarations }
@@ -19,6 +20,12 @@ use std/process
 use std/time
 use syntax/ast { ItemKind }
 use syntax/load
+
+struct Running {
+    test usize,
+    pid i32,
+    start u64
+}
 
 struct External {
     name str,
@@ -97,7 +104,11 @@ pub fn test(options Options) i32 {
                 Folder::failed(message) -> { return stop(message) }
             }
             let is_linked = linked(&feedback, options, program, folder, folder .. "/program")
-            let code = if is_linked { run_tests(folder, program.tests) } else { 1 }
+            let code = if is_linked {
+                run_tests(&feedback, folder, program.tests, options.jobs)
+            } else {
+                1
+            }
             remove_folder(folder)
             code
         }
@@ -114,9 +125,13 @@ fn linked(
         return false
     }
     let kind = if options.is_release { " (release)" } else { "" }
-    feedback.step("Compiling", options.main .. kind)
+    let what = options.main .. kind
+    feedback.step("Compiling", what)
     let libraries = linker_words(options.libraries, output)
-    let message = link(program.lines, options.building.optimize, libraries, folder, output)
+    let message = link(
+        program.lines, options.building.optimize, libraries, folder, output,
+        () |-> feedback.tick("Compiling", what, feedback^.start)
+    )
     feedback.clear()
     if message == "" { return true }
 
@@ -168,6 +183,7 @@ fn compile(feedback ^const Feedback, options Options, is_testing bool) Compiled 
         _ = report(loaded.problems, ", nothing was built")
         return Compiled::failed
     }
+    feedback.tick("Checking", options.main, feedback^.start)
     match analyze(loaded.units, not is_testing) {
         Analysis::failed(problems) -> {
             feedback.clear()
@@ -175,6 +191,7 @@ fn compile(feedback ^const Feedback, options Options, is_testing bool) Compiled 
             Compiled::failed
         },
         Analysis::fine { program, declarations } -> {
+            feedback.tick("Checking", options.main, feedback^.start)
             let building = options.building
             let checks_stack = building.checks_stack and options.checks_stack
             let profile = Profile { building.has_checks, checks_stack, is_testing }
@@ -210,29 +227,87 @@ fn count_of(names str<>, wanted str) usize {
     count
 }
 
-fn run_tests(folder str, tests str<>) i32 {
+fn run_tests(feedback ^const Feedback, folder str, tests str<>, jobs usize) i32 {
     let has_color = accepts_color(1)
     let start = time::now()
+    let running Running<> = <>
+    let errors u8<><> = <>
     let codes str<> = <>
-    let failed usize = 0
-    for i in 0..tests.len() {
-        let name = tests.<i>.copy()
-        let code = run_quietly(folder, <folder .. "/program", i.to_str()>)
-        if code == 0 {
-            print("{}      {name}\n", painted("ok", GREEN, has_color))
-            continue
-        }
-        failed += 1
-        print("{}  {name}\n", painted("failed", RED, has_color))
-        if code != 101 { codes.push("`" .. name .. "` ended with code " .. code.to_str()) }
+    for _ in tests {
+        errors.push(<>)
+        codes.push("")
     }
+    let next usize = 0
+    let failed usize = 0
+    let length = first_pause()
+    while next < tests.len() or running.len() > 0 {
+        while next < tests.len() and running.len() < jobs {
+            running.push(Running { next, start_test(folder, next), time::now() })
+            next += 1
+            length = first_pause()
+            feedback.step("Testing", place_of(running.<0>.test, tests))
+        }
+        let still Running<> = <>
+        for test in running {
+            let code = code_of(test.pid)
+            if code == STILL_RUNS {
+                still.push(test)
+                continue
+            }
+            feedback.clear()
+            let name = tests.<test.test>.copy()
+            _ = io::write_bytes(io::STDOUT, taken(output_file(folder, test.test)))
+            errors.<test.test> = taken(errors_file(folder, test.test))
+            let result = if code == 0 {
+                painted("ok", GREEN, has_color) .. "      "
+            } else {
+                painted("failed", RED, has_color) .. "  "
+            }
+            print("{result}{name} in {}\n", format_duration(time::elapsed(test.start)))
+            if code == 0 { continue }
+            failed += 1
+            if code != 101 {
+                codes.<test.test> = "`" .. name .. "` ended with code " .. code.to_str()
+            }
+        }
+        let has_ended = still.len() < running.len()
+        running = still
+        if running.len() == 0 { continue }
+        let oldest = running.<0>.copy()
+        if has_ended { feedback.step("Testing", place_of(oldest.test, tests)) }
+        feedback.tick("Testing", place_of(oldest.test, tests), oldest.start)
+        pause(&length)
+    }
+    feedback.clear()
     let duration = format_duration(time::elapsed(start))
-    show_errors(folder)
-    for message in codes { _ = stop(message) }
+    for text in errors { _ = io::write_bytes(io::STDERR, text) }
+    for message in codes { if message != "" { _ = stop(message) } }
     let passed = painted((tests.len() - failed).to_str() .. " passed", GREEN, has_color)
     let shown = painted(failed.to_str() .. " failed", RED, has_color and failed > 0)
     print("{passed}, {shown} in {duration}\n")
     if failed == 0 { 0 } else { 1 }
+}
+
+fn start_test(folder str, test usize) i32 {
+    let command = <folder .. "/program", test.to_str()>
+    start_quietly(command, output_file(folder, test), errors_file(folder, test))
+}
+
+fn place_of(test usize, tests str<>) str {
+    (test + 1).to_str() .. " of " .. tests.len().to_str() .. " " .. tests.<test>
+}
+
+fn output_file(folder str, test usize) str { folder .. "/output-" .. test.to_str() }
+
+fn errors_file(folder str, test usize) str { folder .. "/errors-" .. test.to_str() }
+
+fn taken(file str) u8<> {
+    let bytes = match fs::read(file) {
+        fs::ReadResult::ok(bytes) -> bytes,
+        fs::ReadResult::failed -> <>
+    }
+    _ = fs::remove(file)
+    bytes
 }
 
 fn stem_of(file str) str {

@@ -428,7 +428,7 @@ def accepted_lines(compiler, folder, maker, head, end, longest):
 
 
 def every_program():
-    text = (PROJECT / "tests/programs.txt").read_text()
+    text = "".join((PROJECT / f"tests/programs-{n}.txt").read_text() for n in range(1, 5))
     for at, case in enumerate(re.split(r"^===\n", text, flags=re.M)):
         parts = re.findall(r"^--- (\S+)\n(.*?)(?=^--- |\Z)", case, re.M | re.S)
         files = {name: body for name, body in parts if name != "answer"}

@@ -93,6 +93,7 @@ fn with_options(command str, given Options, for_program str<>) i32 {
             "`" .. command .. "` does not keep files, use `build` for `-o` and `--emit-llvm`"
         )
     }
+    if command != "test" and options.jobs != 1 { return stop("`--jobs` is only for `test`") }
     if options.main == "" {
         let project = match open_project() {
             Opened::project(project) -> project,

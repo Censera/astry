@@ -63,9 +63,11 @@ fn grows() {
 
 ```terminal
 $ astry test main.ay
-ok      adds
-ok      grows
-2 passed, 0 failed in 0.1 s
+ok      adds in 1 ms
+ok      grows in 1 ms
+2 passed, 0 failed in 2 ms
 ```
+
+In a terminal, the last line shows the test that runs, and for how long after the first second. With `--jobs 4`, up to four tests run at the same time, and their results appear in the order in which they end. Use it only when the tests do not depend on the same file.
 
 A test has no parameters and no result. Other code cannot call it, and `build` leaves it out of the program.

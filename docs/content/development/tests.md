@@ -31,9 +31,9 @@ Most tests of the language are programs with the answer that the compiler must g
 
 | File | Content |
 | --- | --- |
-| `tests/programs.txt` | Programs and their errors in a short form |
+| `tests/programs-1.txt` to `programs-4.txt` | Programs and their errors in a short form |
 | `tests/display.txt` | Programs and their errors as `astry` shows them |
-| `tests/damaged.txt` | Only answers. The test changes `tests/sample.ay` and `tests/shading.ay` in 4000 ways, always the same, and compares the errors |
+| `tests/damaged-1.txt` to `damaged-4.txt` | Only answers. Four tests change `tests/sample.ay` and `tests/shading.ay` in 1000 ways each, always the same, and compare the errors |
 
 ```text
 ===

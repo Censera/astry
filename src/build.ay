@@ -3,8 +3,14 @@ use project/settings { Optimize }
 use std/env
 use std/fs
 use std/process
+use std/time
 use syntax/load { Source, read_source }
 
+ext fn waitpid(pid i32, status ^i32, options i32) i32
+
+pub const STILL_RUNS i32 = -2
+const NO_WAITING i32 = 1
+const LONGEST_PAUSE u64 = 20000000
 const ONLY_OWNER u32 = 448
 const MOST_FOLDERS i32 = 1000
 
@@ -25,6 +31,34 @@ pub fn temporary_folder() Folder {
     Folder::failed("cannot create a temporary folder in " .. system_folder())
 }
 
+pub fn code_of(pid i32) i32 {
+    if pid <= 0 { return -1 }
+    let status i32 = 0
+    let ended = waitpid(pid, &status, NO_WAITING)
+    if ended == 0 { return STILL_RUNS }
+    if ended != pid { return -1 }
+    let signal = status AND 127
+    if signal != 0 { 128 + signal } else { status SHR 8 AND 255 }
+}
+
+pub fn pause(length ^u64) {
+    _ = time::sleep(length^)
+    if length^ < LONGEST_PAUSE { length^ *= 2 }
+}
+
+pub fn first_pause() u64 { time::micros(100) }
+
+fn wait_for(pid i32, while_waiting fn()) i32 {
+    let length = first_pause()
+    let code = code_of(pid)
+    while code == STILL_RUNS {
+        while_waiting()
+        pause(&length)
+        code = code_of(pid)
+    }
+    code
+}
+
 pub fn remove_folder(folder str) {
     for file in ["/program.ll", "/program", "/errors"] {
         _ = fs::remove(folder .. file)
@@ -32,7 +66,9 @@ pub fn remove_folder(folder str) {
     _ = fs::rmdir(folder)
 }
 
-pub fn link(lines str<>, optimize Optimize, libraries str<>, folder str, output str) str {
+pub fn link(
+    lines str<>, optimize Optimize, libraries str<>, folder str, output str, while_waiting fn()
+) str {
     let program = folder .. "/program.ll"
     if not fs::write_bytes(program, bytes_of(lines)) { return "cannot write " .. program }
 
@@ -46,7 +82,7 @@ pub fn link(lines str<>, optimize Optimize, libraries str<>, folder str, output 
     >
     for word in libraries { words.push(word.copy()) }
     for word in ["-o", output.copy(), "-lm"] { words.push(word.copy()) }
-    let code = run_quietly(folder, words)
+    let code = wait_for(start_quietly(words, "", folder .. "/errors"), while_waiting)
     match code {
         0 -> "",
         -1 | 127 -> "`clang` is needed to build programs, install it",
@@ -54,10 +90,12 @@ pub fn link(lines str<>, optimize Optimize, libraries str<>, folder str, output 
     }
 }
 
-pub fn run_quietly(folder str, words str<>) i32 {
-    let command = <"sh", "-c", "errors=$0; exec \"$@\" 2>>\"$errors\"", folder .. "/errors">
+pub fn start_quietly(words str<>, output str, errors str) i32 {
+    let script = "errors=$0; output=$1; shift; " ..
+        "test -z \"$output\" || exec >\"$output\"; exec \"$@\" 2>\"$errors\""
+    let command = <"sh", "-c", script, errors.copy(), output.copy()>
     for word in words { command.push(word.copy()) }
-    run(command)
+    process::spawn(command)
 }
 
 pub fn errors_in(folder str) str {
