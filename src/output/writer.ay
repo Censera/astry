@@ -55,8 +55,11 @@ pub struct Code {
     frame u64,
     loops LoopBlocks<>,
     cleanups Cleanup<>,
-    guards usize
+    guards usize,
+    waiting Line
 }
+
+pub struct Line { values str<>, text str }
 
 struct KnownValue {
     ty str,
@@ -86,7 +89,8 @@ pub struct Writer {
 pub fn empty_code(unit usize) Code {
     Code {
         unit = unit, storage = <>, body = <>, block = "start", next = 0, frame = 0,
-        loops = <>, cleanups = <>, guards = 0
+        loops = <>, cleanups = <>, guards = 0,
+        waiting = Line { values = <>, text = "" }
     }
 }
 
@@ -340,6 +344,7 @@ apply Writer {
         let go_on = self.new_block()
         self.branch(condition, go_on, stop)
         self.begin(stop)
+        self.put_waiting()
         let text = self.text(message)
         self.emit(
             "call void @\"std/runtime::stop\"(" .. location .. ", ptr " .. text .. ", i64 " ..
@@ -347,6 +352,17 @@ apply Writer {
         )
         self.end("unreachable")
         self.begin(go_on)
+    }
+
+    fn put_waiting(self ^Writer) {
+        for value in self.line_values(self^.code.waiting.copy()) {
+            self.emit("call void @\"std/io::put\"(" .. TEXT_TYPE .. " " .. value .. ")")
+        }
+    }
+
+    fn line_values(self ^Writer, line own Line) str<> {
+        if line.text != "" { line.values.push(self.constant(Constant::text(line.text))) }
+        line.values
     }
 
     fn require_stack(self ^Writer, function str, position Position) {

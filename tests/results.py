@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from pathlib import Path
 
 WHOLE = {f"{kind}{bits}": (kind, bits) for kind in "iu" for bits in (8, 16, 32, 64)}
@@ -312,6 +313,93 @@ let s0 = "a"
     return start + "\n".join(lines) + "\n}\n", answers, 0
 
 
+def placed(sign, body, usual, shape):
+    fill, align, zeros, width = shape
+    missing = max(0, width - len(sign) - len(body))
+    if zeros:
+        return sign + "0" * missing + body
+    before = {"<": 0, ">": missing, "^": missing // 2}[align or usual]
+    return fill * before + sign + body + fill * (missing - before)
+
+
+def shortest(size, ty):
+    digits = 0
+    while rounded(float(f"{size:.{digits}e}"), ty) != size:
+        digits += 1
+    return f"{size:.{digits}e}"
+
+
+def with_exponent(text, letter):
+    digits, power = text.lower().split("e")
+    return f"{digits}{letter}{int(power)}"
+
+
+def plain(size, ty):
+    if size and not 1e-4 <= size < 1e16:
+        return with_exponent(shortest(size, ty), "e")
+    text = format(Decimal(shortest(size, ty)), "f")
+    return text if "." in text else text + ".0"
+
+
+def body_of(size, ty, precision, kind):
+    exact = Decimal(size)
+    if kind in ("e", "E"):
+        if precision is not None:
+            if size == 0:
+                return f"{exact:.{precision}f}{kind}0"
+            return with_exponent(f"{exact:.{precision}e}", kind)
+        if ty in FLOATS:
+            return with_exponent(shortest(size, ty), kind)
+        digits = str(size)
+        rest = digits[1:].rstrip("0")
+        return digits[0] + ("." + rest if rest else "") + f"{kind}{len(digits) - 1}"
+    if ty in FLOATS:
+        return plain(size, ty) if precision is None else f"{exact:.{precision}f}"
+    return format(size, kind)
+
+
+def shapes(r, _):
+    lines, answers = [], []
+    for _ in range(300):
+        ty = r.choice(["str", *FLOATS, *FLOATS, *FLOATS, *WHOLE])
+        is_number = ty != "str"
+        fill, align = r.choice([(" ", ""), (" ", "<"), (" ", ">"), ("*", "^"), ("é", ">")])
+        zeros = is_number and not align and r.random() < 0.4
+        width = r.randint(1, 30) if align or zeros or r.random() < 0.4 else 0
+        kind = r.choice(["", "", "e", "E"] if ty in FLOATS else ["", "x", "X", "o", "b", "e"])
+        kind = kind if is_number else ""
+        has_precision = ty in FLOATS or ty == "str" or kind == "e"
+        precision = r.choice([None, 0, 1, 2, 5, 20]) if has_precision else None
+        plus = is_number and r.random() < 0.3
+        prefix = kind in ("x", "X", "o", "b") and r.random() < 0.5
+        text = (fill if align and fill != " " else "") + align + "+" * plus + "#" * prefix
+        text += "0" * zeros + (str(width) if width else "")
+        text += ("" if precision is None else f".{precision}") + kind
+        shape = fill, align, zeros, width
+        if is_number:
+            value = value_of(r, ty)
+            is_negative = math.copysign(1, value) < 0
+            if kind in ("x", "X", "o", "b"):
+                value, is_negative = value % (1 << WHOLE[ty][1]), False
+                given = f"({wrapped(value, ty)} as {ty})"
+                if wrapped(value, ty) == limits(ty)[0]:
+                    given = f"{ty}::min"
+            else:
+                given = written(value, ty) if ty in FLOATS else f"({value} as {ty})"
+                if value == limits(ty)[0] if ty in WHOLE else False:
+                    given = f"{ty}::min"
+            sign = "-" if is_negative else "+" if plus else ""
+            sign += "0" + kind.lower() if prefix else ""
+            wanted = placed(sign, body_of(abs(value), ty, precision, kind), ">", shape)
+        else:
+            value = r.choice(["", "a", "é😀x", "some text"])
+            given = f'"{value}"'
+            wanted = placed("", value[:precision], "<", shape)
+        lines.append(f'print("[{{:{text}}}]\\n", {given})')
+        answers.append(("shape", f"[{wanted}]"))
+    return "fn main() {\n" + "\n".join(lines) + "\n}\n", answers, 0
+
+
 def is_right(ty, wanted, found):
     if ty in FLOATS:
         try:
@@ -324,7 +412,7 @@ def is_right(ty, wanted, found):
 def run(job):
     compiler, base, seed, at = job
     release = at % 2 == 1
-    make = memory if at % 4 >= 2 else arithmetic
+    make = [arithmetic, arithmetic, memory, memory, shapes, shapes][at % 6]
     source, answers, code = make(random.Random(f"{seed}/{at}"), release)
     folder = base / str(at)
     folder.mkdir()

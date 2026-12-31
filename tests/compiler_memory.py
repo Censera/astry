@@ -3,7 +3,7 @@
 usage: python3 -I tests/compiler_memory.py <compiler> [seed] [damaged files]
 
 It also runs programs with several threads with ThreadSanitizer. A program with a data race on
-purpose must be caught.
+purpose must be caught in one of 20 runs, because its threads do not meet in every run.
 """
 
 import importlib.util
@@ -116,7 +116,10 @@ def threads_are_safe(safety, compiler, base):
             (base / "main.ay").write_text(THREADS.replace("CHANGE", change))
             code = llvm_of(compiler, "main.ay", base, *options)
             program = build(code, "thread", ["-fsanitize=thread"], base)
-            result = safety.run([program], base, 60, **SETTINGS)
+            for _ in range(20 if wanted else 1):
+                result = safety.run([program], base, 60, **SETTINGS)
+                if result.returncode:
+                    break
             if result.returncode != wanted:
                 return f"threads: exit {result.returncode}, wanted {wanted}\n{result.stderr[:2000]}"
     return ""

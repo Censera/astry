@@ -36,6 +36,34 @@ fn put(text str) {
     }
 }
 
+const LINE usize = 256
+
+fn put_parts(parts str<>) {
+    let size usize = 0
+    let line u8[LINE, 0]
+    for part in parts {
+        if part.len() > LINE - size {
+            put_line(&line, size)
+            size = 0
+        }
+        if part.len() > LINE {
+            put(part)
+        } else {
+            for i in 0..part.len() {
+                line[size + i] = part.<i>
+            }
+            size += part.len()
+        }
+    }
+    put_line(&line, size)
+}
+
+fn put_line(line ^const u8[LINE], size usize) {
+    if fwrite((&line^[0]) as raw ^const u8, 1, size, output) != size {
+        stop()
+    }
+}
+
 fn send() bool {
     if fflush(output) != 0 {
         is_lost = true
@@ -109,6 +137,10 @@ pub fn eprint(s str) {
 
 pub fn eprintln(s str) {
     eprint(s .. "\n")
+}
+
+pub fn format(s str) str {
+    s.copy()
 }
 
 const LF u8 = 10

@@ -1,4 +1,5 @@
 use check/declarations { Declarations }
+use check/placeholders { TOO_MANY_COLUMNS }
 use check/typed {
     Arm, BoundField, Builtin, Condition, Constant, ExprKind, FieldValue, Function, Overflow,
     Pattern, Program, Signature, Statement, StatementKind, ValueUse
@@ -20,19 +21,23 @@ use output/manual {
     raw_target, resize_raw
 }
 use output/memory {
-    allocate, clear, copier, copy_bytes, copy_from, drop_at, empty, field_address, fill, item_address, load,
+    allocate, clear, copier, copy_bytes, copy_from, drop_at, empty, field_address, fill, fill_bytes, item_address, load,
     new_dynamic_array, payload, push, set_length, store, dynamic_array_at, dynamic_array_parts, text_buffer
 }
 use output/values {
     captures_type, new_value, offer_values, part_address, pass_place, shape_name, write_start
 }
 use output/writer {
-    DYNAMIC_ARRAY_TYPE, LOCATION, LoopBlocks, Profile, TEXT_TYPE, Writer, debug_call, empty_code, has_no_value,
+    DYNAMIC_ARRAY_TYPE, LOCATION, Line, LoopBlocks, Profile, TEXT_TYPE, Writer, debug_call, empty_code, has_no_value,
     local_name, related_name, std_call
 }
 use syntax/ast { BinaryOperator, Compound, ConditionKind, ItemKind }
 
 const SHORT_TEXT u64 = 40
+const PLACE usize = 96
+const WIDEST_PLACE usize = 72
+const PRINT = "@\"std/io::print\""
+const PRINT_LINE = "@\"std/io::println\""
 
 const RESULT = "%result"
 
@@ -540,11 +545,9 @@ fn value(w ^Writer, at usize) str {
         },
         ExprKind::block { statements, value } -> {
             let depth = w^.code.cleanups.len()
-            for statement in statements {
-                self::statement(w, statement)
-            }
+            let is_done = run_all(w, statements, value)
             let value = match value {
-                Maybe::some(value) -> expr(w, value),
+                Maybe::some(value) -> if is_done { "" } else { expr(w, value) },
                 Maybe::none -> ""
             }
             close(w, depth)
@@ -553,8 +556,13 @@ fn value(w ^Writer, at usize) str {
         ExprKind::condition { condition, then, otherwise } ->
             if_expression(w, ty, condition, then, otherwise, ""),
         ExprKind::choice { value, arms } -> match_expression(w, ty, value, arms, ""),
-        ExprKind::call { function, arguments } ->
-            call(w, position_of(w, at), function, arguments, "", ""),
+        ExprKind::call { function, arguments } -> match print_at(w, at) {
+            Maybe::some(_) -> {
+                print_lines(w, <at>)
+                ""
+            },
+            Maybe::none -> call(w, position_of(w, at), function, arguments, "", "")
+        },
         ExprKind::call_pointer { callee, arguments } -> call_pointer(w, at, callee, arguments, ""),
         ExprKind::builtin { function, arguments } ->
             builtin(w, position_of(w, at), function, arguments),
@@ -654,9 +662,7 @@ fn value_into(w ^Writer, at usize, memory str) {
         },
         ExprKind::block { statements, value } -> {
             let depth = w^.code.cleanups.len()
-            for statement in statements {
-                self::statement(w, statement)
-            }
+            _ = run_all(w, statements, Maybe::none)
             match value {
                 Maybe::some(value) -> expr_into(w, value, memory),
                 Maybe::none -> { }
@@ -907,6 +913,10 @@ fn text_parts(w ^Writer, parts usize<>, start usize) str {
     for i in start..parts.len() {
         values.push(short_text(w, parts.<i>))
     }
+    text_array(w, values)
+}
+
+fn text_array(w ^Writer, values str<>) str {
     let count = values.len()
     let texts = w.reserve(w^.program.types.array(STR, count as u64))
     for i in 0..count {
@@ -1084,10 +1094,6 @@ fn call(
     let called_function = w^.program.functions.<function>.copy()
     let signature = called_function.signature.copy()
     let name = w^.function_names.<function>.copy()
-    if name == "@\"std/io::print\"" or name == "@\"std/io::println\"" {
-        print_parts(w, position, arguments.<0>, name == "@\"std/io::println\"")
-        return ""
-    }
     let is_external = match called_function.body {
         Maybe::some(_) -> false,
         Maybe::none -> true
@@ -1106,33 +1112,140 @@ fn call(
     own_call(w, name, signature, "", given.values, memory)
 }
 
-fn print_parts(w ^Writer, position Position, text usize, ends_line bool) {
-    let parts = match w^.program.exprs.<text>.kind.copy() {
+fn print_lines(w ^Writer, prints usize<>) {
+    let depth = w^.code.cleanups.len()
+    let line = Line { values = <>, text = "" }
+    for at in prints {
+        add_print(w, &line, at)
+        w^.code.waiting = line.copy()
+    }
+    let position = position_of(w, prints.<prints.len() - 1>)
+    let values = w.line_values(line)
+    if values.len() == 1 {
+        _ = std_call(w, position, "io::put", "void", TEXT_TYPE .. " " .. values.<0>)
+    } else if values.len() > 1 {
+        _ = std_call(w, position, "io::put_parts", "void", text_array(w, values))
+    }
+    w^.code.waiting = Line { values = <>, text = "" }
+    close(w, depth)
+}
+
+fn add_print(w ^Writer, line ^Line, at usize) {
+    let print = match print_at(w, at) {
+        Maybe::some(text) -> text,
+        Maybe::none -> { return }
+    }
+    let parts = match w^.program.exprs.<print>.kind.copy() {
         ExprKind::join(parts) -> parts,
-        _ -> <text>
+        _ -> <print>
     }
-    let ending = if ends_line { "\n" } else { "" }
-    let values str<> = <>
-    for i in 0..parts.len() {
-        let value = match w^.program.exprs.<parts.<i>>.kind.copy() {
+    for part in parts {
+        match w^.program.exprs.<part>.kind.copy() {
             ExprKind::constant(constant) -> match constant {
-                Constant::text(text) -> if i + 1 == parts.len() {
-                    let whole = text .. ending
-                    ending = ""
-                    w.constant(Constant::text(whole))
-                } else {
-                    short_text(w, parts.<i>)
+                Constant::text(text) -> {
+                    line^.text = line^.text .. text
+                    continue
                 },
-                _ -> short_text(w, parts.<i>)
+                _ -> { }
             },
-            _ -> short_text(w, parts.<i>)
+            _ -> { }
         }
-        values.push(value)
+        let value = short_text(w, part)
+        if line^.text != "" {
+            line^.values.push(w.constant(Constant::text(line^.text)))
+            line^.text = ""
+        }
+        line^.values.push(value)
     }
-    if ending != "" { values.push(w.constant(Constant::text(ending))) }
-    for value in values {
-        _ = std_call(w, position, "io::put", "void", TEXT_TYPE .. " " .. value)
+    if ends_line(w, at) { line^.text = line^.text .. "\n" }
+}
+
+fn print_at(w ^const Writer, at usize) Maybe {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::call { function, arguments } -> {
+            let name = w^.function_names.<function>.copy()
+            if name == PRINT or name == PRINT_LINE {
+                Maybe::some(arguments.<0>)
+            } else {
+                Maybe::none
+            }
+        },
+        _ -> Maybe::none
     }
+}
+
+fn ends_line(w ^const Writer, at usize) bool {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::call { function, _ } -> w^.function_names.<function> == PRINT_LINE,
+        _ -> false
+    }
+}
+
+fn run_all(w ^Writer, statements Statement<>, last Maybe) bool {
+    let at usize = 0
+    while at < statements.len() {
+        let prints = prints_from(w, statements, last, at)
+        if prints.len() > 1 {
+            print_lines(w, prints)
+            at += prints.len()
+        } else {
+            statement(w, statements.<at>)
+            at += 1
+        }
+    }
+    at > statements.len()
+}
+
+fn prints_from(w ^const Writer, statements Statement<>, last Maybe, start usize) usize<> {
+    let prints usize<> = <>
+    for at in start..=statements.len() {
+        let found = if at < statements.len() {
+            match statements.<at>.kind {
+                StatementKind::expr(value) -> Maybe::some(value),
+                _ -> Maybe::none
+            }
+        } else {
+            last.copy()
+        }
+        match found {
+            Maybe::some(value) -> match print_at(w, value) {
+                Maybe::some(text) -> {
+                    if prints.len() > 0 and not is_steady(w, text) { return prints }
+                    prints.push(value)
+                },
+                Maybe::none -> { return prints }
+            },
+            Maybe::none -> { return prints }
+        }
+    }
+    prints
+}
+
+fn is_steady(w ^const Writer, at usize) bool {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::constant(_) | ExprKind::local(_) | ExprKind::global(_) -> true,
+        ExprKind::field { base, _ } -> is_steady(w, base),
+        ExprKind::viewed(base) -> is_steady(w, base),
+        ExprKind::dereference(base) -> not is_raw(w, ty_of(w, base)) and is_steady(w, base),
+        ExprKind::array_index { base, index } -> is_steady(w, base) and is_steady(w, index),
+        ExprKind::dynamic_array_index { base, index } ->
+            is_steady(w, base) and is_steady(w, index),
+        ExprKind::cast { value, _ } -> not is_raw(w, ty_of(w, value)) and is_steady(w, value),
+        ExprKind::unary { _, _, operand } -> is_steady(w, operand),
+        ExprKind::binary { _, _, left, right } -> is_steady(w, left) and is_steady(w, right),
+        ExprKind::join(parts) -> are_steady(w, parts),
+        ExprKind::builtin { function, arguments } -> match function {
+            Builtin::to_text | Builtin::formatted | Builtin::text_length | Builtin::text_byte |
+            Builtin::dynamic_array_length -> are_steady(w, arguments),
+            _ -> false
+        },
+        _ -> false
+    }
+}
+
+fn are_steady(w ^const Writer, values usize<>) bool {
+    for value in values { if not is_steady(w, value) { return false } }
+    true
 }
 
 fn given_values(
@@ -1289,6 +1402,7 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
         },
         Builtin::text_byte -> text_byte(w, receiver, arguments.<1>),
         Builtin::to_text -> text_of(w, receiver),
+        Builtin::formatted -> formatted(w, position, arguments),
         Builtin::text_bytes -> text_bytes(w, position, receiver, false),
         Builtin::text_chars -> {
             let text = expr(w, receiver)
@@ -1439,6 +1553,9 @@ fn short_text(w ^Writer, at usize) str {
                 let buffer = w.reserve(w^.program.types.array(U8, SHORT_TEXT))
                 return written_text(w, arguments.<0>, buffer)
             },
+            Builtin::formatted -> if can_be_placed(w, arguments) {
+                return placed(w, position_of(w, at), arguments)
+            },
             _ -> { }
         },
         _ -> { }
@@ -1509,6 +1626,146 @@ fn written_text(w ^Writer, at usize, buffer str) str {
     let args = ty .. " " .. value .. ", ptr " .. bytes
     let length = std_call(w, position_of(w, at), name, "i64", args)
     text_value(w, bytes, length)
+}
+
+struct Shaped { kind str, value str, shape str, width str }
+
+fn shaped(w ^Writer, arguments usize<>) Shaped {
+    let from = ty_of(w, arguments.<0>)
+    let ty = w.type_text(from)
+    let value = expr(w, arguments.<0>)
+    let kind = "text"
+    let given = ty .. " " .. value
+    if is_float(from) {
+        kind = if from == F32 { "float32" } else { "float64" }
+    } else if from != STR {
+        kind = "integer"
+        let is_signed = is_signed(from) and is_decimal(w, arguments.<3>)
+        let widen = if is_signed { "sext " } else { "zext " }
+        if ty != "i64" { value = w.result(widen .. given .. " to i64") }
+        given = "i64 " .. value .. ", i1 " .. if is_signed { "true" } else { "false" }
+    }
+    let shape = ""
+    let width = ""
+    for i in 2..arguments.len() {
+        let argument = arguments.<i>
+        let value = expr(w, argument)
+        if ty_of(w, argument) == USIZE and not is_constant(w, argument) {
+            let fits = w.result("icmp ule i64 " .. value .. ", 65535")
+            w.demand(fits, position_of(w, argument), TOO_MANY_COLUMNS)
+        }
+        if i == 7 { width = value.copy() }
+        shape = shape .. ", " .. w.type_text(ty_of(w, argument)) .. " " .. value
+    }
+    Shaped { kind, given, shape, width }
+}
+
+fn formatted(w ^Writer, position Position, arguments usize<>) str {
+    let given = shaped(w, arguments)
+    styled(w, position, given, arguments.<1>)
+}
+
+fn styled(w ^Writer, position Position, given Shaped, fill usize) str {
+    let name = "fmt::styled_" .. given.kind
+    let args = given.value .. ", " .. TEXT_TYPE .. " " .. expr(w, fill) .. given.shape
+    let data = std_call(w, position, name, DYNAMIC_ARRAY_TYPE, args)
+    let bytes = dynamic_array_parts(w, data)
+    text_value(w, bytes.items, bytes.length)
+}
+
+fn can_be_placed(w ^const Writer, arguments usize<>) bool {
+    let kind = character_of(w, arguments.<3>)
+    fill_of(w, arguments).len() == 1 and kind != 'e' and kind != 'E' and
+        (known_width(w, arguments.<7>) <= WIDEST_PLACE or not is_constant(w, arguments.<7>))
+}
+
+fn placed(w ^Writer, position Position, arguments usize<>) str {
+    let given = shaped(w, arguments)
+    let fill = fill_of(w, arguments).<0>
+    if is_yes(w, arguments.<6>) { fill = '0' as u8 }
+    let memory = w.reserve_text("[98 x i8], align 2", 104)
+    let buffer = w.result("getelementptr i8, ptr " .. memory .. ", i64 1")
+    let is_sure = is_constant(w, arguments.<7>) and given.kind == "integer"
+    let slow = w.new_block()
+    let done = w.new_block()
+    let slot = ""
+    if not is_sure {
+        slot = w.reserve(STR)
+        let next = w.new_block()
+        let limit = WIDEST_PLACE.to_str()
+        let fits = w.result("icmp ule i64 " .. given.width .. ", " .. limit)
+        w.branch(fits, next, slow)
+        w.begin(next)
+    }
+    fill_bytes(w, buffer, fill, PLACE)
+    let args = given.value .. given.shape .. ", ptr " .. buffer
+    let length = std_call(w, position, "fmt::place_" .. given.kind, "i64", args)
+    let text = text_value(w, buffer, length)
+    if is_sure { return text }
+    store(w, STR, text, slot)
+    if given.kind == "integer" {
+        w.jump(done)
+    } else {
+        w.branch(w.result("icmp ne i64 " .. length .. ", 0"), done, slow)
+    }
+    w.begin(slow)
+    store(w, STR, styled(w, position, given, arguments.<1>), slot)
+    w.jump(done)
+    w.begin(done)
+    free_later(w, STR, slot)
+    load(w, STR, slot)
+}
+
+fn fill_of(w ^const Writer, arguments usize<>) str {
+    match w^.program.exprs.<arguments.<1>>.kind {
+        ExprKind::constant(value) -> match value {
+            Constant::text(fill) -> fill.copy(),
+            _ -> ""
+        },
+        _ -> ""
+    }
+}
+
+fn character_of(w ^const Writer, at usize) char {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::constant(value) -> match value {
+            Constant::character(letter) -> letter,
+            _ -> ' '
+        },
+        _ -> ' '
+    }
+}
+
+fn is_yes(w ^const Writer, at usize) bool {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::constant(value) -> match value {
+            Constant::boolean(answer) -> answer,
+            _ -> false
+        },
+        _ -> false
+    }
+}
+
+fn known_width(w ^const Writer, at usize) usize {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::constant(value) -> match value {
+            Constant::integer(number) -> number.magnitude as usize,
+            _ -> 0
+        },
+        _ -> 0
+    }
+}
+
+fn is_constant(w ^const Writer, at usize) bool {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::constant(_) -> true,
+        _ -> false
+    }
+}
+
+fn is_decimal(w ^const Writer, at usize) bool {
+    let kind = character_of(w, at)
+    kind == ' ' or kind == 'e' or kind == 'E'
 }
 
 fn statement(w ^Writer, statement Statement) {

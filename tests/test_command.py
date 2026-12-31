@@ -493,6 +493,41 @@ def project_results(compiler):
         printed = "ab 4 {}\nab\n\n\nend"
         check("println", (0, printed, "ab 4 {}\nab\n\n"), printing, "run", "main.ay")
         check("println in release", (0, printed, "ab 4 {}\nab\n\n"), printing, "run", "main.ay", "--release")
+        sizes = [0, 1, 127, 128, 129, 254, 255, 256, 257, 600]
+        texts = ", ".join(f'"{chr(97 + i) * size}"' for i, size in enumerate(sizes))
+        (printing / "long.ay").write_text(
+            f"fn main() {{\n    let all = <{texts}>\n    for a in all {{\n        for b in all {{\n"
+            '            println("{a}{b}{}{a}", 7)\n        }\n    }\n}\n'
+        )
+        lines = [chr(97 + i) * size for i, size in enumerate(sizes)]
+        lines = "".join(f"{a}{b}7{a}\n" for a in lines for b in lines)
+        check("long lines", (0, lines, ""), printing, "run", "long.ay")
+        check("long lines in release", (0, lines, ""), printing, "run", "long.ay", "--release")
+        (printing / "joined.ay").write_text(
+            "use std/env\n\nfn loud(n i32) i32 { println(\"loud\") n }\n"
+            "fn show(n i32, all i32<>) {\n"
+            '    println("start")\n    print("a ")\n    println("{}", 100 / n)\n'
+            '    println("{} {}", all.<n>, all.len())\n    println("{}", loud(n))\n'
+            '    println("sum")\n    println("{}", i32::max - 2 + n)\n    println("done")\n}\n'
+            "fn main() {\n    show(1, <5, 6>)\n"
+            "    match env::args().len() { 0 -> show(0, <5>), 1 -> show(4, <5>), _ -> "
+            "show(3, <1, 2, 3, 4>) }\n}\n"
+        )
+        first = "start\na 100\n6 2\nloud\n1\nsum\n2147483646\ndone\nstart\n"
+        stops = [
+            ("this divides by zero", "a ", []),
+            ("this index is outside this dynamic array", "a 25\n", ["x"]),
+            ("this result does not fit in `i32`", "a 33\n4 4\nloud\n3\nsum\n", ["x", "y"]),
+        ]
+        for message, more, words in stops:
+            for mode in [], ["--release"]:
+                ended, output, error = run(
+                    compiler, printing, "run", "joined.ay", *mode, "--", *words
+                )
+                found.append((
+                    f"joined prints, {message}", (101, first + more, f"error: {message}"),
+                    (ended, output, error.splitlines()[0]),
+                ))
         (printing / "own.ay").write_text(
             'fn println(n i32) { print("own {n}\\n") }\nfn main() { println(1) }\n'
         )

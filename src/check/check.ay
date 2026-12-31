@@ -10,7 +10,7 @@ use check/manual {
     raw_place, release, resizing, takes_filling, taking, uses_raw
 }
 use check/names { Local, LocalKind }
-use check/placeholders { Piece, pieces }
+use check/placeholders { Piece, Shape, Source, pieces }
 use check/typed {
     BoundField, Builtin, Constant, ExprKind, FieldInfo, Loop, Measure, Overflow, Part, Pattern,
     Signature, StatementKind
@@ -398,7 +398,7 @@ fn function_value(c ^Checker, position Position, path Path, function usize) usiz
         ast::ItemKind::external(_) -> true,
         _ -> c^.declarations.is_foreign(item)
     }
-    if c^.declarations.prints(function) {
+    if c^.declarations.fills_text(function) {
         let message = "`" .. path.text() .. "` is a function, call it with `( )`"
         let help = "to pass it on, write a function that calls it"
         c^.errors.add_problem(c^.context.unit, Problem::new(position, message).with_help(help))
@@ -1336,20 +1336,31 @@ fn call(c ^Checker, position Position, callee usize, written usize<>) usize {
     let signature = signature(c, function)
     if signature.result == FAILED { return FAILED }
     let name = c^.declarations.signature(function).name.text.copy()
-    let is_print = c^.declarations.prints(function)
+    let is_filled = c^.declarations.fills_text(function)
     let ends_line = name == "println" or name == "eprintln"
-    if is_print and ends_line and written.len() == 0 {
+    if is_filled and ends_line and written.len() == 0 {
         all.push(c.constant(STR, position, Constant::text("")))
-    } else if is_print and written.len() > 0 {
+    } else if is_filled and written.len() > 0 {
         let parts = pieces_of(c, written, name)
         if not parts.is_fine { return FAILED }
-        all.push(c.join(c.written(written.<0>).position, parts.found))
+        let text = c.join(c.written(written.<0>).position, parts.found)
+        if name == "format" { return new_text(c, position, text) }
+        all.push(text)
     } else if not arguments(
         c, position, signature.parameters, signature.kept, 0, written, &all
     ) {
         return FAILED
     }
     c.add(signature.result, position, ExprKind::call { function = function, arguments = all })
+}
+
+fn new_text(c ^Checker, position Position, text usize) usize {
+    match c^.exprs.<text>.kind {
+        ExprKind::join(_) -> text,
+        ExprKind::constant(_) -> text,
+        ExprKind::builtin { _, _ } -> text,
+        _ -> builtin(c, position, Builtin::copy, STR, <text>)
+    }
 }
 
 fn pieces_of(c ^Checker, written usize<>, user str) Parts {
@@ -1375,31 +1386,170 @@ fn pieces_of(c ^Checker, written usize<>, user str) Parts {
         return failed
     }
     let parts usize<> = <>
-    let next usize = 1
+    let values = Shown { written.copy(), 1, <true>, user.copy() }
+    for _ in 1..written.len() { values.used.push(false) }
     for piece in split.found {
         let part = match piece {
             Piece::text(plain) -> c.constant(STR, first.position, Constant::text(plain.copy())),
-            Piece::name(name) ->
-                shown(c, has_value(c, c.known_value(path_value(c, Path { <name.copy()> }))), user),
-            Piece::next(position) -> {
-                if next == written.len() {
-                    _ = c.fail(position, "this `{}` has no value after the text")
-                    return failed
+            Piece::shown { position, value, is_plain, shape } -> {
+                let given = values.value(c, value, position)
+                if is_plain or given == FAILED {
+                    shown(c, given, user)
+                } else {
+                    shaped(c, given, shape, &values)
                 }
-                next += 1
-                shown(c, value(c, written.<next - 1>, FAILED), user)
             }
         }
         if part == FAILED { return failed }
         parts.push(part)
     }
-    if next < written.len() {
-        _ = c.fail(
-            c.written(written.<next>).position, "this value has no `{}` in the text"
-        )
-        return failed
+    for i in 1..written.len() {
+        if not values.used.<i> {
+            _ = c.fail(c.written(written.<i>).position, "this value has no `{}` in the text")
+            return failed
+        }
     }
     Parts { true, parts }
+}
+
+struct Shown {
+    written usize<>,
+    next usize,
+    used bool<>,
+    user str
+}
+
+apply Shown {
+    fn value(self ^Shown, c ^Checker, source Source, position Position) usize {
+        match source {
+            Source::name(name) -> {
+                let found = path_value(c, Path { <name.copy()> })
+                has_value(c, c.known_value(found))
+            },
+            Source::place { at, position } -> self.placed(c, at, position),
+            Source::fixed(count) ->
+                c.constant(USIZE, position, Constant::integer(whole(count as u64))),
+            Source::none -> c.constant(USIZE, position, Constant::integer(largest(USIZE))),
+            Source::next -> {
+                let at = self^.next
+                if at == self^.written.len() {
+                    return c.fail(position, "this `{}` has no value after the text")
+                }
+                self^.next += 1
+                self^.used.<at> = true
+                value(c, self^.written.<at>, FAILED)
+            }
+        }
+    }
+
+    pri fn placed(self ^Shown, c ^Checker, place usize, position Position) usize {
+        let at = place + 1
+        if at >= self^.written.len() {
+            return c.fail(
+                position,
+                "there is no value with this number after the text, the first one is 0"
+            )
+        }
+        if not is_simple(c, self^.written.<at>) {
+            return c.fail(
+                c.written(self^.written.<at>).position,
+                "a value that is shown by its number is a name or a literal, give this one a " ..
+                "name with `let`"
+            )
+        }
+        self^.used.<at> = true
+        value(c, self^.written.<at>, FAILED)
+    }
+
+    fn columns(self ^Shown, c ^Checker, source Source, position Position) usize {
+        c.coerce(self.value(c, source, position), USIZE)
+    }
+}
+
+fn is_simple(c ^Checker, at usize) bool {
+    match c.written(at).kind {
+        ast::ExprKind::path(_) -> true,
+        ast::ExprKind::integer { _, _ } -> true,
+        ast::ExprKind::float(_) -> true,
+        ast::ExprKind::character(_) -> true,
+        ast::ExprKind::text(_) -> true,
+        ast::ExprKind::boolean(_) -> true,
+        ast::ExprKind::member { base, _ } -> is_simple(c, base),
+        ast::ExprKind::dereference(base) -> is_simple(c, base),
+        ast::ExprKind::cast { value, _ } -> is_simple(c, value),
+        _ -> false
+    }
+}
+
+fn shaped(c ^Checker, given usize, shape Shape, values ^Shown) usize {
+    let found = c.viewed(given)
+    let ty = c.ty_of(found)
+    if not is_builtin(ty) { return shown(c, found, values^.user) }
+    let refusal = refused_shape(ty, shape)
+    if refusal != "" { return c.fail(shape.position, refusal) }
+    let is_number = is_integer(ty) or is_float(ty)
+    let value = if is_number { found } else { shown(c, found, values^.user) }
+    let width = match shape.width {
+        Source::none -> c.constant(USIZE, shape.position, Constant::integer(whole(0))),
+        _ -> values.columns(c, shape.width, shape.position)
+    }
+    let precision = values.columns(c, shape.precision, shape.position)
+    if width == FAILED or precision == FAILED { return FAILED }
+    let all = <value, c.constant(STR, shape.position, Constant::text(shape.fill.to_str()))>
+    for letter in [shape.align, shape.kind] {
+        all.push(c.constant(CHAR, shape.position, Constant::character(letter)))
+    }
+    for mark in [shape.plus, shape.prefix, shape.zeros] {
+        all.push(c.constant(BOOL, shape.position, Constant::boolean(mark)))
+    }
+    all.push(width)
+    all.push(precision)
+    builtin(c, c.position_of(given), Builtin::formatted, STR, all)
+}
+
+fn refused_shape(ty usize, shape Shape) str {
+    let is_whole = is_integer(ty)
+    let is_number = is_whole or is_float(ty)
+    let name = "`" .. builtin_name(ty) .. "`"
+    let kind = shape.kind
+    let is_scientific = kind == 'e' or kind == 'E'
+    let has_base = kind != ' ' and not is_scientific
+    let letter = "`" .. kind.to_str() .. "`"
+    let has_width = match shape.width {
+        Source::none -> false,
+        _ -> true
+    }
+    let has_precision = match shape.precision {
+        Source::none -> false,
+        _ -> true
+    }
+    if has_base and not is_whole { return letter .. " shows only whole numbers, this is " .. name }
+    if is_scientific and not is_number { return letter .. " shows only numbers, this is " .. name }
+    if shape.plus and not is_number {
+        return "`+` shows the sign of a number, this is " .. name
+    }
+    if shape.prefix and not has_base {
+        return "`#` shows the prefix of `x`, `X`, `o`, and `b`, as in `{:#x}`"
+    }
+    if shape.zeros and not is_number {
+        return "`0` fills up a number, for other values write the fill, as in `{:0>5}`"
+    }
+    if shape.zeros and shape.align != ' ' {
+        return "`0` fills up between the sign and the number, so it cannot follow `" ..
+            shape.align.to_str() .. "`"
+    }
+    if shape.zeros and not has_width { return "`0` needs a width, as in `{:04}`" }
+    if shape.align != ' ' and not has_width {
+        return "`" .. shape.align.to_str() .. "` needs a width, as in `{:" ..
+            shape.align.to_str() .. "8}`"
+    }
+    if has_precision and is_whole and not is_scientific {
+        return "a whole number has no digits after the point, for a width write `{:4}`"
+    }
+    if has_precision and not is_number and ty != STR {
+        return "a precision is for floats and texts, this is " .. name
+    }
+    ""
 }
 
 fn shown(c ^Checker, given usize, user str) usize {

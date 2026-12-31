@@ -368,11 +368,12 @@ apply Declarations {
         }
     }
 
-    fn prints(self ^const Declarations, function usize) bool {
+    fn fills_text(self ^const Declarations, function usize) bool {
         let place = self^.functions.<function>
         if self.unit_of(place.item) != IO_UNIT { return false }
         let name = self.signature(function).name.text
-        name == "print" or name == "println" or name == "eprint" or name == "eprintln"
+        name == "print" or name == "println" or name == "eprint" or name == "eprintln" or
+            name == "format"
     }
 
     pri fn own_names(self ^const Declarations, unit usize, first usize, errors ^Errors) Scope {

@@ -45,7 +45,7 @@ fn numbers_are_shown_shortly() {
     let none f32 = 1.0e-46
     out.clear()
     out.push("{large} {small} {none}")
-    same_text(out, "3.4028235e+38 1e-45 0.0")
+    same_text(out, "3.4028235e38 1e-45 0.0")
 }
 
 ![test]

@@ -734,12 +734,12 @@ E [main.ay][1][25] a whole number does not become `f32` by itself, write `1.0`
 --- main.ay
 fn main() { let a f32 = 1.0e39 }
 --- answer
-E [main.ay][1][25] `1e+39` does not fit in `f32`
+E [main.ay][1][25] `1e39` does not fit in `f32`
 ===
 --- main.ay
 fn main() { let a f32 = -3.5e38 }
 --- answer
-E [main.ay][1][25] `-3.5e+38` does not fit in `f32`
+E [main.ay][1][25] `-3.5e38` does not fit in `f32`
 ===
 --- main.ay
 fn main() { let a f32 = 1.5 let b f64 = a }
@@ -779,12 +779,12 @@ E [main.ay][1][17] `f32` cannot hold `16777217` exactly
 --- main.ay
 fn main() { _ = 1.0e300 as f32 }
 --- answer
-E [main.ay][1][17] `1e+300` does not fit in `f32`
+E [main.ay][1][17] `1e300` does not fit in `f32`
 ===
 --- main.ay
 fn main() { _ = 1.0e300.to_f32() }
 --- answer
-E [main.ay][1][17] `1e+300` does not fit in `f32`
+E [main.ay][1][17] `1e300` does not fit in `f32`
 ===
 --- main.ay
 fn main() { let a f32 = 1.5 _ = a.to_f32() }
@@ -2821,7 +2821,7 @@ E [main.ay][1][21] `f32` cannot hold `16777217` exactly
 --- main.ay
 fn main() { let a = 1e39f32 println("{}", a) }
 --- answer
-E [main.ay][1][21] `1e+39` does not fit in `f32`
+E [main.ay][1][21] `1e39` does not fit in `f32`
 ===
 --- main.ay
 fn main() { let a = 2u8 + 3u16 println("{}", a) }
@@ -3314,3 +3314,92 @@ fn main() { let h = H { k } h.copy() (h.copy)() }
 --- answer
 E [main.ay][3][31] every value has a `copy`, and this one also has a field `copy`
   help: to call the field, write `(value.copy)()`
+===
+--- main.ay
+fn main() {
+    let x = 1.5
+    let n = 7
+    let s = "a"
+    println("{x:.2f}")
+    println("{n:.2}")
+    println("{x:x}")
+    println("{x:?}")
+    println("{x:.}")
+    println("{s:05}")
+    println("{s:+}")
+    println("{n:<05}")
+    println("{n:0}")
+    println("{n:>}")
+    println("{n:#}")
+    println("{n:99999}")
+    println("{n:n$}")
+    println("{n:4x$}")
+    println("{3}", n)
+    println("{0} {0}", n + 1)
+    println("{0}", n, x)
+    println("{x:8,2}")
+    println("\t{n:q}")
+    println("{:.1}", true)
+    println("{:5}", <1>)
+    println("{n:>8", n)
+}
+--- answer
+E [main.ay][5][19] the type of the value is already known, leave `f` out
+E [main.ay][6][17] a whole number has no digits after the point, for a width write `{:4}`
+E [main.ay][7][17] `x` shows only whole numbers, this is `f64`
+E [main.ay][8][17] there is no separate form for debugging, leave `?` out
+E [main.ay][9][18] a number or `name$` belongs after this `.`, as in `{:.2}`
+E [main.ay][10][17] `0` fills up a number, for other values write the fill, as in `{:0>5}`
+E [main.ay][11][17] `+` shows the sign of a number, this is `str`
+E [main.ay][12][17] `0` fills up between the sign and the number, so it cannot follow `<`
+E [main.ay][13][17] `0` needs a width, as in `{:04}`
+E [main.ay][14][17] `>` needs a width, as in `{:>8}`
+E [main.ay][15][17] `#` shows the prefix of `x`, `X`, `o`, and `b`, as in `{:#x}`
+E [main.ay][16][17] a width or precision can be at most 65535
+E [main.ay][17][17] expected `usize`, found `i32`
+E [main.ay][18][17] `4x` is not a name
+E [main.ay][19][15] there is no value with this number after the text, the first one is 0
+E [main.ay][20][24] a value that is shown by its number is a name or a literal, give this one a name with `let`
+E [main.ay][21][23] this value has no `{}` in the text
+E [main.ay][22][18] `,2` is not a known form, use `x`, `X`, `o`, `b`, `e`, or `E`, as in `{:>8.2e}`
+E [main.ay][23][19] `q` is not a known form, use `x`, `X`, `o`, `b`, `e`, or `E`, as in `{:>8.2e}`
+E [main.ay][24][16] a precision is for floats and texts, this is `bool`
+E [main.ay][25][21] `println` cannot show `i32<>`
+E [main.ay][26][14] this `{` has no `}`, write `{{` to show a `{`
+===
+--- main.ay
+fn main() {
+    let n = 7
+    println("{n:nope$} {other:.1} {n:.none$}")
+}
+--- answer
+E [main.ay][3][17] `nope` does not exist
+E [main.ay][3][25] `other` does not exist
+E [main.ay][3][39] `none` does not exist
+===
+--- main.ay
+fn main() {
+    let n = 1
+    format("a")
+    let a = format()
+    let b = format("{}")
+    let c = format("{}", <1>)
+    let d = format(n)
+    let e = format("a", 1)
+    let f = format
+}
+--- answer
+E [main.ay][3][5] this value is not used, write `_ =` to ignore it
+E [main.ay][4][13] expected 1 argument, found 0
+E [main.ay][5][21] this `{}` has no value after the text
+E [main.ay][6][26] `format` cannot show `i32<>`
+E [main.ay][7][20] expected `str`, found `i32`
+E [main.ay][8][25] this value has no `{}` in the text
+E [main.ay][9][13] `format` is a function, call it with `( )`
+  help: to pass it on, write a function that calls it
+===
+--- main.ay
+fn format(a i32) i32 { a }
+fn main() { let a i32 = format(1) let b str = format(1) }
+--- answer
+E [main.ay][2][47] expected `str`, found `i32`

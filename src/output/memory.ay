@@ -144,6 +144,7 @@ fn require_memory(w ^Writer, ok str) {
     let ready = w.new_block()
     w.branch(ok, ready, failed)
     w.begin(failed)
+    w.put_waiting()
     w.emit("call void @\"std/runtime::oom\"()")
     w.end("unreachable")
     w.begin(ready)
@@ -200,17 +201,21 @@ pub fn drop_at(w ^Writer, ty usize, address str) {
     w.emit("call void " .. name .. "(ptr " .. address .. ")")
 }
 
+pub fn fill_bytes(w ^Writer, address str, byte u8, size usize) {
+    let name = "@llvm.memset.p0.i64"
+    w.declare(name, "void " .. name .. "(ptr, i8, i64, i1)")
+    w.emit(
+        "call void " .. name .. "(ptr " .. address .. ", i8 " .. byte.to_str() .. ", i64 " ..
+        size.to_str() .. ", i1 false)"
+    )
+}
+
 pub fn clear(w ^Writer, ty usize, address str) {
     if not w.is_in_memory(ty) {
         w.emit("store " .. w.type_text(ty) .. " zeroinitializer, ptr " .. address)
         return
     }
-    let name = "@llvm.memset.p0.i64"
-    w.declare(name, "void " .. name .. "(ptr, i8, i64, i1)")
-    w.emit(
-        "call void " .. name .. "(ptr " .. address .. ", i8 0, i64 " ..
-        w.layout(ty).size.to_str() .. ", i1 false)"
-    )
+    fill_bytes(w, address, 0, w.layout(ty).size as usize)
 }
 
 fn helper(w ^Writer, work Work, ty usize) str {

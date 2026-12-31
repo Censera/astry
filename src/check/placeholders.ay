@@ -5,9 +5,38 @@ use syntax/lexer { is_keyword }
 
 pub enum Piece {
     text(str),
-    name(Name),
-    next(Position)
+    shown { position Position, value Source, is_plain bool, shape Shape }
 }
+
+pub enum Source {
+    none,
+    next,
+    fixed(usize),
+    place { at usize, position Position },
+    name(Name)
+}
+
+pub struct Shape {
+    position Position,
+    fill char,
+    align char,
+    plus bool,
+    prefix bool,
+    zeros bool,
+    width Source,
+    precision Source,
+    kind char
+}
+
+struct Reader {
+    letters char<>,
+    at usize,
+    position Position,
+    problems Problem<>
+}
+
+pub const TOO_MANY_COLUMNS str = "a width or precision can be at most 65535"
+const MOST_COLUMNS usize = 65535
 
 pub struct Pieces {
     found Piece<>,
@@ -57,20 +86,173 @@ pub fn pieces(text str, position Position) Pieces {
         column += 1
         if plain != "" { found.push(Piece::text(plain)) }
         plain = ""
-        if name == "" {
-            found.push(Piece::next(start))
-        } else if is_name(name) {
-            found.push(Piece::name(Name { name, name_position }))
-        } else {
-            return failed(
-                name_position,
-                "only a name can stand here, for anything else write `{}` and add the value " ..
-                "after the text"
-            )
-        }
+        let reader = Reader { name.chars(), 0, name_position, <> }
+        let piece = reader.placeholder(start)
+        if reader.problems.len() > 0 { return Pieces { found = <>, problems = reader.problems } }
+        found.push(piece)
     }
     if plain != "" { found.push(Piece::text(plain)) }
     Pieces { found = found, problems = <> }
+}
+
+apply Reader {
+    fn placeholder(self ^Reader, start Position) Piece {
+        let position = self^.position
+        let value = ""
+        while not self.is_over() and self.next() != ':' { value = value .. self.taken() }
+        let source = self.value(value, position)
+        let has_shape = not self.is_over()
+        if has_shape { _ = self.taken() }
+        let is_plain = self.is_over()
+        let shape_start = if is_plain { start } else { self^.position }
+        Piece::shown {
+            position = start, value = source, is_plain = is_plain, shape = self.shape(shape_start)
+        }
+    }
+
+    pri fn value(self ^Reader, text str, position Position) Source {
+        if text == "" { return Source::next }
+        if is_number(text) { return Source::place { at = self.number(text), position = position } }
+        if is_name(text) { return Source::name(Name { text.copy(), position }) }
+        self.fail(
+            position,
+            "only a name can stand here, for anything else write `{}` and add the value " ..
+            "after the text"
+        )
+        Source::none
+    }
+
+    pri fn shape(self ^Reader, position Position) Shape {
+        let fill = ' '
+        if self.has(1) and is_align(self.letter(1)) {
+            fill = self.next()
+            _ = self.taken()
+        }
+        let align = if not self.is_over() and is_align(self.next()) { self.next() } else { ' ' }
+        if align != ' ' { _ = self.taken() }
+        let plus = self.takes('+')
+        let prefix = self.takes('#')
+        let is_place = self.has(1) and self.letter(1) == '$'
+        let zeros = not is_place and self.takes('0')
+        let width = self.count()
+        let precision = Source::none
+        if self.takes('.') {
+            let digits = self^.position
+            precision = self.count()
+            match precision {
+                Source::none -> self.fail(
+                    digits, "a number or `name$` belongs after this `.`, as in `{:.2}`"
+                ),
+                _ -> { }
+            }
+        }
+        let kind = self.kind()
+        Shape { position, fill, align, plus, prefix, zeros, width, precision, kind }
+    }
+
+    pri fn count(self ^Reader) Source {
+        let position = self^.position
+        let word = ""
+        let end = self^.at
+        while end < self^.letters.len() and is_word(self^.letters.<end>) {
+            word = word .. self^.letters.<end>.to_str()
+            end += 1
+        }
+        if word == "" { return Source::none }
+        let is_place = end < self^.letters.len() and self^.letters.<end> == '$'
+        if is_place {
+            self.skip(word.len() + 1)
+            if is_number(word) {
+                return Source::place { at = self.number(word), position = position }
+            }
+            if is_name(word) { return Source::name(Name { word, position }) }
+            self.fail(position, "`" .. word .. "` is not a name")
+            return Source::none
+        }
+        let digits = ""
+        while not self.is_over() and is_digit(self.next()) { digits = digits .. self.taken() }
+        if digits == "" { return Source::none }
+        let columns = self.number(digits)
+        if columns > MOST_COLUMNS { self.fail(position, TOO_MANY_COLUMNS) }
+        Source::fixed(columns)
+    }
+
+    pri fn kind(self ^Reader) char {
+        if self.is_over() { return ' ' }
+        let position = self^.position
+        let kind = self.next()
+        let word = ""
+        while not self.is_over() { word = word .. self.taken() }
+        if word == "x" or word == "X" or word == "o" or word == "b" or word == "e" or word == "E" {
+            return kind
+        }
+        self.fail(position, unknown_kind(word))
+        ' '
+    }
+
+    pri fn number(self ^Reader, digits str) usize {
+        let value usize = 0
+        for i in 0..digits.len() {
+            if value <= MOST_COLUMNS { value = value * 10 + (digits.<i> - '0' as u8) as usize }
+        }
+        value
+    }
+
+    pri fn is_over(self ^const Reader) bool { self^.at >= self^.letters.len() }
+
+    pri fn has(self ^const Reader, further usize) bool {
+        self^.at + further < self^.letters.len()
+    }
+
+    pri fn letter(self ^const Reader, further usize) char { self^.letters.<self^.at + further> }
+
+    pri fn next(self ^const Reader) char { self.letter(0) }
+
+    pri fn takes(self ^Reader, wanted char) bool {
+        if self.is_over() or self.next() != wanted { return false }
+        _ = self.taken()
+        true
+    }
+
+    pri fn taken(self ^Reader) str {
+        let text = self.next().to_str()
+        self^.position.column += width(text.<0>)
+        self^.at += 1
+        text
+    }
+
+    pri fn skip(self ^Reader, count usize) {
+        for _ in 0..count { _ = self.taken() }
+    }
+
+    pri fn fail(self ^Reader, position Position, message str) {
+        if self^.problems.len() == 0 {
+            self^.problems.push(Problem::new(position, message.copy()))
+        }
+    }
+}
+
+fn unknown_kind(word str) str {
+    if word == "?" { return "there is no separate form for debugging, leave `?` out" }
+    if word == "d" or word == "i" or word == "u" or word == "f" or word == "s" {
+        return "the type of the value is already known, leave `" .. word .. "` out"
+    }
+    "`" .. word .. "` is not a known form, use `x`, `X`, `o`, `b`, `e`, or `E`, as in `{:>8.2e}`"
+}
+
+fn is_align(c char) bool { c == '<' or c == '^' or c == '>' }
+
+fn is_digit(c char) bool { c >= '0' and c <= '9' }
+
+fn is_word(c char) bool {
+    is_digit(c) or c >= 'a' and c <= 'z' or c >= 'A' and c <= 'Z' or c == '_'
+}
+
+fn is_number(text str) bool {
+    for i in 0..text.len() {
+        if text.<i> < '0' as u8 or text.<i> > '9' as u8 { return false }
+    }
+    true
 }
 
 fn failed(position Position, message own str) Pieces {

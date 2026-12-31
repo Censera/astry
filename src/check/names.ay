@@ -1,5 +1,5 @@
 use check/declarations { Declarations, Entity, Errors, Lookup, insert_once }
-use check/placeholders { Piece, pieces }
+use check/placeholders { Piece, Source, pieces }
 use common/diagnostics { Place, Position }
 use common/map { Map, Maybe, PlaceMap }
 use syntax/ast
@@ -365,7 +365,7 @@ apply Resolver {
             _ -> { return }
         }
         match self^.names.entity(self^.unit, path.position()) {
-            Entity::function(function) -> if self^.declarations.prints(function) {
+            Entity::function(function) -> if self^.declarations.fills_text(function) {
                 self.names_in(arguments.<0>)
             },
             _ -> { }
@@ -380,9 +380,20 @@ apply Resolver {
         }
         for piece in pieces(text, first.position).found {
             match piece {
-                Piece::name(name) -> self.value_path(Path { <name.copy()> }),
+                Piece::shown { _, value, _, shape } -> {
+                    self.name_of(value)
+                    self.name_of(shape.width)
+                    self.name_of(shape.precision)
+                },
                 _ -> { }
             }
+        }
+    }
+
+    pri fn name_of(self ^Resolver, source Source) {
+        match source {
+            Source::name(name) -> self.value_path(Path { <name.copy()> }),
+            _ -> { }
         }
     }
 

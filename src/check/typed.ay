@@ -234,6 +234,7 @@ pub enum Builtin {
     text_chars,
     text_to_c,
     to_text,
+    formatted,
     dynamic_array_length,
     copy,
     dynamic_array_push,
