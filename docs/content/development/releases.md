@@ -4,7 +4,7 @@ description = "How a release is made and checked."
 weight = 5
 +++
 
-A release is a Git tag, such as `v0.1.3`, with one file: `astry-linux-x86_64`. The version is `VERSION` in `src/command/help.ay`.
+A release is a Git tag, such as `v0.1.4`, with one file: `astry-linux-x86_64`. The version is `VERSION` in `src/command/help.ay`.
 
 A new tag that begins with `v` starts `.github/workflows/build.yml`:
 
@@ -24,4 +24,4 @@ The first four jobs also run for each push to the main branch and for each pull 
 
 ## Versions
 
-Before `v1.0.0`, any version can change the language. The source of the compiler uses only features of the last release, so that the last release can build it.
+Before `v1.0.0`, any version can change the language. The source of the compiler uses only features of the last release, so that the last release can build it. Version 0.1.4 is an exception: version 0.1.3 builds it with the [bootstrap script](@/development/building.md#building-with-version-0-1-3).

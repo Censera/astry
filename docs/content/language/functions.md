@@ -290,11 +290,11 @@ fn main() {
 
 ### Reading from a descriptor
 
-`io::read(fd)` reads one UTF-8 line from an `i32` file descriptor. It removes a final LF or CRLF and leaves the descriptor open. `read_line()` is shorthand for `io::read(stdin)`.
+`io::read(fd)` reads one UTF-8 line from an `i32` file descriptor. It removes a final LF or CRLF and leaves the descriptor open. `read_line()` is shorthand for `io::read(STDIN)`.
 
 ```astry
 fn main() {
-    match io::read(stdin) {
+    match io::read(STDIN) {
         LineResult::ok(line) -> println(line),
         LineResult::eof -> println("End of input"),
         LineResult::failed -> eprintln("Cannot read input")
@@ -322,12 +322,12 @@ Both functions convert the line with `str::from`. Invalid UTF-8 stops the progra
 
 ### Writing literal text
 
-`io::write(fd, text)` writes the text exactly as given, including braces, without adding a newline. The public `i32` descriptors are `stdin` (0), `stdout` (1) and `stderr` (2). You can also qualify them as `io::stdin`, `io::stdout` and `io::stderr`.
+`io::write(fd, text)` writes the text exactly as given, including braces, without adding a newline. The public `i32` descriptors are `STDIN` (0), `STDOUT` (1) and `STDERR` (2). You can also qualify them as `io::STDIN`, `io::STDOUT` and `io::STDERR`.
 
 ```astry
 fn main() {
-    if not io::write(stdout, "Hello") { return }
-    _ = io::write(io::stdout, " {name}\n")
+    if not io::write(STDOUT, "Hello") { return }
+    _ = io::write(io::STDOUT, " {name}\n")
 }
 ```
 

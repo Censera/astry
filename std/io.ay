@@ -9,9 +9,9 @@ ext fn fwrite(data raw ^const u8, size usize, count usize, stream raw ^u8) usize
 ext fn fflush(stream raw ^u8) i32
 ext fn _Exit(code i32)
 
-pub const stdin i32 = 0
-pub const stdout i32 = 1
-pub const stderr i32 = 2
+pub const STDIN i32 = 0
+pub const STDOUT i32 = 1
+pub const STDERR i32 = 2
 
 let output raw ^u8 = None
 let is_lost bool = false
@@ -21,7 +21,7 @@ fn init(stream raw ^u8) {
 }
 
 fn stop() {
-    _ = write(stderr, "error: cannot write to standard output\n")
+    _ = write(STDERR, "error: cannot write to standard output\n")
     _Exit(101)
 }
 
@@ -54,9 +54,9 @@ pub fn write(fd i32, text str) bool {
 }
 
 pub fn write_bytes(fd i32, bytes u8<>) bool {
-    if fd == stdout or fd == stderr {
+    if fd == STDOUT or fd == STDERR {
         let is_sent = send()
-        if fd == stdout and not is_sent {
+        if fd == STDOUT and not is_sent {
             return false
         }
     }
@@ -104,7 +104,7 @@ pub fn println(s str) {
 }
 
 pub fn eprint(s str) {
-    _ = write(stderr, s)
+    _ = write(STDERR, s)
 }
 
 pub fn eprintln(s str) {
@@ -117,7 +117,7 @@ const CR u8 = 13
 pub enum LineResult { ok(str), eof, failed }
 
 pub fn read(fd i32) LineResult {
-    if fd == stdin {
+    if fd == STDIN {
         flush()
     }
     let bytes u8<> = <>
@@ -146,7 +146,7 @@ pub fn read(fd i32) LineResult {
 }
 
 pub fn read_line() LineResult {
-    read(stdin)
+    read(STDIN)
 }
 
 pub fn input(prompt str) str {

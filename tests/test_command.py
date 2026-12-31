@@ -308,7 +308,7 @@ def project_results(compiler):
             "error: there is no `astry.toml` in this folder or above it\n"
             "write the file, as in `astry run main.ay`, or make a project with `astry init`\n"
         )
-        check("version", (0, "astry 0.1.3\n", ""), top, "--version")
+        check("version", (0, "astry 0.1.4\n", ""), top, "--version")
         code, shown, errors = run(compiler, top)
         found.append(("help", (0, True, ""), (code, "\nCommands:\n" in shown, errors)))
         found.append(("help has no color", False, "\x1b" in shown))
@@ -714,7 +714,7 @@ def io_results(compiler):
             'fn main() {\n'
             '    greet(input("Name: "))\n'
             '    loop {\n'
-            '        match console::read(stdin) {\n'
+            '        match console::read(STDIN) {\n'
             '            LineResult::ok(line) -> println("[{line}]"),\n'
             '            LineResult::eof -> { break },\n'
             '            LineResult::failed -> eprintln("failed")\n'
@@ -746,12 +746,12 @@ def io_results(compiler):
 
         (root / "main.ay").write_text(
             'fn main() {\n'
-            '    if stdin != 0 or io::stdin != stdin { println("unexpected stdin") }\n'
-            '    if not io::write(stdout, "Hello") { println("failed stdout") }\n'
-            '    _ = io::write(io::stdout, " {literal}\\0")\n'
-            '    if not write(stderr, "warning") { println("failed stderr") }\n'
+            '    if STDIN != 0 or io::STDIN != STDIN { println("unexpected STDIN") }\n'
+            '    if not io::write(STDOUT, "Hello") { println("failed STDOUT") }\n'
+            '    _ = io::write(io::STDOUT, " {literal}\\0")\n'
+            '    if not write(STDERR, "warning") { println("failed STDERR") }\n'
             '    if io::write(-1, "x") { println("unexpected success") }\n'
-            '    if write(stdout, "") { _ = write(io::stderr, "!") }\n'
+            '    if write(STDOUT, "") { _ = write(io::STDERR, "!") }\n'
             '}\n'
         )
         for mode in ([], ["--release"]):
@@ -771,7 +771,7 @@ def io_results(compiler):
             '    println("b")\n'
             '    _ = process::run(<"echo", "c">)\n'
             '    println()\n'
-            '    _ = io::write(stdout, "d\\n")\n'
+            '    _ = io::write(STDOUT, "d\\n")\n'
             '    eprintln("e")\n'
             '    println("f")\n'
             '    if args_end().len() > 0 { println("g") }\n'
@@ -798,9 +798,9 @@ def io_results(compiler):
         (root / "main.ay").write_text(
             'fn main() {\n'
             '    match io::read(-1) { LineResult::failed -> println("failed"), _ -> { } }\n'
-            '    match io::read(io::stdin) { LineResult::ok(s) -> println(s), _ -> { } }\n'
+            '    match io::read(io::STDIN) { LineResult::ok(s) -> println(s), _ -> { } }\n'
             '    match read_line() { LineResult::ok(s) -> println(s), _ -> { } }\n'
-            '    match read(stdin) { LineResult::eof -> println("eof"), _ -> { } }\n'
+            '    match read(STDIN) { LineResult::eof -> println("eof"), _ -> { } }\n'
             '}\n'
         )
         result = subprocess.run(
@@ -1010,6 +1010,10 @@ def embed_results(compiler):
         result = subprocess.run([compiler, "run", main], cwd=root, capture_output=True, timeout=60)
         found.append(("rebuild with empty embed", (0, b"changed"), (result.returncode, result.stdout)))
         body.write_bytes(b"\xff")
+        main.write_text('fn main() { print(embed("end.txt")) }\n')
+        code, output, errors = run(compiler, folder, "format", "src/main.ay")
+        found.append(("format with an embed", (0, 'fn main() { print(embed("end.txt")) }\n'),
+                      (code, main.read_text())))
         for path, message in [('embed("views/page.txt")', "not valid UTF-8"),
                               ('embed("absent")', "cannot embed"),
                               ('embed("")', "nonempty path"),

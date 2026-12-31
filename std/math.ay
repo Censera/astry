@@ -1,8 +1,8 @@
 mod std/math
 
-pub const pi f64 = 3.141592653589793
-pub const tau f64 = 6.283185307179586
-pub const e f64 = 2.718281828459045
+pub const PI f64 = 3.141592653589793
+pub const TAU f64 = 6.283185307179586
+pub const E f64 = 2.718281828459045
 
 pub fn abs(x f64) f64 {
     if x == 0.0 {

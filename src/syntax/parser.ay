@@ -1057,6 +1057,7 @@ apply Parser {
             "self" -> { return self.path_or_literal() },
             "embed" -> {
                 self.advance()
+                self.mark(Role::postfix)
                 self.expect("(")
                 let path = match self.kind() {
                     Kind::text(path) -> path,

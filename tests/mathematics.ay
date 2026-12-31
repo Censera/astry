@@ -1,4 +1,4 @@
-use std/math { clamp, lerp, pi }
+use std/math { clamp, lerp, PI }
 
 fn expect(ok bool) require { ok } { }
 
@@ -20,8 +20,8 @@ fn sign_bit(x f64) bool { (to_bits(x) SHR 63) != 0 }
 
 ![test]
 fn constants() {
-    expect(math::tau == 2.0 * pi)
-    expect(math::e > 2.718 and math::e < 2.719)
+    expect(math::TAU == 2.0 * PI)
+    expect(math::E > 2.718 and math::E < 2.719)
 }
 
 ![test]

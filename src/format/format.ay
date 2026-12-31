@@ -7,7 +7,7 @@ use syntax/ast { Header, Mark, Module }
 use syntax/index { TypeIndex, VisibleTypes }
 use syntax/items { parse_header }
 use syntax/lexer { lex }
-use syntax/load { Files, Loaded, SourceFile, Unit, load_from }
+use syntax/load { Files, Library, Loaded, SourceFile, Unit, parsed }
 
 pub enum Formatted {
     files(SourceFile<>),
@@ -16,7 +16,7 @@ pub enum Formatted {
 }
 
 pub fn formatted(files SourceFile<>, main str) Formatted {
-    let loaded = load_from(Files::memory(files.copy()), main)
+    let loaded = parsed(Files::memory(files.copy()), main, Library::names)
     if loaded.problems.len() > 0 { return Formatted::wrong(loaded.problems) }
     let found SourceFile<> = <>
     for file in files {
@@ -26,7 +26,7 @@ pub fn formatted(files SourceFile<>, main str) Formatted {
         }
         found.push(SourceFile { file.path.copy(), text })
     }
-    let again = load_from(Files::memory(found.copy()), main)
+    let again = parsed(Files::memory(found.copy()), main, Library::names)
     let has_changed = false
     for i in 0..files.len() {
         if is_same_unit(files.<i>, loaded, found.<i>, again) { continue }
@@ -39,7 +39,7 @@ pub fn formatted(files SourceFile<>, main str) Formatted {
         }
     }
     if has_changed {
-        again = load_from(Files::memory(found.copy()), main)
+        again = parsed(Files::memory(found.copy()), main, Library::names)
         for i in 0..files.len() {
             if not is_same_unit(files.<i>, loaded, found.<i>, again) {
                 return Formatted::failed(files.<i>.path.copy())

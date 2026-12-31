@@ -25,7 +25,7 @@ GCD: 80
 
 ## Real numbers
 
-The constants `pi`, `tau` and `e` have type `f64`.
+The constants `PI`, `TAU` and `E` have type `f64`.
 The functions below take finite `f64` values and return `f64`, except that the exponent in `powi` is a `u32`. To use an `f32` argument, widen it with `as f64`.
 
 | Function | Result |

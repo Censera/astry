@@ -95,9 +95,26 @@ fn embedded(files Files, file str, path str) Source {
     source_from(files, full)
 }
 
+pub enum Library {
+    names,
+    whole,
+    tracked
+}
+
 pub fn load_from(files Files, main str) Loaded { program(files, main, false) }
 
 pub fn program(files Files, main str, checks bool) Loaded {
+    let loaded = parsed(files, main, if checks { Library::tracked } else { Library::whole })
+    let problems FileProblem<> = <>
+    for i in 0..loaded.units.len() {
+        let file = loaded.units.<i>.file.copy()
+        load_embeds(files, file, &loaded.units.<i>.tree, &problems)
+    }
+    if problems.len() > 0 { loaded.problems = problems }
+    loaded
+}
+
+pub fn parsed(files Files, main str, library Library) Loaded {
     let root = folder(main)
     let main_module = module_of(part(main, root.len(), main.len()))
     let entry = match source_from(files, main) {
@@ -107,19 +124,29 @@ pub fn program(files Files, main str, checks bool) Loaded {
             return Loaded { units = <>, problems = <FileProblem { main.copy(), problem }> }
         }
     }
-    load_units(files, root, entry, checks)
+    load_units(files, root, entry, library)
 }
 
-fn load_units(files Files, root str, entry own Waiting, checks bool) Loaded {
+fn load_units(files Files, root str, entry own Waiting, library Library) Loaded {
+    let only_names = match library {
+        Library::names -> true,
+        _ -> false
+    }
+    let checks = match library {
+        Library::tracked -> true,
+        _ -> false
+    }
     let problems FileProblem<> = <>
     let waiting = <entry>
     waiting.push(Waiting { "std/io.ay", "std/io", IO })
-    waiting.push(Waiting { "std/utf8.ay", "std/utf8", UTF8 })
-    waiting.push(Waiting { "std/fmt.ay", "std/fmt", FMT })
-    waiting.push(Waiting { "std/text.ay", "std/text", TEXT })
-    waiting.push(Waiting { "std/mem.ay", "std/mem", MEM })
-    waiting.push(Waiting { "std/stack.ay", "std/stack", STACK })
-    waiting.push(Waiting { "std/runtime.ay", "std/runtime", RUNTIME })
+    if not only_names {
+        waiting.push(Waiting { "std/utf8.ay", "std/utf8", UTF8 })
+        waiting.push(Waiting { "std/fmt.ay", "std/fmt", FMT })
+        waiting.push(Waiting { "std/text.ay", "std/text", TEXT })
+        waiting.push(Waiting { "std/mem.ay", "std/mem", MEM })
+        waiting.push(Waiting { "std/stack.ay", "std/stack", STACK })
+        waiting.push(Waiting { "std/runtime.ay", "std/runtime", RUNTIME })
+    }
     let tracker = waiting.len()
     if checks { waiting.push(Waiting { "std/debug.ay", "std/debug", DEBUG }) }
     let units Indexed<> = <>
@@ -131,6 +158,7 @@ fn load_units(files Files, root str, entry own Waiting, checks bool) Loaded {
         let file = waiting.<next>.copy()
         next += 1
         let before = problems.len()
+        if before > 0 and starts_with(file.module, "std/") { continue }
         let unit = index_file(file, &problems)
         if problems.len() > before { continue }
 
@@ -176,17 +204,20 @@ fn load_units(files Files, root str, entry own Waiting, checks bool) Loaded {
     let headers Header<> = <>
     for unit in units { headers.push(unit.header.copy()) }
     follow_names(&indexes, headers, &places)
-    let parsed Unit<> = <>
-    for i in 0..units.len() {
-        let unit = units.<i>.copy()
+    let rest Indexed<> = <>
+    while units.len() > 0 { rest.push(units.pop()) }
+    let all Unit<> = <>
+    for i in 0..rest.len() {
+        let unit = rest.pop()
+        let is_needed = problems.len() == 0 and not only_names
+        if not is_needed and starts_with(unit.module, "std/") { continue }
         let types = VisibleTypes::new(indexes.<i>.copy(), unit.header, &places, indexes)
         let found = parse_items(unit.tokens, unit.items_at, types)
         add_problems(unit.file, found.problems, &problems)
-        if found.problems.len() == 0 { load_embeds(files, unit.file, &found.tree, &problems) }
         let is_tracker = checks and i == tracker
-        parsed.push(Unit { is_tracker, unit.file, unit.module, unit.header, found.items, found.tree })
+        all.push(Unit { is_tracker, unit.file, unit.module, unit.header, found.items, found.tree })
     }
-    Loaded { units = parsed, problems = problems }
+    Loaded { units = all, problems = problems }
 }
 
 fn load_embeds(files Files, file str, tree ^Tree, problems ^FileProblem<>) {
@@ -225,7 +256,7 @@ pub fn include_env(units ^Unit<>) FileProblem<> {
         if unit.module == "std/env" { return <> }
     }
     let entry = Waiting { "std/env.ay", "std/env", ENV }
-    let loaded = load_units(Files::memory(<>), "", entry, false)
+    let loaded = load_units(Files::memory(<>), "", entry, Library::whole)
     for extra in loaded.units {
         let present = false
         for unit in units^ {

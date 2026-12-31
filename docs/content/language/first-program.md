@@ -96,7 +96,7 @@ A line break does not end a statement. Usually the compiler sees where a stateme
 | The line starts with | It starts a new statement when | It continues the line above when |
 | --- | --- | --- |
 | `<` | it is a list, such as `<1, 2>` | it is a comparison, such as `< limit` |
-| `(` or `[` | it is the value of the block, or does something on its own, such as `(a + b).to_str()` | it would do nothing on its own |
+| `(` or `[` | it is the value of the block, or does something on its own, such as `(a + b).show()` | it would do nothing on its own |
 | `-` | it is the value of the block | the block does not need a value there |
 
 A value such as `(3)` or `-1` in the middle of a block has no effect, so it belongs to the line above.

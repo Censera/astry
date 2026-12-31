@@ -32,15 +32,15 @@ fn signed(value i64, buffer ^u8[20]) usize {
 struct Decimal { digits u64, power i32, more bool }
 struct Rounded { digits u64, power i32 }
 
-const base u64 = 1000000000
-const leading = base * base
+const BASE u64 = 1000000000
+const LEADING = BASE * BASE
 
 fn expand(value u64, power i32) Decimal {
     let blocks u64[86, 0]
     let count usize = 0
     while value > 0 {
-        blocks[count] = value % base
-        value /= base
+        blocks[count] = value % BASE
+        value /= BASE
         count += 1
     }
     let shift = if power < 0 {
@@ -55,20 +55,20 @@ fn expand(value u64, power i32) Decimal {
     }
     while shift > 0 {
         let scale u64 = 1
-        while shift > 0 and scale < base {
+        while shift > 0 and scale < BASE {
             scale *= factor
             shift -= 1
         }
         let carry u64 = 0
         for i in 0..count {
             let product = blocks[i] * scale + carry
-            blocks[i] = product % base
-            carry = product / base
+            blocks[i] = product % BASE
+            carry = product / BASE
         }
         while carry > 0 {
-            blocks[count] = carry % base
+            blocks[count] = carry % BASE
             count += 1
-            carry /= base
+            carry /= BASE
         }
     }
     let offset = if power < 0 {
@@ -86,8 +86,8 @@ fn digits(blocks u64[86], count usize, offset i32) Decimal {
     while count > 0 {
         count -= 1
         let block = blocks[count]
-        let place = base / 10
-        while place > 0 and digits < leading {
+        let place = BASE / 10
+        while place > 0 and digits < LEADING {
             digits = digits * 10 + block / place
             if digits == 0 {
                 power -= 1
@@ -99,7 +99,7 @@ fn digits(blocks u64[86], count usize, offset i32) Decimal {
             more = true
         }
     }
-    while digits < leading {
+    while digits < LEADING {
         digits *= 10
     }
     Decimal { digits, power, more }
@@ -126,7 +126,7 @@ fn shortest(mantissa u64, power i32, narrow bool) Rounded {
     let exact = expand(center, power - 2)
     let high = expand(center + 2, power - 2)
     let even = mantissa % 2 == 0
-    let unit = leading
+    let unit = LEADING
     loop {
         let digits = exact.digits / unit
         let rest = exact.digits % unit
@@ -134,8 +134,8 @@ fn shortest(mantissa u64, power i32, narrow bool) Rounded {
             digits += 1
         }
         let rounded = Decimal { digits * unit, exact.power, false }
-        if rounded.digits == leading * 10 {
-            rounded.digits = leading
+        if rounded.digits == LEADING * 10 {
+            rounded.digits = LEADING
             rounded.power += 1
             digits = 1
         }
