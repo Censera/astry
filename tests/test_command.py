@@ -393,6 +393,13 @@ def project_results(compiler):
             (hello / "src" / name).read_text() for name in ("main.ay", "parts/one.ay", "parts/two.ay")
         ]
         found.append(("formatted files", texts, written))
+        lines = (
+            "fn sum(a i32, b i32) i32 {\n    let c = a +\n        b\n    c * a +\n    c * b\n}\n\n"
+            "fn main() { _ = sum(1, 2) }\n"
+        )
+        (hello / "src/main.ay").write_text(lines.replace("\n    c * b", "\n        c * b"))
+        run(compiler, hello, "format", "src/main.ay")
+        found.append(("lines of a calculation", lines, (hello / "src/main.ay").read_text()))
         (hello / "src/main.ay").write_text("fn main() {   let }\n")
         code, _, _ = run(compiler, hello, "format")
         found.append(("format with an error", 1, code))
@@ -543,30 +550,33 @@ def fix_results(compiler):
     """Applies each fix, and checks that the code means the same when it stands on one line."""
     cases = [
         ("n = 5", "-a", ["n = 5; -a", "n = (5 - a)"]),
-        ("f", "(a)", ["f; (a)", "f(a)"]),
-        ("n = a == b * 2", "-c * 3 + d", ["n = a == b * 2; -c * 3 + d", "n = a == (b * 2 - c * 3) + d"]),
+        ("g(b)", "(a)", ["g(b); (a)", "g(b)(a)"]),
+        ("o = a == b * 2", "-c * 3 + d", ["o = a == b * 2; -c * 3 + d", "o = a == (b * 2 - c * 3) + d"]),
         ("n = a", "/* b */ -c", []),
         ("n = a /* b", "c */ -d", []),
         ("n = a", "-b /* c */", []),
         ("f(b)", "-a", ["f(b); -a", "f(b) - a"]),
-        ("n = a", "[0]", ["n = a; [0]", "n = a[0]"]),
-        ("n = a", "< b", [None, "n = (a < b)"]),
+        ("r(b)", "[0]", ["r(b); [0]", "r(b)[0]"]),
         ("n = a // why", "// more\n-b", ["n = a; -b", "n = (a - b)"]),
     ]
+    start = (
+        "fn f(n i32) i32 { n } fn g(n i32) fn(i32) i32 { f } fn r(n i32) i32[2] { [n, 2] } "
+        "fn main() { _ = t(1) } fn t(b i32) i32 { let a = 1 let c = 1 let d = 1 let o = true let n = a"
+    )
     found = []
     with tempfile.TemporaryDirectory() as folder:
         file = Path(folder, "main.ay")
 
-        def tree(code):
+        def tree(code, command="parse"):
             file.write_text(code)
-            return run(compiler, folder, "parse", "main.ay")
+            return run(compiler, folder, command, "main.ay")
 
         def places_gone(text):
             return re.sub(r"\b\d+:\d+ ?", "", text)
 
         for first, second, wanted in cases:
-            lines = f"fn main() {{\n{first}\n{second}\n}}".split("\n")
-            code, _, shown = tree("\n".join(lines))
+            lines = f"{start}\n{first}\n{second}\n}}".split("\n")
+            code, _, shown = tree("\n".join(lines), "check")
             fixes = fixes_in(shown)
             found.append((f"fixes for {second!r}", (1, 2), (code, len(fixes))))
             if not wanted:
@@ -579,11 +589,9 @@ def fix_results(compiler):
                 fixed = [text for _, text in sorted(fixed.items())]
                 collapsed = " ".join(text.split("//")[0].strip() for text in fixed)
                 apart, together = tree("\n".join(fixed)), tree(collapsed)
-                if wanted[number] is None:
-                    continue
                 name = f"fix {number + 1} for {second!r}"
                 found.append((name, (True, 0, 0), (same, apart[0], together[0])))
-                meant = places_gone(tree("fn main() { " + wanted[number] + " }")[1])
+                meant = places_gone(tree(f"{start} {wanted[number]} }}")[1])
                 found.append((name, (meant, meant), (places_gone(apart[1]), places_gone(together[1]))))
     return found
 

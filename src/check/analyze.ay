@@ -1,4 +1,6 @@
-use check/check { body, condition, fields, global, is_first_operator, owns, signature }
+use check/check {
+    body, condition, fields, global, is_first_operator, is_function_field, owns, signature
+}
 use check/checker { Checker, empty_context }
 use check/crossing { crosses_to_c, is_safe_for_c }
 use check/declarations { Declarations, Errors }
@@ -120,10 +122,28 @@ fn check_methods(c ^Checker, item usize, functions ^Function<>) bool {
     for at in c^.declarations.items.<item>.first_function..functions^.len() {
         if c^.declarations.functions.<at>.item != item { break }
         let written = c^.declarations.method(at).function
-        let is_valid = has_drop_form(c, at, written) and is_first_operator(c, at)
+        let is_valid = has_drop_form(c, at, written) and is_first_operator(c, at) and
+            has_own_name(c, item, written.signature)
         if not is_valid or not check_function(c, at, written, functions) { is_fine = false }
     }
     is_fine
+}
+
+fn has_own_name(c ^Checker, item usize, written ast::Signature) bool {
+    match c^.declarations.owners.<item> {
+        Maybe::some(owner) -> {
+            let name = written.name.copy()
+            if written.is_operator or not is_function_field(c, owner, name) { return true }
+            let text = "`" .. name.text .. "`"
+            _ = c.fail(
+                name.position,
+                "`" .. c^.declarations.type_name(owner) .. "` already has a field " .. text ..
+                " that holds a function"
+            )
+            false
+        },
+        Maybe::none -> true
+    }
 }
 
 fn has_drop_form(c ^Checker, at usize, written ast::Function) bool {

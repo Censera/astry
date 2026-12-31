@@ -19,6 +19,8 @@ pub const WHOLE_CHARACTER =
 pub const NO_STORED_POINTER =
     "a pointer cannot be stored here, store the position of an item in a dynamic array"
 
+const NO_DOUBT usize = usize::max
+
 pub struct Context {
     unit usize,
     overflow Overflow,
@@ -28,7 +30,8 @@ pub struct Context {
     is_open bool,
     in_unsafe bool,
     loops OpenLoop<>,
-    loop_count usize
+    loop_count usize,
+    doubted usize
 }
 
 pub struct Capture {
@@ -78,6 +81,7 @@ pub struct Checker {
     first_parts usize<>,
     open usize<>,
     depth usize,
+    before_doubt usize,
     reordered usize,
     idle Place<>,
     context Context
@@ -86,7 +90,8 @@ pub struct Checker {
 pub fn empty_context(unit usize) Context {
     Context {
         unit = unit, overflow = Overflow::none, is_reordered = false, result = FAILED,
-        in_condition = false, is_open = false, in_unsafe = false, loops = <>, loop_count = 0
+        in_condition = false, is_open = false, in_unsafe = false, loops = <>, loop_count = 0,
+        doubted = NO_DOUBT
     }
 }
 
@@ -102,7 +107,7 @@ apply Checker {
             captured = <>, changed = <>, homes = <>, frames = <>,
             globals = <>, signatures = <>,
             lambdas = <>, parts = <>, measures = <>, first_parts = <>, open = <>,
-            depth = 0, reordered = 0, idle = <>, context = empty_context(0)
+            depth = 0, before_doubt = FAILED, reordered = 0, idle = <>, context = empty_context(0)
         }
         for _ in 0..c.names.locals.len() {
             c.add_local(FAILED, false, false)
@@ -205,6 +210,10 @@ apply Checker {
     fn ty_of(self ^const Checker, at usize) usize { self^.exprs.<at>.ty }
 
     fn position_of(self ^const Checker, at usize) Position { self^.exprs.<at>.position }
+
+    fn note(self ^Checker, written usize, found usize) {
+        if written == self^.context.doubted { self^.before_doubt = found }
+    }
 
     fn type_of(self ^const Checker, at usize) Type { self^.types.kinds.<self^.exprs.<at>.ty> }
 

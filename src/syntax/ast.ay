@@ -1,4 +1,4 @@
-use common/diagnostics { Position }
+use common/diagnostics { Position, Problem }
 use common/map { Maybe }
 
 pub struct Tree {
@@ -214,12 +214,26 @@ pub struct Block {
     position Position,
     end Position,
     statements Statement<>,
-    value Maybe
+    value Maybe,
+    doubt MaybeDoubt
 }
 
 pub struct Statement {
     position Position,
-    kind StatementKind
+    kind StatementKind,
+    doubt MaybeDoubt
+}
+
+pub struct Doubt {
+    symbol str,
+    before usize,
+    problem Problem,
+    is_certain bool
+}
+
+pub enum MaybeDoubt {
+    some(Doubt),
+    none
 }
 
 pub enum StatementKind {

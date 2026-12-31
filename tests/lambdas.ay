@@ -62,8 +62,8 @@ fn lambdas_are_stored() {
     let add_two = (x i32) |-> x + 2
     expect(add_two(4) == 6)
     let button = Button { size = 2, go = x |-> x * 10, later = x |-> x - 1 }
-    expect((button.go)(button.size) == 20)
-    if button.later != None { expect((button.later)(1) == 0) }
+    expect(button.go(button.size) == 20)
+    if button.later != None { expect(button.later(1) == 0) }
     let all Step<> = <x |-> x + 1, x |-> x + 2>
     expect((all.<0>)(0) == 1 and (all.<1>)(0) == 2)
     expect(act(Action::run(x |-> x * x)) == 9 and act(Action::nothing) == 0)
@@ -140,7 +140,7 @@ fn kept_lambdas_take_outside_values() {
     let n = 3
     let button = keep(x |-> x * n)
     n = 100
-    expect((button.go)(2) == 6 and (adding(10))(1) == 11)
+    expect(button.go(2) == 6 and (adding(10))(1) == 11)
     let first = greeting("bob")
     let second = first.copy()
     expect(first("hi") == "hi bob" and second("yo") == "yo bob")
@@ -187,13 +187,13 @@ fn kept_values_end_once() {
 fn functions_can_replace_themselves() {
     let word = "w" .. ended
     let live = Live { count_once, 0 };
-    (live.go)(&live)
+    live.go(&live)
     live.go = x |-> {
         x^.go = count_once
         if word.len() > 0 { x^.count += 10 }
     };
-    (live.go)(&live);
-    (live.go)(&live)
+    live.go(&live);
+    live.go(&live)
     expect(live.count == 12)
 }
 

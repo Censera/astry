@@ -1291,7 +1291,7 @@ accepted
 E [main.ay][6][5] expected a value, found `fn`
 === 1 547
 E [main.ay][9][27] expected a type, found `)`
-E [main.ay][19][1] put `( )` around the whole `match` to use its value here, or end it with `;`
+E [main.ay][20][1] expected a value, found `fn`
 === 1 548
 E [main.ay][24][84] expected a value, found `}`
 === 1 549
@@ -3121,7 +3121,7 @@ E [main.ay][29][1] expected a value, found the end of the file
 === 2 316
 E [main.ay][9][9] expected `(`, found `shape`
 E [main.ay][18][38] expected `->`, found `>`
-E [main.ay][27][3] put `( )` around the whole `if` to use its value here, or end it with `;`
+E [main.ay][28][1] expected `)`, found `}`
 === 2 317
 E [main.ay][12][20] expected `->`, found `)`
 E [main.ay][17][53] expected `,` or `)`, found `}`
@@ -4047,7 +4047,7 @@ E [main.ay][24][15] expected a value, found `..`
 === 2 696
 E [main.ay][20][20] expected `,` or `)`, found `>`
 === 2 697
-E [main.ay][15][1] put `( )` around the whole `match` to use its value here, or end it with `;`
+E [main.ay][16][1] expected a value, found `fn`
 === 2 698
 E [main.ay][13][5] this text has no closing `"`
 === 2 699
@@ -4094,7 +4094,7 @@ E [main.ay][27][72] `:` has no meaning here
 === 2 716
 E [main.ay][9][76] expected a function, a type, `apply`, `let`, or `const`, found `require`
 === 2 717
-E [main.ay][19][1] put `( )` around the whole `match` to use its value here, or end it with `;`
+E [main.ay][20][1] expected a value, found `fn`
 === 2 718
 E [main.ay][27][32] expected a value, found `,`
 === 2 719
@@ -4647,9 +4647,7 @@ E [main.ay][3][44] expected a type, found `,`
 E [main.ay][9][25] expected a type, found `.`
 === 2 951
 E [main.ay][11][27] expected a whole number, found `Shape`
-E [main.ay][24][5] this can continue the line above or begin a new statement
-  help: to begin a new statement, end the line above with `;`
-  help: to take an item, write it on one line
+E [main.ay][24][6] expected a value, found `for`
 === 2 952
 accepted
 === 2 953
@@ -4664,7 +4662,7 @@ E [main.ay][6][56] expected a field, a method, or `<` after `.`, found `*`
 E [main.ay][18][18] expected a value, found `|`
 E [main.ay][22][23] expected a value, found `>`
 === 2 957
-E [main.ay][24][67] put `( )` around the whole `if` to use its value here, or end it with `;`
+E [main.ay][24][69] expected a value, found `=`
 === 2 958
 E [main.ay][4][1] expected `{`, found `point`
 === 2 959
@@ -7006,9 +7004,7 @@ E [main.ay][9][58] expected a value, found `ensure`
 === 3 938
 E [main.ay][12][53] this is never reached, `return` ends the block
 === 3 939
-E [main.ay][23][2] this can continue the line above or begin a new statement
-  help: to begin a new statement, end the line above with `;`
-  help: to compare, write it in parentheses
+E [main.ay][23][5] this gives no value
 === 3 940
 accepted
 === 3 941

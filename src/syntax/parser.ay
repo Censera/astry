@@ -7,6 +7,7 @@ use syntax/lexer { Kind, Token }
 const MAX_DEPTH usize = 100
 const MAX_HEIGHT usize = 200
 const LOOSEST i32 = 1
+const NOWHERE usize = usize::max
 const COMPARISON i32 = 4
 
 pub struct Context {
@@ -17,7 +18,9 @@ pub struct Context {
 }
 
 const PLAIN Context = Context { false, false, false, false }
-const ENCLOSED Context = Context { header = false, angle = false, enclosed = true, range = false }
+pub const ENCLOSED Context = Context {
+    header = false, angle = false, enclosed = true, range = false
+}
 const HEADER Context = Context { header = true, angle = false, enclosed = true, range = false }
 const FOR_HEADER Context = Context { header = true, angle = false, enclosed = true, range = true }
 const ANGLE Context = Context { header = false, angle = true, enclosed = true, range = false }
@@ -35,7 +38,53 @@ pub struct Parser {
     failed bool,
     failed_at usize,
     problem Problem,
-    function_at usize
+    function_at usize,
+    begins Position,
+    stop usize,
+    doubt MaybeDoubt,
+    joined MaybeDoubt,
+    is_guess bool,
+    guesses Guess<>,
+    next_lines NextLine<>,
+    needs Need<>,
+    need Need,
+    first usize,
+    is_binding bool,
+    has_minus_line bool
+}
+
+pub enum Need {
+    known(bool),
+    branch,
+    arms
+}
+
+struct NextLine {
+    at usize,
+    end usize,
+    is_right bool,
+    is_useful bool,
+    is_end bool,
+    is_split bool,
+    has_minus_line bool
+}
+
+struct Guess {
+    at usize,
+    is_list bool
+}
+
+struct Point {
+    at usize,
+    exprs usize,
+    types usize,
+    marks usize,
+    locals usize,
+    depth usize,
+    height usize,
+    stop usize,
+    context Context,
+    is_guess bool
 }
 
 enum Operator {
@@ -64,7 +113,11 @@ apply Parser {
             tokens = tokens, at = start, types = types,
             tree = Tree { exprs = <>, types = <>, marks = <> }, locals = <>, context = PLAIN,
             depth = 0, height = 0, failed = false, failed_at = 0,
-            problem = Problem::new(Position { 0, 0 }, ""), function_at = 0
+            problem = Problem::new(Position { 0, 0 }, ""), function_at = 0,
+            begins = Position { 0, 0 }, stop = 0, doubt = MaybeDoubt::none,
+            joined = MaybeDoubt::none, is_guess = false, guesses = <>, next_lines = <>,
+            needs = <>, need = Need::known(true), first = NOWHERE, is_binding = false,
+            has_minus_line = false
         }
     }
 
@@ -346,13 +399,40 @@ apply Parser {
         let beside = self.enter()
         let block = self.primary()
         self.leave(beside)
-        if self.continues_expression() {
+        if self.continues_expression() and not self.ends_after(block) {
             self.fail(
                 "put `( )` around the whole " .. word ..
                 " to use its value here, or end it with `;`"
             )
         }
         block
+    }
+
+    pri fn ends_after(self ^const Parser, block usize) bool {
+        let is_empty = self.has_no_value(block)
+        if not is_empty and not self.starts_line() { return false }
+        match spelling(self.kind()) {
+            "(" | "[" | "<" -> true,
+            "-" -> is_empty or self.is_beside_next(),
+            _ -> false
+        }
+    }
+
+    pri fn has_no_value(self ^const Parser, block usize) bool {
+        match self^.tree.exprs.<block>.kind {
+            ExprKind::condition { _, _, otherwise } -> match otherwise {
+                Maybe::some(next) -> self.has_no_value(next),
+                Maybe::none -> true
+            },
+            _ -> false
+        }
+    }
+
+    pri fn is_beside_next(self ^const Parser) bool {
+        if self.is_end() { return false }
+        let end = self^.tokens.<self^.at>.end
+        let next = self^.tokens.<self^.at + 1>.position
+        end.line == next.line and end.column == next.column
     }
 
     pri fn action(self ^Parser) usize {
@@ -451,8 +531,8 @@ apply Parser {
                 Operator::none -> { return left },
                 Operator::found { operator, strength } -> {
                     if strength < loosest { return left }
+                    if self.ends_before_operator(left, strength) { return left }
                     self.grow()
-                    self.reject_unclear_operator(left, strength)
                     if strength == COMPARISON and compared {
                         self.fail("comparisons do not chain, join them with `and`")
                     }
@@ -468,6 +548,7 @@ apply Parser {
     }
 
     pri fn operator(self ^const Parser) Operator {
+        if self^.at == self^.stop { return Operator::none }
         let text = spelling(self.kind())
         if self^.context.angle and (text == ">" or text == ">=") { return Operator::none }
         if self^.context.range and text == ".." { return Operator::none }
@@ -496,27 +577,243 @@ apply Parser {
         }
     }
 
-    pri fn reject_unclear_line(self ^Parser) {
-        if self^.context.enclosed or not self.starts_line() { return }
+    pri fn ends_before(self ^Parser, before usize, meaning own str) bool {
+        if self^.at == self^.stop { return true }
+        if self^.context.enclosed or not self.starts_line() or self.is_unused(before) {
+            return false
+        }
         let symbol = spelling(self.kind())
-        match symbol {
-            "(" -> self.fail_unclear("to call it, write it on one line", "(", Around::none),
-            "[" -> self.fail_unclear("to take an item, write it on one line", "[", Around::none),
-            _ -> { }
+        if symbol == "[" and not self.is_index() {
+            self^.stop = self^.at
+            return true
+        }
+        let next = self.next_line()
+        if not next.is_right { return false }
+        let is_last = self.is_last(next)
+        let is_joined = not next.is_useful and not is_last
+        if not self^.is_guess and (not is_joined or next.is_end) {
+            let problem = self.unclear(meaning, symbol.copy(), Around::none)
+            let is_certain = is_last and self^.is_binding and not next.has_minus_line
+            let doubt = MaybeDoubt::some(Doubt { symbol, before, problem, is_certain })
+            if is_joined { self^.joined = doubt } else { self^.doubt = doubt }
+        }
+        if not is_joined { self^.stop = self^.at }
+        not is_joined
+    }
+
+    pri fn ends_before_operator(self ^Parser, left usize, strength i32) bool {
+        if self^.context.enclosed or not self.starts_line() { return false }
+        let symbol = spelling(self.kind())
+        if symbol == "<" {
+            if not self.begins_list() { return false }
+            self^.stop = self^.at
+            return true
+        }
+        if symbol != "-" { return false }
+        let next = self.next_line()
+        self^.has_minus_line = true
+        if self.is_unused(left) or not next.is_right { return false }
+        let is_last = self.is_last(next)
+        if not self^.is_guess and next.is_end {
+            let around = self.parentheses(left, strength)
+            let place = match around {
+                Around::none -> "on one line",
+                Around::parentheses { _, _ } -> "in parentheses"
+            }
+            let problem = self.unclear("to subtract, write it " .. place, " - ", around)
+            let is_certain = self^.is_binding and self.is_beside_next() and
+                not next.has_minus_line
+            let found = Doubt {
+                symbol = symbol, before = left, problem = problem, is_certain = is_certain
+            }
+            let doubt = MaybeDoubt::some(found)
+            if is_last { self^.doubt = doubt } else { self^.joined = doubt }
+        }
+        if is_last { self^.stop = self^.at }
+        is_last
+    }
+
+    pri fn next_line(self ^Parser) NextLine {
+        for next in self^.next_lines { if next.at == self^.at { return next } }
+        let point = self.begin_guess()
+        let begins = self^.begins
+        let first = self^.first
+        let is_binding = self^.is_binding
+        let has_minus_line = self^.has_minus_line
+        self^.begins = self.position()
+        self^.first = self^.at
+        self^.is_binding = false
+        self^.has_minus_line = false
+        let value = self.expression()
+        let is_right = not self^.failed
+        let is_split = is_right and self^.at == self^.stop and self.is("-")
+        let next = NextLine {
+            at = point.at, end = self^.at, is_right = is_right,
+            is_useful = is_right and not self.is_only_value(value),
+            is_end = is_split or is_right and self.is("}"), is_split = is_split,
+            has_minus_line = self^.has_minus_line
+        }
+        self.end_guess(point)
+        self^.begins = begins
+        self^.first = first
+        self^.is_binding = is_binding
+        self^.has_minus_line = has_minus_line
+        self^.next_lines.push(next)
+        next
+    }
+
+    pri fn is_last(self ^const Parser, next NextLine) bool {
+        next.is_split or next.is_end and self.needs_value(next.end)
+    }
+
+    pri fn needs_value(self ^const Parser, end usize) bool {
+        let at = end
+        let level = self^.needs.len()
+        while level > 0 {
+            level -= 1
+            match self^.needs.<level> {
+                Need::known(is_needed) -> { return is_needed },
+                Need::branch -> { at = self.end_of_branches(at) },
+                Need::arms -> { at = self.close_after(at + 1) }
+            }
+            let is_arm = level > 0 and match self^.needs.<level - 1> {
+                Need::arms -> true,
+                _ -> false
+            }
+            if is_arm { continue }
+            if self.word_at(at + 1) != "}" { return false }
+            at += 1
+        }
+        true
+    }
+
+    pri fn end_of_branches(self ^const Parser, end usize) usize {
+        let at = end
+        while self.word_at(at + 1) == "else" {
+            at += 2
+            while at < self^.tokens.len() and self.word_at(at) != "{" {
+                let word = self.word_at(at)
+                at = if word == "(" or word == "[" { self.close_after(at + 1) + 1 } else { at + 1 }
+            }
+            at = self.close_after(at + 1)
+        }
+        at
+    }
+
+    pri fn close_after(self ^const Parser, start usize) usize {
+        let at = start
+        let depth usize = 0
+        while at < self^.tokens.len() {
+            match self.word_at(at) {
+                "(" | "[" | "{" -> { depth += 1 },
+                ")" | "]" | "}" -> {
+                    if depth == 0 { return at }
+                    depth -= 1
+                },
+                _ -> { }
+            }
+            at += 1
+        }
+        at
+    }
+
+    pri fn word_at(self ^const Parser, at usize) str {
+        if at < self^.tokens.len() { spelling(self^.tokens.<at>.kind) } else { "" }
+    }
+
+    pri fn is_index(self ^const Parser) bool {
+        let at = self^.at + 1
+        if self.word_at(at) == "]" { return false }
+        while at < self^.tokens.len() {
+            match self.word_at(at) {
+                "(" | "[" | "{" -> { at = self.close_after(at + 1) },
+                "]" -> { return true },
+                "," -> { return false },
+                _ -> { }
+            }
+            at += 1
+        }
+        true
+    }
+
+    pri fn is_unused(self ^const Parser, value usize) bool {
+        self.begins_statement(value) and self.is_only_value(value)
+    }
+
+    pri fn is_only_value(self ^const Parser, value usize) bool {
+        match self^.tree.exprs.<value>.kind {
+            ExprKind::call { _, _ } | ExprKind::method_call { _, _, _ } | ExprKind::block(_) |
+            ExprKind::mode { _, _ } | ExprKind::unsafe_block(_) | ExprKind::condition { _, _, _ } |
+            ExprKind::choice { _, _ } | ExprKind::assign { _, _, _ } | ExprKind::release(_) |
+            ExprKind::resizing { _, _ } -> false,
+            _ -> true
         }
     }
 
-    pri fn reject_unclear_operator(self ^Parser, left usize, strength i32) {
-        if self^.context.enclosed or not self.starts_line() { return }
-        let symbol = spelling(self.kind())
-        if symbol != "-" and symbol != "<" { return }
-        let around = self.parentheses(left, strength)
-        let action = if symbol == "-" { "subtract" } else { "compare" }
-        let place = match around {
-            Around::none -> "on one line",
-            Around::parentheses { _, _ } -> "in parentheses"
+    pri fn begins_statement(self ^const Parser, value usize) bool {
+        let start = self.position_of(value)
+        start.line == self^.begins.line and start.column == self^.begins.column
+    }
+
+    pri fn begins_list(self ^Parser) bool {
+        for guess in self^.guesses { if guess.at == self^.at { return guess.is_list } }
+        let point = self.begin_guess()
+        self.advance()
+        self^.context = ANGLE
+        let has_comma = false
+        let is_empty = self.is(">")
+        while not self.is(">") {
+            _ = self.expression()
+            if not self.eat(",") { break }
+            has_comma = true
         }
-        self.fail_unclear("to " .. action .. ", write it " .. place, " " .. symbol .. " ", around)
+        let is_closed = not self^.failed and self.is(">")
+        self.advance()
+        let is_list = is_closed and (has_comma or is_empty or not self.begins_operand())
+        self.end_guess(point)
+        self^.guesses.push(Guess { self^.at, is_list })
+        is_list
+    }
+
+    pri fn begins_operand(self ^const Parser) bool {
+        match self.kind() {
+            Kind::symbol(symbol) -> match symbol {
+                "(" | "[" | "<" | "-" | "!" | "&" | "{" -> true,
+                _ -> false
+            },
+            Kind::keyword(word) -> match word {
+                "let" | "const" | "for" | "while" | "loop" | "return" | "break" | "continue" |
+                "as" | "and" | "or" | "xor" | "else" -> false,
+                _ -> true
+            },
+            Kind::end | Kind::label(_) | Kind::bad -> false,
+            _ -> true
+        }
+    }
+
+    pri fn begin_guess(self ^Parser) Point {
+        let point = Point {
+            at = self^.at, exprs = self^.tree.exprs.len(), types = self^.tree.types.len(),
+            marks = self^.tree.marks.len(), locals = self^.locals.len(), depth = self^.depth,
+            height = self^.height, stop = self^.stop, context = self^.context,
+            is_guess = self^.is_guess
+        }
+        self^.is_guess = true
+        point
+    }
+
+    pri fn end_guess(self ^Parser, point Point) {
+        while self^.tree.exprs.len() > point.exprs { self^.tree.exprs.pop() }
+        while self^.tree.types.len() > point.types { self^.tree.types.pop() }
+        while self^.tree.marks.len() > point.marks { self^.tree.marks.pop() }
+        self.drop_locals(point.locals)
+        self^.at = point.at
+        self^.depth = point.depth
+        self^.height = point.height
+        self^.stop = point.stop
+        self^.context = point.context
+        self^.is_guess = point.is_guess
+        self^.failed = false
     }
 
     pri fn parentheses(self ^Parser, left usize, strength i32) Around {
@@ -526,26 +823,26 @@ apply Parser {
         while first > 0 and self^.tokens.<first - 1>.position.line == open.line { first -= 1 }
         let above = self^.tokens.<start - 1>.end.line
         let line = self.position().line
+        let point = self.begin_guess()
         self.advance()
         _ = self.operators(strength + 1)
         let close = self^.tokens.<self^.at - 1>.end
         let is_whole = not self^.failed and close.line == line and open.line == above and
             self^.tokens.<first>.position.column != open.column
-        self^.failed = false
-        self^.at = start
+        self.end_guess(point)
         if is_whole { Around::parentheses { open = open.column, close = close.column } } else {
             Around::none
         }
     }
 
-    pri fn fail_unclear(self ^Parser, meaning own str, joined own str, around Around) {
+    pri fn unclear(self ^const Parser, meaning own str, joined own str, around Around) Problem {
         let new_statement = Fix::insert {
             at = self^.tokens.<self^.at - 1>.end, text = ";"
         }
-        let problem = Problem::new(
+        Problem::new(
             self.position(), "this can continue the line above or begin a new statement"
         ).with_fix("to begin a new statement, end the line above with `;`", new_statement)
-        self.fail_with(problem.with_fix(meaning, self.one_line(joined, around)))
+            .with_fix(meaning, self.one_line(joined, around))
     }
 
     pri fn one_line(self ^const Parser, joined own str, around Around) Fix {
@@ -595,17 +892,21 @@ apply Parser {
 
     pri fn postfix(self ^Parser, first usize) usize {
         let value = first
+        let is_member = false
         loop {
+            let has_name = self.is(".")
             let kind = match spelling(self.kind()) {
                 "(" -> {
-                    self.reject_unclear_line()
+                    if self.ends_before(value, "to call it, write it on one line") { return value }
                     self.mark(Role::postfix)
                     self.advance()
                     let arguments = self.expressions_until(ENCLOSED, ")")
-                    ExprKind::call { callee = value, arguments = arguments }
+                    self.called(value, is_member, arguments)
                 },
                 "[" -> {
-                    self.reject_unclear_line()
+                    if self.ends_before(value, "to take an item, write it on one line") {
+                        return value
+                    }
                     self.mark(Role::postfix)
                     self.advance()
                     let index = self.expression_in(ENCLOSED)
@@ -629,8 +930,23 @@ apply Parser {
                 _ -> { return value }
             }
             value = self.add(self.position_of(value), kind)
+            is_member = has_name
             self.grow()
         }
+    }
+
+    pri fn called(
+        self ^const Parser, value usize, is_member bool, arguments own usize<>
+    ) ExprKind {
+        match self^.tree.exprs.<value>.kind {
+            ExprKind::member { base, name } -> if is_member {
+                return ExprKind::method_call {
+                    receiver = base, name = name.copy(), arguments = arguments
+                }
+            },
+            _ -> { }
+        }
+        ExprKind::call { callee = value, arguments = arguments }
     }
 
     pri fn after_dot(self ^Parser, base usize) ExprKind {
@@ -647,8 +963,9 @@ apply Parser {
             return ExprKind::dynamic_array_index { base, index }
         }
         let name = self.name("a field, a method, or `<` after `.`")
-        if not self.is("(") { return ExprKind::member { base, name } }
-        self.reject_unclear_line()
+        let is_joined = self^.context.enclosed or not self.starts_line() or
+            self.begins_statement(base)
+        if not self.is("(") or not is_joined { return ExprKind::member { base, name } }
         self.mark(Role::postfix)
         self.advance()
         let arguments = self.expressions_until(ENCLOSED, ")")
@@ -684,12 +1001,14 @@ apply Parser {
 
     pri fn path_or_literal(self ^Parser) usize {
         let position = self.position()
+        let need = self.need_of(self^.at)
         let path = self.path("a value")
         if not self.is("{") or not self.takes_fields(path) {
             if path.segments.len() == 1 and self.is("{") and not self^.context.header {
                 let word = path.segments.<0>.text.copy()
                 if word == "reorder" {
                     let mode = OverflowMode::reordering
+                    self^.need = need
                     let block = self.block()
                     return self.add(position, ExprKind::mode { mode, block })
                 }
@@ -733,6 +1052,7 @@ apply Parser {
     pri fn spelled_primary(self ^Parser) usize {
         let position = self.position()
         let word = spelling(self.kind())
+        let need = self.need_of(self^.at)
         let kind = match word {
             "self" -> { return self.path_or_literal() },
             "true" | "false" -> {
@@ -742,8 +1062,11 @@ apply Parser {
             "(" -> {
                 self.mark(Role::group)
                 self.advance()
+                let is_first = position.line == self^.begins.line and
+                    position.column == self^.begins.column
                 let inner = self.expression_in(ENCLOSED)
                 self.expect(")")
+                if is_first { self^.begins = self.position_of(inner) }
                 return inner
             },
             "[" -> {
@@ -755,7 +1078,10 @@ apply Parser {
                 self.advance()
                 ExprKind::dynamic_array(self.expressions_until(ANGLE, ">"))
             },
-            "{" -> ExprKind::block(self.block()),
+            "{" -> {
+                self^.need = need
+                ExprKind::block(self.block())
+            },
             "wrap" | "saturate" | "checked" | "trusted" -> {
                 self.advance()
                 let mode = match word {
@@ -764,10 +1090,12 @@ apply Parser {
                     "checked" -> OverflowMode::checking,
                     _ -> OverflowMode::trusting
                 }
+                self^.need = need
                 ExprKind::mode { mode = mode, block = self.block() }
             },
             "unsafe" -> {
                 self.advance()
+                self^.need = need
                 ExprKind::unsafe_block(self.block())
             },
             "None" -> {
@@ -843,12 +1171,18 @@ apply Parser {
         }
     }
 
+    pri fn need_of(self ^const Parser, start usize) Need {
+        if start == self^.first { Need::branch } else { Need::known(true) }
+    }
+
     pri fn if_expression(self ^Parser) usize {
         let position = self.position()
         let start = self^.at
+        let need = self.need_of(start)
         self.advance()
         let condition = self.expression_in(HEADER)
         self.mark(Role::owned(start))
+        self^.need = need
         let then = self.block()
         match self.kind() {
             Kind::identifier(word) -> if word == "elif" {
@@ -860,10 +1194,14 @@ apply Parser {
             Maybe::none
         } else if self.is("if") {
             let beside = self.enter()
+            let first = self^.first
+            if start == first { self^.first = self^.at }
             let next = self.if_expression()
+            self^.first = first
             self.leave(beside)
             Maybe::some(next)
         } else {
+            self^.need = need
             let block = self.block()
             Maybe::some(self.add(block.position, ExprKind::block(block)))
         }
@@ -872,6 +1210,8 @@ apply Parser {
 
     pri fn match_expression(self ^Parser) ExprKind {
         let start = self^.at
+        let first = self^.first
+        let is_statement = start == first
         self.advance()
         let value = self.expression_in(HEADER)
         self.mark(Role::arms)
@@ -880,16 +1220,19 @@ apply Parser {
         let outer = self^.context
         self^.context = ENCLOSED
         let arms Arm<> = <>
+        if is_statement { self^.needs.push(Need::arms) }
         while not self.is("}") {
-            arms.push(self.arm())
+            arms.push(self.arm(is_statement))
             if not self.eat(",") { break }
         }
+        if is_statement { _ = self^.needs.pop() }
+        self^.first = first
         self.end_list("}")
         self^.context = outer
         ExprKind::choice { value, arms }
     }
 
-    pri fn arm(self ^Parser) Arm {
+    pri fn arm(self ^Parser, is_statement bool) Arm {
         let patterns = <self.pattern()>
         while self.eat("|") { patterns.push(self.pattern()) }
         self.expect("->")
@@ -908,6 +1251,7 @@ apply Parser {
                 self^.locals.push(name.text.copy())
             }
         }
+        self^.first = if is_statement { self^.at } else { NOWHERE }
         let value = self.action()
         self.drop_locals(outer)
         Arm { patterns, value }
@@ -988,6 +1332,15 @@ apply Parser {
 
     fn block(self ^Parser) Block {
         let position = self.position()
+        if self^.needs.len() == 0 and not self^.is_guess {
+            self^.next_lines = <>
+            self^.guesses = <>
+        }
+        self^.needs.push(self^.need)
+        self^.need = Need::known(true)
+        let outer_first = self^.first
+        let outer_binding = self^.is_binding
+        let outer_minus = self^.has_minus_line
         self.mark(Role::block)
         self.expect("{")
         let locals = self^.locals.len()
@@ -995,18 +1348,32 @@ apply Parser {
         let context = self^.context
         self^.context = PLAIN
 
+        let begins = self^.begins
+        let outer_doubt = self^.doubt.copy()
+        let outer_joined = self^.joined.copy()
+        let doubt = MaybeDoubt::none
+
         let statements Statement<> = <>
         let value = Maybe::none
         while not self.is("}") and not self^.failed {
             let start = self.position()
             let first = self^.at
+            let word = spelling(self.kind())
+            self^.begins = Position { 0, 0 }
+            self^.first = first
+            self^.is_binding = word == "let" or word == "const" or word == "_"
+            self^.doubt = MaybeDoubt::none
+            self^.joined = MaybeDoubt::none
             self.mark(Role::statement)
             let ending = self.ending()
             if ending.found {
-                statements.push(Statement { position = start, kind = ending.kind })
+                doubt = MaybeDoubt::none
+                statements.push(Statement {
+                    position = start, kind = ending.kind, doubt = MaybeDoubt::none
+                })
                 break
             }
-            let kind = match spelling(self.kind()) {
+            let kind = match word {
                 "let" | "const" -> if self.fills_place() {
                     self.put()
                 } else {
@@ -1015,12 +1382,14 @@ apply Parser {
                 "loop" -> {
                     self.advance()
                     let label = self.label()
+                    self^.need = Need::known(false)
                     StatementKind::endless { label = label, body = self.block() }
                 },
                 "while" -> {
                     self.advance()
                     let condition = self.expression_in(HEADER)
                     self.mark(Role::owned(first))
+                    self^.need = Need::known(false)
                     StatementKind::repeat { condition = condition, body = self.block() }
                 },
                 "for" -> self.for_statement(),
@@ -1030,7 +1399,9 @@ apply Parser {
                     StatementKind::discard(self.expression())
                 },
                 _ -> {
+                    self^.begins = start
                     let expr = self.statement_expression()
+                    doubt = self^.joined.copy()
                     if self.is("}") {
                         value = Maybe::some(expr)
                         break
@@ -1038,16 +1409,24 @@ apply Parser {
                     StatementKind::expr(expr)
                 }
             }
-            _ = self.eat(";")
-            statements.push(Statement { position = start, kind = kind })
+            doubt = if self.eat(";") { MaybeDoubt::none } else { self^.joined.copy() }
+            let above = self^.doubt.copy()
+            statements.push(Statement { position = start, kind = kind, doubt = above })
         }
 
+        _ = self^.needs.pop()
+        self^.first = outer_first
+        self^.is_binding = outer_binding
+        self^.has_minus_line = outer_minus
+        self^.begins = begins
+        self^.doubt = outer_doubt
+        self^.joined = outer_joined
         self^.context = context
         self.leave(beside)
         self.drop_locals(locals)
         let end = self.position()
         self.expect("}")
-        Block { position, end, statements, value }
+        Block { position, end, statements, value, doubt }
     }
 
     pri fn fills_place(self ^const Parser) bool {
@@ -1086,7 +1465,7 @@ apply Parser {
                 StatementKind::leave(if is_empty {
                     Maybe::none
                 } else {
-                    Maybe::some(self.expression())
+                    Maybe::some(self.expression_in(ENCLOSED))
                 })
             },
             "break" -> {
@@ -1133,6 +1512,7 @@ apply Parser {
 
         self^.locals.push(variable.text.copy())
         self.mark(Role::owned(first))
+        self^.need = Need::known(false)
         let body = self.block()
         self^.locals.pop()
         match end {
@@ -1257,7 +1637,8 @@ apply Parser {
             return self.function_type()
         }
         let ty = self.named_type()
-        if self.is("<") and spelling(self.kind_after(1)) == ">" {
+        let is_array = self.is("<") and spelling(self.kind_after(1)) == ">"
+        if is_array and not self.starts_line() {
             self.fail("`as` cannot convert to a dynamic array")
         }
         ty
@@ -1328,7 +1709,8 @@ apply Parser {
         let result = Maybe::none
         if self.begins_result() {
             if self.starts_line() {
-                self.fail_unclear("to make it the result, write it on one line", " ", Around::none)
+                let meaning = "to make it the result, write it on one line"
+                self.fail_with(self.unclear(meaning, " ", Around::none))
             }
             result = Maybe::some(self.ty())
         }

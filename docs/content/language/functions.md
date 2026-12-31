@@ -90,8 +90,8 @@ struct Button { name str, on_click fn() }
 fn greet() { println("hello") }
 
 fn main() {
-    let button = Button { "ok", greet };
-    (button.on_click)()
+    let button = Button { "ok", greet }
+    button.on_click()
 }
 ```
 
@@ -101,7 +101,7 @@ hello
 ```
 
 - A `fn` value always points to a function, so a call needs no check. It cannot be `None`.
-- A function in a field is called with parentheses around the field.
+- A function in a field is called like a method: `button.on_click()`. A type cannot have a method with the same name as such a field.
 - The types must match exactly, including `own` and `^const`.
 - When a function returns a pointer, its type can state where the pointer comes from: `fn(a ^Item, b ^Item) ^str from a`.
 - `Item::size` is the value of a function in `apply`. Its first parameter is `self`.
@@ -118,7 +118,7 @@ fn greet() { println("hello") }
 
 fn click(button Button) {
     if button.on_click != None {
-        (button.on_click)()
+        button.on_click()
     } else {
         println("{} does nothing", button.name)
     }
@@ -250,8 +250,8 @@ fn main() {
     let greet = greeting("Ann")
     println("{}", greet("hello"))
     let text = "clicked"
-    let ok = button(() |-> println(text));
-    (ok.on_click)()
+    let ok = button(() |-> println(text))
+    ok.on_click()
 }
 ```
 
@@ -270,7 +270,7 @@ clicked
 
 - A kept lambda copies numbers. Text, arrays, and other values that own memory are handed on to it. To use such a value afterwards, copy it into a new variable before the lambda, and use that variable in the lambda.
 - Copies of a kept lambda share its values. The values end with the last copy, so a [`drop`](@/language/manual-memory.md#drop) runs once.
-- A function can replace the place it was called from, as in `(button.on_click)(&button)`. It stays valid until its call ends.
+- A function can replace the place it was called from, as in `button.on_click(&button)`. It stays valid until its call ends.
 - While a call uses a lent lambda, the other arguments cannot point to a variable that the lambda changes.
 - A lambda that itself takes a function without `own` can read outside variables, but not change them.
 - A function that receives a lent `fn` can call it and pass it on. It cannot store, copy, or return it.

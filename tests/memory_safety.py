@@ -195,7 +195,7 @@ FORMS = {
              "{ let @Item = {ownItem} let @Do = () |-> show(@Item.name) {step} "
              "for i in 0..3 { {Do} = @Do.copy() {step} } }",
              "{ let @Item = {ownItem} let l = Live { l |-> { l^.go = still show(@Item.name) {step} "
-             "show(@Item.name) }, {ownText} }; (l.go)(&l) {step}; (l.go)(&l) show(l.text) }",
+             "show(@Item.name) }, {ownText} }; l.go(&l) {step}; l.go(&l) show(l.text) }",
              "{Do}()", "{Eat}({ownItem})", "{Do} = {doer}", "{Eat} = {eater}", "{Get} = {getter}",
              "{ let @Do = {doer} let @ReadText = {readText} @Do() show(@ReadText^) {step} }",
              "{ let @Eat = {eater} let @Item = {ownItem} @Eat(@Item) {steps} }",
@@ -214,8 +214,8 @@ FORMS = {
              "show(@MaybeItem^.name) {step} @MaybeItem^.name = {ownText} } }",
              "{ let @MaybeItem = maybe({toItem}, {number}) if @MaybeItem != None { "
              "for i in 0..3 { show(@MaybeItem^.name) {step} @MaybeItem = None } } }",
-             "{ let @Hook = {ownHook} if @Hook.go != None { {step} if n < 99 { (@Hook.go)() } "
-             "{step} for i in 0..3 { if n < 99 { (@Hook.go)() } {step} } } }",
+             "{ let @Hook = {ownHook} if @Hook.go != None { {step} if n < 99 { @Hook.go() } "
+             "{step} for i in 0..3 { if n < 99 { @Hook.go() } {step} } } }",
              "{ let @ToText = name_of({toMaybe}) if @ToText != None { {step} show(@ToText^) } }",
              "for i in 0..3 { {steps} }", "{ {steps} }",
              "for i in 0..3 { {steps} if i == 1 { {leave} } {steps} }",

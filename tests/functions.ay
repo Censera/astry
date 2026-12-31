@@ -60,9 +60,9 @@ fn functions_change_outside_values() {
 ![test]
 fn functions_stand_in_types() {
     let button = Button { "ok", greet }
-    expect((button.on_click)(&button.name) == "hi ok")
+    expect(button.on_click(&button.name) == "hi ok")
     let copy = button.copy()
-    expect((copy.on_click)(&YOU) == "hi you")
+    expect(copy.on_click(&YOU) == "hi you")
     let all = <add_two, double, half>
     let sum = 0
     for f in all { sum += f(6) }

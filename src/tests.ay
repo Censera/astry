@@ -446,12 +446,14 @@ fn only_changed_characters_have_color() {
     let escape = str::from(<27>)
     let end = escape .. "[0m"
     let changed = escape .. "[7;32m"
-    let source = "fn main() {\nn = 5\n-1\n}"
+    let source = "fn f(n i32) i32 {\nlet m = n m = 5\n-1\n}"
     let files = <SourceFile { "main.ay", source.copy() }>
-    let problem = load_from(Files::memory(files), "main.ay").problems.<0>.copy()
-    let shown = drawn(problem, source, true)
-    let added = escape .. "[1;32m  2 +" .. end .. " n = " .. changed .. "(" .. end .. "5" ..
-        changed .. " - 1)" .. end .. "\n"
+    let shown = match analyze(load_from(Files::memory(files), "main.ay").units, false) {
+        Analysis::failed(found) -> drawn(found.<0>, source, true),
+        _ -> ""
+    }
+    let added = escape .. "[1;32m  2 +" .. end .. " let m = n m = " .. changed .. "(" .. end ..
+        "5" .. changed .. " - 1)" .. end .. "\n"
     let removed = escape .. "[1;31m  3 -" .. end .. " " .. escape .. "[7;31m-1" .. end .. "\n"
     expect(ends_with(shown, removed .. added))
 }

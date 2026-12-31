@@ -3,7 +3,7 @@ use common/map { Maybe }
 use syntax/ast
 use syntax/index { VisibleTypes }
 use syntax/lexer { Kind, Token }
-use syntax/parser { Parser }
+use syntax/parser { ENCLOSED, Need, Parser }
 
 pub struct ParsedHeader {
     header Header,
@@ -264,7 +264,10 @@ fn item(p ^Parser) Item {
             methods(p)
         },
         "let" | "const" -> {
+            let outer = p^.context
+            p^.context = ENCLOSED
             let binding = p.binding()
+            p^.context = outer
             _ = p.eat(";")
             ItemKind::binding(binding)
         },
@@ -372,6 +375,10 @@ fn function_with(p ^Parser, signature own Signature) Function {
     let conditions = conditions(p)
     if conditions.len() > 0 { p.mark(Role::body) }
     p.mark(Role::owned(start))
+    p^.need = Need::known(match signature.result {
+        Maybe::some(_) -> true,
+        Maybe::none -> false
+    })
     let body = p.block()
     p.drop_locals(outer)
     Function { signature, conditions, body }

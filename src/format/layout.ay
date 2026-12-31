@@ -192,7 +192,8 @@ apply Layout {
         if parent == NOWHERE or not self^.pieces.<parent + 1>.has_line { return false }
         match self^.pieces.<parent>.shape {
             Shape::list | Shape::arms -> { },
-            _ -> { return false }
+            Shape::block -> { return self.is_plain_statement(at) },
+            Shape::group -> { return false }
         }
         let i = at - 1
         while i > parent {
@@ -206,6 +207,29 @@ apply Layout {
             i -= 1
         }
         true
+    }
+
+    pri fn is_plain_statement(self ^const Layout, at usize) bool {
+        let parent = self^.pieces.<at>.parent
+        let i = at - 1
+        while i > parent {
+            let piece = &self^.pieces.<i>
+            if piece^.parent == parent {
+                match piece^.word {
+                    "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "AND=" | "OR=" | "XOR=" | "SHL=" |
+                    "SHR=" | "|->" | "return" | "if" | "while" | "for" | "match" -> {
+                        return false
+                    },
+                    _ -> { }
+                }
+                match piece^.start {
+                    Start::statement -> { return true },
+                    _ -> { }
+                }
+            }
+            i -= 1
+        }
+        false
     }
 
     pri fn base_of(self ^const Layout, open usize) usize {

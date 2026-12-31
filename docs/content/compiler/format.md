@@ -77,7 +77,8 @@ fn main() { println("{}", positive(-3)) }
 - A block with one statement can stay on one line. A block that is written over several lines stays that way.
 - `else` stands on the line of the `}` before it.
 - A list that does not fit on one line begins on a new line, and its closing bracket has its own line. The last item has no comma.
-- An operator between two values stands at the end of a line, not at the start.
+- An operator between two values stands at the end of a line, not at the start. A `-` that [starts a new statement](@/language/first-program.md#statements-and-lines) stays at the start of its line.
+- When a calculation is a whole statement, its lines have the same indentation. After `=`, `return`, or `if`, the lines that continue it are indented once more.
 - There is at most one empty line in a row. Functions outside `apply` have an empty line between them.
 - `use` lines are sorted by module, and the names inside `{ }` are sorted too. Capital letters come before small letters.
 
