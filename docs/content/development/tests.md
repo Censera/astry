@@ -10,6 +10,14 @@ tests/all.sh <compiler>
 
 This runs the tests of the compiler, of the language, of the commands, and of the runtime, in debug and in release. It needs `clang` and Python 3.
 
+Names after the compiler run only these tests, each in debug and in release:
+
+```sh
+tests/all.sh <compiler> fmt command
+```
+
+The debug run of `programs` takes most of the time. `programs-release` runs the same tests in release only.
+
 More checks run on their own:
 
 | Command | Checks |

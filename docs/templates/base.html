@@ -15,6 +15,7 @@
   <script>document.documentElement.classList.add("js")</script>
   <script src="{{ get_url(path='js/site.js', cachebust=true) }}" defer></script>
   <script src="{{ get_url(path='js/search.js', cachebust=true) }}" defer></script>
+  {% block head %}{% endblock head %}
 </head>
 <body>
   <a class="skip" href="#content">Skip to the content</a>

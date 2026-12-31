@@ -98,12 +98,75 @@ Reading works as for `str`. A `String` can be passed where a function borrows a 
 
 ## Showing values
 
-`print`, `println`, `eprint`, `eprintln`, and `push` replace braces in their text:
+`print`, `println`, `eprint`, `eprintln`, `format`, and `push` replace braces in their text:
 
 | Form | Shows |
 | --- | --- |
 | `{name}` | The variable `name` |
 | `{}` | The next value after the text |
+| `{0}` | The first value after the text, `{1}` the second. It must be a name, a field, or a literal, because it can be shown several times |
 | `{{` `}}` | `{` and `}` |
 
-Numbers, `bool`, `char`, `str`, and `String` can be shown. Between the braces stands only a name, so other values follow the text: `println("{}", a + b)`.
+Numbers, `bool`, `char`, `str`, and `String` can be shown. An expression follows the text: `println("{}", a + b)`.
+
+A float shows the shortest digits that lead back to the same value. From `1e16`, and below `0.0001`, it is shown with an exponent.
+
+### Creating a text
+
+`format` returns the finished text instead of writing it. The operator `..` joins two texts, `format` also accepts numbers and other values.
+
+```astry
+fn score(name str, points i32) str {
+    format("{name:<5}{points:>4}")
+}
+
+fn main() {
+    let line = score("Ada", 12)
+    println("[{line}]")
+}
+```
+
+```terminal
+$ astry run main.ay
+[Ada    12]
+```
+
+### Width, precision, and bases
+
+After a `:` stands how the value is shown. The syntax is the one of Rust: `{value:[fill][alignment][sign][#][0][width][.precision][type]}`. Every part can be left out.
+
+```astry
+fn main() {
+    let price = 120.0
+    let name = "Ada"
+    println("[{price:.2}] [{name:>6}] [{name:*^7}]")
+    println("[{:04}] [{:+}] [{:x}] [{:#b}]", 7, 7, 255, 5)
+    let width usize = 8
+    println("[{price:width$.1}] [{price:e}]")
+}
+```
+
+```terminal
+$ astry run main.ay
+[120.00] [   Ada] [**Ada**]
+[0007] [+7] [ff] [0b101]
+[   120.0] [1.2e2]
+```
+
+| Part | Meaning |
+| --- | --- |
+| fill | The character that fills the width, a space if it is left out. It needs an alignment |
+| `<` `^` `>` | Left, center, right. Without it, numbers are on the right and other values on the left |
+| `+` | Also shows the sign of a positive number |
+| `#` | Shows the prefix `0x`, `0o`, or `0b` |
+| `0` | Fills the width with zeros between the sign and the number |
+| width | The least number of characters. A longer value is not cut |
+| `.precision` | For a float, the digits after the point. For a `str` or a `String`, the most characters that are shown |
+| `x` `X` `o` `b` | A whole number in base 16, 8, or 2. A negative number shows its bits: `-1 as i8` is `ff` |
+| `e` `E` | A number with an exponent |
+
+- A precision rounds the exact value of the float. A value exactly in the middle goes to the even digit: `{:.0}` shows `2.5` as `2`.
+- `width$` and `.digits$` take the width and the precision from a variable of type `usize`. `1$` takes them from the values after the text.
+- A width or precision can be at most 65535. A larger one is an error, or stops the program if it comes from a variable.
+- A part that has no effect on the type of the value is an error, such as `{:x}` for a float.
+- The types `?` and `p` and the precision `.*` of Rust do not exist.

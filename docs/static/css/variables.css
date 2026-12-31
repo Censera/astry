@@ -27,5 +27,7 @@
   --code: #f28b7d;
   --link: #98c6da;
   --accent: #f07f72;
+  --own: #c83e52;
+  --other: color-mix(in srgb, var(--own) 60%, var(--background));
   --header-height: 3.5em;
 }

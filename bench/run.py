@@ -96,20 +96,22 @@ def row(title, cells):
     print(f"{title:8}" + "".join(cells), flush=True)
 
 
-def ratio(value):
-    text = f"{value:9.2f}x"
-    return f"\033[32m{text}\033[0m" if HAS_COLOR and round(value, 2) <= 1 else text
+def mark(text, is_best):
+    return f"\033[32m{text}\033[0m" if HAS_COLOR and is_best else text
 
 
-def compare(title, results, others):
-    print(f"\n{title}")
-    row("", [f"{language:>10}" for language in others])
-    ratios = {other: [] for other in others}
+def compare(title, results, languages):
+    print(f"\n{title}, 1.00 is the best")
+    row("", [f"{language:>10}" for language in languages])
+    ratios = {language: [] for language in languages}
     for name, values in results.items():
-        for other in others:
-            ratios[other].append(values[ASTRY] / values[other])
-        row(name, [ratio(ratios[other][-1]) for other in others])
-    row("average", [ratio(math.prod(each) ** (1 / len(each))) for each in ratios.values()])
+        best = min(values.values())
+        for language in languages:
+            ratios[language].append(values[language] / best)
+        row(name, [mark(f"{ratios[each][-1]:10.2f}", values[each] == best) for each in languages])
+    averages = [math.prod(each) ** (1 / len(each)) for each in ratios.values()]
+    best = min(averages)
+    row("average", [mark(f"{value / best:10.2f}", value == best) for value in averages])
 
 
 def main():
@@ -139,10 +141,9 @@ def main():
     print("\nMost memory in MB")
     row("", [f"{language:>10}" for language in languages])
     for name, values in memories.items():
-        row(name, [f"{value:10.1f}" for value in values.values()])
-    others = [language for language in languages if language != ASTRY]
-    compare("Time of Astry divided by", times, others)
-    compare("Memory of Astry divided by", memories, others)
+        row(name, [f"{value:10.2f}" for value in values.values()])
+    compare("Time", times, languages)
+    compare("Memory", memories, languages)
 
 
 main()
