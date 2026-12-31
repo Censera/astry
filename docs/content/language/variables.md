@@ -14,7 +14,7 @@ let ratio f64 = 0.5
 const LIMIT u32 = 100
 
 count = count + 1
-LIMIT = 5       // error: this is read-only and cannot change
+LIMIT = 5       // error: `LIMIT` is a `const`, so it cannot change
 ```
 
 ## Without a first value

@@ -49,6 +49,8 @@ pub struct Program {
     locals usize<>,
     captured bool<>,
     idle Place<>,
+    narrowed Place<>,
+    calls CallPlace<>,
     uses ValueUse<>,
     marks Mark<>,
     owning bool<>,
@@ -58,6 +60,11 @@ pub struct Program {
 pub struct Loop {
     first usize,
     body usize
+}
+
+pub struct CallPlace {
+    unit usize,
+    at usize
 }
 
 pub struct Given {

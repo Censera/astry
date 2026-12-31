@@ -49,6 +49,15 @@ pub fn advice(program own Program, declarations Declarations) FileProblem<> {
             problem.with_help("it covers math written inside the block, not the functions it calls")
         })
     }
+    for place in r.program.narrowed {
+        let problem = Problem::new(
+            place.position, "this `as` stops the program when `f32` cannot hold the value exactly"
+        )
+        found.push(FileProblem {
+            declarations.units.<place.unit>.file.copy(),
+            problem.with_help("to round to the nearest `f32`, write `.to_f32()`")
+        })
+    }
     for unit in declarations.units {
         for ty in unit.tree.types {
             if not is_hard_to_read(&unit.tree, ty.kind) { continue }

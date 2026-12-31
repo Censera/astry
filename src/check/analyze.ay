@@ -8,6 +8,7 @@ use check/foreign { has_c_fields, has_stated_sizes }
 use check/initialized { check_values }
 use check/names { Names, resolve }
 use check/owned { check_owners }
+use check/required { check_required }
 use check/sizes { check_sizes }
 use check/typed { Function, Program, Signature }
 use check/types { FAILED, I32, NOTHING, STR, Type }
@@ -44,13 +45,14 @@ pub fn analyze(units own Unit<>, needs_main bool) Analysis {
         types = c.types, exprs = c.exprs, functions = functions, given = <>,
         present = c.present, demanded = c.demanded, loops = c.loops, globals = c.globals,
         parts = c.parts, first_parts = c.first_parts, locals = c.locals,
-        captured = c.captured, idle = c.idle,
+        captured = c.captured, idle = c.idle, narrowed = c.narrowed, calls = c.calls,
         uses = <>, marks = <>, owning = <>, dropping = <>
     }
     program.types.drop_optional()
     program.find_given()
     check_values(&program, &declarations, &names, &errors)
     check_owners(&program, &declarations, &names, &errors)
+    check_required(program, declarations, &errors)
     if errors.found.len() > 0 { return Analysis::failed(errors.problems(declarations.units)) }
     Analysis::fine { program, declarations }
 }

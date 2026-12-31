@@ -1823,7 +1823,7 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let k = K::a(<1>, 2) match k { K::a(v, _) -> { v.push(5) print("{}", v.len()) }, _ -> { } } match k { K::a(v, _) -> { print("{}", v.len()) }, _ -> { } } }
 --- answer
-E [main.ay][8][60] this is read-only and cannot change
+E [main.ay][8][60] `v` only reads what the pattern found, so it cannot change
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -1835,7 +1835,8 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { let k = <<1>, <2>> for x in k { x.push(5) } print("{}", k.<0>.len()) }
 --- answer
-E [main.ay][8][45] this is read-only and cannot change
+E [main.ay][8][45] the loop only lends `x`, so it cannot change
+  help: to change the array, write `for i in 0..k.len()` and change `k.<i>`
 ===
 --- main.ay
 struct P { name str, v i32<> }
@@ -1847,7 +1848,7 @@ fn both(a ^i32<>, b i32<>) { for x in b { a^.push(x) } }
 fn reads(a ^const i32<>, b ^const i32<>) usize { a^.len() + b^.len() }
 fn main() { for x in <1, 2> { x += 1 print("{x}") } }
 --- answer
-E [main.ay][8][31] this is read-only and cannot change
+E [main.ay][8][31] the loop only lends `x`, so it cannot change
 ===
 --- main.ay
 struct P { name str, v i32<> }

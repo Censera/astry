@@ -1,0 +1,177 @@
+use check/constants
+use check/declarations { Declarations, Errors }
+use check/typed { Builtin, Constant, ExprKind, Function, Overflow, Program }
+use common/diagnostics { Problem }
+use common/map { Maybe }
+use common/numbers { whole }
+use common/text { joined }
+use syntax/ast { BinaryOperator, ConditionKind }
+
+struct Call {
+    parameters usize<>,
+    arguments usize<>,
+    used usize<>
+}
+
+pub fn check_required(program Program, declarations Declarations, errors ^Errors) {
+    for place in program.calls {
+        let unit = place.unit
+        match program.exprs.<place.at>.kind {
+            ExprKind::call { function, arguments } ->
+                check_call(program, declarations, unit, place.at, function, arguments, errors),
+            _ -> { }
+        }
+    }
+}
+
+fn check_call(
+    program Program, declarations Declarations, unit usize, at usize, called usize,
+    arguments usize<>, errors ^Errors
+) {
+    let function = program.functions.<called>.copy()
+    for condition in function.conditions {
+        match condition.kind {
+            ConditionKind::ensures -> { continue },
+            _ -> { }
+        }
+        let call = Call { function.parameters.copy(), arguments.copy(), <> }
+        if not is_false(known(program, &call, condition.value)) { continue }
+        let home = declarations.unit_of(declarations.functions.<called>.item)
+        let position = condition.position
+        let problem = Problem::new(
+            program.exprs.<at>.position,
+            "this call breaks the `require` at " .. declarations.units.<home>.file .. ":" ..
+            position.line.to_str() .. ":" .. position.column.to_str()
+        ).with_label(values(program, declarations, called, call))
+        if home == unit { problem = problem.with_note(position, "this is false") }
+        errors^.add_problem(unit, problem)
+        return
+    }
+}
+
+fn values(program Program, declarations Declarations, called usize, call Call) str {
+    let written = declarations.signature(called)
+    let shown str<> = <>
+    for at in call.used {
+        match program.exprs.<call.arguments.<at>>.kind {
+            ExprKind::constant(value) ->
+                shown.push("`" .. written.parameters.<at>.name.text .. "` is " .. text_of(value)),
+            _ -> { }
+        }
+    }
+    joined(shown, ", ")
+}
+
+fn text_of(value Constant) str {
+    match value {
+        Constant::integer(value) -> value.text(),
+        Constant::float(value) -> value.to_str(),
+        Constant::character(value) -> "'" .. value.to_str() .. "'",
+        Constant::boolean(value) -> value.to_str(),
+        Constant::text(value) -> if value.len() > 40 {
+            value.len().to_str() .. " bytes long"
+        } else {
+            "\"" .. value .. "\""
+        }
+    }
+}
+
+fn known(program Program, call ^Call, at usize) constants::Calculated {
+    match program.exprs.<at>.kind.copy() {
+        ExprKind::constant(value) -> constants::Calculated::value(value),
+        ExprKind::local(local) -> argument(program, call, local),
+        ExprKind::viewed(place) -> known(program, call, place),
+        ExprKind::block { statements, value } -> match value {
+            Maybe::some(value) -> if statements.len() == 0 {
+                known(program, call, value)
+            } else {
+                constants::Calculated::unknown
+            },
+            Maybe::none -> constants::Calculated::unknown
+        },
+        ExprKind::builtin { function, arguments } -> match function {
+            Builtin::text_length -> match known(program, call, arguments.<0>) {
+                constants::Calculated::value(value) -> match value {
+                    Constant::text(text) ->
+                        constants::Calculated::value(Constant::integer(whole(text.len() as u64))),
+                    _ -> constants::Calculated::unknown
+                },
+                _ -> constants::Calculated::unknown
+            },
+            _ -> constants::Calculated::unknown
+        },
+        ExprKind::cast { value, overflow } -> match known(program, call, value) {
+            constants::Calculated::value(value) ->
+                constants::cast(value, program.exprs.<at>.ty, overflow),
+            _ -> constants::Calculated::unknown
+        },
+        ExprKind::unary { operator, overflow, operand } -> match known(program, call, operand) {
+            constants::Calculated::value(value) ->
+                constants::unary(operator, program.exprs.<operand>.ty, value, overflow),
+            _ -> constants::Calculated::unknown
+        },
+        ExprKind::binary { operator, overflow, left, right } ->
+            both(program, call, operator, overflow, left, right),
+        _ -> constants::Calculated::unknown
+    }
+}
+
+fn both(
+    program Program, call ^Call, operator BinaryOperator, overflow Overflow, left usize,
+    right usize
+) constants::Calculated {
+    let a = known(program, call, left)
+    let ends = match operator {
+        BinaryOperator::logic_and -> is_false(a),
+        BinaryOperator::logic_or -> is_true(a),
+        _ -> false
+    }
+    if ends { return a }
+    let b = known(program, call, right)
+    let decides = match operator {
+        BinaryOperator::logic_and -> is_false(b),
+        _ -> false
+    }
+    if decides { return b }
+    match a {
+        constants::Calculated::value(a) -> match b {
+            constants::Calculated::value(b) ->
+                constants::binary(operator, program.exprs.<left>.ty, a, b, overflow),
+            _ -> constants::Calculated::unknown
+        },
+        _ -> constants::Calculated::unknown
+    }
+}
+
+fn argument(program Program, call ^Call, local usize) constants::Calculated {
+    for at in 0..call^.parameters.len() {
+        if call^.parameters.<at> != local { continue }
+        return match program.exprs.<call^.arguments.<at>>.kind {
+            ExprKind::constant(value) -> match value {
+                Constant::boolean(_) -> constants::Calculated::unknown,
+                _ -> {
+                    let is_new = true
+                    for old in call^.used { if old == at { is_new = false } }
+                    if is_new { call^.used.push(at) }
+                    constants::Calculated::value(value.copy())
+                }
+            },
+            _ -> constants::Calculated::unknown
+        }
+    }
+    constants::Calculated::unknown
+}
+
+fn is_true(found constants::Calculated) bool { is_known(found, true) }
+
+fn is_false(found constants::Calculated) bool { is_known(found, false) }
+
+fn is_known(found constants::Calculated, wanted bool) bool {
+    match found {
+        constants::Calculated::value(value) -> match value {
+            Constant::boolean(value) -> value == wanted,
+            _ -> false
+        },
+        _ -> false
+    }
+}

@@ -78,7 +78,7 @@ struct P { n i32, s str }
 fn change(p ^i32) { }
 fn main() { unsafe { let p raw ^const i32 = alloc i32<1> let p.<0> = 1 } }
 --- answer
-E [main.ay][5][62] this is read-only and cannot change
+E [main.ay][5][62] this pointer only reads, so what it points to cannot change
 ===
 --- main.ay
 struct D { n i32, s str }
@@ -502,7 +502,8 @@ E [main.ay][1][39] expected `String`, found `str`
 --- main.ay
 fn main() { const a = String::new() a.push("x") }
 --- answer
-E [main.ay][1][37] this is read-only and cannot change
+E [main.ay][1][37] `a` is a `const`, so it cannot change
+  help: to change it, declare it with `let`
 ===
 --- main.ay
 fn f(s String) { s.push("x") } fn main() { }
@@ -513,7 +514,8 @@ E [main.ay][1][18] this is only lent to this function, so it cannot change
 --- main.ay
 fn f(s ^const String) { s^.push("x") } fn main() { }
 --- answer
-E [main.ay][1][25] this is read-only and cannot change
+E [main.ay][1][25] this pointer only reads, so what it points to cannot change
+  help: to change it, leave out `const` in the type of `s`
 ===
 --- main.ay
 fn f(s ^String) require { s^.pop() == 'a' } { } fn main() { }
@@ -587,7 +589,7 @@ E [main.ay][1][39] `+` cannot take `String` and `str`
 --- main.ay
 fn main() { let a = String::from("x") }
 --- answer
-E [main.ay][1][29] this type has no `from`
+E [main.ay][1][29] `String` has no `from`
 ===
 --- main.ay
 fn main() { let a = String::new(1) }
@@ -1164,7 +1166,7 @@ E [main.ay][2][18] this is a value and has no address
 fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
 fn main() { let a = 1 see(&a)^ = 2 }
 --- answer
-E [main.ay][2][23] this is read-only and cannot change
+E [main.ay][2][23] this pointer only reads, so what it points to cannot change
 ===
 --- main.ay
 fn same(p ^i32) ^i32 { p } fn first(v ^i32<>) ^i32 { &v^.<0> } fn two(a ^i32, b ^i32) ^i32 { a } fn just(a ^i32, b ^i32) ^i32 from a { a } fn name(n ^str) ^str { n } fn see(p ^i32) ^const i32 { p } fn use2(p ^i32, n i32) { } fn keep(s own str) { }
@@ -1690,7 +1692,7 @@ E [main.ay][3][21] a `raw` pointer is used only inside `unsafe`
 --- main.ay
 fn main() { let y = i32::from_c(1) let from_c = 1 let z = str::from_c }
 --- answer
-E [main.ay][1][26] this type has no `from_c`
+E [main.ay][1][26] `i32` has no `from_c`
 ===
 --- main.ay
 use shapes { Point, Shape }
@@ -2133,7 +2135,7 @@ E [main.ay][4][58] a `raw fn` is called only inside `unsafe`
   help: put this in an `unsafe { }` block
 E [main.ay][4][110] expected 1 argument, found 0
 E [main.ay][4][125] only a function can be called
-E [main.ay][4][184] this type has no `x`
+E [main.ay][4][184] `Table` has no `x`
 E [main.ay][4][198] `n` is a value and cannot be called
 E [main.ay][4][203] only a function can be called
 ===
@@ -2458,7 +2460,7 @@ E [main.ay][1][54] `?fn()` cannot be in an `ext struct`, only integers, `bool`, 
 struct I { n i32 } fn w(a ^i32, b ^i32) ^i32 { a } fn main() { let p ?^I = None _ = p.n p.go() let f ?fn(a ^i32, ^i32) ^i32 from a = w let g ?fn(str) = w let q ?^str = 1 }
 --- answer
 E [main.ay][1][87] this is a pointer, write `^.n`
-E [main.ay][1][91] this type has no `go`
+E [main.ay][1][91] `I` has no `go`
 E [main.ay][1][134] the pointer that this function returns can come from other parameters than `from` names here
 E [main.ay][1][153] expected `?fn(str)`, found `fn(^i32, ^i32) ^i32`
 E [main.ay][1][169] expected `?^str`, found `i32`
@@ -2744,7 +2746,8 @@ E [main.ay][1][47] this gives no value
 --- main.ay
 fn empty(v ^const i32<>, w i32<>) { v^.clear() w.clear() } fn main() { empty(&<1>, <2>) }
 --- answer
-E [main.ay][1][37] this is read-only and cannot change
+E [main.ay][1][37] this pointer only reads, so what it points to cannot change
+  help: to change it, leave out `const` in the type of `v`
 E [main.ay][1][48] this is only lent to this function, so it cannot change
   help: to change it, write `own` or `^` before its type
 E [main.ay][1][79] this is a value and has no address
@@ -3283,8 +3286,8 @@ fn main() { let h = f() h.go(1) let p = &h p.go() h.len() h.none() }
 --- answer
 E [main.ay][5][25] expected 0 arguments, found 1
 E [main.ay][5][46] this is a pointer, write `^.go`
-E [main.ay][5][53] this type has no `len`
-E [main.ay][5][61] this type has no `none`
+E [main.ay][5][53] `H` has no `len`
+E [main.ay][5][61] `H` has no `none`
 ===
 --- main.ay
 struct H { go fn(), next fn(i32) i32, later ?fn(), len i32 }
@@ -3403,3 +3406,354 @@ fn format(a i32) i32 { a }
 fn main() { let a i32 = format(1) let b str = format(1) }
 --- answer
 E [main.ay][2][47] expected `str`, found `i32`
+===
+--- main.ay
+fn half(n i32) i32 require { n > 0 } { n / 2 }
+fn between(low f32, high f32) require { low < high } { }
+fn named(s str, c char) require { s.len() > 0 and c != 'x' } { }
+fn at(v i32<>, i usize) i32 require { i < 2 or i < v.len() } { v.<i> }
+fn expect(ok bool) require { ok } { }
+struct P { n i32 } apply P { fn set(self ^P, n i32) require { n != self^.n } require { n > 0 } { self^.n = n } }
+const LIMIT i32 = 4
+fn main() { _ = half(0) }
+--- answer
+E [main.ay][8][17] this call breaks the `require` at main.ay:1:20
+  [8][17] `n` is 0
+  [1][20] this is false
+===
+--- main.ay
+fn half(n i32) i32 require { n > 0 } { n / 2 }
+fn between(low f32, high f32) require { low < high } { }
+fn named(s str, c char) require { s.len() > 0 and c != 'x' } { }
+fn at(v i32<>, i usize) i32 require { i < 2 or i < v.len() } { v.<i> }
+fn expect(ok bool) require { ok } { }
+struct P { n i32 } apply P { fn set(self ^P, n i32) require { n != self^.n } require { n > 0 } { self^.n = n } }
+const LIMIT i32 = 4
+fn main() { _ = half(1) }
+--- answer
+accepted
+===
+--- main.ay
+fn half(n i32) i32 require { n > 0 } { n / 2 }
+fn between(low f32, high f32) require { low < high } { }
+fn named(s str, c char) require { s.len() > 0 and c != 'x' } { }
+fn at(v i32<>, i usize) i32 require { i < 2 or i < v.len() } { v.<i> }
+fn expect(ok bool) require { ok } { }
+struct P { n i32 } apply P { fn set(self ^P, n i32) require { n != self^.n } require { n > 0 } { self^.n = n } }
+const LIMIT i32 = 4
+fn main() { let n = 0 if n > 0 { _ = half(n) } }
+--- answer
+accepted
+===
+--- main.ay
+fn half(n i32) i32 require { n > 0 } { n / 2 }
+fn between(low f32, high f32) require { low < high } { }
+fn named(s str, c char) require { s.len() > 0 and c != 'x' } { }
+fn at(v i32<>, i usize) i32 require { i < 2 or i < v.len() } { v.<i> }
+fn expect(ok bool) require { ok } { }
+struct P { n i32 } apply P { fn set(self ^P, n i32) require { n != self^.n } require { n > 0 } { self^.n = n } }
+const LIMIT i32 = 4
+fn main() { _ = half(LIMIT - 5) }
+--- answer
+E [main.ay][8][17] this call breaks the `require` at main.ay:1:20
+  [8][17] `n` is -1
+  [1][20] this is false
+===
+--- main.ay
+fn half(n i32) i32 require { n > 0 } { n / 2 }
+fn between(low f32, high f32) require { low < high } { }
+fn named(s str, c char) require { s.len() > 0 and c != 'x' } { }
+fn at(v i32<>, i usize) i32 require { i < 2 or i < v.len() } { v.<i> }
+fn expect(ok bool) require { ok } { }
+struct P { n i32 } apply P { fn set(self ^P, n i32) require { n != self^.n } require { n > 0 } { self^.n = n } }
+const LIMIT i32 = 4
+fn main() { between(1.0, 0.5) }
+--- answer
+E [main.ay][8][13] this call breaks the `require` at main.ay:2:31
+  [8][13] `low` is 1.0, `high` is 0.5
+  [2][31] this is false
+===
+--- main.ay
+fn half(n i32) i32 require { n > 0 } { n / 2 }
+fn between(low f32, high f32) require { low < high } { }
+fn named(s str, c char) require { s.len() > 0 and c != 'x' } { }
+fn at(v i32<>, i usize) i32 require { i < 2 or i < v.len() } { v.<i> }
+fn expect(ok bool) require { ok } { }
+struct P { n i32 } apply P { fn set(self ^P, n i32) require { n != self^.n } require { n > 0 } { self^.n = n } }
+const LIMIT i32 = 4
+fn main() { between(0.5, 1.0) }
+--- answer
+accepted
+===
+--- main.ay
+fn half(n i32) i32 require { n > 0 } { n / 2 }
+fn between(low f32, high f32) require { low < high } { }
+fn named(s str, c char) require { s.len() > 0 and c != 'x' } { }
+fn at(v i32<>, i usize) i32 require { i < 2 or i < v.len() } { v.<i> }
+fn expect(ok bool) require { ok } { }
+struct P { n i32 } apply P { fn set(self ^P, n i32) require { n != self^.n } require { n > 0 } { self^.n = n } }
+const LIMIT i32 = 4
+fn main() { named("", 'x') }
+--- answer
+E [main.ay][8][13] this call breaks the `require` at main.ay:3:25
+  [8][13] `s` is ""
+  [3][25] this is false
+===
+--- main.ay
+fn half(n i32) i32 require { n > 0 } { n / 2 }
+fn between(low f32, high f32) require { low < high } { }
+fn named(s str, c char) require { s.len() > 0 and c != 'x' } { }
+fn at(v i32<>, i usize) i32 require { i < 2 or i < v.len() } { v.<i> }
+fn expect(ok bool) require { ok } { }
+struct P { n i32 } apply P { fn set(self ^P, n i32) require { n != self^.n } require { n > 0 } { self^.n = n } }
+const LIMIT i32 = 4
+fn main() { named("a", 'x') }
+--- answer
+E [main.ay][8][13] this call breaks the `require` at main.ay:3:25
+  [8][13] `s` is "a", `c` is 'x'
+  [3][25] this is false
+===
+--- main.ay
+fn half(n i32) i32 require { n > 0 } { n / 2 }
+fn between(low f32, high f32) require { low < high } { }
+fn named(s str, c char) require { s.len() > 0 and c != 'x' } { }
+fn at(v i32<>, i usize) i32 require { i < 2 or i < v.len() } { v.<i> }
+fn expect(ok bool) require { ok } { }
+struct P { n i32 } apply P { fn set(self ^P, n i32) require { n != self^.n } require { n > 0 } { self^.n = n } }
+const LIMIT i32 = 4
+fn main() { named("a", 'y') }
+--- answer
+accepted
+===
+--- main.ay
+fn half(n i32) i32 require { n > 0 } { n / 2 }
+fn between(low f32, high f32) require { low < high } { }
+fn named(s str, c char) require { s.len() > 0 and c != 'x' } { }
+fn at(v i32<>, i usize) i32 require { i < 2 or i < v.len() } { v.<i> }
+fn expect(ok bool) require { ok } { }
+struct P { n i32 } apply P { fn set(self ^P, n i32) require { n != self^.n } require { n > 0 } { self^.n = n } }
+const LIMIT i32 = 4
+fn main() { let s = "" named(s, 'x') }
+--- answer
+E [main.ay][8][24] this call breaks the `require` at main.ay:3:25
+  [8][24] `c` is 'x'
+  [3][25] this is false
+===
+--- main.ay
+fn half(n i32) i32 require { n > 0 } { n / 2 }
+fn between(low f32, high f32) require { low < high } { }
+fn named(s str, c char) require { s.len() > 0 and c != 'x' } { }
+fn at(v i32<>, i usize) i32 require { i < 2 or i < v.len() } { v.<i> }
+fn expect(ok bool) require { ok } { }
+struct P { n i32 } apply P { fn set(self ^P, n i32) require { n != self^.n } require { n > 0 } { self^.n = n } }
+const LIMIT i32 = 4
+fn main() { _ = at(<1>, 5) }
+--- answer
+accepted
+===
+--- main.ay
+fn half(n i32) i32 require { n > 0 } { n / 2 }
+fn between(low f32, high f32) require { low < high } { }
+fn named(s str, c char) require { s.len() > 0 and c != 'x' } { }
+fn at(v i32<>, i usize) i32 require { i < 2 or i < v.len() } { v.<i> }
+fn expect(ok bool) require { ok } { }
+struct P { n i32 } apply P { fn set(self ^P, n i32) require { n != self^.n } require { n > 0 } { self^.n = n } }
+const LIMIT i32 = 4
+fn main() { _ = at(<1, 2>, 1) }
+--- answer
+accepted
+===
+--- main.ay
+fn half(n i32) i32 require { n > 0 } { n / 2 }
+fn between(low f32, high f32) require { low < high } { }
+fn named(s str, c char) require { s.len() > 0 and c != 'x' } { }
+fn at(v i32<>, i usize) i32 require { i < 2 or i < v.len() } { v.<i> }
+fn expect(ok bool) require { ok } { }
+struct P { n i32 } apply P { fn set(self ^P, n i32) require { n != self^.n } require { n > 0 } { self^.n = n } }
+const LIMIT i32 = 4
+fn main() { expect(false) }
+--- answer
+accepted
+===
+--- main.ay
+fn half(n i32) i32 require { n > 0 } { n / 2 }
+fn between(low f32, high f32) require { low < high } { }
+fn named(s str, c char) require { s.len() > 0 and c != 'x' } { }
+fn at(v i32<>, i usize) i32 require { i < 2 or i < v.len() } { v.<i> }
+fn expect(ok bool) require { ok } { }
+struct P { n i32 } apply P { fn set(self ^P, n i32) require { n != self^.n } require { n > 0 } { self^.n = n } }
+const LIMIT i32 = 4
+fn main() { expect(1 > 2) }
+--- answer
+accepted
+===
+--- main.ay
+fn half(n i32) i32 require { n > 0 } { n / 2 }
+fn between(low f32, high f32) require { low < high } { }
+fn named(s str, c char) require { s.len() > 0 and c != 'x' } { }
+fn at(v i32<>, i usize) i32 require { i < 2 or i < v.len() } { v.<i> }
+fn expect(ok bool) require { ok } { }
+struct P { n i32 } apply P { fn set(self ^P, n i32) require { n != self^.n } require { n > 0 } { self^.n = n } }
+const LIMIT i32 = 4
+fn main() { let p = P { 1 } p.set(0) }
+--- answer
+E [main.ay][8][29] this call breaks the `require` at main.ay:6:78
+  [8][29] `n` is 0
+  [6][78] this is false
+===
+--- main.ay
+fn half(n i32) i32 require { n > 0 } { n / 2 }
+fn between(low f32, high f32) require { low < high } { }
+fn named(s str, c char) require { s.len() > 0 and c != 'x' } { }
+fn at(v i32<>, i usize) i32 require { i < 2 or i < v.len() } { v.<i> }
+fn expect(ok bool) require { ok } { }
+struct P { n i32 } apply P { fn set(self ^P, n i32) require { n != self^.n } require { n > 0 } { self^.n = n } }
+const LIMIT i32 = 4
+fn main() { let p = P { 1 } p.set(1) }
+--- answer
+accepted
+===
+--- main.ay
+fn half(n i32) i32 require { n > 0 } { n / 2 }
+fn between(low f32, high f32) require { low < high } { }
+fn named(s str, c char) require { s.len() > 0 and c != 'x' } { }
+fn at(v i32<>, i usize) i32 require { i < 2 or i < v.len() } { v.<i> }
+fn expect(ok bool) require { ok } { }
+struct P { n i32 } apply P { fn set(self ^P, n i32) require { n != self^.n } require { n > 0 } { self^.n = n } }
+const LIMIT i32 = 4
+fn main() { let f = half _ = f(0) }
+--- answer
+accepted
+===
+--- main.ay
+struct E { hp i32, at i32[2] }
+struct G { all E<> }
+const LIMIT i32 = 4
+fn main() { let g = G { <> } for e in g.all { e.hp += 1 } }
+--- answer
+E [main.ay][4][47] the loop only lends `e`, so it cannot change
+  help: to change the array, write `for i in 0..g.all.len()` and change `g.all.<i>.hp`
+===
+--- main.ay
+struct E { hp i32, at i32[2] }
+struct G { all E<> }
+const LIMIT i32 = 4
+fn main() { let g = G { <> } for e in g.all { e.at[0] = 1 } }
+--- answer
+E [main.ay][4][47] the loop only lends `e`, so it cannot change
+  help: to change the array, write `for i in 0..g.all.len()` and change `g.all.<i>.at`
+===
+--- main.ay
+struct E { hp i32, at i32[2] }
+struct G { all E<> }
+const LIMIT i32 = 4
+fn main() { let a = [1, 2] for x in a { x = 1 } }
+--- answer
+E [main.ay][4][41] the loop only lends `x`, so it cannot change
+  help: to change the array, write `for i in 0..2` and change `a[i]`
+===
+--- main.ay
+struct E { hp i32, at i32[2] }
+struct G { all E<> }
+const LIMIT i32 = 4
+fn main() { for x in <1, 2> { x = 1 } }
+--- answer
+E [main.ay][4][31] the loop only lends `x`, so it cannot change
+===
+--- main.ay
+struct E { hp i32, at i32[2] }
+struct G { all E<> }
+const LIMIT i32 = 4
+fn main() { LIMIT = 5 }
+--- answer
+E [main.ay][4][13] `LIMIT` is a `const`, so it cannot change
+===
+--- main.ay
+struct E { hp i32, at i32[2] }
+struct G { all E<> }
+const LIMIT i32 = 4
+fn main() { const e = E { 1, [1, 2] } e.at[1] = 2 }
+--- answer
+E [main.ay][4][39] `e` is a `const`, so it cannot change
+  help: to change it, declare it with `let`
+===
+--- main.ay
+struct E { hp i32, at i32[2] }
+struct G { all E<> }
+const LIMIT i32 = 4
+fn main() { let conut = 1 _ = count }
+--- answer
+E [main.ay][4][31] `count` does not exist
+  help: a similar name here is `conut`
+===
+--- main.ay
+struct E { hp i32, at i32[2] }
+struct G { all E<> }
+const LIMIT i32 = 4
+fn main() { let e = E { 1, [1, 2] } _ = e.ph }
+--- answer
+E [main.ay][4][43] `E` has no field `ph`
+===
+--- main.ay
+struct E { hp i32, at i32[2] }
+struct G { all E<> }
+const LIMIT i32 = 4
+fn main() { _ = Walk { 1 } }
+--- answer
+E [main.ay][4][17] there is no type `Walk` here
+  help: import it with `use`, or declare it
+===
+--- main.ay
+struct E { hp i32, at i32[2] }
+struct G { all E<> }
+const LIMIT i32 = 4
+fn main() { _ = lenght() }
+--- answer
+E [main.ay][4][17] `lenght` does not exist
+===
+--- main.ay
+struct E { hp i32, at i32[2] }
+struct G { all E<> }
+const LIMIT i32 = 4
+fn main() { _ = E { ph = 1, at = [1, 2] } }
+--- answer
+E [main.ay][4][21] `E` has no field `ph`
+===
+--- main.ay
+struct E { hp i32, at i32[2] }
+struct G { all E<> }
+const LIMIT i32 = 4
+fn main() { _ = ab }
+--- answer
+E [main.ay][4][17] `ab` does not exist
+===
+--- main.ay
+use geo/map
+use geo/size
+fn main() { let t = Tile { 1 } _ = width() _ = map::biuld() }
+--- geo/map.ay
+mod geo/map
+pub struct Tile { n i32 }
+pub fn build() i32 { 1 }
+--- geo/size.ay
+mod geo/size
+pub fn width() i32 { 1 }
+--- answer
+E [main.ay][3][53] `geo/map` has no `biuld`
+  help: a similar name here is `build`
+===
+--- main.ay
+use geo/size
+fn main() { build() _ = size::hidden() }
+--- geo/map.ay
+mod geo/map
+pub fn build() { }
+--- geo/size.ay
+mod geo/size
+use geo/map
+fn hidden() { }
+pub fn other() { map::build() }
+--- answer
+E [main.ay][2][13] `build` does not exist
+  help: it is in `geo/map`, add `use geo/map { build }`
+E [main.ay][2][31] `hidden` is private in `geo/size`

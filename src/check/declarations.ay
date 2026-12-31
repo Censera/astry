@@ -1,7 +1,8 @@
-use check/types { STR, STRING, builtin_named, is_integer }
+use check/types { STR, STRING, builtin_name, builtin_named, is_integer }
+use common/closest { closest }
 use common/diagnostics { FileProblem, Place, Position, Problem }
 use common/map { Map, Maybe }
-use common/text { comes_before, joined }
+use common/text { comes_before, joined, starts_with }
 use syntax/ast {
     Field, Import, ItemKind, MaybeName, Name, Path, Payload, StatedSize, TypeKind, Use,
     Visibility
@@ -688,7 +689,10 @@ apply Declarations {
         let tracker = self^.units.<from>.is_tracker and module == "std/mem" and
             (name.text == "reserve" or name.text == "enable" or name.text == "pages" or name.text == "PAGE")
         match self^.scopes.<target>.declared.find(name.text) {
-            Known::none -> failed(name, "`" .. module .. "` has no `" .. name.text .. "`"),
+            Known::none -> failed_with(
+                name, "`" .. module .. "` has no `" .. name.text .. "`",
+                similar(name.text, self.public_names(target))
+            ),
             Known::entity(entity) -> if from != target and not tracker and not self.is_public(entity) {
                 failed(name, "`" .. name.text .. "` is private in `" .. module .. "`")
             } else {
@@ -737,7 +741,7 @@ apply Declarations {
             Maybe::some(ty) -> { return Lookup::found(Entity::builtin(ty)) },
             Maybe::none -> { }
         }
-        failed(name, if text == "typeid" or text == "anytype" {
+        let message = if text == "typeid" or text == "anytype" {
             "`" .. text .. "` is not part of Astry yet"
         } else if self^.scopes.<unit>.qualifiers.has(text) {
             "`" .. text .. "` is a module, write `" .. text .. "::` and a name"
@@ -747,7 +751,53 @@ apply Declarations {
                 "resize" -> ", memory is resized with `resize p<10>`",
                 _ -> ""
             }
-        })
+        }
+        failed_with(name, message, self.place_help(unit, text))
+    }
+
+    pri fn place_help(self ^const Declarations, unit usize, text str) str {
+        let scope = &self^.scopes.<unit>
+        for i in 0..scope^.qualifiers.keys.len() {
+            let target = scope^.qualifiers.values.<i>
+            if self.offers(target, text) {
+                let name = scope^.qualifiers.keys.<i> .. "::" .. text
+                return "`" .. self^.units.<target>.module .. "` has it, write `" .. name .. "`"
+            }
+        }
+        for target in 0..self^.units.len() {
+            let module = self^.units.<target>.module.copy()
+            if target == unit or module == "" or starts_with(module, "std/") { continue }
+            if self.offers(target, text) {
+                return "it is in `" .. module .. "`, add `use " .. module .. " { " .. text .. " }`"
+            }
+        }
+        similar(text, self.names_in(unit))
+    }
+
+    pri fn offers(self ^const Declarations, unit usize, text str) bool {
+        match self^.scopes.<unit>.declared.find(text) {
+            Known::entity(entity) -> self.is_public(entity),
+            Known::none -> false
+        }
+    }
+
+    pri fn public_names(self ^const Declarations, unit usize) str<> {
+        let names str<> = <>
+        for name in self^.scopes.<unit>.declared.names.keys {
+            if self.offers(unit, name) { names.push(name.copy()) }
+        }
+        names
+    }
+
+    fn names_in(self ^const Declarations, unit usize) str<> {
+        let names = self^.scopes.<unit>.declared.names.keys.copy()
+        for name in self^.scopes.<unit>.selected.names.keys { names.push(name.copy()) }
+        for name in self^.scopes.<unit>.qualifiers.keys { names.push(name.copy()) }
+        for name in self.public_names(IO_UNIT) { names.push(name.copy()) }
+        for target in self^.scopes.<unit>.open {
+            for name in self.public_names(target) { names.push(name.copy()) }
+        }
+        names
     }
 
     fn member_of(self ^const Declarations, unit usize, owner usize, name Name) Lookup {
@@ -760,7 +810,13 @@ apply Declarations {
 
     pri fn member(self ^const Declarations, unit usize, owner Entity, name Name) Lookup {
         let text = name.text.copy()
-        let missing = failed(name, "this type has no `" .. text .. "`")
+        let type_name = match owner {
+            Entity::builtin(ty) -> builtin_name(ty),
+            Entity::structure(at) -> self.type_name(at),
+            Entity::enumeration(at) -> self.type_name(at),
+            _ -> ""
+        }
+        let message = "`" .. type_name .. "` has no `" .. text .. "`"
         let at = match owner {
             Entity::builtin(ty) -> {
                 return if is_integer(ty) and text == "max" {
@@ -779,7 +835,7 @@ apply Declarations {
                 } else if ty == STRING and text == "new" {
                     Lookup::found(Entity::new_string)
                 } else {
-                    missing
+                    failed(name, message)
                 }
             },
             Entity::structure(at) -> at,
@@ -791,7 +847,7 @@ apply Declarations {
                 let is_align = text == "align"
                 Lookup::found(Entity::measure { is_align = is_align, is_builtin = false, at = at })
             } else {
-                missing
+                failed_with(name, message, similar(text, self^.members.<at>.names.keys))
             },
             Known::entity(entity) ->
                 if self.unit_of_member(at, entity) != unit and not self.is_public(entity) {
@@ -842,8 +898,15 @@ pub fn name_of(kind ItemKind) Name {
     }
 }
 
-fn failed(name Name, message own str) Lookup {
-    Lookup::failed(Problem::new(name.position, message))
+fn failed(name Name, message own str) Lookup { failed_with(name, message, "") }
+
+fn failed_with(name Name, message own str, help own str) Lookup {
+    Lookup::failed(Problem::new(name.position, message).with_help(help))
+}
+
+pub fn similar(wanted str, names str<>) str {
+    let name = closest(wanted, names)
+    if name == "" { "" } else { "a similar name here is `" .. name .. "`" }
 }
 
 pub fn inherited(declared Visibility, parent Visibility) Visibility {

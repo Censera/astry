@@ -1,10 +1,10 @@
 use check/checker {
     Capture, Checker, Frame, NO_POINTER_TO_POINTER, NO_STORED_POINTER, OpenLoop,
-    WHOLE_CHARACTER
+    WHOLE_CHARACTER, Walk
 }
 use check/constants { Calculated, integer }
 use check/crossing { is_safe_for_c }
-use check/declarations { Entity, Lookup, inherited, is_open }
+use check/declarations { Entity, Lookup, inherited, is_open, similar }
 use check/manual {
     allocation, distance, first_place, is_unsafe, is_whole_place, manages, nowhere, pointer_cast,
     raw_place, release, resizing, takes_filling, taking, uses_raw
@@ -386,7 +386,7 @@ fn path_value(c ^Checker, path Path) usize {
             let kind = ExprKind::variant { variant = variant, fields = <> }
             c.add(c^.types.enumeration(owner), position, kind)
         },
-        Entity::missing(at) -> c.fail(position, c^.names.missing.<at>.copy()),
+        Entity::missing(at) -> c.fail_problem(c^.names.missing.<at>.copy()),
         Entity::function(function) -> function_value(c, position, path, function),
         _ -> c.fail(position, "`" .. path.text() .. "` is a function, call it with `( )`")
     }
@@ -841,7 +841,12 @@ fn cast(c ^Checker, position Position, written usize, target usize) usize {
     match c^.exprs.<found>.kind {
         ExprKind::constant(known) ->
             calculated(c, position, ty, constants::cast(known, ty, overflow)),
-        _ -> c.add(ty, position, ExprKind::cast { value = found, overflow = overflow })
+        _ -> {
+            if from == F64 and ty == F32 {
+                c^.narrowed.push(Place { c^.context.unit, position })
+            }
+            c.add(ty, position, ExprKind::cast { value = found, overflow = overflow })
+        }
     }
 }
 
@@ -987,8 +992,7 @@ fn own_operator(c ^Checker, position Position, symbol str, operands own usize<>)
         if not c^.declarations.is_usable(function, c^.context.unit) {
             return c.fail(position, "`" .. name .. "` is private")
         }
-        let kind = ExprKind::call { function = function, arguments = operands }
-        return c.add(signature.result, position, kind)
+        return c.add_call(signature.result, position, function, operands)
     }
     if not is_known { return FAILED }
     let first = c.type_name(c.ty_of(operands.<0>))
@@ -1351,7 +1355,7 @@ fn call(c ^Checker, position Position, callee usize, written usize<>) usize {
     ) {
         return FAILED
     }
-    c.add(signature.result, position, ExprKind::call { function = function, arguments = all })
+    c.add_call(signature.result, position, function, all)
 }
 
 fn new_text(c ^Checker, position Position, text usize) usize {
@@ -1807,7 +1811,7 @@ fn own_method(
 ) usize {
     let type_name = c.type_name(c.target_of(c.ty_of(place)))
     let function = match c^.declarations.member_of(c^.context.unit, owner, name) {
-        Lookup::failed(problem) -> { return c.fail(problem.position, problem.message) },
+        Lookup::failed(problem) -> { return c.fail_problem(problem.copy()) },
         Lookup::found(entity) -> match entity {
             Entity::function(function) -> function,
             _ -> {
@@ -1835,7 +1839,7 @@ fn own_method(
     ) {
         return FAILED
     }
-    c.add(signature.result, position, ExprKind::call { function = function, arguments = all })
+    c.add_call(signature.result, position, function, all)
 }
 
 fn receiver(c ^Checker, place usize, wanted usize, name Name) usize {
@@ -1886,7 +1890,17 @@ fn find_field(c ^Checker, owner usize, variant Maybe, name Name) Maybe {
         }
         return Maybe::some(i)
     }
-    _ = c.fail(name.position, "there is no field `" .. name.text .. "` here")
+    let names str<> = <>
+    for field in part.fields { names.push(field.name.copy()) }
+    let holder = c^.declarations.type_name(owner)
+    match variant {
+        Maybe::some(at) -> {
+            holder = holder .. "::" .. c^.declarations.variants(owner).<at>.name.text
+        },
+        Maybe::none -> { }
+    }
+    let message = "`" .. holder .. "` has no field `" .. name.text .. "`"
+    _ = c.fail_with(name.position, message, similar(name.text, names))
     Maybe::none
 }
 
@@ -2221,6 +2235,10 @@ fn statement(c ^Checker, written ast::Statement) Checked {
                 Type::array { element, _ } -> c.declare(variable, element),
                 Type::dynamic_array(element) -> c.declare(variable, element),
                 _ -> Maybe::none
+            }
+            match variable {
+                Maybe::some(local) -> c^.walks.push(Walk { local, items }),
+                Maybe::none -> { }
             }
             let done = loop_body(c, c^.exprs.len(), ast::MaybeName::none, body)
             if done.body == FAILED or items == FAILED { return not_fine() }

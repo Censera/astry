@@ -242,6 +242,10 @@ apply VisibleTypes {
         }
     }
 
+    fn knows(self ^const VisibleTypes, name str) bool {
+        self^.declared.names.has(name) or self^.imported.names.has(name)
+    }
+
     pri fn find(self ^const VisibleTypes, path Name<>) Found {
         let first = path.<0>.text.copy()
         if first == "self" { return self^.declared.find(path, 1) }

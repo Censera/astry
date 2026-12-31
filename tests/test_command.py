@@ -249,6 +249,16 @@ def results_of(compiler):
         )
         code, printed, shown = run(compiler, folder, "check", "main.ay")
         found.append(("idle advice", (0, "", idle), (code, printed, shown.split("Checked")[0])))
+        main.write_text("fn main() { let x = 0.5 _ = x as f32 _ = 0.5 as f32 _ = 1 as f32 }")
+        exact = (
+            "advice: this `as` stops the program when `f32` cannot hold the value exactly\n"
+            "  main.ay:1:29\n"
+            "  1 | fn main() { let x = 0.5 _ = x as f32 _ = 0.5 as f32 _ = 1 as f32 }\n"
+            "    |                             ^\n"
+            "  help: to round to the nearest `f32`, write `.to_f32()`\n\n"
+        )
+        code, printed, shown = run(compiler, folder, "check", "main.ay")
+        found.append(("exact advice", (0, "", exact), (code, printed, shown.split("Checked")[0])))
         code, _, shown = run(compiler, folder, "build", "main.ay")
         found.append(("no advice", (0, False), (code, "advice" in shown)))
         main.write_text("fn main() { }")

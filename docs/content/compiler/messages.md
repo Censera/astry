@@ -31,6 +31,7 @@ error: `v` cannot change here, the loop still uses it
 - `^` marks the error. `-` marks other places that explain it.
 - `help:` shows a usual way to fix the error. When there are several, each one fits a different intention.
 - Below a `help:`, a line with `-` is removed and a line with `+` is written instead, see [Statements and lines](@/language/first-program.md#statements-and-lines) for an example.
+- For a name that does not exist, `help:` names the module that has it, or a similar name.
 
 When a file has a syntax error, the other checks wait until it is fixed.
 
@@ -63,3 +64,4 @@ Checked 1 file in 1 ms
 | `^const` for a `^T` parameter that is only read | Others can read the value at the same time |
 | A name for the function type in `fn<>(T) T<>` | An array of functions that return arrays is hard to read |
 | A `reorder { }` block without float math | The block has no effect |
+| `.to_f32()` for `as f32` on an `f64` | `as` stops the program when `f32` cannot hold the value exactly |

@@ -68,7 +68,8 @@ E [main.ay][13][12] expected `->`, found `>`
 === 3 29
 E [main.ay][24][55] expected `{`, found `continue`
 === 3 30
-E [main.ay][5][35] expected a value, found `,`
+E [main.ay][5][22] there is no type `Point` here
+  help: import it with `use`, or declare it
 E [main.ay][21][28] expected `,` or `]`, found `{`
 === 3 31
 E [main.ay][17][30] `x` does not exist
@@ -224,6 +225,7 @@ E [main.ay][18][38] expected `->`, found `let`
 accepted
 === 3 98
 E [main.ay][24][34] `iargs` does not exist
+  help: a similar name here is `args`
 === 3 99
 E [main.ay][8][8] expected a function name, found `=`
 === 3 100
@@ -339,6 +341,7 @@ E [main.ay][4][1] expected a function, a type, `apply`, `let`, or `const`, found
 E [main.ay][3][44] expected a type, found `,`
 === 3 145
 E [main.ay][24][67] `wlater` does not exist
+  help: a similar name here is `later`
 === 3 146
 accepted
 === 3 147
@@ -348,7 +351,8 @@ E [main.ay][23][26] `as` cannot follow a number, only a number type such as `u8`
 === 3 149
 E [main.ay][27][19] expected `{`, found `[`
 === 3 150
-E [main.ay][5][35] expected a value, found `,`
+E [main.ay][5][22] there is no type `Point` here
+  help: import it with `use`, or declare it
 === 3 151
 E [main.ay][17][8] expected a name, found `for`
 === 3 152
@@ -533,7 +537,7 @@ accepted
 E [main.ay][9][4] `:` has no meaning here
 E [main.ay][27][53] `:` has no meaning here
 === 3 227
-E [main.ay][27][51] this type has no `show`
+E [main.ay][27][51] `Point` has no `show`
 === 3 228
 E [main.ay][27][49] `:` has no meaning here
 === 3 229
@@ -561,7 +565,7 @@ E [main.ay][6][63] expected a value, found `)`
 === 3 238
 accepted
 === 3 239
-E [main.ay][12][26] there is no field `_1` here
+E [main.ay][12][26] `Shape::rect` has no field `_1`
 === 3 240
 E [main.ay][5][1] expected `fn` or `}`, found `=`
 === 3 241
@@ -609,7 +613,8 @@ E [main.ay][18][23] expected `->`, found text
 E [main.ay][21][45] expected `,` or `]`, found a number
 === 3 260
 E [main.ay][2][2] expected a function, a type, `apply`, `let`, or `const`, found `Point`
-E [main.ay][5][35] expected a value, found `,`
+E [main.ay][5][22] there is no type `Point` here
+  help: import it with `use`, or declare it
 === 3 261
 E [main.ay][23][21] `items` cannot follow a number, only a number type such as `u8` can
 === 3 262
@@ -744,7 +749,7 @@ E [main.ay][26][45] expected a value, found `}`
 E [main.ay][4][7] expected a type name, found `,`
 E [main.ay][18][58] expected `,` or `}`, found `self`
 === 3 317
-E [main.ay][6][54] there is no field `andy` here
+E [main.ay][6][54] `Point` has no field `andy`
 === 3 318
 E [main.ay][17][20] expected `{`, found `print`
 E [main.ay][22][34] expected a name, found `=`
@@ -848,7 +853,7 @@ E [main.ay][17][2] expected a value, found `,`
 E [main.ay][10][11] expected a value, found `,`
 E [main.ay][27][84] expected `,` or `)`, found `&`
 === 3 362
-E [main.ay][6][54] there is no field `yout` here
+E [main.ay][6][54] `Point` has no field `yout`
 === 3 363
 E [main.ay][12][14] `:` has no meaning here
 === 3 364
@@ -858,10 +863,15 @@ E [main.ay][17][38] expected a value, found `,`
 E [main.ay][6][17] expected a type, found `<`
 === 3 366
 E [main.ay][24][67] `later` does not exist
+  help: a similar name here is `laterx`
 E [main.ay][26][26] `later` does not exist
+  help: a similar name here is `laterx`
 E [main.ay][26][78] `later` does not exist
+  help: a similar name here is `laterx`
 E [main.ay][27][22] `later` does not exist
+  help: a similar name here is `laterx`
 E [main.ay][27][81] `later` does not exist
+  help: a similar name here is `laterx`
 === 3 367
 accepted
 === 3 368
@@ -974,7 +984,8 @@ E [main.ay][13][13] `i320` does not exist
 === 3 413
 E [main.ay][1][13] expected a value, found `let`
 E [main.ay][3][19] expected `,` or `}`, found `.`
-E [main.ay][5][35] expected a value, found `,`
+E [main.ay][5][22] there is no type `Point` here
+  help: import it with `use`, or declare it
 === 3 414
 E [main.ay][16][28] expected a value, found `)`
 === 3 415
@@ -1121,7 +1132,7 @@ E [main.ay][9][93] expected a value, found `==`
 E [main.ay][21][34] expected a value, found `,`
 === 3 476
 E [main.ay][17][40] `point` does not exist
-E [main.ay][27][73] this type has no `point`
+E [main.ay][27][73] `Shape` has no `point`
 === 3 477
 E [main.ay][9][21] expected `,` or `)`, found `out`
 E [main.ay][18][38] expected `->`, found `}`
@@ -1197,7 +1208,8 @@ accepted
 E [main.ay][9][82] expected a value, found `require`
 === 3 506
 E [main.ay][1][16] expected a name, found `(`
-E [main.ay][5][35] expected a value, found `,`
+E [main.ay][5][22] there is no type `Point` here
+  help: import it with `use`, or declare it
 === 3 507
 E [main.ay][3][48] expected a field name, found `>`
 E [main.ay][26][21] expected a value, found `=`
@@ -1341,7 +1353,7 @@ E [main.ay][12][30] expected `->`, found `name`
 E [main.ay][27][40] expected a value, found `,`
 === 3 566
 E [main.ay][9][46] a condition cannot change this, it can only look
-E [main.ay][12][23] there is no field `w` here
+E [main.ay][12][23] `Shape::rect` has no field `w`
 === 3 567
 E [main.ay][22][16] expected a type or `=`, found `<`
 === 3 568
@@ -1401,8 +1413,8 @@ E [main.ay][24][23] expected `{`, found `len`
 === 3 589
 accepted
 === 3 590
-E [main.ay][5][30] there is no field `x` here
-E [main.ay][6][45] there is no field `x` here
+E [main.ay][5][30] `Point` has no field `x`
+E [main.ay][6][45] `Point` has no field `x`
 === 3 591
 accepted
 === 3 592
@@ -1515,6 +1527,7 @@ E [main.ay][24][14] expected `in`, found a number
 E [main.ay][28][1] expected a function, a type, `apply`, `let`, or `const`, found `}`
 === 3 637
 E [main.ay][17][14] `list0` does not exist
+  help: a similar name here is `list`
 E [main.ay][20][26] `len` does not exist
 === 3 638
 E [main.ay][9][100] expected `{`, found `}`
@@ -1559,7 +1572,8 @@ E [main.ay][15][28] expected `,` or `)`, found `}`
 E [main.ay][3][1] expected `,` or `}`, found `enum`
 === 3 657
 E [main.ay][2][7] expected a struct name, found `}`
-E [main.ay][5][35] expected a value, found `,`
+E [main.ay][5][22] there is no type `Point` here
+  help: import it with `use`, or declare it
 E [main.ay][20][14] expected a type, found `<`
 === 3 658
 E [main.ay][27][72] `:` has no meaning here
@@ -1817,6 +1831,7 @@ E [main.ay][12][30] expected `->`, found `>`
 E [main.ay][26][44] expected `{`, found `text`
 === 3 764
 E [main.ay][6][17] `Pointx` does not exist
+  help: a similar name here is `Point`
 === 3 765
 E [main.ay][21][48] expected `{`, found `,`
 === 3 766
@@ -1958,8 +1973,8 @@ E [main.ay][23][33] expected `]`, found `)`
 === 3 822
 E [main.ay][20][30] expected `,` or `]`, found a number
 === 3 823
-E [main.ay][5][37] there is no field `y` here
-E [main.ay][6][54] there is no field `y` here
+E [main.ay][5][37] `Point` has no field `y`
+E [main.ay][6][54] `Point` has no field `y`
 === 3 824
 E [main.ay][1][8] expected a name, found `=`
 E [main.ay][9][58] expected `{`, found `ensurereturn`
@@ -2333,7 +2348,8 @@ E [main.ay][6][39] expected `{`, found `self`
 E [main.ay][16][27] expected `,` or `)`, found `>`
 === 3 980
 E [main.ay][2][10] expected a struct name, found `{`
-E [main.ay][5][35] expected a value, found `,`
+E [main.ay][5][22] there is no type `Point` here
+  help: import it with `use`, or declare it
 === 3 981
 E [main.ay][21][29] expected `,` or `]`, found a number
 === 3 982

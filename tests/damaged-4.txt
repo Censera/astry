@@ -15,8 +15,10 @@ E [main.ay][110][17] expected a value, found `,`
 E [main.ay][121][31] expected a field, a method, or `<` after `.`, found `(`
 E [main.ay][130][5] expected a function, a type, `apply`, `let`, or `const`, found `ambient_color`
 === 4 7
-E [main.ay][27][28] expected a value, found `,`
-E [main.ay][51][33] expected a value, found `,`
+E [main.ay][27][13] there is no type `Color` here
+  help: import it with `use`, or declare it
+E [main.ay][50][9] there is no type `Color` here
+  help: import it with `use`, or declare it
 E [main.ay][92][1] expected a value, found `fn`
 === 4 8
 E [main.ay][107][40] `l0` cannot follow a number, only a number type such as `u8` can
@@ -325,6 +327,7 @@ E [main.ay][30][30] expected a value, found `=`
 === 4 136
 E [main.ay][2][12] `math` has no `sqrtamount`
 E [main.ay][24][19] `sqrt` does not exist
+  help: `math` has it, write `math::sqrt`
 === 4 137
 E [main.ay][31][17] expected `,` or `}`, found `y`
 === 4 138
@@ -358,6 +361,7 @@ E [main.ay][110][14] expected a value, found `.`
 E [main.ay][43][36] expected a value, found `.`
 === 4 151
 E [main.ay][61][17] `selfb` does not exist
+  help: a similar name here is `self`
 === 4 152
 accepted
 === 4 153
@@ -1109,7 +1113,8 @@ E [main.ay][74][20] expected a function, a type, `apply`, `let`, or `const`, fou
 E [main.ay][99][9] expected a type, found `,`
 === 4 478
 E [main.ay][10][10] expected a struct name, found `{`
-E [main.ay][51][33] expected a value, found `,`
+E [main.ay][50][9] there is no type `Color` here
+  help: import it with `use`, or declare it
 === 4 479
 accepted
 === 4 480
@@ -1420,7 +1425,7 @@ accepted
 === 4 611
 E [main.ay][125][25] expected a value, found `*`
 === 4 612
-E [main.ay][51][32] there is no field `rr` here
+E [main.ay][51][32] `Color` has no field `rr`
 === 4 613
 E [main.ay][28][11] expected a value, found `else`
 E [main.ay][96][19] expected a type, found `,`
@@ -1557,8 +1562,10 @@ E [main.ay][19][11] expected a value, found `+`
 E [main.ay][128][18] expected a value, found `*`
 === 4 671
 E [main.ay][4][8] expected a struct name, found `{`
-E [main.ay][27][27] expected a value, found `,`
-E [main.ay][110][17] expected a value, found `,`
+E [main.ay][27][13] there is no type `Vec3` here
+  help: import it with `use`, or declare it
+E [main.ay][109][21] there is no type `Vec3` here
+  help: import it with `use`, or declare it
 === 4 672
 E [main.ay][17][1] expected `fn` or `}`, found `f64`
 === 4 673
@@ -1598,7 +1605,7 @@ E [main.ay][105][13] `view_dir` does not exist
 E [main.ay][43][36] expected a value, found `.`
 E [main.ay][128][15] expected a value, found `,`
 === 4 687
-E [main.ay][52][22] there is no field `exponent` here
+E [main.ay][52][22] `Color` has no field `exponent`
 === 4 688
 E [main.ay][24][2] expected `fn` or `}`, found `normalize`
 === 4 689
@@ -1671,8 +1678,10 @@ E [main.ay][74][20] expected a type, found `)`
 accepted
 === 4 718
 E [main.ay][4][1] expected a function, a type, `apply`, `let`, or `const`, found `v`
-E [main.ay][27][27] expected a value, found `,`
-E [main.ay][110][17] expected a value, found `,`
+E [main.ay][27][13] there is no type `Vec3` here
+  help: import it with `use`, or declare it
+E [main.ay][109][21] there is no type `Vec3` here
+  help: import it with `use`, or declare it
 === 4 719
 E [main.ay][19][21] expected a value, found `.`
 === 4 720
@@ -1709,7 +1718,8 @@ accepted
 accepted
 === 4 736
 E [main.ay][10][9] expected a struct name, found `{`
-E [main.ay][51][33] expected a value, found `,`
+E [main.ay][50][9] there is no type `Color` here
+  help: import it with `use`, or declare it
 E [main.ay][128][28] expected a value, found `)`
 === 4 737
 E [main.ay][7][6] expected a type, found `{`
@@ -2012,7 +2022,8 @@ E [main.ay][27][31] expected `=`, found `==`
 === 4 861
 E [main.ay][10][2] expected a function, a type, `apply`, `let`, or `const`, found `Color`
 E [main.ay][20][20] expected a value, found `.`
-E [main.ay][51][33] expected a value, found `,`
+E [main.ay][50][9] there is no type `Color` here
+  help: import it with `use`, or declare it
 === 4 862
 E [main.ay][27][6] `scale` does not exist
 === 4 863
@@ -2046,13 +2057,14 @@ E [main.ay][134][11] expected `{`, found `.`
 E [main.ay][2][10] expected a function, a type, `apply`, `let`, or `const`, found `f64`
 E [main.ay][17][22] expected `,` or `)`, found `other`
 === 4 876
-E [main.ay][68][13] there is no field `gpowi` here
+E [main.ay][68][13] `Color` has no field `gpowi`
 === 4 877
 E [main.ay][79][11] `u32l` does not exist
 === 4 878
 E [main.ay][116][37] expected a value, found `.`
 === 4 879
 E [main.ay][121][25] `basez` does not exist
+  help: a similar name here is `base`
 === 4 880
 E [main.ay][79][1] expected a value, found `,`
 === 4 881
@@ -2139,7 +2151,8 @@ accepted
 === 4 916
 E [main.ay][53][22] expected `,` or `}`, found `b`
 === 4 917
-E [main.ay][30][33] expected a value, found `,`
+E [main.ay][29][13] there is no type `Vec3x` here
+  help: import it with `use`, or declare it
 === 4 918
 E [main.ay][42][9] expected a field name, found `+`
 === 4 919
@@ -2264,7 +2277,8 @@ E [main.ay][27][24] `b` cannot follow a number, only a number type such as `u8` 
 === 4 972
 accepted
 === 4 973
-E [main.ay][113][7] this type has no `reflect`
+E [main.ay][113][7] `Vec3` has no `reflect`
+  help: a similar name here is `greflect`
 === 4 974
 E [main.ay][74][15] expected `,` or `)`, found `b`
 === 4 975

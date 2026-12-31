@@ -107,6 +107,12 @@ struct Ending {
     kind StatementKind
 }
 
+fn is_type_name(name str) bool {
+    if name.<0> < 'A' as u8 or name.<0> > 'Z' as u8 { return false }
+    for byte in name.bytes() { if byte >= 'a' as u8 and byte <= 'z' as u8 { return true } }
+    false
+}
+
 apply Parser {
     fn new(tokens own Token<>, start usize, types own VisibleTypes) Parser {
         Parser {
@@ -1015,6 +1021,13 @@ apply Parser {
                 if word == "unchecked" {
                     self.fail_at(position, "`unchecked` is now called `trusted`")
                 }
+                if self.is_unknown_type(word) {
+                    self.fail_with(
+                        Problem::new(position, "there is no type `" .. word .. "` here").with_help(
+                            "import it with `use`, or declare it"
+                        )
+                    )
+                }
             }
             return self.add(position, ExprKind::path(path))
         }
@@ -1039,6 +1052,10 @@ apply Parser {
         self.end_list("}")
         self^.context = outer
         self.add(position, ExprKind::record { path, fields })
+    }
+
+    pri fn is_unknown_type(self ^const Parser, name str) bool {
+        is_type_name(name) and not holds(self^.locals, name) and not self^.types.knows(name)
     }
 
     pri fn takes_fields(self ^const Parser, path Path) bool {

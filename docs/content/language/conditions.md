@@ -43,6 +43,33 @@ error: this call breaks the `require` at main.ay:1:20
   main.ay:7:19
 ```
 
+- `astry check` and `astry build` refuse a call that is known to break a `require`. The values must be known while compiling, such as numbers, text, and `const` values:
+
+```astry
+fn half(n i32) i32 require { n % 2 == 0 } {
+    n / 2
+}
+
+fn main() {
+    println("{}", half(3))
+}
+```
+
+```terminal
+$ astry check main.ay
+error: this call breaks the `require` at main.ay:1:20
+  main.ay:6:19
+  1 | fn half(n i32) i32 require { n % 2 == 0 } {
+    |                    ------- this is false
+  ...
+  6 |     println("{}", half(3))
+    |                   ^^^^ `n` is 3
+
+1 error
+```
+
+- A `bool` argument is not checked this way. `expect(false)` compiles and stops while it runs.
+
 ## Tests
 
 `![test]` marks a function as a test. `astry test` runs every test of a program, each in its own process. A test fails when it stops with an error.

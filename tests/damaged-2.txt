@@ -23,7 +23,8 @@ E [main.ay][17][9] `in` does not exist
 E [main.ay][17][27] `x` does not exist
 === 2 8
 E [main.ay][2][7] expected a struct name, found `*`
-E [main.ay][5][35] expected a value, found `,`
+E [main.ay][5][22] there is no type `Point` here
+  help: import it with `use`, or declare it
 === 2 9
 E [main.ay][24][68] expected `,` or `)`, found `later`
 === 2 10
@@ -109,6 +110,7 @@ E [main.ay][25][19] `whiletrue` does not exist
 E [main.ay][22][20] expected a value, found `=`
 === 2 45
 E [main.ay][5][33] `Point1` does not exist
+  help: a similar name here is `Point`
 === 2 46
 accepted
 === 2 47
@@ -305,7 +307,7 @@ accepted
 === 2 128
 E [main.ay][20][12] expected a type or `=`, found `[`
 === 2 129
-E [main.ay][11][14] this type has no `circle`
+E [main.ay][11][14] `i32` has no `circle`
 === 2 130
 E [main.ay][24][13] expected a character or a label after `'`
 === 2 131
@@ -659,7 +661,9 @@ E [main.ay][13][7] a pattern names a variant with its type, such as `Type::w`, a
 E [main.ay][6][6] expected a function name, found `fn`
 === 2 279
 E [main.ay][9][46] `out` does not exist
+  help: a similar name here is `xout`
 E [main.ay][12][35] `out` does not exist
+  help: a similar name here is `xout`
 === 2 280
 E [main.ay][5][21] `Point` cannot follow a number, only a number type such as `u8` can
 === 2 281
@@ -784,7 +788,7 @@ E [main.ay][6][2] expected `fn` or `}`, found `return`
 E [main.ay][14][2] expected `,` or `}`, found `args`
 E [main.ay][26][9] expected a value, found `.`
 === 2 331
-E [main.ay][5][37] there is no field `returny` here
+E [main.ay][5][37] `Point` has no field `returny`
 === 2 332
 E [main.ay][25][31] expected `{`, found `break`
 === 2 333
@@ -826,7 +830,7 @@ E [main.ay][24][69] expected a value, found `=`
 E [main.ay][12][42] expected a value, found `pri`
 E [main.ay][21][36] expected a value, found `,`
 === 2 348
-E [main.ay][5][30] there is no field `xShape` here
+E [main.ay][5][30] `Point` has no field `xShape`
 === 2 349
 E [main.ay][3][55] expected a type, found `}`
 E [main.ay][21][15] expected a type or `=`, found `[`
@@ -855,7 +859,7 @@ E [main.ay][9][57] expected a value, found `ensure`
 === 2 358
 accepted
 === 2 359
-E [main.ay][11][14] this type has no `circle`
+E [main.ay][11][14] `i32` has no `circle`
 === 2 360
 E [main.ay][12][21] expected `->`, found a number
 E [main.ay][17][5] expected `{`, found `for`
@@ -984,7 +988,8 @@ E [main.ay][6][62] `more` does not exist
 accepted
 === 2 413
 E [main.ay][2][1] expected a function, a type, `apply`, `let`, or `const`, found `liststruct`
-E [main.ay][5][35] expected a value, found `,`
+E [main.ay][5][22] there is no type `Point` here
+  help: import it with `use`, or declare it
 E [main.ay][24][18] expected a value, found `.`
 === 2 414
 accepted
@@ -1143,7 +1148,8 @@ E [main.ay][18][36] a pattern names a variant with its type, such as `Type::_lat
 E [main.ay][24][66] expected a value, found `=`
 === 2 479
 E [main.ay][2][1] expected a function, a type, `apply`, `let`, or `const`, found `structPoint`
-E [main.ay][5][35] expected a value, found `,`
+E [main.ay][5][22] there is no type `Point` here
+  help: import it with `use`, or declare it
 E [main.ay][11][31] expected `,` or `}`, found `let`
 === 2 480
 E [main.ay][5][5] expected `{`, found `fn`
@@ -1185,7 +1191,7 @@ E [main.ay][27][44] expected a value, found `::`
 E [main.ay][6][29] expected a type, found `)`
 E [main.ay][11][26] expected `->`, found `-`
 === 2 495
-E [main.ay][12][23] there is no field `w` here
+E [main.ay][12][23] `Shape::rect` has no field `w`
 === 2 496
 accepted
 === 2 497
@@ -1227,7 +1233,8 @@ E [main.ay][17][13] expected a value, found `=`
 E [main.ay][26][36] expected a value, found `}`
 === 2 511
 E [main.ay][2][7] expected a struct name, found `=`
-E [main.ay][5][35] expected a value, found `,`
+E [main.ay][5][22] there is no type `Point` here
+  help: import it with `use`, or declare it
 E [main.ay][8][15] expected a type, found `)`
 E [main.ay][23][23] expected `,` or `)`, found a number
 === 2 512
@@ -1253,7 +1260,8 @@ E [main.ay][27][33] expected a value, found `}`
 E [main.ay][2][13] expected `{`, found `}`
 E [main.ay][9][58] expected a value, found `ensure`
 === 2 521
-E [main.ay][5][35] expected a value, found `,`
+E [main.ay][5][22] there is no type `Point` here
+  help: import it with `use`, or declare it
 === 2 522
 E [main.ay][9][5] expected a function name, found `(`
 E [main.ay][18][36] a pattern names a variant with its type, such as `Type::_area`, and `_` matches anything
@@ -1364,7 +1372,8 @@ E [main.ay][11][34] expected a value, found `,`
 === 2 567
 E [main.ay][2][10] expected a struct name, found `{`
 E [main.ay][3][55] expected `,` or `}`, found `Point`
-E [main.ay][5][35] expected a value, found `,`
+E [main.ay][5][22] there is no type `Point` here
+  help: import it with `use`, or declare it
 E [main.ay][21][40] expected `]`, found `,`
 === 2 568
 E [main.ay][11][15] `:` has no meaning here
@@ -1504,7 +1513,7 @@ E [main.ay][18][8] this text has no closing `"`
 === 2 624
 E [main.ay][26][9] expected a value, found `.`
 === 2 625
-E [main.ay][5][30] there is no field `xi32` here
+E [main.ay][5][30] `Point` has no field `xi32`
 E [main.ay][6][38] this value is not used, write `_ =` to ignore it
 E [main.ay][27][44] this gives no value
 === 2 626
@@ -1693,7 +1702,8 @@ E [main.ay][18][29] expected `->`, found `>`
 === 2 704
 E [main.ay][2][7] expected a struct name, found `,`
 E [main.ay][3][34] expected `,` or `}`, found `rect`
-E [main.ay][5][35] expected a value, found `,`
+E [main.ay][5][22] there is no type `Point` here
+  help: import it with `use`, or declare it
 === 2 705
 E [main.ay][3][22] expected a variant name, found `(`
 E [main.ay][17][53] expected `,` or `)`, found text
@@ -1753,7 +1763,7 @@ E [main.ay][6][7] expected a function name, found `{`
 === 2 730
 E [main.ay][12][53] this is never reached, `return` ends the block
 === 2 731
-E [main.ay][6][54] there is no field `ylater` here
+E [main.ay][6][54] `Point` has no field `ylater`
 === 2 732
 accepted
 === 2 733
@@ -1953,7 +1963,7 @@ E [main.ay][17][48] expected a value, found `..`
 E [main.ay][19][19] expected `,` or `)`, found `if`
 === 2 815
 E [main.ay][12][39] `Shape` is a type, not a value
-E [main.ay][27][51] this type has no `new`
+E [main.ay][27][51] `Point` has no `new`
 === 2 816
 E [main.ay][7][1] expected `fn` or `}`, found `>`
 === 2 817
@@ -2031,7 +2041,7 @@ E [main.ay][23][10] this text has no closing `"`
 E [main.ay][3][1] this text has no closing `"`
 E [main.ay][26][54] this text has no closing `"`
 === 2 849
-E [main.ay][11][16] this type has no `text`
+E [main.ay][11][16] `Shape` has no `text`
 E [main.ay][18][11] `area` does not exist
 E [main.ay][27][61] `area` does not exist
 === 2 850
@@ -2054,7 +2064,7 @@ E [main.ay][16][14] expected a type, found `break`
 === 2 858
 E [main.ay][6][34] expected `,` or `)`, found `i32`
 === 2 859
-E [main.ay][27][57] this type has no `sumfn`
+E [main.ay][27][57] `Point` has no `sumfn`
 === 2 860
 E [main.ay][13][9] expected `->`, found `_`
 E [main.ay][23][25] expected a value, found `]`
@@ -2083,7 +2093,8 @@ E [main.ay][6][58] expected a value, found `}`
 E [main.ay][21][55] this text has no closing `"`
 E [main.ay][26][39] this text has no closing `"`
 === 2 870
-E [main.ay][11][16] this type has no `circler`
+E [main.ay][11][16] `Shape` has no `circler`
+  help: a similar name here is `circle`
 === 2 871
 E [main.ay][3][33] expected a variant name, found `=`
 === 2 872
@@ -2211,7 +2222,7 @@ E [main.ay][12][23] expected a name, because a pattern cannot stand inside a pat
 E [main.ay][6][2] expected `fn` or `}`, found `,`
 E [main.ay][21][33] expected `,` or `]`, found a number
 === 2 927
-E [main.ay][5][37] there is no field `yfn` here
+E [main.ay][5][37] `Point` has no field `yfn`
 === 2 928
 E [main.ay][6][34] expected `{`, found `let`
 === 2 929
@@ -2235,7 +2246,7 @@ E [main.ay][4][9] expected a type name, found `{`
 E [main.ay][5][19] expected `{`, found `>`
 E [main.ay][16][28] expected a value, found `->`
 === 2 937
-E [main.ay][27][73] this type has no `point`
+E [main.ay][27][73] `Shape` has no `point`
 === 2 938
 accepted
 === 2 939

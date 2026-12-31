@@ -18,7 +18,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = p.nope() }
 fn main() { }
 --- answer
-E [main.ay][2][134] this type has no `nope`
+E [main.ay][2][134] `Point` has no `nope`
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -353,7 +353,8 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { const k = 1 k = 2 }
 fn main() { }
 --- answer
-E [main.ay][2][140] this is read-only and cannot change
+E [main.ay][2][140] `k` is a `const`, so it cannot change
+  help: to change it, declare it with `let`
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -581,7 +582,8 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { for i in 0..3 { i = 1 } }
 fn main() { }
 --- answer
-E [main.ay][2][144] this is read-only and cannot change
+E [main.ay][2][144] the loop sets `i`, so it cannot change
+  help: to choose each step, write a `while` loop
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -665,7 +667,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = Point { z = 1, y = ok } }
 fn main() { }
 --- answer
-E [main.ay][2][140] there is no field `z` here
+E [main.ay][2][140] `Point` has no field `z`
 E [main.ay][2][151] expected `i32`, found `bool`
 ===
 --- main.ay
@@ -732,14 +734,15 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { const k = 1 let q = &k q^ = 2 }
 fn main() { }
 --- answer
-E [main.ay][2][151] this is read-only and cannot change
+E [main.ay][2][151] this pointer only reads, so what it points to cannot change
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { const w i32<> = <1> w.push(2) }
 fn main() { }
 --- answer
-E [main.ay][2][148] this is read-only and cannot change
+E [main.ay][2][148] `w` is a `const`, so it cannot change
+  help: to change it, declare it with `let`
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
@@ -1049,7 +1052,7 @@ mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(),
 fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { match shape { Shape::circle(r) -> { r = 1 }, _ -> { } } }
 fn main() { }
 --- answer
-E [main.ay][2][164] this is read-only and cannot change
+E [main.ay][2][164] `r` only reads what the pattern found, so it cannot change
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }

@@ -1,7 +1,7 @@
 use check/declarations { Declarations, Entity, Errors, name_of }
 use check/names { LocalKind, Names }
 use check/typed {
-    Constant, ExprKind, Function, Global, Loop, Measure, Overflow, Part, Signature
+    CallPlace, Constant, ExprKind, Function, Global, Loop, Measure, Overflow, Part, Signature
 }
 use check/types {
     CHAR, FAILED, NEVER, NOTHING, STR, STRING, Type, Types, U8, builtin_name, is_float
@@ -45,6 +45,11 @@ pub struct Frame {
     captures Capture<>
 }
 
+pub struct Walk {
+    local usize,
+    items usize
+}
+
 pub struct OpenLoop {
     id usize,
     label MaybeName,
@@ -84,6 +89,9 @@ pub struct Checker {
     before_doubt usize,
     reordered usize,
     idle Place<>,
+    narrowed Place<>,
+    calls CallPlace<>,
+    walks Walk<>,
     context Context
 }
 
@@ -107,7 +115,8 @@ apply Checker {
             captured = <>, changed = <>, homes = <>, frames = <>,
             globals = <>, signatures = <>,
             lambdas = <>, parts = <>, measures = <>, first_parts = <>, open = <>,
-            depth = 0, before_doubt = FAILED, reordered = 0, idle = <>, context = empty_context(0)
+            depth = 0, before_doubt = FAILED, reordered = 0, idle = <>, narrowed = <>, calls = <>,
+            walks = <>, context = empty_context(0)
         }
         for _ in 0..c.names.locals.len() {
             c.add_local(FAILED, false, false)
@@ -203,6 +212,16 @@ apply Checker {
         self^.exprs.len() - 1
     }
 
+    fn add_call(
+        self ^Checker, ty usize, position Position, function usize, arguments own usize<>
+    ) usize {
+        let at = self.add(
+            ty, position, ExprKind::call { function = function, arguments = arguments }
+        )
+        self^.calls.push(CallPlace { self^.context.unit, at })
+        at
+    }
+
     fn constant(self ^Checker, ty usize, position Position, value own Constant) usize {
         self.add(ty, position, ExprKind::constant(value))
     }
@@ -288,7 +307,10 @@ apply Checker {
     fn fail_with(
         self ^Checker, position Position, message own str, help own str
     ) usize {
-        let problem = Problem::new(position, message).with_help(help)
+        self.fail_problem(Problem::new(position, message).with_help(help))
+    }
+
+    fn fail_problem(self ^Checker, problem own Problem) usize {
         self^.errors.add_problem(self^.context.unit, problem)
         FAILED
     }
@@ -590,12 +612,122 @@ apply Checker {
                 self^.errors.add_problem(self^.context.unit, problem)
                 return false
             } else {
-                "this is read-only and cannot change"
+                _ = self.fail_problem(self.read_only_problem(at))
+                return false
             },
             Access::none -> "this is a value, not a place that can change"
         }
         _ = self.fail(self.position_of(at), message)
         false
+    }
+
+    pri fn read_only_problem(self ^const Checker, at usize) Problem {
+        let position = self.position_of(at)
+        let other = Problem::new(position, "this is read-only and cannot change")
+        let root = self.root_of(at)
+        match self^.exprs.<root>.kind {
+            ExprKind::local(local) -> {
+                let name = "`" .. self^.names.locals.<local>.name .. "`"
+                match self^.names.locals.<local>.kind {
+                    LocalKind::constant -> Problem::new(
+                        position, name .. " is a `const`, so it cannot change"
+                    ).with_help("to change it, declare it with `let`"),
+                    LocalKind::loop_variable -> self.looped_problem(at, local, name),
+                    LocalKind::pattern -> Problem::new(
+                        position, name .. " only reads what the pattern found, so it cannot change"
+                    ),
+                    _ -> other
+                }
+            },
+            ExprKind::global(item) -> {
+                let name = self^.declarations.type_name(item)
+                Problem::new(position, "`" .. name .. "` is a `const`, so it cannot change")
+            },
+            ExprKind::dereference(pointer) -> self.pointed_problem(position, pointer),
+            ExprKind::raw_index { base, _ } -> self.pointed_problem(position, base),
+            _ -> other
+        }
+    }
+
+    pri fn pointed_problem(self ^const Checker, position Position, pointer usize) Problem {
+        let help = match self^.exprs.<pointer>.kind {
+            ExprKind::local(local) -> match self^.names.locals.<local>.kind {
+                LocalKind::parameter -> "to change it, leave out `const` in the type of `" ..
+                    self^.names.locals.<local>.name .. "`",
+                _ -> ""
+            },
+            _ -> ""
+        }
+        Problem::new(
+            position, "this pointer only reads, so what it points to cannot change"
+        ).with_help(help)
+    }
+
+    pri fn looped_problem(self ^const Checker, at usize, local usize, name str) Problem {
+        let position = self.position_of(at)
+        for walk in self^.walks {
+            if walk.local != local { continue }
+            let problem = Problem::new(
+                position, "the loop only lends " .. name .. ", so it cannot change"
+            )
+            let items = self.place_text(walk.items, "")
+            if items == "" { return problem }
+            let item = "the item"
+            let range = ""
+            match self.type_of(walk.items) {
+                Type::array { _, length } -> {
+                    item = items .. "[i]"
+                    range = length.to_str()
+                },
+                _ -> {
+                    item = items .. ".<i>"
+                    range = items .. ".len()"
+                }
+            }
+            return problem.with_help(
+                "to change the array, write `for i in 0.." .. range .. "` and change `" ..
+                self.place_text(at, item) .. "`"
+            )
+        }
+        Problem::new(position, "the loop sets " .. name .. ", so it cannot change").with_help(
+            "to choose each step, write a `while` loop"
+        )
+    }
+
+    pri fn root_of(self ^const Checker, at usize) usize {
+        match self^.exprs.<at>.kind {
+            ExprKind::field { base, _ } -> self.root_of(base),
+            ExprKind::array_index { base, _ } -> self.root_of(base),
+            ExprKind::dynamic_array_index { base, _ } -> self.root_of(base),
+            _ -> at
+        }
+    }
+
+    pri fn place_text(self ^const Checker, at usize, root str) str {
+        match self^.exprs.<at>.kind {
+            ExprKind::local(local) -> if root == "" {
+                self^.names.locals.<local>.name.copy()
+            } else {
+                root.copy()
+            },
+            ExprKind::dereference(pointer) -> {
+                let name = self.place_text(pointer, root)
+                if name == "" { "" } else { name .. "^" }
+            },
+            ExprKind::field { base, field } -> {
+                let name = self.place_text(base, root)
+                match self.type_of(base) {
+                    Type::structure(item) -> if name == "" { "" } else {
+                        let part = self^.first_parts.<item>
+                        name .. "." .. self^.parts.<part>.fields.<field>.name
+                    },
+                    _ -> ""
+                }
+            },
+            ExprKind::array_index { base, _ } -> self.place_text(base, root),
+            ExprKind::dynamic_array_index { base, _ } -> self.place_text(base, root),
+            _ -> root.copy()
+        }
     }
 
     pri fn fail_captured(self ^Checker, at usize, hidden usize) {

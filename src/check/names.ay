@@ -1,6 +1,6 @@
-use check/declarations { Declarations, Entity, Errors, Lookup, insert_once }
+use check/declarations { Declarations, Entity, Errors, Lookup, insert_once, similar }
 use check/placeholders { Piece, Source, pieces }
-use common/diagnostics { Place, Position }
+use common/diagnostics { Place, Position, Problem }
 use common/map { Map, Maybe, PlaceMap }
 use syntax/ast
 
@@ -21,7 +21,7 @@ pub struct Local {
 pub struct Names {
     paths PlaceMap,
     entities Entity<>,
-    missing str<>,
+    missing Problem<>,
     declared PlaceMap,
     locals Local<>
 }
@@ -65,12 +65,16 @@ apply Names {
 
 apply Resolver {
     pri fn fail(self ^Resolver, position Position, message str) {
+        self.fail_problem(Problem::new(position, message.copy()))
+    }
+
+    pri fn fail_problem(self ^Resolver, problem own Problem) {
         if not self^.is_quiet {
-            self^.errors.add(self^.unit, position, message.copy())
+            self^.errors.add_problem(self^.unit, problem)
             return
         }
-        self.record_at(position, Entity::missing(self^.names.missing.len()))
-        self^.names.missing.push(message.copy())
+        self.record_at(problem.position, Entity::missing(self^.names.missing.len()))
+        self^.names.missing.push(problem)
     }
 
     pri fn tree_expr(self ^const Resolver, at usize) Expr {
@@ -463,6 +467,7 @@ apply Resolver {
                 )
                 return
             }
+            if self.fails_near_local(name) { return }
         }
         match self.path(path) {
             Lookup::found(entity) -> if is_type(entity) {
@@ -472,11 +477,24 @@ apply Resolver {
         }
     }
 
+    pri fn fails_near_local(self ^Resolver, name Name) bool {
+        let problem = match self^.declarations.find(self^.unit, Path { <name.copy()> }) {
+            Lookup::failed(problem) -> problem.copy(),
+            Lookup::found(_) -> { return false }
+        }
+        let locals str<> = <>
+        for id in self^.scope { locals.push(self^.names.locals.<id>.name.copy()) }
+        let help = similar(name.text, locals)
+        if help == "" { return false }
+        self.fail_problem(Problem::new(problem.position, problem.message).with_help(help))
+        true
+    }
+
     pri fn path(self ^Resolver, path Path) Lookup {
         let found = self^.declarations.find(self^.unit, path)
         match found {
             Lookup::found(entity) -> self.record(path, entity),
-            Lookup::failed(problem) -> self.fail(problem.position, problem.message)
+            Lookup::failed(problem) -> self.fail_problem(problem.copy())
         }
         found
     }
