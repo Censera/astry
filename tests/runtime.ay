@@ -1,0 +1,24 @@
+ext fn run_checks() i32
+
+ext fn test_allocate(count usize) raw ^u16 {
+    unsafe {
+        return alloc u16<count>
+    }
+}
+
+ext fn test_resize(memory raw ^u16, count usize) raw ^u16 {
+    unsafe {
+        resize memory<count>
+    }
+    return memory
+}
+
+ext fn test_free(memory raw ^u16) {
+    unsafe {
+        free memory
+    }
+}
+
+fn main() i32 {
+    return run_checks()
+}

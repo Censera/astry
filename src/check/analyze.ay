@@ -13,7 +13,7 @@ use common/diagnostics { FileProblem, Position }
 use common/map { Map, Maybe }
 use common/text { starts_with }
 use syntax/ast { ItemKind, Module }
-use syntax/load { Unit, include_arguments }
+use syntax/load { Unit, include_arguments, include_env }
 
 pub enum Analysis {
     fine { program Program, declarations Declarations },
@@ -21,10 +21,8 @@ pub enum Analysis {
 }
 
 pub fn analyze(units own Unit<>, needs_main bool) Analysis {
-    if needs_main {
-        let problems = include_arguments(&units)
-        if problems.len() > 0 { return Analysis::failed(problems) }
-    }
+    let problems = if needs_main { include_arguments(&units) } else { include_env(&units) }
+    if problems.len() > 0 { return Analysis::failed(problems) }
     let errors = Errors { <> }
     let declarations = Declarations::collect(units, &errors)
     let names = resolve(&declarations, &errors)
@@ -291,9 +289,6 @@ fn compare_externals(c ^Checker) bool {
         let found = signature(c, function)
         if found.result == FAILED { continue }
         let text = c^.declarations.c_name(at)
-        if text == "astry_rt_argument" and c^.declarations.units.<unit>.module == "std/env" {
-            continue
-        }
         if text == "main" or starts_with(text, "astry_") {
             let message = "the runtime uses the C name `" .. text .. "` itself"
             _ = c.fail_in(unit, name.position, message)

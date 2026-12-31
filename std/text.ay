@@ -1,9 +1,13 @@
 mod std/text
 
 fn equal(a str, b str) bool {
-    if a.len() != b.len() { return false }
+    if a.len() != b.len() {
+        return false
+    }
     for i in 0..a.len() {
-        if a.<i> != b.<i> { return false }
+        if a.<i> != b.<i> {
+            return false
+        }
     }
     true
 }
@@ -11,7 +15,9 @@ fn equal(a str, b str) bool {
 fn bytes(text str) u8<> {
     let size = text.len()
     let result u8<size>
-    for i in 0..size { result.push(text.<i>) }
+    for i in 0..size {
+        result.push(text.<i>)
+    }
     result
 }
 
@@ -20,7 +26,9 @@ fn cstring(text str) u8<> {
     let result u8<size>
     for i in 0..text.len() {
         let byte = text.<i>
-        if byte == 0 { return <> }
+        if byte == 0 {
+            return <>
+        }
         result.push(byte)
     }
     result.push(0)
@@ -30,20 +38,26 @@ fn cstring(text str) u8<> {
 fn strlen(bytes raw ^const u8) usize {
     let size usize = 0
     unsafe {
-        while bytes.<size> != 0 { size += 1 }
+        while bytes.<size> != 0 {
+            size += 1
+        }
     }
     size
 }
 
 fn total(start usize, parts str<>) usize {
     let size = start
-    for part in parts { size += part.len() }
+    for part in parts {
+        size += part.len()
+    }
     size
 }
 
 fn extend(out ^u8<>, parts str<>) {
     for part in parts {
-        for i in 0..part.len() { out^.push(part.<i>) }
+        for i in 0..part.len() {
+            out^.push(part.<i>)
+        }
     }
 }
 
@@ -55,8 +69,14 @@ fn join(parts str<>) u8<> {
 }
 
 fn growth(capacity usize, size usize) usize {
-    let room = if capacity == 0 { 16 as usize } else { capacity * 2 }
-    if room < size { return size }
+    let room = if capacity == 0 {
+        16 as usize
+    } else {
+        capacity * 2
+    }
+    if room < size {
+        return size
+    }
     room
 }
 
@@ -68,7 +88,9 @@ fn append(out ^u8<>, capacity usize, parts str<>) {
     }
     let room = growth(capacity, size)
     let result u8<room>
-    for byte in out^ { result.push(byte) }
+    for byte in out^ {
+        result.push(byte)
+    }
     extend(&result, parts)
     out^ = result
 }

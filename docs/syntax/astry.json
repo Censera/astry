@@ -105,7 +105,7 @@
         },
         {
           "name": "entity.name.function.astry",
-          "match": "\\b(?!(?:let|const|fn|own|return|if|else|loop|while|for|in|break|continue|match|enum|struct|pub|pri|hid|as|and|or|xor|not|AND|OR|XOR|NOT|SHL|SHR|wrap|saturate|checked|trusted|require|ensure|unsafe|alloc)\\b)[a-z_]\\w*(?=\\()"
+          "match": "\\b(?!(?:let|const|fn|own|return|if|else|loop|while|for|in|break|continue|match|enum|struct|pub|pri|hid|as|and|or|xor|not|AND|OR|XOR|NOT|SHL|SHR|wrap|saturate|checked|trusted|require|ensure|unsafe|alloc|embed)\\b)[a-z_]\\w*(?=\\()"
         },
         {
           "name": "keyword.control.astry",
@@ -113,7 +113,7 @@
         },
         {
           "name": "keyword.control.astry",
-          "match": "\\b(?:use|mod|let|const|fn|ext|own|return|if|else|loop|while|for|in|break|continue|match|enum|struct|apply|pub|pri|hid|as|and|or|xor|not|AND|OR|XOR|NOT|SHL|SHR|wrap|saturate|checked|trusted|require|ensure|from|unsafe|raw|alloc)\\b"
+          "match": "\\b(?:use|mod|let|const|fn|ext|own|return|if|else|loop|while|for|in|break|continue|match|enum|struct|apply|pub|pri|hid|as|and|or|xor|not|AND|OR|XOR|NOT|SHL|SHR|wrap|saturate|checked|trusted|require|ensure|from|unsafe|raw|alloc|embed)\\b"
         },
         {
           "name": "variable.language.astry",

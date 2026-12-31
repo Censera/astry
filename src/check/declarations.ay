@@ -684,9 +684,11 @@ apply Declarations {
 
     pri fn exported(self ^const Declarations, from usize, target usize, name Name) Lookup {
         let module = self^.units.<target>.module.copy()
+        let tracker = self^.units.<from>.is_tracker and module == "std/mem" and
+            (name.text == "reserve" or name.text == "enable" or name.text == "pages" or name.text == "PAGE")
         match self^.scopes.<target>.declared.find(name.text) {
             Known::none -> failed(name, "`" .. module .. "` has no `" .. name.text .. "`"),
-            Known::entity(entity) -> if from != target and not self.is_public(entity) {
+            Known::entity(entity) -> if from != target and not tracker and not self.is_public(entity) {
                 failed(name, "`" .. name.text .. "` is private in `" .. module .. "`")
             } else {
                 Lookup::found(entity)

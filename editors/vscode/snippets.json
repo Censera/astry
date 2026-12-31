@@ -1,4 +1,22 @@
 {
+  "Import standard module": {
+    "prefix": "std",
+    "body": "use std/${1|env,fmt,fs,io,math,mem,process,text,time,utf8|}$0",
+    "description": "Choose a public Astry standard library module"
+  },
+  "Import module": {
+    "prefix": "use",
+    "body": "use ${1:module}$0"
+  },
+  "Embed file": {
+    "prefix": "embed",
+    "body": "embed(\"${1:path}\")$0",
+    "description": "Include a file at compile time"
+  },
+  "Main with arguments": {
+    "prefix": "mainargs",
+    "body": ["fn main(args str<>) i32 {", "\t$0", "\treturn 0", "}"]
+  },
   "Main function": {
     "prefix": "main",
     "body": ["fn main() {", "\t$0", "}"]

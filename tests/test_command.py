@@ -40,6 +40,26 @@ MISTAKES = [
         'alloc str<1> let p.<0> = "a" resize p<0> free p', 49,
         "this cuts off a place that still holds a value, take it out with `own` first",
     ),
+    (
+        "alloc u8<19> p.<3..19> = 1 resize p<11> resize p<19> _ = p.<11> free p", 77,
+        "this place is empty, put a value in it with `let` first",
+    ),
+    (
+        'alloc str<1> let p.<0> = "a" resize p<3> free p', 61,
+        "a place in this memory still holds a value, take it out with `own` first",
+    ),
+    (
+        "alloc u8<1> free p for i in 0..1100 { let q = alloc u8<1> free q } free p", 87,
+        "this memory was already freed at main.ay:{line}:32",
+    ),
+    (
+        "alloc i32<1> let q = alloc i32<1> _ = p.distance(q) free q free p", 60,
+        "these pointers belong to different memory, so there is no distance",
+    ),
+    (
+        "alloc i32<2> p = &p.<1> resize p<3> free p", 44,
+        "`resize` needs the pointer to the start of the memory from main.ay:{line}:20",
+    ),
     ("alloc i32<2>", 20, "this memory was never freed"),
     (
         "alloc i32<2> p = &p.<1> free p", 44,
@@ -139,6 +159,7 @@ def strayed_pointers(compiler):
     for move, wanted in (
         ("&p.<2>", fine), ("&p.<0>", fine), ("&none.<0>", fine), ("&p.<3>", leaves),
         ("&p.<-1>", leaves), ("&p.<1000000000>", leaves), ("&p.<-1000000000>", leaves),
+        ("&p.<i64::min>", leaves), ("&p.<i64::max>", leaves),
         ("&p.<2>.b", place), ("&p.<1>.b", fine), ("&none.<1>", empty), ("&none.<0>.b", empty),
     ):
         source = (
@@ -742,7 +763,7 @@ fn main(args str<>) i32 {
         for mode in ([], ["--release"]):
             def build(code):
                 (root / "main.ay").write_text(code)
-                subprocess.run([compiler, "build", "main.ay", "-o", "app", *mode],
+                subprocess.run([compiler, "build", "main.ay", "--emit-llvm", "-o", "app", *mode],
                                cwd=root, check=True, capture_output=True, timeout=60)
 
             def check(label, words, expected):
@@ -751,6 +772,17 @@ fn main(args str<>) i32 {
                 found.append((f"{label} {mode}", expected,
                               (result.returncode, result.stdout, result.stderr)))
 
+            build("fn main() {}\n")
+            ir = (root / "app.ll").read_text()
+            found.append((f"unused env {mode}", False, 'std/env::init' in ir))
+            found.append((f"native entry {mode}", True, "define i32 @main(i32 %argc, ptr %argv)" in ir))
+            found.append((f"finish output {mode}", True, 'call void @"std/io::finish"(' in ir))
+            build("fn main(args str<>) i32 { println(args.len().to_str()) return 0 }\n")
+            ir = (root / "app.ll").read_text()
+            found.append((f"env init {mode}", True, 'call void @"std/env::init"(i32 %argc, ptr %argv)' in ir))
+            found.append((f"legacy runtime symbols {mode}", False, "@astry_rt_" in ir))
+            check("implicit empty args", ["app"], (0, b"0\n", b""))
+            check("implicit args", ["app", "", "abc"], (0, b"2\n", b""))
             build(source)
             check("invocation name", ["custom name"], (0, b"custom name\n", b""))
             check("argument copies", ["alias", "", "two words", "héllo", "--"],
@@ -786,6 +818,102 @@ def process_results(compiler):
     return found
 
 
+def tracker_results(compiler):
+    found = []
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        (root / "debug.ay").write_text("""ext fn memset(dest raw ^u8, byte i32, count usize) raw ^u8
+
+fn main() {
+    unsafe {
+        let p = alloc u8<2>
+        p.<0..2> = 0
+        let q = &p.<1>
+        _ = q.distance(p)
+        _ = memset(p, 0, 2)
+        _ = str::from_c(p)
+        _ = p^
+        resize p<4>
+        free p
+    }
+}
+""")
+        for mode in ([], ["--release"]):
+            subprocess.run([compiler, "build", "debug.ay", "--emit-llvm", "-o", "app", *mode],
+                           cwd=root, capture_output=True, check=True, timeout=60)
+            ir = (root / "app.ll").read_text()
+            bodies = dict(re.findall(r'^define internal [^\n]*?@"([^"]+)"\([^\n]*\{\n(.*?)^\}',
+                                     ir, re.M | re.S))
+            tracker = "std/debug::address"
+            found.append((f"tracker inclusion {mode}", not mode, tracker in bodies))
+            for helper in ("allocate", "grow", "dispose", "transfer", "copy"):
+                found.append((f"tracker {helper} {mode}", not mode, "std/debug::" + helper in bodies))
+            hooks = ("allocate", "resize", "free", "place", "point", "fill", "scan", "initialize", "distance")
+            found.append((f"legacy tracker symbols {mode}", False, "@astry_rt_" in ir))
+            found.append((f"tracker shutdown {mode}", not mode, 'call void @"std/debug::leaks"()' in ir))
+            if not mode:
+                for helper in ("report", "message", "write", "number"):
+                    body = bodies["std/debug::" + helper]
+                    found.append((f"diagnostic {helper} avoids string cleanup", False, "#drop" in body))
+                for name, body in bodies.items():
+                    if not name.startswith("std/debug::"):
+                        continue
+                    for hook in hooks:
+                        found.append((f"{name} {hook}", False, f'@"std/debug::{hook}"(' in body))
+                for helper, native in (("reserve", "mmap"), ("enable", "mprotect"), ("pages", "madvise")):
+                    body = bodies["std/mem::" + helper]
+                    found.append((f"virtual memory {helper}", True, f"@{native}(" in body))
+                    for hook in hooks:
+                        found.append((f"{helper} avoids {hook}", False, f'@"std/debug::{hook}"(' in body))
+                for name in ("std/mem::resize", "std/mem::release"):
+                    found.append((name, False, '@"std/debug::initialize"(' in bodies[name]))
+            for hook in hooks:
+                found.append((f"local debug.ay {hook} {mode}", not mode,
+                              f'@"std/debug::{hook}"(' in bodies["debug::main"]))
+            result = subprocess.run([root / "app"], cwd=root, capture_output=True, timeout=10)
+            found.append((f"local debug.ay {mode}", (0, b""), (result.returncode, result.stderr)))
+    return found
+
+
+def embed_results(compiler):
+    found = []
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        package = root / "src" / "views"
+        package.mkdir(parents=True)
+        main = root / "src" / "main.ay"
+        main.write_text('use views/page\nfn main() { print(page::body) print(embed("end.txt")) }\n')
+        (package / "page.ay").write_text('mod views/page\npub const body = embed("page.txt")\n')
+        body = package / "page.txt"
+        end = main.parent / "end.txt"
+        data = 'héllo {name} "😀"\r\n\0'.encode()
+        for mode in ([], ["--release"]):
+            body.write_bytes(data)
+            end.write_bytes(b"{}")
+            subprocess.run([compiler, "build", "src/main.ay", "-o", "app", *mode],
+                           cwd=root, check=True, capture_output=True, timeout=60)
+            body.unlink()
+            end.unlink()
+            result = subprocess.run([root / "app"], cwd=root, capture_output=True, timeout=10)
+            found.append((f"standalone embed {mode}", (0, data + b"{}", b""),
+                          (result.returncode, result.stdout, result.stderr)))
+        end.write_bytes(b"")
+        body.write_bytes(b"changed")
+        result = subprocess.run([compiler, "run", main], cwd=root, capture_output=True, timeout=60)
+        found.append(("rebuild with empty embed", (0, b"changed"), (result.returncode, result.stdout)))
+        body.write_bytes(b"\xff")
+        for path, message in [('embed("views/page.txt")', "not valid UTF-8"),
+                              ('embed("absent")', "cannot embed"),
+                              ('embed("")', "nonempty path"),
+                              ('embed("a\\0b")', "zero bytes"),
+                              ('embed(name)', "string literal")]:
+            main.write_text(f'fn main() {{ _ = {path} }}\n')
+            result = subprocess.run([compiler, "check", main], cwd=root, capture_output=True,
+                                    text=True, timeout=10)
+            found.append((path, (1, True), (result.returncode, message in result.stderr)))
+    return found
+
+
 def storage_results(compiler):
     source = (Path(__file__).resolve().parents[1] / "std/mem.ay").read_text()
     checks = """
@@ -800,6 +928,18 @@ fn main() i32 {
     let large = Storage { None, half / 4, half / 4 }
     if grow(&large, 8) or large.capacity != half / 4 { return 4 }
     if clone(&full, 2) or full.items != None { return 5 }
+    let size usize = 0
+    let start = reserve(&size)
+    if start == 0 or size < 1 SHL 30 { return 6 }
+    if enable(start, 0, PAGE * 3) != STEP { return 7 }
+    unsafe {
+        let data = ((&start) as raw ^const raw ^u8)^
+        let data.<0> = 1
+        let data.<PAGE> = 2
+        let data.<PAGE * 2> = 3
+        pages(start + 1, start + PAGE * 3 - 1)
+        if data.<0> != 1 or data.<PAGE> != 0 or data.<PAGE * 2> != 3 { return 8 }
+    }
     0
 }
 """
@@ -858,6 +998,7 @@ def main():
     results += apply_results(compiler) + callback_results(compiler) + io_results(compiler)
     results += fs_results(compiler) + process_results(compiler) + argument_results(compiler)
     results += text_overflow_results(compiler) + heap_results(compiler) + storage_results(compiler)
+    results += embed_results(compiler) + tracker_results(compiler)
     wrong = [result for result in results if result[1] != result[2]]
     for name, wanted, found in wrong:
         print(f"--- {name}\nwanted: {wanted}\nfound:  {found}")

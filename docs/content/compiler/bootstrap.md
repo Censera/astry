@@ -8,8 +8,8 @@ The Astry compiler is written in Astry. Building it therefore needs an existing 
 
 ## Steps
 
-1. The last released compiler builds the source. The result is compiler 1.
-2. Compiler 1 builds the same source. The result is compiler 2.
+1. The last released compiler builds compiler 1. For releases that predate `embed()`, the script substitutes string literals in a temporary source copy for this first build.
+2. Compiler 1 builds the original source. The result is compiler 2.
 3. Compiler 2 builds the same source. The result is compiler 3.
 
 Compiler 1 contains code that the older release generated. Compilers 2 and 3 both contain code that the current source generates, so they can be compared.

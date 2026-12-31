@@ -64,3 +64,10 @@ fn child_environment() {
     expect(env::unset(key))
     expect(process::run(<"sh", "-c", "test -z \"${ASTRY_TEST_CHILD+x}\"">) == 0)
 }
+
+![test]
+fn test_arguments() {
+    expect(env::program().len() > 0)
+    let args = env::args()
+    expect(args.len() == 1 and args.<0>.len() > 0)
+}

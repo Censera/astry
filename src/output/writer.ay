@@ -9,6 +9,7 @@ use common/map { Map, Maybe }
 use common/numbers { float_pattern, hex }
 use common/text
 use syntax/ast { ItemKind }
+use syntax/load { RUNTIME_UNIT, STACK_UNIT }
 
 const SLOT u64 = 32
 const LARGE_FRAME u64 = 4096
@@ -99,7 +100,9 @@ apply Writer {
             code = empty_code(0)
         }
         w.trusts_raw = w.has_trusted_pointer()
-        for unit in w.declarations.units { w.modules.push(escaped_name(unit.module)) }
+        for unit in w.declarations.units {
+            w.modules.push(escaped_name(unit.module))
+        }
         for _ in w.declarations.items {
             w.layouts.push(Layout { is_known = false, size = 0, align = 1 })
         }
@@ -107,7 +110,9 @@ apply Writer {
             w.frames.push(0)
             let signature = w.declarations.signature(at)
             let name = signature.name.text
-            if signature.is_operator { name = name .. at.to_str() }
+            if signature.is_operator {
+                name = name .. at.to_str()
+            }
             let item = w.declarations.functions.<at>.item
             if w.declarations.is_lambda(at) {
                 w.function_names.push("@" .. w.item_name(item, name .. "#" .. at.to_str()))
@@ -123,12 +128,25 @@ apply Writer {
         w
     }
 
+    pri fn in_runtime(self ^const Writer) bool {
+        let unit = self^.code.unit
+        unit == STACK_UNIT or unit == RUNTIME_UNIT
+    }
+
+    fn tracks_memory(self ^const Writer) bool {
+        let unit = self^.code.unit
+        self^.profile.is_debug and not self.in_runtime() and
+            not self^.declarations.units.<unit>.is_tracker
+    }
+
     pri fn has_trusted_pointer(self ^const Writer) bool {
         for expr in self^.program.exprs {
             match expr.kind {
                 ExprKind::cast(value) -> {
                     let from = self^.program.exprs.<value>.ty
-                    if self.is_tracked(expr.ty) and not self.is_tracked(from) { return true }
+                    if self.is_tracked(expr.ty) and not self.is_tracked(from) {
+                        return true
+                    }
                 },
                 _ -> { }
             }
@@ -174,10 +192,14 @@ apply Writer {
         "%" .. self.item_name(item, self^.declarations.type_name(item) .. "." .. name)
     }
 
-    fn head_line(self ^Writer, text str) { self^.head.push(text .. "\n") }
+    fn head_line(self ^Writer, text str) {
+        self^.head.push(text .. "\n")
+    }
 
     fn declare(self ^Writer, name str, declaration str) {
-        if self^.declared.has(name) { return }
+        if self^.declared.has(name) {
+            return
+        }
         self^.declared.set(name.copy(), 0)
         self.head_line("declare " .. declaration)
     }
@@ -226,7 +248,9 @@ apply Writer {
     }
 
     fn emit(self ^Writer, instruction str) {
-        if self^.code.block != "" { self^.code.body.push("  " .. instruction .. "\n") }
+        if self^.code.block != "" {
+            self^.code.body.push("  " .. instruction .. "\n")
+        }
     }
 
     fn result(self ^Writer, instruction str) str {
@@ -240,7 +264,9 @@ apply Writer {
         self^.code.block = ""
     }
 
-    fn jump(self ^Writer, target str) { self.end("br label %" .. target) }
+    fn jump(self ^Writer, target str) {
+        self.end("br label %" .. target)
+    }
 
     fn branch(self ^Writer, condition str, yes str, no str) {
         self.end("br i1 " .. condition .. ", label %" .. yes .. ", label %" .. no)
@@ -251,7 +277,9 @@ apply Writer {
         self^.code.block = block.copy()
     }
 
-    fn new_block(self ^Writer) str { "b" .. self.number() }
+    fn new_block(self ^Writer) str {
+        "b" .. self.number()
+    }
 
     pri fn number(self ^Writer) str {
         self^.code.next += 1
@@ -285,8 +313,12 @@ apply Writer {
         let stays_apart = self^.profile.checks_stack and self^.code.frame > LARGE_FRAME
         let rules = if stays_apart { " noinline" } else { "" } .. PROBES
         let lines = <header .. rules .. " {\nstart:\n">
-        for line in self^.code.storage { lines.push(line.copy()) }
-        for line in self^.code.body { lines.push(line.copy()) }
+        for line in self^.code.storage {
+            lines.push(line.copy())
+        }
+        for line in self^.code.body {
+            lines.push(line.copy())
+        }
         lines.push("}\n\n")
         lines
     }
@@ -296,18 +328,16 @@ apply Writer {
     }
 
     fn stop_unless(self ^Writer, condition str, location str, message str) {
-        if self^.code.block == "" { return }
+        if self^.code.block == "" {
+            return
+        }
         let stop = self.new_block()
         let go_on = self.new_block()
         self.branch(condition, go_on, stop)
         self.begin(stop)
-        self.declare(
-            "@astry_rt_stop",
-            "void @astry_rt_stop(ptr, i64, i32, i32, ptr, i64) cold noreturn"
-        )
         let text = self.text(message)
         self.emit(
-            "call void @astry_rt_stop(" .. location .. ", ptr " .. text .. ", i64 " ..
+            "call void @\"std/runtime::stop\"(" .. location .. ", ptr " .. text .. ", i64 " ..
             message.len().to_str() .. ")"
         )
         self.end("unreachable")
@@ -315,10 +345,14 @@ apply Writer {
     }
 
     fn require_stack(self ^Writer, function str, position Position) {
-        if self^.profile.checks_stack {
+        if self^.profile.checks_stack and not self.in_runtime() {
             let fits = self.stack_fits(function)
             self.demand(fits, position, "calls are nested too deeply here")
         }
+    }
+
+    fn enter_stack(self ^Writer) {
+        self.emit("call void @\"std/stack::enter\"(ptr @astry_stack_limit)")
     }
 
     fn stack_fits(self ^Writer, function str) str {
@@ -326,7 +360,7 @@ apply Writer {
         let saved = self.result("call ptr @llvm.stacksave()")
         let top = self.result("ptrtoint ptr " .. saved .. " to i64")
         let frame = self.result("load i64, ptr " .. related_name(function, "frame"))
-        let limit = self.result("load i64, ptr @astry_rt_stack_limit")
+        let limit = self.result("load i64, ptr @astry_stack_limit")
         let lowest = self.result("add i64 " .. limit .. ", " .. frame)
         self.result("icmp uge i64 " .. top .. ", " .. lowest)
     }
@@ -351,7 +385,9 @@ apply Writer {
     }
 
     fn type_text(self ^Writer, ty usize) str {
-        while self^.type_texts.len() <= ty { self^.type_texts.push("") }
+        while self^.type_texts.len() <= ty {
+            self^.type_texts.push("")
+        }
         if self^.type_texts.<ty> == "" {
             let text = match self^.program.types.kinds.<ty> {
                 Type::builtin -> builtin_text(ty),
@@ -369,11 +405,19 @@ apply Writer {
     }
 
     fn passed_type(self ^Writer, ty usize) str {
-        if self.is_in_memory(ty) { "ptr" } else { self.type_text(ty) }
+        if self.is_in_memory(ty) {
+            "ptr"
+        } else {
+            self.type_text(ty)
+        }
     }
 
     fn returned_type(self ^Writer, ty usize) str {
-        if self.is_in_memory(ty) { "void" } else { self.type_text(ty) }
+        if self.is_in_memory(ty) {
+            "void"
+        } else {
+            self.type_text(ty)
+        }
     }
 
     fn define_types(self ^Writer) {
@@ -428,10 +472,18 @@ apply Writer {
     fn layout(self ^Writer, ty usize) Layout {
         match self^.program.types.kinds.<ty> {
             Type::builtin -> {
-                if ty == STR { return known_layout(16, 8) }
-                if ty == STRING { return known_layout(24, 8) }
-                if ty == BOOL { return known_layout(1, 1) }
-                if ty == CHAR { return known_layout(4, 4) }
+                if ty == STR {
+                    return known_layout(16, 8)
+                }
+                if ty == STRING {
+                    return known_layout(24, 8)
+                }
+                if ty == BOOL {
+                    return known_layout(1, 1)
+                }
+                if ty == CHAR {
+                    return known_layout(4, 4)
+                }
                 let size = (bits(ty) / 8) as u64
                 known_layout(size, size)
             },
@@ -449,13 +501,17 @@ apply Writer {
     }
 
     pri fn item_layout(self ^Writer, item usize) Layout {
-        if self^.layouts.<item>.is_known { return self^.layouts.<item> }
+        if self^.layouts.<item>.is_known {
+            return self^.layouts.<item>
+        }
         let layout = match self^.declarations.kind(item) {
             ItemKind::enumeration { _, variants } -> {
                 let largest u64 = 0
                 for variant in 0..variants.len() {
                     let size = self.fields_layout(self.part_of(item, variant)).size
-                    if size > largest { largest = size }
+                    if size > largest {
+                        largest = size
+                    }
                 }
                 known_layout(8 + round_up(largest, 8), 8)
             },
@@ -471,7 +527,9 @@ apply Writer {
         for field in self^.program.parts.<part>.fields.copy() {
             let inner = self.layout(field.ty)
             size = round_up(size, inner.align) + inner.size
-            if inner.align > align { align = inner.align }
+            if inner.align > align {
+                align = inner.align
+            }
         }
         known_layout(round_up(size, align), align)
     }
@@ -499,7 +557,9 @@ apply Writer {
 
     fn part_owns(self ^const Writer, part usize) bool {
         for field in self^.program.parts.<part>.fields {
-            if self.owns(field.ty) { return true }
+            if self.owns(field.ty) {
+                return true
+            }
         }
         false
     }
@@ -507,7 +567,11 @@ apply Writer {
     fn define_global(self ^Writer, item usize) {
         let global = self^.program.globals.<item>
         let known = self.known_value(global.value)
-        let kind = if global.mutable { "global" } else { "constant" }
+        let kind = if global.mutable {
+            "global"
+        } else {
+            "constant"
+        }
         self.head_line(
             self.global_name(item) .. " = internal " .. kind .. " " .. known.ty .. " " ..
             known.value .. ", align 8"
@@ -535,7 +599,9 @@ apply Writer {
             },
             typed::ExprKind::array(values) -> {
                 let parts KnownValue<> = <>
-                for value in values { parts.push(self.known_value(value)) }
+                for value in values {
+                    parts.push(self.known_value(value))
+                }
                 self.known_array(ty, parts)
             },
             typed::ExprKind::array_fill(value) -> {
@@ -545,7 +611,9 @@ apply Writer {
                     _ -> 0
                 }
                 let element = self.known_value(value)
-                for _ in 0..length { parts.push(element.copy()) }
+                for _ in 0..length {
+                    parts.push(element.copy())
+                }
                 self.known_array(ty, parts)
             },
             _ -> KnownValue { "", "" }
@@ -560,9 +628,15 @@ apply Writer {
     }
 
     pri fn known_array(self ^Writer, ty usize, parts KnownValue<>) KnownValue {
-        if parts.len() == 0 { return KnownValue { self.type_text(ty), "zeroinitializer" } }
+        if parts.len() == 0 {
+            return KnownValue { self.type_text(ty), "zeroinitializer" }
+        }
         let first = parts.<0>.ty.copy()
-        for part in parts { if part.ty != first { return known_struct(parts) } }
+        for part in parts {
+            if part.ty != first {
+                return known_struct(parts)
+            }
+        }
         KnownValue {
             "[" .. parts.len().to_str() .. " x " .. first .. "]",
             "[ " .. joined_values(parts) .. " ]"
@@ -573,7 +647,9 @@ apply Writer {
         let parts KnownValue<> = <>
         for at in 0..fields.len() {
             for field in fields {
-                if field.field == at { parts.push(self.known_value(field.value)) }
+                if field.field == at {
+                    parts.push(self.known_value(field.value))
+                }
             }
         }
         parts
@@ -588,11 +664,15 @@ fn known_layout(size u64, align u64) Layout {
     Layout { is_known = true, size = size, align = align }
 }
 
-pub fn round_up(size u64, step u64) u64 { (size + step - 1) / step * step }
+pub fn round_up(size u64, step u64) u64 {
+    (size + step - 1) / step * step
+}
 
 fn known_struct(parts KnownValue<>) KnownValue {
     let types str<> = <>
-    for part in parts { types.push(part.ty.copy()) }
+    for part in parts {
+        types.push(part.ty.copy())
+    }
     KnownValue {
         "{ " .. text::joined(types, ", ") .. " }", "{ " .. joined_values(parts) .. " }"
     }
@@ -600,7 +680,9 @@ fn known_struct(parts KnownValue<>) KnownValue {
 
 fn joined_values(parts KnownValue<>) str {
     let all str<> = <>
-    for part in parts { all.push(part.ty .. " " .. part.value) }
+    for part in parts {
+        all.push(part.ty .. " " .. part.value)
+    }
     text::joined(all, ", ")
 }
 
@@ -609,7 +691,9 @@ fn escaped_name(name str) str {
     for i in 0..name.len() {
         let byte = name.<i>
         if byte == '\\' as u8 or byte == '"' as u8 {
-            for next in 0..3 { bytes.push(escape_of(byte).<next>) }
+            for next in 0..3 {
+                bytes.push(escape_of(byte).<next>)
+            }
         } else {
             bytes.push(byte)
         }
@@ -622,7 +706,9 @@ fn escaped_text(text str) str {
     for i in 0..text.len() {
         let byte = text.<i>
         if byte < ' ' as u8 or byte > '~' as u8 or byte == '"' as u8 or byte == '\\' as u8 {
-            for next in 0..3 { bytes.push(escape_of(byte).<next>) }
+            for next in 0..3 {
+                bytes.push(escape_of(byte).<next>)
+            }
         } else {
             bytes.push(byte)
         }
@@ -630,7 +716,9 @@ fn escaped_text(text str) str {
     str::from(bytes)
 }
 
-fn escape_of(byte u8) str { "\\" .. hex(byte as u64, 2) }
+fn escape_of(byte u8) str {
+    "\\" .. hex(byte as u64, 2)
+}
 
 pub fn builtin_text(ty usize) str {
     if ty == I8 or ty == U8 {
@@ -668,16 +756,32 @@ pub fn extension(ty usize) str {
 
 pub fn related_name(function str, what str) str {
     let end = function.len()
-    while end > 0 and function.<end - 1> == '"' as u8 { end -= 1 }
+    while end > 0 and function.<end - 1> == '"' as u8 {
+        end -= 1
+    }
     text::part(function, 0, end) .. "#" .. what .. "\""
 }
 
-pub fn local_name(local usize) str { "%local" .. local.to_str() }
+pub fn local_name(local usize) str {
+    "%local" .. local.to_str()
+}
 
-pub fn has_no_value(ty usize) bool { ty == NOTHING or ty == NEVER }
+pub fn has_no_value(ty usize) bool {
+    ty == NOTHING or ty == NEVER
+}
 
 pub fn std_call(w ^Writer, position Position, name str, result str, args str) str {
     let function = "@\"std/" .. name .. "\""
     w.require_stack(function, position)
-    w.result("call " .. result .. " " .. function .. "(" .. args .. ")")
+    let call = "call " .. result .. " " .. function .. "(" .. args .. ")"
+    if result != "void" {
+        return w.result(call)
+    }
+    w.emit(call)
+    ""
+}
+
+pub fn debug_call(w ^Writer, position Position, name str, result str, args str) str {
+    let values = args .. ", " .. w.location(position)
+    std_call(w, position, "debug::" .. name, result, values)
 }

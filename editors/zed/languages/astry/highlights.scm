@@ -66,5 +66,6 @@
   (#match? @variant "^[a-z_]"))
 (member name: (identifier) @property)
 (call name: (identifier) @function)
+((call name: (identifier) @keyword) (#eq? @keyword "embed"))
 (function name: (identifier) @function)
 (operator name: (symbol) @function)

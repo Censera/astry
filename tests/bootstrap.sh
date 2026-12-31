@@ -25,7 +25,15 @@ build() {
     "$compiler" build src/main.ay --emit-llvm -o "$output" "$@" || exit 1
 }
 
-build "$first" "$out/one" --release
+printf '%s\n' 'const TEXT = embed("probe.ay")' 'fn main() { print(TEXT) }' >"$out/probe.ay"
+if "$first" check "$out/probe.ay" >/dev/null 2>&1; then
+    build "$first" "$out/one" --release
+else
+    seed=$(mktemp -d "$out/seed.XXXXXX") || exit 1
+    cp -r src std "$seed/" || exit 1
+    LC_ALL=C awk -f tests/seed.awk src/std.ay >"$seed/src/std.ay" || exit 1
+    "$first" build "$seed/src/main.ay" --emit-llvm --release -o "$out/one" || exit 1
+fi
 build "$out/one" "$out/two" --release
 build "$out/two" "$out/three" --release &
 build "$out/two" "$out/again" --release &
@@ -35,7 +43,7 @@ same "compilers 2 and 3 are the same file" "$out/two" "$out/three"
 same "compilers 2 and 3 write the same LLVM code" "$out/two.ll" "$out/three.ll"
 same "a second build gives the same LLVM code" "$out/three.ll" "$out/again.ll"
 
-rm -rf "$out/other" && mkdir "$out/other" && cp -r src astry.toml "$out/other" || exit 1
+rm -rf "$out/other" && mkdir "$out/other" && cp -r src std astry.toml "$out/other" || exit 1
 build "$out/debug" "$out/from-debug" --release &
 (cd "$out/other" && build "$out/two" "$out/elsewhere" --release) &
 wait

@@ -21,7 +21,9 @@ fn unsigned(value u64, buffer ^u8[20]) usize {
 }
 
 fn signed(value i64, buffer ^u8[20]) usize {
-    if value >= 0 { return unsigned(value as u64, buffer) }
+    if value >= 0 {
+        return unsigned(value as u64, buffer)
+    }
     buffer^[0] = '-' as u8
     let magnitude = (-(value + 1)) as u64 + 1
     decimal(magnitude, buffer, 1)
@@ -41,8 +43,16 @@ fn expand(value u64, power i32) Decimal {
         value /= base
         count += 1
     }
-    let shift = if power < 0 { -power } else { power }
-    let factor u64 = if power < 0 { 5 as u64 } else { 2 as u64 }
+    let shift = if power < 0 {
+        -power
+    } else {
+        power
+    }
+    let factor u64 = if power < 0 {
+        5 as u64
+    } else {
+        2 as u64
+    }
     while shift > 0 {
         let scale u64 = 1
         while shift > 0 and scale < base {
@@ -61,7 +71,11 @@ fn expand(value u64, power i32) Decimal {
             carry /= base
         }
     }
-    let offset = if power < 0 { power } else { 0 }
+    let offset = if power < 0 {
+        power
+    } else {
+        0
+    }
     digits(blocks, count, offset)
 }
 
@@ -75,25 +89,39 @@ fn digits(blocks u64[86], count usize, offset i32) Decimal {
         let place = base / 10
         while place > 0 and digits < leading {
             digits = digits * 10 + block / place
-            if digits == 0 { power -= 1 }
+            if digits == 0 {
+                power -= 1
+            }
             block %= place
             place /= 10
         }
-        if block != 0 { more = true }
+        if block != 0 {
+            more = true
+        }
     }
-    while digits < leading { digits *= 10 }
+    while digits < leading {
+        digits *= 10
+    }
     Decimal { digits, power, more }
 }
 
 fn less(a Decimal, b Decimal) bool {
-    if a.power != b.power { return a.power < b.power }
-    if a.digits != b.digits { return a.digits < b.digits }
+    if a.power != b.power {
+        return a.power < b.power
+    }
+    if a.digits != b.digits {
+        return a.digits < b.digits
+    }
     not a.more and b.more
 }
 
 fn shortest(mantissa u64, power i32, narrow bool) Rounded {
     let center = mantissa * 4
-    let gap u64 = if narrow { 1 as u64 } else { 2 as u64 }
+    let gap u64 = if narrow {
+        1 as u64
+    } else {
+        2 as u64
+    }
     let low = expand(center - gap, power - 2)
     let exact = expand(center, power - 2)
     let high = expand(center + 2, power - 2)
@@ -111,15 +139,27 @@ fn shortest(mantissa u64, power i32, narrow bool) Rounded {
             rounded.power += 1
             digits = 1
         }
-        let above = if even { not less(rounded, low) } else { less(low, rounded) }
-        let below = if even { not less(high, rounded) } else { less(rounded, high) }
-        if above and below { return Rounded { digits, rounded.power } }
+        let above = if even {
+            not less(rounded, low)
+        } else {
+            less(low, rounded)
+        }
+        let below = if even {
+            not less(high, rounded)
+        } else {
+            less(rounded, high)
+        }
+        if above and below {
+            return Rounded { digits, rounded.power }
+        }
         unit /= 10
     }
 }
 
 fn put(buffer ^u8[40], at usize, text str) usize {
-    for i in 0..text.len() { buffer^[at + i] = text.<i> }
+    for i in 0..text.len() {
+        buffer^[at + i] = text.<i>
+    }
     at + text.len()
 }
 
@@ -128,18 +168,28 @@ fn render(number Rounded, buffer ^u8[40], at usize) usize {
     let count = unsigned(number.digits, &digits)
     let power = number.power
     let scientific = power < -4 or power >= count as i32
-    let point = if scientific { 1 } else { power + 1 }
+    let point = if scientific {
+        1
+    } else {
+        power + 1
+    }
     if point <= 0 {
         at = put(buffer, at, "0.")
-        for _ in point..0 { at = put(buffer, at, "0") }
+        for _ in point..0 {
+            at = put(buffer, at, "0")
+        }
     }
     for i in 0..count {
-        if i > 0 and i as i32 == point { at = put(buffer, at, ".") }
+        if i > 0 and i as i32 == point {
+            at = put(buffer, at, ".")
+        }
         buffer^[at] = digits[i]
         at += 1
     }
     if not scientific {
-        if point == count as i32 { return put(buffer, at, ".0") }
+        if point == count as i32 {
+            return put(buffer, at, ".0")
+        }
         return at
     }
     if power < 0 {
@@ -148,9 +198,13 @@ fn render(number Rounded, buffer ^u8[40], at usize) usize {
     } else {
         at = put(buffer, at, "e+")
     }
-    if power < 10 { at = put(buffer, at, "0") }
+    if power < 10 {
+        at = put(buffer, at, "0")
+    }
     let size = unsigned(power as u64, &digits)
-    for i in 0..size { buffer^[at + i] = digits[i] }
+    for i in 0..size {
+        buffer^[at + i] = digits[i]
+    }
     at + size
 }
 
@@ -161,25 +215,39 @@ fn format(bits u64, width u32, bias i32, buffer ^u8[40]) usize {
     let limit = bias * 2 + 1
     let exponent = (fields AND limit as u64) as i32
     let at usize = 0
-    if fields > limit as u64 { at = put(buffer, at, "-") }
+    if fields > limit as u64 {
+        at = put(buffer, at, "-")
+    }
     if exponent == limit {
-        if fraction == 0 { return put(buffer, at, "inf") }
+        if fraction == 0 {
+            return put(buffer, at, "inf")
+        }
         return put(buffer, at, "nan")
     }
-    if exponent == 0 and fraction == 0 { return put(buffer, at, "0.0") }
+    if exponent == 0 and fraction == 0 {
+        return put(buffer, at, "0.0")
+    }
     let narrow = exponent > 1 and fraction == 0
     let mantissa = fraction
-    if exponent == 0 { exponent = 1 } else { mantissa += hidden }
+    if exponent == 0 {
+        exponent = 1
+    } else {
+        mantissa += hidden
+    }
     let number = shortest(mantissa, exponent - bias - width as i32, narrow)
     render(number, buffer, at)
 }
 
 fn float32(value f32, buffer ^u8[40]) usize {
-    let bits = unsafe { ((&value) as raw ^const u32)^ }
+    let bits = unsafe {
+        ((&value) as raw ^const u32)^
+    }
     format(bits as u64, 23, 127, buffer)
 }
 
 fn float64(value f64, buffer ^u8[40]) usize {
-    let bits = unsafe { ((&value) as raw ^const u64)^ }
+    let bits = unsafe {
+        ((&value) as raw ^const u64)^
+    }
     format(bits, 52, 1023, buffer)
 }

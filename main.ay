@@ -1,110 +1,138 @@
-use std/io
 use std/env
 use std/fs
+use std/io
 use std/math
 use std/mem
 use std/process
 use std/time
 use std/utf8
 
-const SCALE i32 = 2
-type Adjust = ?fn(i32) i32
-
-struct Point { x i32, y i32 }
-
-apply Point {
-    fn distance(self Point) f64 {
-        let x = self.x as f64
-        let y = self.y as f64
-        math::sqrt(x * x + y * y)
+fn environment() {
+    println("Program {} in {}", env::program(), fs::cwd())
+    println("PID {} (parent {})", process::id(), process::parent_id())
+    match env::get("USER") {
+        env::Result::ok(name) -> println("Hello, {name}!"),
+        env::Result::missing -> println("Hello, guest!")
     }
 
-    fn shift(self ^Point, dx i32, dy i32) {
-        self^.x += dx
-        self^.y += dy
+    let key = "ASTRY_DEMO_" .. process::id().to_str()
+    if not env::has(key) and env::set(key, "ready") {
+        println("Temporary variable set = {}", env::has(key))
+        if not env::unset(key) { eprintln("Could not unset {key}") }
     }
 }
 
-enum Move { right(i32), up(i32), reset }
+fn numbers() {
+    let x = -3.75
+    println("π = {}, τ = {}, e = {}", math::pi, math::tau, math::e)
+    println("abs({x}) = {}, sign = {}", math::abs(x), math::sign(x))
+    println("floor {}, ceil {}, round {}, trunc {}", math::floor(x), math::ceil(x), math::round(x), math::trunc(x))
+    let low = math::min(3.0, 4.0)
+    let high = math::max(3.0, 4.0)
+    let distance = math::sqrt(math::powi(low, 2) + math::powi(high, 2))
+    println("Distance = {}, midpoint = {}", distance, math::lerp(low, high, 0.5))
+    println("Clamped to [{low}, {high}] = {}", math::clamp(distance, low, high))
+    println("Finite {}, infinite {}, NaN {}", math::is_finite(distance), math::is_infinite(distance), math::is_nan(distance))
+    println("For 12 and 18, gcd = {}, lcm = {}", math::gcd(12, 18), math::lcm(12, 18))
+}
 
-fn advance(point ^Point, step Move) {
-    match step {
-        Move::right(n) -> { point^.x += n },
-        Move::up(n) -> { point^.y += n },
-        Move::reset -> { point^ = Point { 0, 0 } }
+fn memory(message str) {
+    let source = message.bytes()
+    let buffer = message.bytes()
+    mem::fill(&buffer, 255)
+    println("Filled buffer is UTF-8 = {}", utf8::is_utf8(buffer))
+    mem::copy(&buffer, source)
+    println("Copied {} bytes, equal = {}", buffer.len(), mem::equal(source, buffer))
+    if utf8::is_utf8(buffer) {
+        _ = io::write_bytes(io::stdout, buffer)
     }
+    mem::zero(&buffer)
+    println("Zeroed buffer is UTF-8 = {}", utf8::is_utf8(buffer))
 }
 
-fn adjust(n i32, change Adjust) i32 {
-    if change == None { return n }
-    change(n)
-}
-
-fn total(values i32<>) i32 require { values.len() > 0 } {
-    let sum = 0
-    for value in values { sum += value }
-    sum
-}
-
-fn inspect(path str) {
-    match fs::read(path) {
-        fs::ReadResult::ok(bytes) -> {
-            let copy u8<> = <>
-            for byte in bytes { copy.push(0) }
-            mem::copy(&copy, bytes)
-            println("{path} has {} bytes, valid UTF-8 = {}", bytes.len(), utf8::is_utf8(copy))
+fn read_back(path str) bool {
+    let fd = fs::open(path, fs::READ)
+    if fd < 0 { return false }
+    let line = io::read(fd)
+    if not fs::close(fd) { return false }
+    match line {
+        io::LineResult::ok(value) -> println("First line = {value}"),
+        _ -> { return false }
+    }
+    let file = fs::open(path, fs::READ)
+    if file < 0 { return false }
+    let data = io::read_bytes(file)
+    if not fs::close(file) { return false }
+    match data {
+        io::BytesResult::ok(bytes) -> {
+            match fs::read(path) {
+                fs::ReadResult::ok(all) -> mem::equal(bytes, all),
+                fs::ReadResult::failed -> false
+            }
         },
-        fs::ReadResult::failed -> println("Could not read {path}")
+        io::BytesResult::failed -> false
     }
 }
 
-fn main(args str<>) i32 {
+fn files(message str) bool {
+    let dir = ".astry-demo-" .. process::id().to_str()
+    if not fs::mkdir(dir) { return false }
+    let path = dir .. "/message.txt"
+    let target = dir .. "/saved.txt"
+    let ok = fs::write(path, message) and fs::append(path, "Second line\n")
+    if ok { ok = read_back(path) and fs::rename(path, target) }
+    if ok { ok = fs::write_bytes(path, message.bytes()) }
+    if fs::exists(path) and not fs::remove(path) { ok = false }
+    if fs::exists(target) and not fs::remove(target) { ok = false }
+    fs::rmdir(dir) and ok
+}
+
+fn children() bool {
+    let program = env::program()
+    let pid = process::spawn(<program.copy(), "--child">)
+    if pid < 0 { return false }
+    let status = process::wait(pid)
+    let other = process::run(<program, "--child">)
+    println("Child exit codes = {status}, {other}")
+    status == 0 and other == 0
+}
+
+fn main() i32 {
+    let args = env::args()
+    if args.len() > 0 and args.<0> == "--child" { process::exit(0) }
     let start = time::now()
-    let name = match env::get("USER") {
-        env::Result::ok(value) -> value,
-        env::Result::missing -> "traveler"
+    environment()
+    numbers()
+
+    let message = String::new()
+    if args.len() > 0 and args.<0> == "--interactive" {
+        message.push(io::input("Your name? "))
+        io::print("Your favorite language? ")
+        io::flush()
+        match io::read_line() {
+            io::LineResult::ok(line) -> message.push(" likes {line}"),
+            io::LineResult::eof -> { },
+            io::LineResult::failed -> { return 1 }
+        }
+    } else {
+        message.push("Hello, Astry 🌍")
+        for arg in args { message.push(" {arg}") }
     }
-    io::println("Hello, {name}! Running process {}", process::id())
-
-    let point = Point { 1, 1 }
-    point.shift(-1, -1)
-    let route = [Move::right(3), Move::up(4)]
-    for step in route { advance(&point, step) }
-    println("Distance from origin = {}", point.distance())
-
-    println("Square root of 25 = {}", math::sqrt(25.0))
-    println("Absolute value of -27 = {}", math::abs(-27.0))
-    println("2 to the fourth = {}", math::powi(2.0, 4))
-
-    let offset = point.x
-    let steps fn<>(i32) i32 = <x |-> x * SCALE, x |-> x + offset>
-    let values i32<> = <>
-    let line = String::new()
-    for i in 1..5 {
-        let value = i as i32
-        for transform in steps { value = transform(value) }
-        values.push(value)
-        line.push(" {value}")
+    message.push("\n")
+    memory(message)
+    if not files(message) {
+        io::eprint("File demo failed in ")
+        io::eprintln(fs::cwd())
+        return 1
     }
-    println("Values = {}", line)
-    println("Total = {}", adjust(total(values), None))
-    values.clear()
-    line.clear()
+    if not children() {
+        _ = io::write(io::stderr, "Child process failed\n")
+        return 1
+    }
 
-    if args.len() > 1 { inspect(args.<1>) }
-    else { inspect("main.ay") }
-    println("Elapsed = {} ns", time::elapsed(start))
+    println("Unix time = {} s ({} ms)", time::unix(), time::unix_ms())
+    println("One second = {} ns, one millisecond = {} ns", time::seconds(1), time::millis(1))
+    if not time::sleep(time::micros(500)) { return 1 }
+    io::println("Elapsed = {} ns", time::elapsed(start))
     return 0
 }
-
-![test]
-fn examples() {
-    let point = Point { 3, 4 }
-    expect(point.distance() == 5.0)
-    advance(&point, Move::reset)
-    expect(point.distance() == 0.0)
-    expect(adjust(4, x |-> x * SCALE) == 8)
-    expect(total(<1, 2, 3>) == 6)
-}
-
-fn expect(ok bool) require { ok } { }

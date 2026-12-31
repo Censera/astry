@@ -162,7 +162,7 @@ fn externals(declarations Declarations, libraries Library<>) External<> {
 
 fn compile(feedback ^const Feedback, options Options, is_testing bool) Compiled {
     feedback.step("Checking", options.main)
-    let loaded = load::load(options.main)
+    let loaded = load::program(load::Files::disk, options.main, options.building.has_checks)
     if loaded.problems.len() > 0 {
         feedback.clear()
         _ = report(loaded.problems, ", nothing was built")

@@ -1,18 +1,21 @@
 use common/diagnostics { FileProblem, Position, Problem }
 use common/map { Map, Maybe }
-use common/text { last_of, part, starts_with }
+use common/text { contains, last_of, part, starts_with }
 use std/fs
 use std/utf8 { is_utf8 }
-use std { ENV, FMT, IO, MEM, TEXT, UTF8 }
-use syntax/ast { Header, Item, ItemKind, Module, Tree }
+use std { DEBUG, ENV, FMT, IO, MEM, RUNTIME, STACK, TEXT, UTF8 }
+use syntax/ast { ExprKind, Header, Item, ItemKind, Module, Tree }
 use syntax/index { TypeIndex, VisibleTypes, follow_names, scan_types }
 use syntax/items { parse_header, parse_items }
 use syntax/lexer { Token }
 
 pub const IO_UNIT usize = 1
-pub const IMPLICIT_UNITS usize = 5
+pub const STACK_UNIT usize = 6
+pub const RUNTIME_UNIT usize = 7
+pub const IMPLICIT_UNITS usize = RUNTIME_UNIT
 
 pub struct Unit {
+    is_tracker bool,
     file str,
     module str,
     header Header,
@@ -77,11 +80,25 @@ fn source_from(files Files, path str) Source {
 
 pub fn load(main str) Loaded { load_from(Files::disk, main) }
 
-pub fn load_from(files Files, main str) Loaded {
-    let root = match last_of(main, '/' as u8) {
-        Maybe::some(at) -> part(main, 0, at + 1),
+fn folder(file str) str {
+    match last_of(file, '/' as u8) {
+        Maybe::some(at) -> part(file, 0, at + 1),
         Maybe::none -> ""
     }
+}
+
+fn embedded(files Files, file str, path str) Source {
+    if path.len() == 0 or contains(path, "\0") {
+        return Source::failed("expected a nonempty path without zero bytes")
+    }
+    let full = if starts_with(path, "/") { path.copy() } else { folder(file) .. path }
+    source_from(files, full)
+}
+
+pub fn load_from(files Files, main str) Loaded { program(files, main, false) }
+
+pub fn program(files Files, main str, checks bool) Loaded {
+    let root = folder(main)
     let main_module = module_of(part(main, root.len(), main.len()))
     let entry = match source_from(files, main) {
         Source::text(source) -> Waiting { main.copy(), main_module, source },
@@ -90,10 +107,10 @@ pub fn load_from(files Files, main str) Loaded {
             return Loaded { units = <>, problems = <FileProblem { main.copy(), problem }> }
         }
     }
-    load_units(files, root, entry)
+    load_units(files, root, entry, checks)
 }
 
-fn load_units(files Files, root str, entry own Waiting) Loaded {
+fn load_units(files Files, root str, entry own Waiting, checks bool) Loaded {
     let problems FileProblem<> = <>
     let waiting = <entry>
     waiting.push(Waiting { "std/io.ay", "std/io", IO })
@@ -101,6 +118,10 @@ fn load_units(files Files, root str, entry own Waiting) Loaded {
     waiting.push(Waiting { "std/fmt.ay", "std/fmt", FMT })
     waiting.push(Waiting { "std/text.ay", "std/text", TEXT })
     waiting.push(Waiting { "std/mem.ay", "std/mem", MEM })
+    waiting.push(Waiting { "std/stack.ay", "std/stack", STACK })
+    waiting.push(Waiting { "std/runtime.ay", "std/runtime", RUNTIME })
+    let tracker = waiting.len()
+    if checks { waiting.push(Waiting { "std/debug.ay", "std/debug", DEBUG }) }
     let units Indexed<> = <>
     let indexes TypeIndex<> = <>
     let places = Map::new()
@@ -115,6 +136,12 @@ fn load_units(files Files, root str, entry own Waiting) Loaded {
 
         for line in unit.header.uses {
             let wanted = line.module.module()
+            let internal = wanted == "std/runtime" and not (checks and next - 1 == tracker)
+            if wanted == "std/debug" or wanted == "std/stack" or internal {
+                let problem = Problem::new(line.module.position(), "`" .. wanted .. "` is reserved for the compiler")
+                problems.push(FileProblem { file.file.copy(), problem })
+                continue
+            }
             if places.has(wanted) { continue }
             places.set(wanted.copy(), 0)
             if starts_with(wanted, "std/") {
@@ -155,9 +182,28 @@ fn load_units(files Files, root str, entry own Waiting) Loaded {
         let types = VisibleTypes::new(indexes.<i>.copy(), unit.header, &places, indexes)
         let found = parse_items(unit.tokens, unit.items_at, types)
         add_problems(unit.file, found.problems, &problems)
-        parsed.push(Unit { unit.file, unit.module, unit.header, found.items, found.tree })
+        if found.problems.len() == 0 { load_embeds(files, unit.file, &found.tree, &problems) }
+        let is_tracker = checks and i == tracker
+        parsed.push(Unit { is_tracker, unit.file, unit.module, unit.header, found.items, found.tree })
     }
     Loaded { units = parsed, problems = problems }
+}
+
+fn load_embeds(files Files, file str, tree ^Tree, problems ^FileProblem<>) {
+    for i in 0..tree^.exprs.len() {
+        let path = match tree^.exprs.<i>.kind {
+            ExprKind::embedded { path, _ } -> path.copy(),
+            _ -> { continue }
+        }
+        match embedded(files, file, path) {
+            Source::text(value) -> tree^.exprs.<i>.kind = ExprKind::embedded { path, value },
+            Source::failed(why) -> {
+                let message = "cannot embed `" .. path .. "`: " .. why
+                let problem = Problem::new(tree^.exprs.<i>.position, message)
+                problems^.push(FileProblem { file.copy(), problem })
+            }
+        }
+    }
 }
 
 pub fn include_arguments(units ^Unit<>) FileProblem<> {
@@ -171,11 +217,15 @@ pub fn include_arguments(units ^Unit<>) FileProblem<> {
         }
     }
     if not needed { return <> }
+    include_env(units)
+}
+
+pub fn include_env(units ^Unit<>) FileProblem<> {
     for unit in units^ {
         if unit.module == "std/env" { return <> }
     }
     let entry = Waiting { "std/env.ay", "std/env", ENV }
-    let loaded = load_units(Files::memory(<>), "", entry)
+    let loaded = load_units(Files::memory(<>), "", entry, false)
     for extra in loaded.units {
         let present = false
         for unit in units^ {

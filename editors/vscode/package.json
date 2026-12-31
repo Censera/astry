@@ -3,7 +3,7 @@
   "displayName": "Astry",
   "icon": "dist/astry.png",
   "description": "Astry is a compiled systems language designed for game development. This extension adds syntax highlighting, snippets and symbol navigation to VS Code.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": "Fornax",
   "publisher": "Fornax",
   "homepage": "https://astry.censera.space",

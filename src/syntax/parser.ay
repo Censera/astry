@@ -387,7 +387,7 @@ apply Parser {
         match self.kind_after(distance) {
             Kind::symbol(symbol) -> symbol == "&",
             Kind::keyword(word) -> match word {
-                "self" | "own" | "alloc" | "None" -> true,
+                "self" | "own" | "alloc" | "embed" | "None" -> true,
                 _ -> false
             },
             Kind::end | Kind::label(_) | Kind::bad -> false,
@@ -697,6 +697,20 @@ apply Parser {
         let word = spelling(self.kind())
         let kind = match word {
             "self" -> { return self.path_or_literal() },
+            "embed" -> {
+                self.advance()
+                self.expect("(")
+                let path = match self.kind() {
+                    Kind::text(path) -> path,
+                    _ -> {
+                        self.fail("`embed` needs a file path written as a string literal")
+                        return self.add(position, ExprKind::text(""))
+                    }
+                }
+                self.advance()
+                self.expect(")")
+                ExprKind::embedded { path, "" }
+            },
             "true" | "false" -> {
                 self.advance()
                 ExprKind::boolean(word == "true")

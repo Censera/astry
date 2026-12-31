@@ -2,8 +2,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 process.chdir(__dirname);
-fs.copyFileSync('../../res/astry.png', 'dist/astry.png');
 fs.mkdirSync('dist', { recursive: true });
+fs.copyFileSync('../../res/astry.png', 'dist/astry.png');
 fs.copyFileSync('../../docs/syntax/astry.json', 'dist/astry.tmLanguage.json');
 fs.copyFileSync('../zed/grammars/astry.wasm', 'dist/astry.wasm');
 fs.copyFileSync('../../LICENSE', 'LICENSE.txt');

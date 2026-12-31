@@ -1,0 +1,826 @@
+mod std/debug
+
+use std/mem
+use std/runtime
+
+ext fn pthread_mutex_lock(memory ^u64) i32
+ext fn pthread_mutex_unlock(memory ^u64) i32
+
+let mutex u64[5] = [0, 0, 0, 0, 0]
+
+fn lock() {
+    _ = pthread_mutex_lock(&mutex[0])
+}
+
+fn unlock() {
+    _ = pthread_mutex_unlock(&mutex[0])
+}
+
+fn address(memory raw ^const u8) usize {
+    unsafe {
+        ((&memory) as raw ^const usize)^
+    }
+}
+
+fn create(size usize) raw ^u8 {
+    let count = size / 8 + 1
+    unsafe {
+        let bits = alloc u8<count>
+        bits.<0..count> = 0
+        bits
+    }
+}
+
+fn release(bits raw ^u8) {
+    if bits != None {
+        unsafe {
+            free bits
+        }
+    }
+}
+
+fn mask(start usize, end usize) u8 {
+    let value u8 = 255 SHL (start % 8) as u8
+    if start / 8 == end / 8 {
+        value AND= (1 SHL (end % 8) as u8) - 1
+    }
+    value
+}
+
+fn has(bits raw ^const u8, start usize, end usize, wanted bool) bool {
+    if bits == None {
+        return false
+    }
+    let flip u8 = 0
+    if not wanted {
+        flip = 255
+    }
+    let at = start
+    while at < end {
+        let byte = unsafe {
+            bits.<at / 8>
+        }
+        if ((byte XOR flip) AND mask(at, end)) != 0 {
+            return true
+        }
+        at = (at / 8 + 1) * 8
+    }
+    false
+}
+
+fn mark(bits raw ^u8, start usize, end usize, value bool) {
+    let at = start
+    unsafe {
+        while at < end {
+            if at % 8 == 0 and end - at >= 8 {
+                let byte u8 = 0
+                if value {
+                    byte = 255
+                }
+                bits.<at / 8..end / 8> = byte
+                at = end / 8 * 8
+                continue
+            }
+            let selected = mask(at, end)
+            if value {
+                bits.<at / 8> OR= selected
+            } else {
+                bits.<at / 8> AND= NOT selected
+            }
+            at = (at / 8 + 1) * 8
+        }
+    }
+}
+
+fn copy(dest raw ^u8, source raw ^const u8, kept usize) {
+    let count = kept / 8
+    unsafe {
+        for i in 0..count {
+            dest.<i> = source.<i>
+        }
+        if kept % 8 != 0 {
+            dest.<count> = source.<count> AND mask(count * 8, kept)
+        }
+    }
+}
+
+struct Location {
+    file raw ^const u8,
+    length usize,
+    line u32,
+    column u32
+}
+
+struct Block {
+    start usize,
+    size usize,
+    filled raw ^u8,
+    owned raw ^u8,
+    made Location,
+    alive bool
+}
+
+struct Freed {
+    start usize,
+    size usize,
+    site Location,
+    moved bool
+}
+
+const HISTORY usize = 16384
+const GAP usize = 16
+const OUTSIDE u8 = 1
+const FREED u8 = 2
+const MOVED u8 = 3
+
+let blocks raw ^Block = None
+let count usize = 0
+let room usize = 0
+let dead usize = 0
+let last usize = 0
+let history raw ^Freed = None
+let freed usize = 0
+
+fn record(start usize, size usize, made Location) raw ^Block {
+    unsafe {
+        if count == room {
+            if room == 0 {
+                room = 64
+            } else {
+                room *= 2
+            }
+            resize blocks<room>
+        }
+        let blocks.<count> = Block { start, size, create(size), None, made, true }
+        count += 1
+        &blocks.<count - 1>
+    }
+}
+
+fn after(point usize) usize {
+    let low usize = 0
+    let high = count
+    while low < high {
+        let middle = low + (high - low) / 2
+        let start = unsafe {
+            blocks.<middle>.start
+        }
+        if start <= point {
+            low = middle + 1
+        } else {
+            high = middle
+        }
+    }
+    low
+}
+
+fn find(point usize, failure ^Failure) raw ^Block {
+    unsafe {
+        if last < count {
+            let block = &blocks.<last>
+            if block^.alive and point >= block^.start and point - block^.start <= block^.size {
+                return block
+            }
+        }
+        let next = after(point)
+        if next > 0 and blocks.<next - 1>.alive {
+            let block = &blocks.<next - 1>
+            let offset = point - block^.start
+            if offset <= block^.size {
+                last = next - 1
+                return block
+            }
+            if offset < block^.size + GAP {
+                failure^.site = block^.made
+                failure^.reason = OUTSIDE
+                return None
+            }
+        }
+        let kept = freed
+        if kept > HISTORY {
+            kept = HISTORY
+        }
+        for i in 0..kept {
+            let item = &history.<(freed - i - 1) % HISTORY>
+            if point >= item^.start and point - item^.start <= item^.size {
+                failure^.site = item^.site
+                failure^.reason = FREED
+                if item^.moved {
+                    failure^.reason = MOVED
+                }
+                return None
+            }
+        }
+        if next == 0 and count > 0 and blocks.<0>.alive and blocks.<0>.start - point <= GAP {
+            failure^.site = blocks.<0>.made
+            failure^.reason = OUTSIDE
+        }
+        None
+    }
+}
+
+fn compact(first usize, end usize) {
+    let kept usize = 0
+    let previous = first
+    let at usize = 0
+    unsafe {
+        while at < count {
+            if blocks.<at>.alive {
+                previous = blocks.<at>.start + blocks.<at>.size
+                blocks.<kept> = blocks.<at>
+                kept += 1
+                at += 1
+                continue
+            }
+            let start = blocks.<at>.start
+            while at < count and not blocks.<at>.alive {
+                at += 1
+            }
+            let limit = end
+            if at < count {
+                limit = blocks.<at>.start
+            }
+            if start - previous > mem::PAGE {
+                previous = start - mem::PAGE
+            }
+            mem::pages(previous, limit)
+        }
+    }
+    count = kept
+    dead = 0
+    last = 0
+}
+
+fn retire(region ^const Region, block raw ^Block, moved bool, site Location) {
+    unsafe {
+        block^.alive = false
+        release(block^.filled)
+        release(block^.owned)
+        if history == None {
+            history = alloc Freed<HISTORY>
+        }
+        let history.<freed % HISTORY> = Freed { block^.start, block^.size, site, moved }
+        freed += 1
+        mem::pages(block^.start, block^.start + block^.size)
+    }
+    dead += 1
+    if dead > count - dead + 1024 {
+        compact(region^.start + region^.first, region^.start + region^.used)
+    }
+}
+
+fn leak() raw ^Location {
+    unsafe {
+        for i in 0..count {
+            if blocks.<i>.alive {
+                return &blocks.<i>.made
+            }
+        }
+        None
+    }
+}
+
+struct Region {
+    start usize,
+    size usize,
+    first usize,
+    used usize,
+    ready usize
+}
+
+let arena = Region { 0, 0, 0, 0, 0 }
+
+struct Failure {
+    site Location,
+    reason u8
+}
+
+const EXPIRED u8 = 4
+const UNKNOWN u8 = 5
+const NULL_POINTER u8 = 6
+const BOUNDS u8 = 7
+const LEFT u8 = 8
+const OCCUPIED u8 = 9
+const EMPTY u8 = 10
+const OVERWRITE u8 = 11
+const UNTERMINATED u8 = 12
+const DIFFERENT u8 = 13
+const FREE_START u8 = 14
+const RESIZE_START u8 = 15
+const HELD u8 = 16
+const CUT u8 = 17
+const LEAK u8 = 18
+
+const LOOK i32 = 0
+const PUT i32 = 1
+const TAKE i32 = 3
+const POINT i32 = 4
+const INSIDE i32 = 5
+const FILL i32 = 6
+
+fn known(region ^const Region, point usize) bool {
+    region^.start != 0 and point >= region^.start and point - region^.start < region^.size
+}
+
+fn lookup(region ^const Region, point usize, failure ^Failure) raw ^Block {
+    let block = find(point, failure)
+    if block == None and failure^.reason == 0 {
+        let offset = point - region^.start
+        if offset >= region^.first and offset < region^.used {
+            failure^.reason = EXPIRED
+        } else {
+            failure^.reason = UNKNOWN
+        }
+    }
+    block
+}
+
+fn magnitude(index i64) usize {
+    (-(index + 1)) as usize + 1
+}
+
+fn offset(start usize, length usize, index i64, size usize) usize {
+    if size == 0 {
+        return start
+    }
+    if index < 0 {
+        let steps = magnitude(index)
+        if steps > start / size {
+            return usize::max
+        }
+        return start - steps * size
+    }
+    let steps = index as usize
+    if steps > (length - start) / size {
+        return usize::max
+    }
+    start + steps * size
+}
+
+fn touch(block raw ^Block, start usize, end usize, action i32, owns bool) u8 {
+    unsafe {
+        if action == PUT or action == FILL {
+            if has(block^.owned, start, end, true) {
+                if action == FILL {
+                    return OVERWRITE
+                }
+                return OCCUPIED
+            }
+            mark(block^.filled, start, end, true)
+        } else if has(block^.filled, start, end, false) {
+            return EMPTY
+        }
+        if action == TAKE {
+            mark(block^.filled, start, end, false)
+            if block^.owned != None {
+                mark(block^.owned, start, end, false)
+            }
+        } else if owns and action != LOOK {
+            if block^.owned == None {
+                block^.owned = create(block^.size)
+            }
+            mark(block^.owned, start, end, true)
+        }
+    }
+    0
+}
+
+fn check(region ^const Region, base usize, index i64, count usize, size usize,
+    action i32, owns bool, failure ^Failure) {
+    if action == FILL and count == 0 {
+        return
+    }
+    if base == 0 {
+        if action != POINT or index != 0 {
+            failure^.reason = NULL_POINTER
+        }
+        return
+    }
+    if not known(region, base) {
+        return
+    }
+    let block = lookup(region, base, failure)
+    if block == None {
+        return
+    }
+    unsafe {
+        let length = block^.size
+        let start = offset(base - block^.start, length, index, size)
+        if start > length or (size != 0 and count > (length - start) / size) {
+            failure^.site = block^.made
+            failure^.reason = BOUNDS
+            if action == POINT {
+                failure^.reason = LEFT
+            }
+            return
+        }
+        if action == POINT or action == INSIDE {
+            return
+        }
+        failure^.reason = touch(block, start, start + count * size, action, owns)
+    }
+}
+
+fn terminated(region ^const Region, text raw ^const u8, failure ^Failure) {
+    let point = address(text)
+    if not known(region, point) {
+        return
+    }
+    let block = lookup(region, point, failure)
+    if block == None {
+        return
+    }
+    unsafe {
+        let start = point - block^.start
+        for at in start..block^.size {
+            if has(block^.filled, at, at + 1, false) {
+                break
+            }
+            if text.<at - start> == 0 {
+                return
+            }
+        }
+    }
+    failure^.reason = UNTERMINATED
+}
+
+fn written(region ^const Region, point usize, failure ^Failure) {
+    if not known(region, point) {
+        return
+    }
+    let block = lookup(region, point, failure)
+    if block == None {
+        return
+    }
+    unsafe {
+        mark(block^.filled, point - block^.start, block^.size, true)
+    }
+}
+
+fn same(region ^const Region, a usize, b usize, failure ^Failure) {
+    let tracked = known(region, a)
+    if tracked != known(region, b) {
+        failure^.reason = DIFFERENT
+        return
+    }
+    if not tracked {
+        return
+    }
+    let first = lookup(region, a, failure)
+    if first == None {
+        return
+    }
+    let second = lookup(region, b, failure)
+    if second != None and first != second {
+        failure^.reason = DIFFERENT
+    }
+}
+
+fn message(buffer ^u8[4600], reason u8) usize {
+    if reason == OUTSIDE {
+        return write(buffer, "this pointer is outside the memory from")
+    }
+    if reason == FREED {
+        return write(buffer, "this memory was already freed at")
+    }
+    if reason == MOVED {
+        return write(buffer, "this memory was moved by the `resize` at")
+    }
+    if reason == EXPIRED {
+        return write(buffer, "this memory was already freed")
+    }
+    if reason == UNKNOWN {
+        return write(buffer, "this pointer is outside the memory from `alloc`")
+    }
+    if reason == NULL_POINTER {
+        return write(buffer, "this pointer is `None`, so it points to nothing")
+    }
+    if reason == BOUNDS {
+        return write(buffer, "this place is outside the memory from")
+    }
+    if reason == LEFT {
+        return write(buffer, "this pointer would leave the memory from")
+    }
+    if reason == OCCUPIED {
+        return write(buffer, "this place still holds a value, take it out or replace it without `let`")
+    }
+    if reason == EMPTY {
+        return write(buffer, "this place is empty, put a value in it with `let` first")
+    }
+    if reason == OVERWRITE {
+        return write(buffer, "a place here still holds a value, take it out with `own` first")
+    }
+    if reason == UNTERMINATED {
+        return write(buffer, "this text has no zero byte at its end")
+    }
+    if reason == DIFFERENT {
+        return write(buffer, "these pointers belong to different memory, so there is no distance")
+    }
+    if reason == FREE_START {
+        return write(buffer, "`free` needs the pointer to the start of the memory from")
+    }
+    if reason == RESIZE_START {
+        return write(buffer, "`resize` needs the pointer to the start of the memory from")
+    }
+    if reason == HELD {
+        return write(buffer, "a place in this memory still holds a value, take it out with `own` first")
+    }
+    if reason == CUT {
+        return write(buffer, "this cuts off a place that still holds a value, take it out with `own` first")
+    }
+    if reason == LEAK {
+        return write(buffer, "this memory was never freed")
+    }
+    write(buffer, "memory error")
+}
+
+fn write(buffer ^u8[4600], text str) usize {
+    for i in 0..text.len() {
+        buffer^[i] = text.<i>
+    }
+    text.len()
+}
+
+fn number(buffer ^u8[4600], at usize, value u32) usize {
+    if value >= 10 {
+        at = number(buffer, at, value / 10)
+    }
+    buffer^[at] = '0' as u8 + (value % 10) as u8
+    at + 1
+}
+
+fn report(here ^const Location, failure ^const Failure) {
+    let buffer u8[4600, 0]
+    let at = message(&buffer, failure^.reason)
+    let site = failure^.site
+    if site.file != None {
+        buffer[at] = ' ' as u8
+        at += 1
+        let length = site.length
+        if length > 4096 {
+            length = 4096
+        }
+        for i in 0..length {
+            let byte = unsafe {
+                site.file.<i>
+            }
+            if byte == 0 {
+                break
+            }
+            buffer[at] = byte
+            at += 1
+        }
+        buffer[at] = ':' as u8
+        at = number(&buffer, at + 1, site.line)
+        buffer[at] = ':' as u8
+        at = number(&buffer, at + 1, site.column)
+    }
+    unsafe {
+        let text = (&buffer[0]) as raw ^const u8
+        runtime::stop(here^.file, here^.length, here^.line, here^.column, text, at)
+    }
+}
+
+fn reserve(region ^Region) bool {
+    let size usize = 0
+    let start = mem::reserve(&size)
+    if start == 0 {
+        return false
+    }
+    let first = size / 4
+    region^ = Region { start, size, first, first, first }
+    true
+}
+
+fn new(region ^Region, total usize, made Location) raw ^Block {
+    if region^.start == 0 and not reserve(region) {
+        return None
+    }
+    let left = region^.size - region^.used
+    if left < 2 * GAP or total > left - 2 * GAP {
+        return None
+    }
+    let end = region^.used + (total + GAP - 1) / GAP * GAP + GAP
+    let ready = mem::enable(region^.start, region^.ready, end)
+    if ready == 0 {
+        return None
+    }
+    region^.ready = ready
+    let block = record(region^.start + region^.used, total, made)
+    region^.used = end
+    block
+}
+
+fn whole(region ^const Region, point usize, reason u8, failure ^Failure) raw ^Block {
+    let block = lookup(region, point, failure)
+    if block == None {
+        return None
+    }
+    unsafe {
+        if block^.start != point {
+            failure^.site = block^.made
+            failure^.reason = reason
+            return None
+        }
+    }
+    block
+}
+
+fn dispose(region ^const Region, memory raw ^u8, here ^const Location, failure ^Failure) {
+    let point = address(memory)
+    if not known(region, point) {
+        release(memory)
+        return
+    }
+    let block = whole(region, point, FREE_START, failure)
+    if block == None {
+        return
+    }
+    unsafe {
+        if has(block^.owned, 0, block^.size, true) {
+            failure^.reason = HELD
+            return
+        }
+    }
+    retire(region, block, false, here^)
+}
+
+fn pointer(point usize) raw ^u8 {
+    unsafe {
+        ((&point) as raw ^const raw ^u8)^
+    }
+}
+
+fn transfer(dest raw ^Block, source raw ^Block, kept usize) {
+    unsafe {
+        let out = pointer(dest^.start)
+        let data = pointer(source^.start)
+        for i in 0..kept {
+            let out.<i> = data.<i>
+        }
+        copy(dest^.filled, source^.filled, kept)
+        if source^.owned != None {
+            dest^.owned = create(dest^.size)
+            copy(dest^.owned, source^.owned, kept)
+        }
+    }
+}
+
+fn grow(region ^Region, memory raw ^u8, amount usize, size usize, here ^const Location,
+    failure ^Failure) raw ^u8 {
+    let point = address(memory)
+    let tracked = known(region, point)
+    let made = here^
+    if tracked {
+        let old = whole(region, point, RESIZE_START, failure)
+        if old == None {
+            return None
+        }
+        made = unsafe {
+            old^.made
+        }
+    }
+    if size != 0 and amount > usize::max / size {
+        return None
+    }
+    let total = amount * size
+    if memory != None and not tracked {
+        unsafe {
+            resize memory<total>
+        }
+        return memory
+    }
+    let block = new(region, total, made)
+    if block == None {
+        return None
+    }
+    let result = unsafe {
+        pointer(block^.start)
+    }
+    if not tracked {
+        return result
+    }
+    let old = lookup(region, point, failure)
+    if old == None {
+        return None
+    }
+    unsafe {
+        let kept = old^.size
+        if kept > total {
+            kept = total
+        }
+        if has(old^.owned, kept, old^.size, true) {
+            failure^.reason = CUT
+            return None
+        }
+        transfer(block, old, kept)
+    }
+    retire(region, old, true, here^)
+    result
+}
+
+fn begin() Failure {
+    lock()
+    Failure { Location { None, 0, 0, 0 }, 0 }
+}
+
+fn finish(here Location, failure Failure) {
+    if failure.reason != 0 {
+        report(&here, &failure)
+    }
+    unlock()
+}
+
+fn change(memory raw ^u8, amount usize, size usize, here Location) raw ^u8 {
+    let failure = begin()
+    let region = arena
+    let result = grow(&region, memory, amount, size, &here, &failure)
+    arena = region
+    finish(here, failure)
+    if result == None {
+        runtime::oom()
+    }
+    result
+}
+
+fn allocate(amount usize, size usize,
+    file raw ^const u8, length usize, line u32, column u32) raw ^u8 {
+    change(None, amount, size, Location { file, length, line, column })
+}
+
+fn resize(memory raw ^u8, amount usize, size usize,
+    file raw ^const u8, length usize, line u32, column u32) raw ^u8 {
+    change(memory, amount, size, Location { file, length, line, column })
+}
+
+fn free(memory raw ^u8, file raw ^const u8, length usize, line u32, column u32) {
+    let here = Location { file, length, line, column }
+    let failure = begin()
+    let region = arena
+    dispose(&region, memory, &here, &failure)
+    finish(here, failure)
+}
+
+fn access(base raw ^u8, index i64, amount usize, size usize, action i32, owns bool,
+    here Location) raw ^u8 {
+    let point = address(base)
+    let failure = begin()
+    check(&arena, point, index, amount, size, action, owns, &failure)
+    finish(here, failure)
+    if index < 0 {
+        let steps = magnitude(index)
+        return pointer(wrap { point - steps * size })
+    }
+    pointer(wrap { point + index as usize * size })
+}
+
+fn place(base raw ^u8, index i64, size usize, action i32, owns bool,
+    file raw ^const u8, length usize, line u32, column u32) raw ^u8 {
+    access(base, index, 1, size, action, owns, Location { file, length, line, column })
+}
+
+fn point(base raw ^u8, index i64, size usize, inside bool,
+    file raw ^const u8, length usize, line u32, column u32) raw ^u8 {
+    let here = Location { file, length, line, column }
+    if inside {
+        return access(base, index, 1, size, INSIDE, false, here)
+    }
+    access(base, index, 0, size, POINT, false, here)
+}
+
+fn fill(base raw ^u8, start i64, amount usize, size usize,
+    file raw ^const u8, length usize, line u32, column u32) raw ^u8 {
+    access(base, start, amount, size, FILL, false, Location { file, length, line, column })
+}
+
+fn scan(text raw ^const u8, file raw ^const u8, length usize, line u32, column u32) {
+    let failure = begin()
+    terminated(&arena, text, &failure)
+    finish(Location { file, length, line, column }, failure)
+}
+
+fn initialize(memory raw ^u8, file raw ^const u8, length usize, line u32, column u32) {
+    let failure = begin()
+    written(&arena, address(memory), &failure)
+    finish(Location { file, length, line, column }, failure)
+}
+
+fn distance(a raw ^const u8, b raw ^const u8,
+    file raw ^const u8, length usize, line u32, column u32) {
+    let failure = begin()
+    same(&arena, address(a), address(b), &failure)
+    finish(Location { file, length, line, column }, failure)
+}
+
+fn leaks() {
+    let failure = begin()
+    let made = leak()
+    if made != None {
+        failure.reason = LEAK
+        let here = unsafe {
+            made^
+        }
+        report(&here, &failure)
+    }
+    unlock()
+}

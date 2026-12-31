@@ -127,6 +127,8 @@ fn infer_kind(c ^Checker, at usize, expected usize) usize {
         },
         ast::ExprKind::character(value) -> c.constant(CHAR, position, Constant::character(value)),
         ast::ExprKind::text(value) -> c.constant(STR, position, Constant::text(value)),
+        ast::ExprKind::embedded { _, value } ->
+            c.constant(STR, position, Constant::text(value)),
         ast::ExprKind::boolean(value) -> c.constant(BOOL, position, Constant::boolean(value)),
         ast::ExprKind::path(path) -> c.known_value(path_value(c, path)),
         ast::ExprKind::positional { path, values } -> {

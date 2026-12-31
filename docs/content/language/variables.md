@@ -17,6 +17,20 @@ count = count + 1
 LIMIT = 5       // error: this is read-only and cannot change
 ```
 
+## Embedding text
+
+`embed("path")` reads a UTF-8 file at compile time and produces a `str`. The path must be a string literal. Relative paths start in the folder of the source file containing the expression. The file is read during `check` and `build`. A missing, unreadable or invalid UTF-8 file stops compilation.
+
+```astry
+const source = embed("main.ay")
+
+fn main() {
+    print(source)
+}
+```
+
+This program prints its own source when saved as `main.ay`. The executable keeps the text even if the original file is moved or deleted. Rebuild to include later changes. Line endings, braces and zero bytes are preserved. You can also write `print(embed("message.txt"))` directly. Anyone with the executable can read the embedded contents, so keep secrets out of these files.
+
 ## Without a first value
 
 A variable can be declared with only a type. The compiler makes sure that it has a value before it is read.

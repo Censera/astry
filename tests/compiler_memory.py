@@ -71,8 +71,7 @@ def build(code, kind, flags, folder, level="-O1"):
     marked = re.sub(r"^(define .*\)[^{]*)\{$", rf"\1sanitize_{kind} {{", code, flags=re.M)
     (folder / f"{kind}.ll").write_text(marked)
     command = ["clang", level, "-g", "-w", "-Wno-override-module", "-pthread", *flags]
-    files = [str(folder / f"{kind}.ll"), str(PROJECT / "runtime/astry.c")]
-    subprocess.run([*command, *files, "-o", str(folder / kind), "-lm"], check=True)
+    subprocess.run([*command, str(folder / f"{kind}.ll"), "-o", str(folder / kind), "-lm"], check=True)
     return str(folder / kind)
 
 

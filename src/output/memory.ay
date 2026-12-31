@@ -61,7 +61,11 @@ pub fn copy_bytes(w ^Writer, value str, address str, length str) {
 }
 
 pub fn copy_from(w ^Writer, ty usize, from str, to str) {
-    if w.is_in_memory(ty) { store(w, ty, from, to) } else { store(w, ty, load(w, ty, from), to) }
+    if w.is_in_memory(ty) {
+        store(w, ty, from, to)
+    } else {
+        store(w, ty, load(w, ty, from), to)
+    }
 }
 
 pub fn start_repeat(w ^Writer, count str) Repeat {
@@ -140,8 +144,7 @@ fn require_memory(w ^Writer, ok str) {
     let ready = w.new_block()
     w.branch(ok, ready, failed)
     w.begin(failed)
-    w.declare("@astry_rt_out_of_memory", "void @astry_rt_out_of_memory() cold noreturn")
-    w.emit("call void @astry_rt_out_of_memory()")
+    w.emit("call void @\"std/runtime::oom\"()")
     w.end("unreachable")
     w.begin(ready)
 }
@@ -175,13 +178,19 @@ pub fn set_length(w ^Writer, dynamic_array str, length str) {
 pub fn empty(w ^Writer, element usize, address str) {
     let parts = dynamic_array_at(w, address)
     set_length(w, address, "0")
-    if w.owns(element) { each_item(w, Work::drop, element, parts.items, parts.length) }
+    if w.owns(element) {
+        each_item(w, Work::drop, element, parts.items, parts.length)
+    }
 }
 
-pub fn copier(w ^Writer, ty usize) str { helper(w, Work::copy, ty) }
+pub fn copier(w ^Writer, ty usize) str {
+    helper(w, Work::copy, ty)
+}
 
 pub fn drop_at(w ^Writer, ty usize, address str) {
-    if w^.code.block == "" or not w.owns(ty) { return }
+    if w^.code.block == "" or not w.owns(ty) {
+        return
+    }
     let name = helper(w, Work::drop, ty)
     w.emit("call void " .. name .. "(ptr " .. address .. ")")
 }
@@ -204,8 +213,16 @@ fn helper(w ^Writer, work Work, ty usize) str {
         Work::copy -> true,
         Work::drop -> false
     }
-    let known = if is_copy { &w^.copiers } else { &w^.droppers }
-    for i in 0..known^.len() { if known^.<i> == ty { return helper_name(work, i) } }
+    let known = if is_copy {
+        &w^.copiers
+    } else {
+        &w^.droppers
+    }
+    for i in 0..known^.len() {
+        if known^.<i> == ty {
+            return helper_name(work, i)
+        }
+    }
     let name = helper_name(work, known^.len())
     known^.push(ty)
 
@@ -218,11 +235,15 @@ fn helper(w ^Writer, work Work, ty usize) str {
         Type::dynamic_array(element) -> dynamic_array_work(w, work, element),
         Type::array { element, length } -> each_item(w, work, element, "%value", length.to_str()),
         Type::structure(item) -> {
-            if not is_copy { start_drop(w, item, name) }
+            if not is_copy {
+                start_drop(w, item, name)
+            }
             each_field(w, work, w.type_name(item), w.part_of(item, 0), "%value")
         },
         Type::enumeration(item) -> {
-            if not is_copy { start_drop(w, item, name) }
+            if not is_copy {
+                start_drop(w, item, name)
+            }
             each_variant(w, work, item)
         },
         Type::function(_) -> {
@@ -238,7 +259,11 @@ fn helper(w ^Writer, work Work, ty usize) str {
             w.begin(has_work)
             let place = w.result("getelementptr inbounds i64, ptr " .. value .. ", i64 2")
             let count = w.result("load i64, ptr " .. place)
-            let change = if is_copy { ", 1" } else { ", -1" }
+            let change = if is_copy {
+                ", 1"
+            } else {
+                ", -1"
+            }
             let left = w.result("add i64 " .. count .. change)
             w.emit("store i64 " .. left .. ", ptr " .. place)
             if not is_copy {
@@ -260,10 +285,18 @@ fn helper(w ^Writer, work Work, ty usize) str {
         }
     }
     w.end("ret void")
-    let location = if is_copy { ", " .. LOCATION } else { "" }
+    let location = if is_copy {
+        ", " .. LOCATION
+    } else {
+        ""
+    }
     let lines = w.finish("define internal void " .. name .. "(ptr %value" .. location .. ")")
-    for line in lines { w^.helpers.push(line.copy()) }
-    if w^.profile.checks_stack { w.record_frame(name, w^.code.frame) }
+    for line in lines {
+        w^.helpers.push(line.copy())
+    }
+    if w^.profile.checks_stack {
+        w.record_frame(name, w^.code.frame)
+    }
     w^.code = outer
     name
 }
@@ -312,18 +345,26 @@ fn start_drop(w ^Writer, item usize, name str) {
 }
 
 fn holds(w ^const Writer, item usize, wanted usize, seen ^usize<>) bool {
-    for known in seen^ { if known == item { return false } }
+    for known in seen^ {
+        if known == item {
+            return false
+        }
+    }
     seen^.push(item)
     for variant in 0..w.part_count(item) {
         for field in w^.program.parts.<w.part_of(item, variant)>.fields {
             let ty = field.ty
-            while w.element_of(ty) != NOTHING { ty = w.element_of(ty) }
+            while w.element_of(ty) != NOTHING {
+                ty = w.element_of(ty)
+            }
             let next = match w^.program.types.kinds.<ty> {
                 Type::structure(next) -> next,
                 Type::enumeration(next) -> next,
                 _ -> { continue }
             }
-            if next == wanted or holds(w, next, wanted, seen) { return true }
+            if next == wanted or holds(w, next, wanted, seen) {
+                return true
+            }
         }
     }
     false
@@ -345,7 +386,9 @@ fn dynamic_array_work(w ^Writer, work Work, element usize) {
 }
 
 fn work_at(w ^Writer, work Work, ty usize, address str) {
-    if not w.owns(ty) { return }
+    if not w.owns(ty) {
+        return
+    }
     let name = helper(w, work, ty)
     let location = match work {
         Work::copy -> ", " .. LOCATION,
@@ -359,7 +402,9 @@ fn each_variant(w ^Writer, work Work, item usize) {
     let after = w.new_block()
     for variant in 0..w^.declarations.variants(item).len() {
         let part = w.part_of(item, variant)
-        if not w.part_owns(part) { continue }
+        if not w.part_owns(part) {
+            continue
+        }
         let yes = w.new_block()
         let no = w.new_block()
         w.branch(w.result("icmp eq i64 " .. tag .. ", " .. variant.to_str()), yes, no)
@@ -383,7 +428,9 @@ fn each_item(w ^Writer, work Work, element usize, items str, count str) {
 fn each_field(w ^Writer, work Work, owner str, part usize, base str) {
     for at in 0..w^.program.parts.<part>.fields.len() {
         let ty = w^.program.parts.<part>.fields.<at>.ty
-        if not w.owns(ty) { continue }
+        if not w.owns(ty) {
+            continue
+        }
         let address = field_address(w, owner, base, at)
         work_at(w, work, ty, address)
     }
