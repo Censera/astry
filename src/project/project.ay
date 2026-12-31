@@ -1,8 +1,9 @@
 use common/diagnostics { FileProblem, Position, Problem }
-use common/files { current_folder, exists, make_folder }
 use common/map { Maybe }
+use common/names { snake }
 use common/text { last_of, part }
 use project/settings { Building, DEFAULT_MAIN, Library, name_mistake, read_settings }
+use std/fs
 use syntax/load { Source, read_source }
 
 const SETTINGS_FILE = "astry.toml"
@@ -26,11 +27,11 @@ pub enum Found {
 
 pub fn find_project() Found {
     let folder = ""
-    let here = current_folder()
+    let here = fs::cwd()
     let above usize = 0
     for i in 0..here.len() { if here.<i> == '/' as u8 { above += 1 } }
     for _ in 0..=above {
-        if exists(folder .. SETTINGS_FILE) { return project_in(folder) }
+        if fs::exists(folder .. SETTINGS_FILE) { return project_in(folder) }
         folder = "../" .. folder
     }
     Found::nothing
@@ -49,7 +50,7 @@ fn project_in(folder str) Found {
     let problems FileProblem<> = <>
     for problem in settings.problems { problems.push(FileProblem { file.copy(), problem.copy() }) }
     let main = folder .. settings.main
-    if problems.len() == 0 and not exists(main) {
+    if problems.len() == 0 and not fs::exists(main) {
         let is_written = settings.main_position.line > 0
         let position = if is_written { settings.main_position } else { Position { 1, 1 } }
         let problem = Problem::new(position, "there is no file `" .. main .. "`")
@@ -74,26 +75,26 @@ fn project_in(folder str) Found {
 pub fn output_of(project Project, is_release bool) str {
     let target = project.folder .. "target"
     let folder = target .. if is_release { "/release" } else { "/debug" }
-    _ = make_folder(target)
-    _ = make_folder(folder)
+    _ = fs::mkdir(target)
+    _ = fs::mkdir(folder)
     folder .. "/" .. project.name
 }
 
 pub fn create_project(name str) str {
     let mistake = name_mistake(name)
     if mistake != "" { return mistake }
-    if exists(name) { return "`" .. name .. "` already exists" }
-    if not make_folder(name) { return "cannot create the folder `" .. name .. "`" }
+    if fs::exists(name) { return "`" .. name .. "` already exists" }
+    if not fs::mkdir(name) { return "cannot create the folder `" .. name .. "`" }
     fill_project(name .. "/", name)
 }
 
 pub fn begin_project(written_name str) str {
-    if exists(SETTINGS_FILE) { return "this folder already has an `astry.toml`" }
-    let name = if written_name == "" { last_name(current_folder()) } else { written_name.copy() }
+    if fs::exists(SETTINGS_FILE) { return "this folder already has an `astry.toml`" }
+    let name = if written_name == "" { last_name(fs::cwd()) } else { written_name.copy() }
     let mistake = name_mistake(name)
     if mistake != "" {
         let hint = if written_name == "" {
-            "\n`" .. name .. "` does not fit, write another name, as in `astry init hello`"
+            "\nthe name of this folder does not fit, write a name, as in `astry init hello`"
         } else {
             ""
         }
@@ -104,27 +105,27 @@ pub fn begin_project(written_name str) str {
 
 fn fill_project(folder str, name str) str {
     let settings = "name = \"" .. name .. "\"\n"
-    let has_main = exists(folder .. DEFAULT_MAIN)
-    if not has_main and exists(folder .. "main.ay") {
+    let has_main = fs::exists(folder .. DEFAULT_MAIN)
+    if not has_main and fs::exists(folder .. "main.ay") {
         settings = settings .. "main = \"main.ay\"\n"
         has_main = true
     }
     if not has_main {
-        _ = make_folder(folder .. "src")
+        _ = fs::mkdir(folder .. "src")
         let main = folder .. DEFAULT_MAIN
-        if not write_file(main, FIRST_PROGRAM.bytes()) { return "cannot write " .. main }
+        if not fs::write(main, FIRST_PROGRAM) { return "cannot write " .. main }
     }
     let ignored = folder .. ".gitignore"
-    if not exists(ignored) and not write_file(ignored, "/target/\n".bytes()) {
+    if not fs::exists(ignored) and not fs::write(ignored, "/target/\n") {
         return "cannot write " .. ignored
     }
     let file = folder .. SETTINGS_FILE
-    if write_file(file, settings.bytes()) { "" } else { "cannot write " .. file }
+    if fs::write(file, settings) { "" } else { "cannot write " .. file }
 }
 
 fn last_name(path str) str {
     match last_of(path, '/' as u8) {
-        Maybe::some(at) -> part(path, at + 1, path.len()),
-        Maybe::none -> path.copy()
+        Maybe::some(at) -> snake(part(path, at + 1, path.len())),
+        Maybe::none -> snake(path)
     }
 }

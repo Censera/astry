@@ -1,8 +1,9 @@
 use common/diagnostics { FileProblem, Problem }
-use common/files { exists, real_path }
+use common/files { real_path }
 use common/map { Maybe }
 use common/text { contains, ends_with, filled, joined, last_of, part, starts_with }
 use project/settings { Library }
+use std/fs
 
 pub fn linker_words(libraries Library<>, output str) str<> {
     let words str<> = <>
@@ -33,7 +34,7 @@ pub fn linker_words(libraries Library<>, output str) str<> {
 pub fn missing_files(libraries Library<>, settings str) FileProblem<> {
     let found FileProblem<> = <>
     for library in libraries {
-        if library.path == "" or exists(library.path) { continue }
+        if library.path == "" or fs::exists(library.path) { continue }
         let problem = Problem::new(library.position, "there is no file `" .. library.path .. "`")
         found.push(FileProblem { settings.copy(), problem })
     }

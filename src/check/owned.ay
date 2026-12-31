@@ -12,6 +12,7 @@ use check/types { NOTHING, STR, STRING, Type }
 use common/diagnostics { Fix, Position, Problem }
 use common/map { Maybe }
 use common/text { starts_with }
+use syntax/load { IO_UNIT }
 use syntax/ast { BinaryOperator, Compound, ConditionKind }
 
 enum Reach {
@@ -166,14 +167,21 @@ apply Owners {
         for at in 0..self^.program.functions.len() {
             if self^.declarations.is_offered(at) { offered.push(at) }
         }
-        let runtime = self^.declarations.units.len() - 1
         for at in 0..self^.program.functions.len() {
-            let is_in_c = match self^.program.functions.<at>.body {
-                Maybe::none ->
-                    self^.declarations.unit_of(self^.declarations.functions.<at>.item) != runtime,
+            let may_call_back = match self^.program.functions.<at>.body {
+                Maybe::none -> {
+                    let item = self^.declarations.functions.<at>.item
+                    let unit = self^.declarations.unit_of(item)
+                    let is_quiet = match self^.declarations.c_name(item) {
+                        "read" | "write" | "fwrite" | "fflush" | "_Exit" -> unit == IO_UNIT,
+                        "sqrt" -> self^.declarations.units.<unit>.module == "std/math",
+                        _ -> false
+                    }
+                    not is_quiet
+                },
                 Maybe::some(_) -> false
             }
-            self^.effects.push(Effects { <>, if is_in_c { offered.copy() } else { <> } })
+            self^.effects.push(Effects { <>, if may_call_back { offered.copy() } else { <> } })
         }
         self^.effects.push(Effects { <>, offered })
         for shape in self^.program.types.functions.copy() {
@@ -1493,7 +1501,7 @@ apply Owners {
             ExprKind::array_fill(value) -> self.fill(value),
             ExprKind::dynamic_array_with_capacity(value) -> self.look(value),
             ExprKind::address_of(value) -> self.visit(value),
-            ExprKind::cast(value) -> self.look(value),
+            ExprKind::cast { value, _ } -> self.look(value),
             ExprKind::allocation(count) -> self.look(count),
             ExprKind::release(memory) -> self.look(memory),
             ExprKind::taking(place) -> self.inner(place),

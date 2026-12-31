@@ -90,8 +90,8 @@ struct Button { name str, on_click fn() }
 fn greet() { println("hello") }
 
 fn main() {
-    let button = Button { "ok", greet };
-    (button.on_click)()
+    let button = Button { "ok", greet }
+    button.on_click()
 }
 ```
 
@@ -101,7 +101,7 @@ hello
 ```
 
 - A `fn` value always points to a function, so a call needs no check. It cannot be `None`.
-- A function in a field is called with parentheses around the field.
+- A function in a field is called like a method: `button.on_click()`. A type cannot have a method with the same name as such a field.
 - The types must match exactly, including `own` and `^const`.
 - When a function returns a pointer, its type can state where the pointer comes from: `fn(a ^Item, b ^Item) ^str from a`.
 - `Item::size` is the value of a function in `apply`. Its first parameter is `self`.
@@ -118,7 +118,7 @@ fn greet() { println("hello") }
 
 fn click(button Button) {
     if button.on_click != None {
-        (button.on_click)()
+        button.on_click()
     } else {
         println("{} does nothing", button.name)
     }
@@ -250,8 +250,8 @@ fn main() {
     let greet = greeting("Ann")
     println("{}", greet("hello"))
     let text = "clicked"
-    let ok = button(() |-> println(text));
-    (ok.on_click)()
+    let ok = button(() |-> println(text))
+    ok.on_click()
 }
 ```
 
@@ -270,29 +270,89 @@ clicked
 
 - A kept lambda copies numbers. Text, arrays, and other values that own memory are handed on to it. To use such a value afterwards, copy it into a new variable before the lambda, and use that variable in the lambda.
 - Copies of a kept lambda share its values. The values end with the last copy, so a [`drop`](@/language/manual-memory.md#drop) runs once.
-- A function can replace the place it was called from, as in `(button.on_click)(&button)`. It stays valid until its call ends.
+- A function can replace the place it was called from, as in `button.on_click(&button)`. It stays valid until its call ends.
 - While a call uses a lent lambda, the other arguments cannot point to a variable that the lambda changes.
 - A lambda that itself takes a function without `own` can read outside variables, but not change them.
 - A function that receives a lent `fn` can call it and pass it on. It cannot store, copy, or return it.
 
 Functions for C have their own type, `raw fn`, see [Callbacks](@/language/c-functions.md#callbacks).
 
-## Built-in functions
+## Standard io
+
+The compiler imports `std/io` automatically. Use `input` for a prompt, or `read_line` to tell an empty line apart from the end of input.
+
+```astry
+fn main() {
+    let name = input("Name: ")
+    io::println("Hello, {name}!")
+}
+```
+
+### Reading from a descriptor
+
+`io::read(fd)` reads one UTF-8 line from an `i32` file descriptor. It removes a final LF or CRLF and leaves the descriptor open. `read_line()` is shorthand for `io::read(STDIN)`.
+
+```astry
+fn main() {
+    match io::read(STDIN) {
+        LineResult::ok(line) -> println(line),
+        LineResult::eof -> println("End of input"),
+        LineResult::failed -> eprintln("Cannot read input")
+    }
+}
+```
+
+Both functions return a `LineResult` with one of three outcomes.
+
+- `LineResult::ok(line)` includes empty lines and a final line without a newline.
+- `LineResult::eof` means there is no more input.
+- `LineResult::failed` means the descriptor reported a read error.
+
+Both functions convert the line with `str::from`. Invalid UTF-8 stops the program.
+
+`input(prompt)` writes the prompt immediately and returns the line as a `str`. It returns `""` at the end of input and stops on a read error or invalid UTF-8.
+
+`print` and `println` collect their output and write it in larger parts. In a terminal, each finished line appears immediately. The output is also written before a read from standard input, before output to standard error, before `process::run` and `process::spawn`, and at the end of the program. `flush()` writes it at any other point. C functions such as `printf` use the same buffer, so the order is kept.
 
 | Function | Description |
 | --- | --- |
 | `print(text)` | Writes to standard output |
 | `println(text)` | Writes to standard output and ends the line. Without a text, it writes an empty line |
 | `eprint(text)` `eprintln(text)` | The same as `print` and `println`, but writes to standard error |
-| `read_file(path)` | Reads a file. The result is `ReadResult::ok(bytes)` or `ReadResult::failed` |
-| `write_file(path, bytes)` | Writes a file. The result is `true` when it worked |
-| `run(words)` | Starts another program and waits for it. The result is its exit code |
+
+### Writing literal text
+
+`io::write(fd, text)` writes the text exactly as given, including braces, without adding a newline. The public `i32` descriptors are `STDIN` (0), `STDOUT` (1) and `STDERR` (2). You can also qualify them as `io::STDIN`, `io::STDOUT` and `io::STDERR`.
 
 ```astry
 fn main() {
-    match read_file("missing.txt") {
-        ReadResult::ok(bytes) -> println("{} bytes", bytes.len()),
-        ReadResult::failed -> println("cannot read the file")
+    if not io::write(STDOUT, "Hello") { return }
+    _ = io::write(io::STDOUT, " {name}\n")
+}
+```
+
+```terminal
+$ astry run main.ay
+Hello {name}
+```
+
+`write` returns `true` when all bytes were written and `false` on a reported write error. Some bytes may already have been written before the error. Check the result or explicitly discard it with `_ =`.
+
+Use `io::read_bytes(fd)` to read from the current position through EOF. It returns `BytesResult::ok(bytes)` or `BytesResult::failed`. Use `io::write_bytes(fd, bytes)` to write a `u8<>` and get a `bool`. Neither function closes the descriptor. See [files and directories](@/language/fs.md) for opening and closing files.
+
+## Standard library functions
+
+Import [`std/process`](@/language/process.md) to start programs. `process::run(words)` waits for the child and returns its exit code.
+
+Import [`std/fs`](@/language/fs.md) to read and write files.
+
+```astry
+use std/fs
+
+fn main() {
+    match fs::read("missing.txt") {
+        fs::ReadResult::ok(bytes) -> println("{} bytes", bytes.len()),
+        fs::ReadResult::failed -> println("cannot read the file")
     }
 }
 ```
@@ -302,4 +362,4 @@ $ astry run main.ay
 cannot read the file
 ```
 
-There is no standard library yet. Other functions can come from C, see [C functions](@/language/c-functions.md).
+Other functions can come from C, see [C functions](@/language/c-functions.md).

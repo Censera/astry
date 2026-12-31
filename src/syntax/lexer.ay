@@ -15,6 +15,7 @@ pub enum Kind {
     label(str),
     integer(u64),
     float(f64),
+    suffix(str),
     character(char),
     text(str),
     keyword(str),
@@ -38,6 +39,7 @@ struct Scanner {
     source str,
     at usize,
     position Position,
+    has_suffix bool,
     problems Problem<>
 }
 
@@ -48,7 +50,8 @@ enum Escape {
 
 pub fn lex(source str) Output {
     let s = Scanner {
-        source = source.copy(), at = 0, position = Position { 1, 1 }, problems = <>
+        source = source.copy(), at = 0, position = Position { 1, 1 }, has_suffix = false,
+        problems = <>
     }
     let tokens Token<> = <>
     loop {
@@ -158,6 +161,12 @@ apply Scanner {
         while is_word_part(self.byte(0)) { self.advance() }
     }
 
+    fn word_ahead(self ^const Scanner) str {
+        let bytes u8<> = <>
+        while is_word_part(self.byte(bytes.len())) { bytes.push(self.byte(bytes.len())) }
+        str::from(bytes)
+    }
+
     fn skip_digits(self ^Scanner) {
         while is_digit(self.byte(0)) or self.byte(0) == '_' as u8 { self.advance() }
     }
@@ -170,7 +179,12 @@ apply Scanner {
     fn next_kind(self ^Scanner) Kind {
         if self.is_done() { return Kind::end }
         let next = self.byte(0)
-        if is_digit(next) {
+        if self^.has_suffix {
+            self^.has_suffix = false
+            let start = self^.at
+            self.skip_word()
+            Kind::suffix(self.text_from(start))
+        } else if is_digit(next) {
             self.number()
         } else if is_word_part(next) {
             self.word()
@@ -212,12 +226,21 @@ apply Scanner {
         let base u64 = 10
         let is_float = false
 
-        if self.starts_with("0x") {
-            base = 16
+        let prefix = if self.byte(0) == '0' as u8 { self.byte(1) } else { 0 }
+        if prefix == 'X' as u8 or prefix == 'O' as u8 or prefix == 'B' as u8 {
+            self.skip_word()
+            return self.fail(position, "`0x`, `0o`, and `0b` are written in small letters")
+        }
+        if prefix == 'x' as u8 or prefix == 'o' as u8 or prefix == 'b' as u8 {
+            base = if prefix == 'x' as u8 { 16 } else if prefix == 'o' as u8 { 8 } else { 2 }
             self.advance()
             self.advance()
             start = self^.at
-            while is_hex_digit(self.byte(0)) or self.byte(0) == '_' as u8 { self.advance() }
+            if base == 16 {
+                while is_hex_digit(self.byte(0)) or self.byte(0) == '_' as u8 { self.advance() }
+            } else {
+                self.skip_digits()
+            }
         } else {
             self.skip_digits()
             if self.byte(0) == '.' as u8 and is_digit(self.byte(1)) {
@@ -234,28 +257,47 @@ apply Scanner {
         }
 
         let digits = self.text_from(start).bytes()
-        let suffix_start = self^.at
-        self.skip_word()
-        if self^.at > suffix_start {
-            let suffix = self.text_from(suffix_start)
-            let message = "`" .. suffix .. "` cannot follow a number, numbers have no suffixes"
-            return self.fail(position, message)
+        let suffix = self.word_ahead()
+        if suffix != "" and not is_number_type(suffix) {
+            self.skip_word()
+            return self.fail(
+                position,
+                "`" .. suffix .. "` cannot follow a number, only a number type such as `u8` can"
+            )
         }
-        if digits.len() == 0 {
-            return self.fail(position, "digits are missing after `0x`")
+        if is_float and suffix != "" and suffix != "f32" and suffix != "f64" {
+            self.skip_word()
+            return self.fail(
+                position, "this number is a float, so `" .. suffix .. "` cannot follow it"
+            )
+        }
+        let problem = if digits.len() == 0 {
+            "digits are missing after `" .. self.text_from(start - 2) .. "`"
+        } else if not is_float {
+            digits_problem(digits, base)
+        } else {
+            ""
+        }
+        if problem != "" {
+            self.skip_word()
+            return self.fail(position, problem)
         }
         if not has_good_separators(digits) {
+            self.skip_word()
             return self.fail(position, "`_` in a number must stand between two digits")
         }
 
         if is_float {
             if digits.len() > LONGEST_FLOAT {
+                self.skip_word()
                 return self.fail(position, "this number has too many digits")
             }
             let value = float(digits)
             if value > 1.7976931348623157e308 {
+                self.skip_word()
                 return self.fail(position, "this number does not fit in `f64`")
             }
+            self^.has_suffix = suffix != ""
             return Kind::float(value)
         }
         let value u64 = 0
@@ -263,10 +305,12 @@ apply Scanner {
             if written == '_' as u8 { continue }
             let digit = digit_value(written)
             if value > (u64::max - digit) / base {
+                self.skip_word()
                 return self.fail(position, "this number does not fit in any integer type")
             }
             value = value * base + digit
         }
+        self^.has_suffix = suffix != ""
         Kind::integer(value)
     }
 
@@ -460,6 +504,24 @@ fn escaped(c char) str {
     "\\u{" .. str::from(text) .. "}"
 }
 
+fn is_number_type(name str) bool {
+    match name {
+        "i8" | "i16" | "i32" | "i64" | "isize" | "u8" | "u16" | "u32" | "u64" | "usize" |
+        "f32" | "f64" -> true,
+        _ -> false
+    }
+}
+
+fn digits_problem(digits u8<>, base u64) str {
+    for digit in digits {
+        if digit != '_' as u8 and digit_value(digit) >= base {
+            let kind = if base == 2 { "a binary" } else { "an octal" }
+            return "`" .. str::from(<digit>) .. "` is not a digit of " .. kind .. " number"
+        }
+    }
+    ""
+}
+
 fn has_good_separators(digits u8<>) bool {
     let after_digit = false
     for i in 0..digits.len() {
@@ -490,7 +552,7 @@ pub fn is_keyword(word str) bool {
         "break" | "continue" | "match" | "enum" | "struct" | "pub" | "pri" | "as" | "and" |
         "or" | "xor" | "not" | "AND" | "OR" | "XOR" | "NOT" | "SHL" | "SHR" | "wrap" |
         "saturate" | "checked" | "trusted" | "own" | "true" | "false" | "self" | "_" |
-        "unsafe" | "alloc" | "None" -> true,
+        "unsafe" | "alloc" | "embed" | "None" -> true,
         _ -> false
     }
 }

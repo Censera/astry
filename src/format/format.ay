@@ -1,0 +1,109 @@
+use common/diagnostics { FileProblem }
+use common/map { Map }
+use format/layout { Layout }
+use format/pieces { Piece, pieces_of }
+use format/uses { sort_uses }
+use syntax/ast { Header, Mark, Module }
+use syntax/index { TypeIndex, VisibleTypes }
+use syntax/items { parse_header }
+use syntax/lexer { lex }
+use syntax/load { Files, Library, Loaded, SourceFile, Unit, parsed }
+
+pub enum Formatted {
+    files(SourceFile<>),
+    wrong(FileProblem<>),
+    failed(str)
+}
+
+pub fn formatted(files SourceFile<>, main str) Formatted {
+    let loaded = parsed(Files::memory(files.copy()), main, Library::names)
+    if loaded.problems.len() > 0 { return Formatted::wrong(loaded.problems) }
+    let found SourceFile<> = <>
+    for file in files {
+        let text = match unit_of(loaded.units, file.path) {
+            Known::unit(unit) -> rewritten(file.source, unit.tree.marks, false),
+            Known::nothing -> file.source.copy()
+        }
+        found.push(SourceFile { file.path.copy(), text })
+    }
+    let again = parsed(Files::memory(found.copy()), main, Library::names)
+    let has_changed = false
+    for i in 0..files.len() {
+        if is_same_unit(files.<i>, loaded, found.<i>, again) { continue }
+        match unit_of(loaded.units, files.<i>.path) {
+            Known::unit(unit) -> {
+                found.<i>.source = rewritten(files.<i>.source, unit.tree.marks, true)
+                has_changed = true
+            },
+            Known::nothing -> { }
+        }
+    }
+    if has_changed {
+        again = parsed(Files::memory(found.copy()), main, Library::names)
+        for i in 0..files.len() {
+            if not is_same_unit(files.<i>, loaded, found.<i>, again) {
+                return Formatted::failed(files.<i>.path.copy())
+            }
+        }
+    }
+    Formatted::files(found)
+}
+
+enum Known {
+    unit(Unit),
+    nothing
+}
+
+fn unit_of(units Unit<>, file str) Known {
+    for unit in units { if unit.file == file { return Known::unit(unit.copy()) } }
+    Known::nothing
+}
+
+fn sorted_pieces(source str, marks Mark<>, has_all_ends bool) Piece<> {
+    let tokens = lex(source).tokens
+    let nothing = Header { module = Module::unnamed, uses = <> }
+    let places = Map::new()
+    let types = VisibleTypes::new(TypeIndex::new(), nothing, &places, <>)
+    let header = parse_header(tokens.copy(), types)
+    let all = header.marks.copy()
+    for mark in marks { all.push(mark) }
+    let pieces = pieces_of(source, tokens, all, has_all_ends)
+    sort_uses(&pieces, header.items_at)
+    pieces
+}
+
+fn rewritten(source str, marks Mark<>, has_all_ends bool) str {
+    let layout = Layout::new(sorted_pieces(source, marks, has_all_ends))
+    layout.written()
+}
+
+fn is_same_unit(before SourceFile, loaded Loaded, after SourceFile, again Loaded) bool {
+    if again.problems.len() > 0 {
+        for found in again.problems { if found.file == after.path { return false } }
+        return true
+    }
+    let first = match unit_of(loaded.units, before.path) {
+        Known::unit(unit) -> unit,
+        Known::nothing -> { return true }
+    }
+    let second = match unit_of(again.units, after.path) {
+        Known::unit(unit) -> unit,
+        Known::nothing -> { return false }
+    }
+    let is_same_size = first.items.len() == second.items.len() and
+        first.tree.exprs.len() == second.tree.exprs.len() and
+        first.tree.types.len() == second.tree.types.len() and
+        first.tree.marks.len() == second.tree.marks.len()
+    if not is_same_size { return false }
+    let old = sorted_pieces(before.source, first.tree.marks, false)
+    let new = sorted_pieces(after.source, second.tree.marks, false)
+    if old.len() != new.len() { return false }
+    for i in 0..old.len() {
+        if old.<i>.text != new.<i>.text { return false }
+        if old.<i>.comments.len() != new.<i>.comments.len() { return false }
+        for at in 0..old.<i>.comments.len() {
+            if old.<i>.comments.<at>.text != new.<i>.comments.<at>.text { return false }
+        }
+    }
+    true
+}

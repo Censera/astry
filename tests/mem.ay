@@ -1,0 +1,117 @@
+use std/mem
+
+fn expect(ok bool) require { ok } { }
+
+![test]
+fn copy_preserves_the_tail() {
+    let source u8<> = <0, 128, 255>
+    let dest u8<> = <1, 2, 3, 4>
+    mem::copy(&dest, source)
+    expect(mem::equal(dest, <0, 128, 255, 4>))
+    dest.<0> = 9
+    expect(source.<0> == 0)
+}
+
+![test]
+fn fill_and_zero_keep_the_length() {
+    let data u8<> = <1, 2, 3>
+    mem::fill(&data, 255)
+    expect(mem::equal(data, <255, 255, 255>))
+    mem::zero(&data)
+    expect(mem::equal(data, <0, 0, 0>))
+    mem::copy(&data, <4, 5, 6>)
+    expect(mem::equal(data, <4, 5, 6>))
+}
+
+![test]
+fn equality_checks_length_and_every_byte() {
+    expect(not mem::equal(<1, 0>, <1, 0, 2>))
+    expect(not mem::equal(<1, 0, 2>, <1, 0, 3>))
+    expect(not mem::equal(<1, 0, 2>, <1, 1, 2>))
+}
+
+![test]
+fn empty_buffers_are_valid() {
+    let data u8<> = <>
+    mem::copy(&data, <>)
+    mem::fill(&data, 1)
+    mem::zero(&data)
+    expect(mem::equal(data, <>))
+    data.push(7)
+    mem::copy(&data, <>)
+    expect(mem::equal(data, <7>))
+}
+
+![test]
+fn resizing_keeps_the_prefix() {
+    unsafe {
+        let p = alloc u32<2>
+        let p.<0> = 12
+        let p.<1> = 34
+        resize p<100>
+        expect(p.<0> == 12 and p.<1> == 34)
+        let p.<99> = 56
+        resize p<1>
+        expect(p.<0> == 12)
+        free p
+    }
+}
+
+![test]
+fn empty_allocations_can_grow() {
+    unsafe {
+        let p = alloc u8<0>
+        expect(p != None)
+        resize p<1>
+        let p^ = 7
+        expect(p^ == 7)
+        resize p<0>
+        expect(p != None)
+        free p
+        let q raw ^u8 = None
+        resize q<1>
+        let q^ = 9
+        expect(q^ == 9)
+        free q
+    }
+}
+
+![test]
+fn growth_preserves_values() {
+    let values u64<> = <>
+    for i in 0..1025 { values.push(i as u64) }
+    for i in 0..values.len() { expect(values.<i> == i as u64) }
+    let other = values.copy()
+    other.push(1025)
+    other.<0> = 42
+    expect(values.len() == 1025 and values.<0> == 0)
+    expect(other.len() == 1026 and other.<1025> == 1025)
+}
+
+![test]
+fn empty_copies_can_grow() {
+    let values u8<32>
+    let other = values.copy()
+    other.push(42)
+    expect(values.len() == 0 and other.<0> == 42)
+}
+
+struct Entry { id u8, title str, bytes u8<> }
+
+![test]
+fn copied_elements_have_independent_storage() {
+    let values Entry<1>
+    for i in 0..10 {
+        values.push(Entry { i as u8, "item " .. i.to_str(), <1, 2> })
+    }
+    let other = values.copy()
+    values.<0>.bytes.<0> = 9
+    expect(other.<0>.bytes.<0> == 1)
+    values.clear()
+    for i in 0..other.len() {
+        expect(other.<i>.id == i as u8)
+        expect(other.<i>.title == "item " .. i.to_str())
+        other.<i>.bytes.push(3)
+        expect(mem::equal(other.<i>.bytes, <1, 2, 3>))
+    }
+}

@@ -1,0 +1,32 @@
+use std/utf8
+
+fn expect(ok bool) require { ok } { }
+
+![test]
+fn invalid_sequences_are_rejected() {
+    expect(not utf8::is_utf8(<0x80>))
+    expect(not utf8::is_utf8(<0xC0, 0x80>))
+    expect(not utf8::is_utf8(<0xE0, 0x9F, 0xBF>))
+    expect(not utf8::is_utf8(<0xED, 0xA0, 0x80>))
+    expect(not utf8::is_utf8(<0xF0, 0x8F, 0xBF, 0xBF>))
+    expect(not utf8::is_utf8(<0xF4, 0x90, 0x80, 0x80>))
+    expect(not utf8::is_utf8(<0xF5, 0x80, 0x80, 0x80>))
+    expect(not utf8::is_utf8(<0x61, 0xE2, 0x82>))
+    expect(not utf8::is_utf8(<0xF0, 0x90, 0x41, 0x80>))
+}
+
+![test]
+fn scalar_boundaries_round_trip() {
+    let out = String::new()
+    for n in [0, 0x7F, 0x80, 0x7FF, 0x800, 0xD7FF, 0xE000, 0xFFFF, 0x10000, 0x10FFFF] {
+        let c = n as char
+        let bytes = c.to_str().bytes()
+        expect(utf8::is_utf8(bytes))
+        let text = str::from(bytes)
+        let chars = text.chars()
+        expect(chars.len() == 1 and chars.<0> == c)
+        out.push("{c}")
+        expect(out == text)
+        expect(out.pop() == c and out.len() == 0)
+    }
+}

@@ -1,0 +1,128 @@
+mod std/stack
+
+const RLIMIT_STACK i32 = 3
+const SIGSEGV i32 = 11
+const SA_SIGINFO i32 = 4
+const SA_ONSTACK i32 = 0x08000000
+const MAX_STACK usize = 1 SHL 30
+const MARGIN usize = 256 SHL 10
+const NEAR usize = 2 SHL 20
+
+![size(24)]
+ext struct Alternate {
+    memory raw ^u8,
+    flags i32,
+    size usize
+}
+
+![size(152)]
+ext struct Action {
+    handler raw ^u8,
+    mask u64[16],
+    flags i32,
+    restorer raw ^u8
+}
+
+ext fn pthread_self() usize
+ext fn pthread_getattr_np(thread usize, attributes ^u64) i32
+ext fn pthread_attr_getstack(attributes ^const u64, base ^usize, size ^usize) i32
+ext fn pthread_attr_destroy(attributes ^u64) i32
+ext fn getrlimit(resource i32, limits ^u64) i32
+ext fn sigaltstack(stack ^const Alternate, previous raw ^Alternate) i32
+ext fn sigaction(number i32, action raw ^const Action, previous raw ^Action) i32
+ext fn write(fd i32, buffer ^const u8, count usize) isize
+ext fn _Exit(code i32)
+
+let bottom usize = 0
+
+fn bounds(base ^usize, size ^usize) bool {
+    let attributes u64[7, 0]
+    if pthread_getattr_np(pthread_self(), &attributes[0]) != 0 {
+        return false
+    }
+    let status = pthread_attr_getstack(&attributes[0], base, size)
+    _ = pthread_attr_destroy(&attributes[0])
+    status == 0
+}
+
+fn enter(limit raw ^usize) {
+    if unsafe { limit^ != 0 } {
+        return
+    }
+    let base usize = 0
+    let size usize = 0
+    if not bounds(&base, &size) {
+        return
+    }
+    let end = base + size
+    let limits u64[2, 0]
+    if getrlimit(RLIMIT_STACK, &limits[0]) == 0 and limits[0] == u64::max and size > MAX_STACK {
+        size = MAX_STACK
+    }
+    let room = size / 4
+    if room > MARGIN {
+        room = MARGIN
+    }
+    unsafe {
+        limit^ = end - size + room
+    }
+}
+
+fn watch(memory raw ^u8, size usize, handler raw ^u8) {
+    let mask u64[16, 0]
+    let action = Action { None, mask, 0, None }
+    unsafe {
+        if sigaction(SIGSEGV, None, (&action) as raw ^Action) != 0 {
+            return
+        }
+    }
+    if action.handler != None {
+        return
+    }
+    let limits u64[2, 0]
+    if getrlimit(RLIMIT_STACK, &limits[0]) != 0 or limits[0] == u64::max {
+        return
+    }
+    let base usize = 0
+    let length usize = 0
+    if not bounds(&base, &length) {
+        return
+    }
+    let other = Alternate { memory, 0, size }
+    if sigaltstack(&other, None) != 0 {
+        return
+    }
+    bottom = base
+    action = Action { handler, mask, SA_SIGINFO OR SA_ONSTACK, None }
+    unsafe {
+        _ = sigaction(SIGSEGV, (&action) as raw ^const Action, None)
+    }
+}
+
+fn warn(text str) {
+    let bytes u8[64, 0]
+    for i in 0..text.len() {
+        bytes[i] = text.<i>
+    }
+    _ = write(2, &bytes[0], text.len())
+    _Exit(101)
+}
+
+fn fault(number i32, info raw ^const usize, context raw ^u8) {
+    let point = unsafe {
+        info.<2>
+    }
+    let gap = if point >= bottom {
+        point - bottom
+    } else {
+        bottom - point
+    }
+    if gap < NEAR {
+        warn("error: calls are nested too deeply\n")
+    }
+    let mask u64[16, 0]
+    let action = Action { None, mask, 0, None }
+    unsafe {
+        _ = sigaction(number, (&action) as raw ^const Action, None)
+    }
+}

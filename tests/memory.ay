@@ -323,3 +323,69 @@ fn blocks_give_values_and_can_be_left() {
     }
     expect(total == 2 and unsafe { let p = alloc i32<1> let p^ = 4 let n = p^ free p n } == 4)
 }
+
+![test]
+fn resize_keeps_partial_bytes() {
+    unsafe {
+        let p = alloc u8<27>
+        p.<3..26> = 7
+        resize p<19>
+        resize p<27>
+        for i in 3..19 { expect(p.<i> == 7) }
+        free p
+    }
+}
+
+![test]
+fn live_blocks_survive_compaction() {
+    unsafe {
+        let first = alloc u8<1>
+        let first^ = 12
+        let items = alloc raw ^u8<1100>
+        for i in 0..1100 { let items.<i> = alloc u8<1> }
+        let last = alloc u8<1>
+        let last^ = 34
+        for i in 0..1100 { free items.<i> }
+        expect(last^ == 34)
+        expect(first^ == 12)
+        free items
+        free first
+        free last
+    }
+}
+
+![test]
+fn resize_survives_compaction() {
+    unsafe {
+        let p = alloc u8<1>
+        let p^ = 42
+        for i in 0..1025 {
+            let item = alloc u8<1>
+            free item
+        }
+        resize p<2>
+        expect(p^ == 42)
+        let p.<1> = 7
+        free p
+    }
+}
+
+![test]
+fn allocations_cross_page_boundaries() {
+    unsafe {
+        let first = alloc u8<1>
+        let first^ = 12
+        let middle = alloc u8<1048577>
+        let middle.<1048576> = 34
+        let last = alloc u8<1>
+        let last^ = 56
+        resize middle<2097153>
+        expect(middle.<1048576> == 34)
+        let middle.<2097152> = 78
+        expect(middle.<2097152> == 78)
+        free middle
+        expect(first^ == 12 and last^ == 56)
+        free first
+        free last
+    }
+}

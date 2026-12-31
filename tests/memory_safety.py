@@ -195,7 +195,7 @@ FORMS = {
              "{ let @Item = {ownItem} let @Do = () |-> show(@Item.name) {step} "
              "for i in 0..3 { {Do} = @Do.copy() {step} } }",
              "{ let @Item = {ownItem} let l = Live { l |-> { l^.go = still show(@Item.name) {step} "
-             "show(@Item.name) }, {ownText} }; (l.go)(&l) {step}; (l.go)(&l) show(l.text) }",
+             "show(@Item.name) }, {ownText} }; l.go(&l) {step}; l.go(&l) show(l.text) }",
              "{Do}()", "{Eat}({ownItem})", "{Do} = {doer}", "{Eat} = {eater}", "{Get} = {getter}",
              "{ let @Do = {doer} let @ReadText = {readText} @Do() show(@ReadText^) {step} }",
              "{ let @Eat = {eater} let @Item = {ownItem} @Eat(@Item) {steps} }",
@@ -214,8 +214,8 @@ FORMS = {
              "show(@MaybeItem^.name) {step} @MaybeItem^.name = {ownText} } }",
              "{ let @MaybeItem = maybe({toItem}, {number}) if @MaybeItem != None { "
              "for i in 0..3 { show(@MaybeItem^.name) {step} @MaybeItem = None } } }",
-             "{ let @Hook = {ownHook} if @Hook.go != None { {step} if n < 99 { (@Hook.go)() } "
-             "{step} for i in 0..3 { if n < 99 { (@Hook.go)() } {step} } } }",
+             "{ let @Hook = {ownHook} if @Hook.go != None { {step} if n < 99 { @Hook.go() } "
+             "{step} for i in 0..3 { if n < 99 { @Hook.go() } {step} } } }",
              "{ let @ToText = name_of({toMaybe}) if @ToText != None { {step} show(@ToText^) } }",
              "for i in 0..3 { {steps} }", "{ {steps} }",
              "for i in 0..3 { {steps} if i == 1 { {leave} } {steps} }",
@@ -452,10 +452,10 @@ def test_files():
             yield file.name, {"main.ay": text}
 
 
-def mistake_in(compiler, folder, runtime, is_compared):
+def mistake_in(compiler, folder, is_compared):
     options, path = ["--release"], os.environ["PATH"]
     if not is_compared:
-        options, path = [], f"{runtime.parent / 'no-clang'}:{path}"
+        options, path = [], f"{folder.parent / 'no-clang'}:{path}"
     command = [compiler, "build", "main.ay", "-o", "fast", "--emit-llvm", *options]
     built = run(command, folder, PATH=path)
     if built.returncode:
@@ -466,8 +466,7 @@ def mistake_in(compiler, folder, runtime, is_compared):
         marked = re.sub(r"^(define .*\)[^{]*)\{$", rf"\1sanitize_{kind} {{", code, flags=re.M)
         (folder / "slow.ll").write_text(marked)
         clang = ["clang", "-O0", "-w", "-Wno-override-module", "-pthread", *flags]
-        library = str(runtime.with_name(f"{kind}.o"))
-        built = run([*clang, "slow.ll", library, "-o", "slow", "-lm"], folder)
+        built = run([*clang, "slow.ll", "-o", "slow", "-lm"], folder)
         if built.returncode:
             return f"does not link\n{built.stderr[:500]}"
         slow = run_program(["./slow"], folder, **options)
@@ -494,7 +493,7 @@ SANITIZERS = {
 
 
 def work(job):
-    compiler, base, runtime, name, files, seed, is_compared = job
+    compiler, base, name, files, seed, is_compared = job
     folder = base / re.sub(r"\W", "-", name)
     folder.mkdir()
     try:
@@ -503,20 +502,11 @@ def work(job):
         for path, text in files.items():
             (folder / path).parent.mkdir(parents=True, exist_ok=True)
             (folder / path).write_text(text)
-        return name, mistake_in(compiler, folder, runtime, is_compared), files
+        return name, mistake_in(compiler, folder, is_compared), files
     except (Endless, RuntimeError, subprocess.TimeoutExpired) as error:
         return name, str(error), files or {}
     finally:
         shutil.rmtree(folder)
-
-
-def build_runtimes(base):
-    for kind, (flags, _) in SANITIZERS.items():
-        command = ["clang", "-O1", "-w", "-g", *flags, "-c", "-o", str(base / f"{kind}.o")]
-        subprocess.run([*command, str(PROJECT / "runtime/astry.c")], check=True)
-    (base / "no-clang").mkdir()
-    (base / "no-clang/clang").write_text("#!/bin/sh\n")
-    (base / "no-clang/clang").chmod(0o755)
 
 
 def main():
@@ -526,24 +516,25 @@ def main():
     print(f"seed {seed}, {count} random programs", flush=True)
     with tempfile.TemporaryDirectory() as folder:
         base = Path(folder)
-        runtime = base / "runtime.o"
-        build_runtimes(base)
+        (base / "no-clang").mkdir()
+        (base / "no-clang/clang").write_text("#!/bin/sh\n")
+        (base / "no-clang/clang").chmod(0o755)
         for text, wanted in (
             (FREED, "heap-use-after-free"), (LEFT, "LeakSanitizer"),
             (OUTSIDE, "heap-buffer-overflow"), (UNSET, "use-of-uninitialized-value"),
         ):
-            planted = (compiler, base, runtime, "planted", {"main.ay": text}, "", True)
+            planted = (compiler, base, "planted", {"main.ay": text}, "", True)
             found = work(planted)[1]
             if wanted not in found:
                 print(f"failed: a mistake on purpose was not caught, {wanted}\nfound: {found}")
                 sys.exit(1)
 
         jobs = [
-            (compiler, base, runtime, name, files, "", False) for name, files in saved_programs()
+            (compiler, base, name, files, "", False) for name, files in saved_programs()
         ]
-        jobs += [(compiler, base, runtime, name, files, "", True) for name, files in test_files()]
+        jobs += [(compiler, base, name, files, "", True) for name, files in test_files()]
         jobs += [
-            (compiler, base, runtime, f"random program {at}", None, f"{seed}/{at}", True)
+            (compiler, base, f"random program {at}", None, f"{seed}/{at}", True)
             for at in range(count)
         ]
         with ThreadPoolExecutor(os.cpu_count()) as pool:

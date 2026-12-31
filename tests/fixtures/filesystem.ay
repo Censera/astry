@@ -1,0 +1,69 @@
+use std/fs
+
+fn expect(ok bool) require { ok } { }
+
+fn contents(path str) u8<> {
+    match fs::read(path) {
+        fs::ReadResult::ok(bytes) -> bytes,
+        fs::ReadResult::failed -> { expect(false) return <> }
+    }
+}
+
+fn main() {
+    expect(fs::exists("binary") and not fs::exists("copy") and not fs::exists("empty"))
+    expect(fs::mkdir("folder"))
+    expect(not fs::mkdir("folder"))
+    let path = "folder/é.txt"
+    expect(fs::open(path, fs::READ) < 0)
+    expect(fs::open(path, 99) < 0)
+    expect(not fs::exists(path))
+    expect(fs::write(path, "long text"))
+    expect(fs::write(path, "a\n"))
+    expect(fs::append(path, "b"))
+    expect(fs::exists(path))
+    expect(not fs::rmdir("folder"))
+    expect(not fs::remove("folder"))
+    expect(not fs::write(path .. "\0bad", "invalid"))
+    expect(not fs::exists(path .. "\0"))
+
+    let fd = fs::open(path, fs::READ)
+    expect(fd >= 0)
+    match io::read(fd) {
+        LineResult::ok(line) -> expect(line == "a"),
+        _ -> expect(false)
+    }
+    match io::read_bytes(fd) {
+        BytesResult::ok(bytes) -> expect(str::from(bytes) == "b"),
+        BytesResult::failed -> expect(false)
+    }
+    expect(fs::close(fd))
+    expect(not fs::close(fd))
+
+    let output = fs::open(path, fs::APPEND)
+    expect(output >= 0)
+    expect(io::write(output, "c"))
+    expect(fs::close(output))
+    expect(str::from(contents(path)) == "a\nbc")
+    expect(fs::rename(path, "folder/b"))
+    expect(not fs::exists(path))
+    expect(fs::remove("folder/b"))
+    expect(fs::rmdir("folder"))
+    expect(not fs::remove(path))
+    match fs::read(path) {
+        fs::ReadResult::failed -> { },
+        _ -> expect(false)
+    }
+    match fs::read(".") {
+        fs::ReadResult::failed -> { },
+        _ -> expect(false)
+    }
+
+    let data = contents("binary")
+    expect(data.len() == 10240)
+    expect(fs::write_bytes("copy", data))
+    expect(fs::write("empty", ""))
+    expect(contents("empty").len() == 0)
+    if fs::exists("/dev/full") { expect(not fs::write("/dev/full", "fail")) }
+    expect(not io::write_bytes(-1, data))
+    println(fs::cwd())
+}

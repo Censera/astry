@@ -16,8 +16,9 @@ astry <command> [<file>] [<options>]
 | `astry build` | Builds the program |
 | `astry run` | Builds the program and starts it |
 | `astry test` | Runs the tests |
+| `astry format` | Rewrites the files in [one style](@/compiler/format.md) |
 
-`check`, `build`, `run`, and `test` take the main file, such as `astry run main.ay`. In a project, no file is needed.
+`check`, `build`, `run`, and `test` take the main file, such as `astry run main.ay`. In a project, no file is needed. `format` takes any file, and then rewrites only this file. With `--check`, it only shows what it would change.
 
 ## Options
 

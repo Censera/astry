@@ -1,9 +1,33 @@
-use common/diagnostics { Position }
+use common/diagnostics { Position, Problem }
 use common/map { Maybe }
 
 pub struct Tree {
     exprs Expr<>,
-    types Type<>
+    types Type<>,
+    marks Mark<>
+}
+
+pub struct Mark {
+    at usize,
+    role Role
+}
+
+pub enum Role {
+    item,
+    attributed,
+    method,
+    statement,
+    contract,
+    body,
+    block,
+    arms,
+    group,
+    binary(i32),
+    unary,
+    postfix,
+    open_angle,
+    close_angle,
+    owned(usize)
 }
 
 pub struct Name {
@@ -190,12 +214,26 @@ pub struct Block {
     position Position,
     end Position,
     statements Statement<>,
-    value Maybe
+    value Maybe,
+    doubt MaybeDoubt
 }
 
 pub struct Statement {
     position Position,
-    kind StatementKind
+    kind StatementKind,
+    doubt MaybeDoubt
+}
+
+pub struct Doubt {
+    symbol str,
+    before usize,
+    problem Problem,
+    is_certain bool
+}
+
+pub enum MaybeDoubt {
+    some(Doubt),
+    none
 }
 
 pub enum StatementKind {
@@ -221,7 +259,8 @@ pub enum OverflowMode {
     wrapping,
     saturating,
     trusting,
-    checking
+    checking,
+    reordering
 }
 
 pub enum ExprKind {
@@ -229,6 +268,7 @@ pub enum ExprKind {
     float(f64),
     character(char),
     text(str),
+    embedded { path str, value str },
     boolean(bool),
     nowhere,
     path(Path),

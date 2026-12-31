@@ -42,7 +42,7 @@ jobs:
         with:
           name: llvm
       - name: Build the compiler from its LLVM code
-        run: clang -O2 -w -Wno-override-module -pthread three.ll runtime/astry.c -o astry -lm
+        run: clang -O2 -w -Wno-override-module -pthread three.ll -o astry -lm
       - name: Compare results with Python
         run: python3 -I tests/results.py astry ${{ github.run_id }} 100
       - name: Pass structs to C and back
@@ -60,7 +60,7 @@ jobs:
         with:
           name: llvm
       - name: Build the compiler from its LLVM code
-        run: clang -O2 -w -Wno-override-module -pthread three.ll runtime/astry.c -o astry -lm
+        run: clang -O2 -w -Wno-override-module -pthread three.ll -o astry -lm
       - name: Look for memory mistakes in accepted programs
         run: python3 -I tests/memory_safety.py astry ${{ github.run_id }} 100
       - name: Look for mistakes in unsafe that debug programs miss
@@ -84,7 +84,7 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Build for older systems
         run: |
-          clang -O2 -w -Wno-override-module -pthread three.ll runtime/astry.c -o first -lm
+          clang -O2 -w -Wno-override-module -pthread three.ll -o first -lm
           tests/bootstrap.sh first made
           cmp made/three.ll three.ll
           cp made/three astry-linux-x86_64

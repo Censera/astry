@@ -1,0 +1,101 @@
+mod std/process
+
+type CString = raw ^const u8
+type Strings = raw ^const CString
+
+ext fn getpid() i32
+ext fn getppid() i32
+ext fn posix_spawnp(
+    pid ^i32, file CString, actions raw ^const u8, attributes raw ^const u8,
+    args Strings, environment Strings
+) i32
+ext fn waitpid(pid i32, status ^i32, options i32) i32
+ext fn dlsym(handle raw ^u8, name ^const u8) raw ^u8
+
+![name("__errno_location")]
+ext fn error_number() raw ^i32
+
+![name("exit")]
+ext fn native_exit(code i32)
+
+const EINTR i32 = 4
+
+pub fn id() i32 {
+    getpid()
+}
+
+pub fn parent_id() i32 {
+    getppid()
+}
+
+pub fn exit(code i32) {
+    native_exit(code)
+}
+
+pub fn spawn(args str<>) i32 {
+    if args.len() == 0 or args.<0>.len() == 0 {
+        return -1
+    }
+    let bytes u8<> = <>
+    for word in args {
+        for i in 0..word.len() {
+            if word.<i> == 0 {
+                return -1
+            }
+            bytes.push(word.<i>)
+        }
+        bytes.push(0)
+    }
+    let words CString<> = <>
+    let offset usize = 0
+    for word in args {
+        words.push((&bytes.<offset>) as CString)
+        offset += word.len() + 1
+    }
+    words.push(None)
+    start(words)
+}
+
+fn start(words CString<>) i32 {
+    let name = "environ".to_c()
+    let environment = dlsym(None, &name.<0>) as raw ^const Strings
+    if environment == None {
+        return -1
+    }
+    io::flush()
+    let pid = 0
+    let argv = (&words.<0>) as Strings
+    let result = unsafe {
+        posix_spawnp(&pid, words.<0>, None, None, argv, environment^)
+    }
+    if result != 0 {
+        return -1
+    }
+    pid
+}
+
+pub fn wait(pid i32) i32 {
+    if pid <= 0 {
+        return -1
+    }
+    let status = 0
+    let error = error_number()
+    loop {
+        let ended = waitpid(pid, &status, 0)
+        if ended == pid {
+            break
+        }
+        if ended != -1 or unsafe { error^ } != EINTR {
+            return -1
+        }
+    }
+    let signal = status AND 127
+    if signal != 0 {
+        return 128 + signal
+    }
+    return (status SHR 8) AND 255
+}
+
+pub fn run(args str<>) i32 {
+    wait(spawn(args))
+}

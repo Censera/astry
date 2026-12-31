@@ -1,0 +1,257 @@
+use common/diagnostics { Position }
+use common/text { character_end, comes_before, part }
+use syntax/ast { Mark, Role }
+use syntax/index { spelling }
+use syntax/lexer { Kind, Token }
+
+pub const NOWHERE usize = 0xFFFFFFFF
+
+pub enum Start {
+    none,
+    item,
+    attributed,
+    method,
+    statement
+}
+
+pub enum Shape {
+    list,
+    block,
+    arms,
+    group
+}
+
+pub struct Comment {
+    text str,
+    begins_line bool,
+    ends_line bool,
+    has_gap bool
+}
+
+pub struct Piece {
+    text str,
+    word str,
+    comments Comment<>,
+    start Start,
+    shape Shape,
+    is_contract bool,
+    is_body bool,
+    is_unary bool,
+    is_postfix bool,
+    is_open bool,
+    is_close bool,
+    strength i32,
+    owner usize,
+    pair usize,
+    parent usize,
+    has_line bool,
+    has_gap bool,
+    level usize
+}
+
+struct Cursor {
+    source str,
+    at usize,
+    position Position
+}
+
+apply Cursor {
+    fn move_to(self ^Cursor, wanted Position) usize {
+        while self^.at < self^.source.len() and not is_same(self^.position, wanted) {
+            if self^.source.<self^.at> == '\n' as u8 {
+                self^.position = Position { self^.position.line + 1, 1 }
+            } else {
+                self^.position.column += 1
+            }
+            self^.at = character_end(self^.source, self^.at)
+        }
+        self^.at
+    }
+}
+
+fn is_same(a Position, b Position) bool { a.line == b.line and a.column == b.column }
+
+pub fn pieces_of(source str, tokens Token<>, marks Mark<>, has_all_ends bool) Piece<> {
+    let pieces Piece<> = <>
+    let cursor = Cursor { source = source.copy(), at = 0, position = Position { 1, 1 } }
+    let before usize = 0
+    for token in tokens {
+        let start = cursor.move_to(token.position)
+        let end = match token.kind {
+            Kind::end -> start,
+            _ -> cursor.move_to(token.end)
+        }
+        let piece = piece_of(part(source, start, end), spelling(token.kind))
+        read_gap(source, before, start, &piece)
+        pieces.push(piece)
+        before = end
+    }
+    for mark in marks { add_mark(&pieces, mark) }
+    connect(&pieces)
+    without_ends(pieces, has_all_ends)
+}
+
+fn piece_of(text own str, word own str) Piece {
+    let is_open = word == "(" or word == "[" or word == "{"
+    let is_close = word == ")" or word == "]" or word == "}"
+    let strength i32 = if word == "|" { 1 } else { 0 }
+    Piece {
+        text = text, word = word, comments = <>, start = Start::none, shape = Shape::list,
+        is_contract = false, is_body = false, is_unary = false, is_postfix = false,
+        is_open = is_open, is_close = is_close, strength = strength, owner = NOWHERE,
+        pair = NOWHERE,
+        parent = NOWHERE, has_line = false, has_gap = false, level = 0
+    }
+}
+
+fn add_mark(pieces ^Piece<>, mark Mark) {
+    if mark.at >= pieces^.len() { return }
+    let piece = &pieces^.<mark.at>
+    match mark.role {
+        Role::item -> { piece^.start = Start::item },
+        Role::attributed -> match piece^.start {
+            Start::none -> { piece^.start = Start::attributed },
+            _ -> { }
+        },
+        Role::method -> { piece^.start = Start::method },
+        Role::statement -> if piece^.word != "}" { piece^.start = Start::statement },
+        Role::contract -> { piece^.is_contract = true },
+        Role::body -> { piece^.is_body = true },
+        Role::block -> { piece^.shape = Shape::block },
+        Role::arms -> { piece^.shape = Shape::arms },
+        Role::group -> { piece^.shape = Shape::group },
+        Role::binary(strength) -> { piece^.strength = strength },
+        Role::unary -> { piece^.is_unary = piece^.word != "not" and piece^.word != "NOT" },
+        Role::postfix -> { piece^.is_postfix = true },
+        Role::open_angle -> { piece^.is_open = true },
+        Role::close_angle -> { piece^.is_close = true },
+        Role::owned(owner) -> { piece^.owner = owner }
+    }
+}
+
+pub fn connect(pieces ^Piece<>) {
+    let open usize<> = <>
+    for i in 0..pieces^.len() {
+        if pieces^.<i>.is_close and open.len() > 0 {
+            let pair = open.<open.len() - 1>
+            _ = open.pop()
+            pieces^.<i>.pair = pair
+            pieces^.<pair>.pair = i
+        }
+        pieces^.<i>.parent = if open.len() > 0 { open.<open.len() - 1> } else { NOWHERE }
+        if pieces^.<i>.is_open { open.push(i) }
+    }
+}
+
+fn read_gap(source str, start usize, end usize, piece ^Piece) {
+    let at = start
+    let lines i32 = 0
+    while at < end {
+        let next u8 = if at + 1 < end { source.<at + 1> } else { 0 }
+        if source.<at> == '\n' as u8 { lines += 1 }
+        if source.<at> != '/' as u8 or next != '/' as u8 and next != '*' as u8 {
+            at += 1
+            continue
+        }
+        let stop = comment_end(source, at, end)
+        let text = part(source, at, without_blank(source, at, stop))
+        let is_first = start == 0 and piece^.comments.len() == 0
+        piece^.comments.push(Comment { text, lines > 0 or is_first, false, lines > 1 })
+        at = stop
+        lines = 0
+        let after = at
+        while after < end and is_blank(source.<after>) { after += 1 }
+        let last = piece^.comments.len() - 1
+        piece^.comments.<last>.ends_line = after == end and end == source.len() or
+            after < end and source.<after> == '\n' as u8
+    }
+    piece^.has_line = lines > 0
+    for comment in piece^.comments { if comment.begins_line { piece^.has_line = true } }
+    piece^.has_gap = lines > 1
+}
+
+fn is_blank(byte u8) bool { byte == ' ' as u8 or byte == '\t' as u8 or byte == '\r' as u8 }
+
+fn without_blank(source str, start usize, end usize) usize {
+    let last = end
+    while last > start and is_blank(source.<last - 1>) { last -= 1 }
+    last
+}
+
+fn comment_end(source str, start usize, end usize) usize {
+    let at = start
+    if source.<at + 1> == '/' as u8 {
+        while at < end and source.<at> != '\n' as u8 { at += 1 }
+        return at
+    }
+    let depth usize = 0
+    while at + 1 < end {
+        let is_begin = source.<at> == '/' as u8 and source.<at + 1> == '*' as u8
+        let is_stop = source.<at> == '*' as u8 and source.<at + 1> == '/' as u8
+        if is_begin { depth += 1 }
+        if is_stop { depth -= 1 }
+        at += if is_begin or is_stop { 2 } else { 1 }
+        if depth == 0 { return at }
+    }
+    end
+}
+
+fn without_ends(pieces Piece<>, has_all_ends bool) Piece<> {
+    let kept Piece<> = <>
+    let places usize<> = <>
+    let comments Comment<> = <>
+    let has_line = false
+    for i in 0..pieces.len() {
+        places.push(kept.len())
+        let piece = pieces.<i>.copy()
+        let is_dropped = drops_comma(pieces, i) or not has_all_ends and drops_end(pieces, i)
+        if comments.len() > 0 or has_line {
+            for comment in piece.comments { comments.push(comment.copy()) }
+            piece.comments = comments
+            piece.has_line = piece.has_line or has_line
+            comments = <>
+            has_line = false
+        }
+        if is_dropped {
+            comments = piece.comments
+            has_line = piece.has_line
+        } else {
+            kept.push(piece)
+        }
+    }
+    for i in 0..kept.len() {
+        if kept.<i>.owner != NOWHERE { kept.<i>.owner = places.<kept.<i>.owner> }
+    }
+    connect(&kept)
+    kept
+}
+
+fn drops_comma(pieces Piece<>, at usize) bool {
+    pieces.<at>.word == "," and at + 1 < pieces.len() and pieces.<at + 1>.is_close
+}
+
+fn drops_end(pieces Piece<>, at usize) bool {
+    if pieces.<at>.word != ";" or at + 1 >= pieces.len() { return false }
+    let next = pieces.<at + 1>.copy()
+    if next.word != "}" {
+        return next.text == "" or is_word_start(next.text.<0>)
+    }
+    let start = at
+    while start > 0 {
+        start -= 1
+        if pieces.<start>.parent != pieces.<at>.parent { continue }
+        match pieces.<start>.start {
+            Start::statement -> { break },
+            _ -> { }
+        }
+    }
+    match pieces.<start>.word {
+        "let" | "const" | "_" | "loop" | "while" | "for" -> true,
+        _ -> false
+    }
+}
+
+fn is_word_start(byte u8) bool {
+    byte >= 'a' as u8 and byte <= 'z' as u8 or byte >= 'A' as u8 and byte <= 'Z' as u8 or
+        byte == '_' as u8 or byte == '!' as u8
+}

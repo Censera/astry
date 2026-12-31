@@ -1,5 +1,5 @@
 use check/types { FunctionType, NOTHING, Type, Types }
-use common/diagnostics { Position }
+use common/diagnostics { Place, Position }
 use common/map { Maybe }
 use common/numbers { Number }
 use syntax/ast { BinaryOperator, Compound, ConditionKind, UnaryOperator }
@@ -9,7 +9,8 @@ pub enum Overflow {
     wrapping,
     saturating,
     trusting,
-    checking
+    checking,
+    reordering
 }
 
 pub enum Constant {
@@ -47,6 +48,7 @@ pub struct Program {
     first_parts usize<>,
     locals usize<>,
     captured bool<>,
+    idle Place<>,
     uses ValueUse<>,
     marks Mark<>,
     owning bool<>,
@@ -216,7 +218,7 @@ pub enum ExprKind {
     dereference(usize),
     viewed(usize),
     address_of(usize),
-    cast(usize),
+    cast { value usize, overflow Overflow },
     unary { operator UnaryOperator, overflow Overflow, operand usize },
     binary { operator BinaryOperator, overflow Overflow, left usize, right usize },
     assign { operator Compound, overflow Overflow, place usize, value usize },

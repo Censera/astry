@@ -1,0 +1,253 @@
+mod std/fmt
+
+fn decimal(value u64, buffer ^u8[20], start usize) usize {
+    let end = start + 1
+    let rest = value
+    while rest >= 10 {
+        rest /= 10
+        end += 1
+    }
+    let at = end
+    while at > start {
+        at -= 1
+        buffer^[at] = '0' as u8 + (value % 10) as u8
+        value /= 10
+    }
+    end
+}
+
+fn unsigned(value u64, buffer ^u8[20]) usize {
+    decimal(value, buffer, 0)
+}
+
+fn signed(value i64, buffer ^u8[20]) usize {
+    if value >= 0 {
+        return unsigned(value as u64, buffer)
+    }
+    buffer^[0] = '-' as u8
+    let magnitude = (-(value + 1)) as u64 + 1
+    decimal(magnitude, buffer, 1)
+}
+
+struct Decimal { digits u64, power i32, more bool }
+struct Rounded { digits u64, power i32 }
+
+const BASE u64 = 1000000000
+const LEADING = BASE * BASE
+
+fn expand(value u64, power i32) Decimal {
+    let blocks u64[86, 0]
+    let count usize = 0
+    while value > 0 {
+        blocks[count] = value % BASE
+        value /= BASE
+        count += 1
+    }
+    let shift = if power < 0 {
+        -power
+    } else {
+        power
+    }
+    let factor u64 = if power < 0 {
+        5 as u64
+    } else {
+        2 as u64
+    }
+    while shift > 0 {
+        let scale u64 = 1
+        while shift > 0 and scale < BASE {
+            scale *= factor
+            shift -= 1
+        }
+        let carry u64 = 0
+        for i in 0..count {
+            let product = blocks[i] * scale + carry
+            blocks[i] = product % BASE
+            carry = product / BASE
+        }
+        while carry > 0 {
+            blocks[count] = carry % BASE
+            count += 1
+            carry /= BASE
+        }
+    }
+    let offset = if power < 0 {
+        power
+    } else {
+        0
+    }
+    digits(blocks, count, offset)
+}
+
+fn digits(blocks u64[86], count usize, offset i32) Decimal {
+    let power = offset + count as i32 * 9 - 1
+    let digits u64 = 0
+    let more = false
+    while count > 0 {
+        count -= 1
+        let block = blocks[count]
+        let place = BASE / 10
+        while place > 0 and digits < LEADING {
+            digits = digits * 10 + block / place
+            if digits == 0 {
+                power -= 1
+            }
+            block %= place
+            place /= 10
+        }
+        if block != 0 {
+            more = true
+        }
+    }
+    while digits < LEADING {
+        digits *= 10
+    }
+    Decimal { digits, power, more }
+}
+
+fn less(a Decimal, b Decimal) bool {
+    if a.power != b.power {
+        return a.power < b.power
+    }
+    if a.digits != b.digits {
+        return a.digits < b.digits
+    }
+    not a.more and b.more
+}
+
+fn shortest(mantissa u64, power i32, narrow bool) Rounded {
+    let center = mantissa * 4
+    let gap u64 = if narrow {
+        1 as u64
+    } else {
+        2 as u64
+    }
+    let low = expand(center - gap, power - 2)
+    let exact = expand(center, power - 2)
+    let high = expand(center + 2, power - 2)
+    let even = mantissa % 2 == 0
+    let unit = LEADING
+    loop {
+        let digits = exact.digits / unit
+        let rest = exact.digits % unit
+        if rest > unit / 2 or rest == unit / 2 and (exact.more or digits % 2 != 0) {
+            digits += 1
+        }
+        let rounded = Decimal { digits * unit, exact.power, false }
+        if rounded.digits == LEADING * 10 {
+            rounded.digits = LEADING
+            rounded.power += 1
+            digits = 1
+        }
+        let above = if even {
+            not less(rounded, low)
+        } else {
+            less(low, rounded)
+        }
+        let below = if even {
+            not less(high, rounded)
+        } else {
+            less(rounded, high)
+        }
+        if above and below {
+            return Rounded { digits, rounded.power }
+        }
+        unit /= 10
+    }
+}
+
+fn put(buffer ^u8[40], at usize, text str) usize {
+    for i in 0..text.len() {
+        buffer^[at + i] = text.<i>
+    }
+    at + text.len()
+}
+
+fn render(number Rounded, buffer ^u8[40], at usize) usize {
+    let digits u8[20, 0]
+    let count = unsigned(number.digits, &digits)
+    let power = number.power
+    let scientific = power < -4 or power >= count as i32
+    let point = if scientific {
+        1
+    } else {
+        power + 1
+    }
+    if point <= 0 {
+        at = put(buffer, at, "0.")
+        for _ in point..0 {
+            at = put(buffer, at, "0")
+        }
+    }
+    for i in 0..count {
+        if i > 0 and i as i32 == point {
+            at = put(buffer, at, ".")
+        }
+        buffer^[at] = digits[i]
+        at += 1
+    }
+    if not scientific {
+        if point == count as i32 {
+            return put(buffer, at, ".0")
+        }
+        return at
+    }
+    if power < 0 {
+        at = put(buffer, at, "e-")
+        power = -power
+    } else {
+        at = put(buffer, at, "e+")
+    }
+    if power < 10 {
+        at = put(buffer, at, "0")
+    }
+    let size = unsigned(power as u64, &digits)
+    for i in 0..size {
+        buffer^[at + i] = digits[i]
+    }
+    at + size
+}
+
+fn format(bits u64, width u32, bias i32, buffer ^u8[40]) usize {
+    let hidden = 1 as u64 SHL width
+    let fraction = bits AND (hidden - 1)
+    let fields = bits SHR width
+    let limit = bias * 2 + 1
+    let exponent = (fields AND limit as u64) as i32
+    let at usize = 0
+    if fields > limit as u64 {
+        at = put(buffer, at, "-")
+    }
+    if exponent == limit {
+        if fraction == 0 {
+            return put(buffer, at, "inf")
+        }
+        return put(buffer, at, "nan")
+    }
+    if exponent == 0 and fraction == 0 {
+        return put(buffer, at, "0.0")
+    }
+    let narrow = exponent > 1 and fraction == 0
+    let mantissa = fraction
+    if exponent == 0 {
+        exponent = 1
+    } else {
+        mantissa += hidden
+    }
+    let number = shortest(mantissa, exponent - bias - width as i32, narrow)
+    render(number, buffer, at)
+}
+
+fn float32(value f32, buffer ^u8[40]) usize {
+    let bits = unsafe {
+        ((&value) as raw ^const u32)^
+    }
+    format(bits as u64, 23, 127, buffer)
+}
+
+fn float64(value f64, buffer ^u8[40]) usize {
+    let bits = unsafe {
+        ((&value) as raw ^const u64)^
+    }
+    format(bits, 52, 1023, buffer)
+}

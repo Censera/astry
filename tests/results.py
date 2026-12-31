@@ -166,9 +166,9 @@ class Expression:
 
         def work(values):
             result = value(values)
-            if not limits(ty)[0] <= result <= limits(ty)[1]:
+            if mode not in ("wrap", "saturate") and wrapped(result, ty) != result:
                 raise Stops
-            return result
+            return fitted(result, ty, mode)
 
         return f"({a} as {ty})", work
 

@@ -15,8 +15,10 @@ The compiler, its tests, and this documentation are in one [repository](https://
 | `src/output` | Writes the LLVM code |
 | `src/command` `src/project` | Commands and `astry.toml` |
 | `src/common` | Error messages, and helpers for text and numbers |
-| `runtime` | The C code that is part of every program |
+| `std` | The standard library and runtime written in Astry |
 | `tests` `bench` | Tests and benchmarks |
+| `examples` | Example programs |
 | `editors/zed` | The extension for the Zed editor |
+| `editors/neovim` `editors/helix` | Files for the Neovim and Helix editors |
 | `docs` | These pages |
 | `.github/workflows` | The checks on GitHub, the release, and publishing these pages |

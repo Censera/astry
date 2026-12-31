@@ -1,0 +1,5 @@
+mod std/process
+
+ext fn getpid() i32
+
+pub fn id() i32 { getpid() }

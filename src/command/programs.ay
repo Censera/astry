@@ -3,7 +3,7 @@ use build {
 }
 use check/analyze { Analysis, analyze }
 use check/declarations { Declarations }
-use command/feedback { Feedback, accepts_color, milliseconds, seconds_since }
+use command/feedback { Feedback, accepts_color, format_duration }
 use command/options { Options }
 use command/report { report, stop }
 use common/diagnostics { FileProblem, Problem }
@@ -14,6 +14,9 @@ use output/generate { generate }
 use output/writer { Profile }
 use project/libraries { linker_words, missing_files, not_installed, where_searched }
 use project/settings { Library }
+use std/fs
+use std/process
+use std/time
 use syntax/ast { ItemKind }
 use syntax/load
 
@@ -43,7 +46,7 @@ pub fn build(options Options) i32 {
     if ends_with(output, ".ay") {
         return stop("the program would replace a source file, choose another name with `-o`")
     }
-    if options.emits_llvm and not write_file(output .. ".ll", bytes_of(program.lines)) {
+    if options.emits_llvm and not fs::write_bytes(output .. ".ll", bytes_of(program.lines)) {
         return stop("cannot write " .. output .. ".ll")
     }
     let folder = match temporary_folder() {
@@ -140,10 +143,8 @@ fn linked(
 
 fn externals(declarations Declarations, libraries Library<>) External<> {
     let found External<> = <>
-    let prelude = declarations.units.len() - 1
     for item in 0..declarations.items.len() {
         let unit = declarations.unit_of(item)
-        if unit == prelude { continue }
         match declarations.kind(item) {
             ItemKind::external(written) -> {
                 let name = declarations.c_name(item)
@@ -161,7 +162,7 @@ fn externals(declarations Declarations, libraries Library<>) External<> {
 
 fn compile(feedback ^const Feedback, options Options, is_testing bool) Compiled {
     feedback.step("Checking", options.main)
-    let loaded = load::load(options.main)
+    let loaded = load::program(load::Files::disk, options.main, options.building.has_checks)
     if loaded.problems.len() > 0 {
         feedback.clear()
         _ = report(loaded.problems, ", nothing was built")
@@ -211,7 +212,7 @@ fn count_of(names str<>, wanted str) usize {
 
 fn run_tests(folder str, tests str<>) i32 {
     let has_color = accepts_color(1)
-    let start = milliseconds()
+    let start = time::now()
     let codes str<> = <>
     let failed usize = 0
     for i in 0..tests.len() {
@@ -225,12 +226,12 @@ fn run_tests(folder str, tests str<>) i32 {
         print("{}  {name}\n", painted("failed", RED, has_color))
         if code != 101 { codes.push("`" .. name .. "` ended with code " .. code.to_str()) }
     }
-    let time = seconds_since(start)
+    let duration = format_duration(time::elapsed(start))
     show_errors(folder)
     for message in codes { _ = stop(message) }
     let passed = painted((tests.len() - failed).to_str() .. " passed", GREEN, has_color)
     let shown = painted(failed.to_str() .. " failed", RED, has_color and failed > 0)
-    print("{passed}, {shown} in {time}\n")
+    print("{passed}, {shown} in {duration}\n")
     if failed == 0 { 0 } else { 1 }
 }
 

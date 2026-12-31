@@ -1,0 +1,60 @@
+fn expect(ok bool) require { ok } { }
+
+![test]
+fn integer_limits_are_decimal() {
+    expect(i8::min.to_str() == "-128")
+    expect(u8::max.to_str() == "255")
+    expect(i16::min.to_str() == "-32768")
+    expect(u16::max.to_str() == "65535")
+    expect(i32::min.to_str() == "-2147483648")
+    expect(u32::max.to_str() == "4294967295")
+    expect(i64::min.to_str() == "-9223372036854775808")
+    expect(i64::max.to_str() == "9223372036854775807")
+    expect(u64::max.to_str() == "18446744073709551615")
+}
+
+![test]
+fn decimal_width_changes_at_powers_of_ten() {
+    let out = String::new()
+    for n in [-100, -99, -10, -9, 0, 9, 10, 99, 100] {
+        out.push("{n} ")
+    }
+    expect(out == "-100 -99 -10 -9 0 9 10 99 100 ")
+    let n u64 = 10000000000000000000
+    expect(n.to_str() == "10000000000000000000")
+    expect((n - 1).to_str() == "9999999999999999999")
+}
+
+![test]
+fn floats_keep_their_shortest_precision() {
+    let small f32 = 0.1
+    expect(small.to_str() == "0.1")
+    expect((small as f64).to_str() == "0.10000000149011612")
+    expect((1.0000000000000002).to_str() == "1.0000000000000002")
+    expect((0.9999999999999999).to_str() == "0.9999999999999999")
+    let out = String::new()
+    out.push("{} {} {} {} {}", -0.0, 10.0, 0.0001, 0.00001, 0.0000123)
+    expect(out == "-0.0 1e+01 0.0001 1e-05 1.23e-05")
+}
+
+![test]
+fn floats_cover_the_exponent_range() {
+    let low f32 = 1e-45
+    let high f32 = 3.4028235e38
+    expect(low.to_str() == "1e-45")
+    expect(high.to_str() == "3.4028235e+38")
+    expect((5e-324).to_str() == "5e-324")
+    expect((2.2250738585072014e-308).to_str() == "2.2250738585072014e-308")
+    expect((1.7976931348623157e308).to_str() == "1.7976931348623157e+308")
+}
+
+![test]
+fn nonfinite_floats_keep_their_sign() {
+    let bits u64 = 0xFFF8000000000000
+    let nan = unsafe { ((&bits) as raw ^const f64)^ }
+    let high f32 = 3.4028235e38
+    let infinity = wrap { high * 2.0 }
+    expect(infinity.to_str() == "inf")
+    expect((-infinity).to_str() == "-inf")
+    expect(nan.to_str() == "-nan")
+}

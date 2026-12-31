@@ -1,7 +1,7 @@
 body {
   font-family: "Lilex", monospace;
   line-height: 1.7;
-  font-variant-ligatures: none;
+  font-feature-settings: "calt", "zero", "cv08", "ss02";
 }
 
 h1, h2, h3, h4, h5, h6 { color: var(--heading); font-weight: 600; line-height: 1.3; }
@@ -12,6 +12,7 @@ h4 { font-size: 1.05em; }
 h5, h6 { font-size: 1em; }
 
 code, pre { font-family: inherit; }
+:is([data-lang="terminal"], [data-lang="shellscript"], [data-lang="plain"]) { font-feature-settings: "calt" 0, "zero"; }
 strong { color: var(--heading); font-weight: 600; }
 a { color: var(--link); text-underline-offset: 0.2em; }
 a:hover { color: var(--accent); }

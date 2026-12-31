@@ -111,3 +111,17 @@ fn enums_and_types_with_memory_have_operators() {
     names.<1> += names.<0>
     expect(names.<1>.text == "qpxyzxyz" and names.<0>.count == 13)
 }
+
+![test]
+fn numbers_have_suffixes_and_other_bases() {
+    expect(0b1010_0101 == 0xA5 and 0o17 == 15 and 0x1f32 == 7986)
+    expect(017 == 17 and 00 == 0 and 08_9u8 == 89 and 0o017 == 15 and 007.5 == 7.5)
+    expect(-128i8 as i32 == -128 and 255u8 == u8::max)
+    expect(wrap { 200u8 + 100 } == 44 and saturate { 0b1100_1000u8 + 100 } == 255)
+    expect(3f32 == 3.0 and 1.5f32 * 2.0 == 3.0 and 7u8.to_str() == "7")
+    let wide = 3_000_000_000u32
+    expect(wide / 2 == 1_500_000_000)
+    let total = 0u64
+    for i in 0u64..4 { total += i }
+    expect(total == 6)
+}

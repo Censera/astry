@@ -11,7 +11,7 @@
   "mod" "use" "let" "const" "fn" "ext" "own" "return" "if" "else" "loop" "while" "for" "in"
   "break" "continue" "match" "enum" "struct" "type" "apply" "operator" "pub" "pri" "as" "and" "or" "xor"
   "not" "AND" "OR" "XOR" "NOT" "SHL" "SHR" "wrap" "saturate" "checked" "trusted"
-  "require" "ensure" "from" "unsafe" "raw" "alloc" "free" "resize" "None"
+  "require" "ensure" "from" "unsafe" "raw" "alloc" "free" "resize" "reorder" "None"
 ] @keyword
 
 "self" @variable.special
@@ -66,5 +66,6 @@
   (#match? @variant "^[a-z_]"))
 (member name: (identifier) @property)
 (call name: (identifier) @function)
+((call name: (identifier) @keyword) (#eq? @keyword "embed"))
 (function name: (identifier) @function)
 (operator name: (symbol) @function)

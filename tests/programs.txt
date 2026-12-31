@@ -405,9 +405,7 @@ fn main() { let a = 5
 --- lib.ay
 pub struct Q { x i32 }
 --- answer
-E [main.ay][2][1] this can continue the line above or begin a new statement
-  help: to begin a new statement, end the line above with `;`
-  help: to subtract, write it in parentheses
+E [main.ay][2][2] `a` does not exist
 ===
 --- main.ay
 use lib as 5 fn main() { }
@@ -458,9 +456,7 @@ fn main() { let a = 5
 --- lib.ay
 pub struct Q { x i32 }
 --- answer
-E [main.ay][2][1] this can continue the line above or begin a new statement
-  help: to begin a new statement, end the line above with `;`
-  help: to call it, write it on one line
+E [main.ay][2][2] `a` does not exist
 ===
 --- main.ay
 use lib { 5 } fn main() { }
@@ -1264,9 +1260,9 @@ mod main struct Point { x i32 } fn f() { a
 (b)
 }
 --- answer
-E [main.ay][2][1] this can continue the line above or begin a new statement
-  help: to begin a new statement, end the line above with `;`
-  help: to call it, write it on one line
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][42] `a` does not exist
+E [main.ay][2][2] `b` does not exist
 ===
 --- main.ay
 mod main
@@ -1287,9 +1283,9 @@ mod main struct Point { x i32 } fn f() { a
 [b]
 }
 --- answer
-E [main.ay][2][1] this can continue the line above or begin a new statement
-  help: to begin a new statement, end the line above with `;`
-  help: to take an item, write it on one line
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][42] `a` does not exist
+E [main.ay][2][2] `b` does not exist
 ===
 --- main.ay
 mod main
@@ -1346,9 +1342,9 @@ mod main struct Point { x i32 } fn f() { a.b
 (c)
 }
 --- answer
-E [main.ay][2][1] this can continue the line above or begin a new statement
-  help: to begin a new statement, end the line above with `;`
-  help: to call it, write it on one line
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][42] `a` does not exist
+E [main.ay][2][2] `c` does not exist
 ===
 --- main.ay
 mod main struct Point { x i32 } fn f() { return;
@@ -1574,15 +1570,17 @@ mod main struct Point { x i32 } fn f() { let a = b
 -c
 }
 --- answer
-E [main.ay][2][1] this can continue the line above or begin a new statement
-  help: to begin a new statement, end the line above with `;`
-  help: to subtract, write it in parentheses
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][50] `b` does not exist
+E [main.ay][2][2] `c` does not exist
 ===
 --- main.ay
 mod main struct Point { x i32 } fn f() { if a { b } -1
 }
 --- answer
-E [main.ay][1][53] put `( )` around the whole `if` to use its value here, or end it with `;`
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
 ===
 --- main.ay
 mod main
@@ -1630,13 +1628,18 @@ mod main struct Point { x i32 } fn f() { if a { b }
 -1
 }
 --- answer
-E [main.ay][2][1] put `( )` around the whole `if` to use its value here, or end it with `;`
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
 ===
 --- main.ay
 mod main struct Point { x i32 } fn f() { if a { b } [c]
 }
 --- answer
-E [main.ay][1][53] put `( )` around the whole `if` to use its value here, or end it with `;`
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
+E [main.ay][1][54] `c` does not exist
 ===
 --- main.ay
 mod main struct Point { x i32 } fn f() { if a { b }
@@ -1650,15 +1653,16 @@ mod main struct Point { x i32 } fn f() { wrap { a }
 - 1
 }
 --- answer
-E [main.ay][2][1] this can continue the line above or begin a new statement
-  help: to begin a new statement, end the line above with `;`
-  help: to subtract, write it in parentheses
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][49] `a` does not exist
 ===
 --- main.ay
 mod main struct Point { x i32 } fn f() { if a { b } - 1
 }
 --- answer
-E [main.ay][1][53] put `( )` around the whole `if` to use its value here, or end it with `;`
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
 ===
 --- main.ay
 mod main struct Point { x i32 } fn f() { if a { b } * 2
@@ -1671,13 +1675,19 @@ mod main struct Point { x i32 } fn f() { if a { b }
 [c]
 }
 --- answer
-E [main.ay][2][1] put `( )` around the whole `if` to use its value here, or end it with `;`
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
+E [main.ay][2][2] `c` does not exist
 ===
 --- main.ay
 mod main struct Point { x i32 } fn f() { if a { b } <c>
 }
 --- answer
-E [main.ay][1][53] put `( )` around the whole `if` to use its value here, or end it with `;`
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
+E [main.ay][1][54] `c` does not exist
 ===
 --- main.ay
 mod main struct Point { x i32 } fn f() { if a { b }
@@ -1691,7 +1701,9 @@ mod main struct Point { x i32 } fn f() { if a { b }
 - 1
 }
 --- answer
-E [main.ay][2][1] put `( )` around the whole `if` to use its value here, or end it with `;`
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
 ===
 --- main.ay
 mod main struct Point { x i32 } fn f() { if a { b } + 1
@@ -1704,20 +1716,29 @@ mod main struct Point { x i32 } fn f() { if a { b }
 <c>
 }
 --- answer
-E [main.ay][2][1] put `( )` around the whole `if` to use its value here, or end it with `;`
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
+E [main.ay][2][2] `c` does not exist
 ===
 --- main.ay
 mod main struct Point { x i32 } fn f() { if a { b } (c)
 }
 --- answer
-E [main.ay][1][53] put `( )` around the whole `if` to use its value here, or end it with `;`
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
+E [main.ay][1][54] `c` does not exist
 ===
 --- main.ay
 mod main struct Point { x i32 } fn f() { if a { b }
 (c)
 }
 --- answer
-E [main.ay][2][1] put `( )` around the whole `if` to use its value here, or end it with `;`
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
+E [main.ay][2][2] `c` does not exist
 ===
 --- main.ay
 mod main
@@ -2270,14 +2291,14 @@ fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(((n as u32 + 30000000
 accepted
 ===
 --- main.ay
-mod main
-fn f() { print("") u8::max i32::min str::from read_file("") ReadResult::failed }
+mod main use std/fs
+fn f() { print("") u8::max i32::min str::from fs::read("") ReadResult::failed }
 fn main() { }
 --- answer
 E [main.ay][2][20] this value is not used, write `_ =` to ignore it
 E [main.ay][2][28] this value is not used, write `_ =` to ignore it
 E [main.ay][2][37] `str::from` is a function, call it with `( )`
-E [main.ay][2][61] this value is not used, write `_ =` to ignore it
+E [main.ay][2][60] this value is not used, write `_ =` to ignore it
 ===
 --- main.ay
 fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((checked { (n + 65536) * 65536 }).to_str()) }
@@ -2290,7 +2311,8 @@ fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(({ let v = <1> _ = v.
 accepted
 ===
 --- main.ay
-fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(({ let none str<> = <> run(none) }).to_str()) }
+use std/process
+fn main() { let none str<> = <> print(process::run(none).to_str()) }
 --- answer
 accepted
 ===
@@ -5171,8 +5193,8 @@ fn main() { }
 E [main.ay][2][200] `x` may not have a value yet
 ===
 --- main.ay
-mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
-fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { print(n.to_str()) _ = f.round() _ = ok.to_str() _ = write_file(s, s.bytes()) }
+mod main use std/fs struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { print(n.to_str()) _ = f.round() _ = ok.to_str() _ = fs::write_bytes(s, s.bytes()) }
 fn main() { }
 --- answer
 accepted
@@ -5469,9 +5491,24 @@ E [main.ay][16][25] `todo` cannot change here, the loop still uses it
   help: to change it in every round, let the loop go over a `.copy()`
 ===
 --- main.ay
+fn main() {
+    _ = read_file("old")
+    _ = write_file("old", "".bytes())
+    _ = ReadResult::failed
+    _ = run(<"true">)
+}
+--- answer
+E [main.ay][2][9] `read_file` does not exist
+E [main.ay][3][9] `write_file` does not exist
+E [main.ay][4][9] `ReadResult` does not exist
+E [main.ay][5][9] `run` does not exist
+===
+--- main.ay
+use std/fs
+use std/process
 
 fn show(path str) {
-    match read_file(path) {
+    match fs::read(path) {
         ReadResult::ok(bytes) -> { print(bytes.len().to_str()) print(" ") },
         ReadResult::failed -> print("failed ")
     }
@@ -5480,17 +5517,17 @@ fn main() {
     let path = "/tmp/astry-331447-196/fïle"
     let bytes = <0 as u8, 255, 10>
     show(path)
-    print(write_file(path, bytes).to_str()) show(path)
+    print(fs::write_bytes(path, bytes).to_str()) show(path)
     for _ in 0..20000 { bytes.push(7) }
-    print(write_file(path, bytes).to_str()) show(path)
-    print(write_file(path, "".bytes()).to_str()) show(path)
+    print(fs::write_bytes(path, bytes).to_str()) show(path)
+    print(fs::write_bytes(path, "".bytes()).to_str()) show(path)
     show("/tmp/astry-331447-196") show("") show("a\0b")
-    print(write_file("/tmp/astry-331447-196", bytes).to_str()) print(write_file("a\0b", bytes).to_str())
+    print(fs::write_bytes("/tmp/astry-331447-196", bytes).to_str()) print(fs::write_bytes("a\0b", bytes).to_str())
     print("\n")
-    print(run(<"sh", "-c", "echo \"$1\"; exit 7", "sh", "two  words">).to_str()) print(" ")
-    print(run(<"sh", "-c", "kill -9 $$">).to_str()) print(" ")
-    print(run(<"no such program">).to_str()) print(" ")
-    print(run(<"sh", "a\0b">).to_str())
+    print(process::run(<"sh", "-c", "echo \"$1\"; exit 7", "sh", "two  words">).to_str()) print(" ")
+    print(process::run(<"sh", "-c", "kill -9 $$">).to_str()) print(" ")
+    print(process::run(<"no such program">).to_str()) print(" ")
+    print(process::run(<"sh", "a\0b">).to_str())
 }
 
 --- answer
@@ -11316,7 +11353,7 @@ E [main.ay][6][38] `i32` is not a struct or an enum
 E [main.ay][6][52] `str` is not a struct or an enum
 E [main.ay][6][66] `missing` does not exist
 E [main.ay][6][84] `free_function` is not a struct or an enum
-E [main.ay][6][108] `ReadResult` is a built-in type
+E [main.ay][6][108] `ReadResult` does not exist
 E [main.ay][6][129] `s` is a module, write `s::` and a name
 ===
 --- main.ay
@@ -11521,9 +11558,9 @@ E [main.ay][3][11] a value outside functions must be known while compiling
 --- main.ay
 struct Vec2 { x f32, y f32 }
 apply Vec2 { operator +(a Vec2, b Vec2) Vec2 { Vec2 { a.x + b.x, 0.0 } } }
-fn main() { let v Vec2 v += Vec2 { 1.0, 2.0 } v + v let w = v v + w w.x += 1.0 let s = 0.0 s += v.x as f64 }
+fn main() { let v Vec2 v += Vec2 { 1.0, 2.0 } _ = v + v let w = v v + w w.x += 1.0 let s = 0.0 s += v.x as f64 }
 --- answer
-E [main.ay][3][24] `v` may not have a value yet
+E [main.ay][3][67] this value is not used, write `_ =` to ignore it
 ===
 --- main.ay
 use vec
@@ -11680,7 +11717,8 @@ ext fn get() raw fn(n i32) i32
 apply Table { fn use_it(self Table) i32 { unsafe { (self.call)(1) } } }
 fn main() { let t = Table { None, 1 } _ = t.call(1) _ = (t.call)(1) unsafe { _ = (t.call)(1) + get()(2) _ = (t.call)() _ = (t.x)(1) (t.call)(1) (t.call)(1.5) let f = get() _ = f(3) t.x() let n = 1 n(2) 3(4) } _ = t.use_it() }
 --- answer
-E [main.ay][4][45] `call` is a field, call it as `(value.call)( )`
+E [main.ay][4][43] a `raw fn` is called only inside `unsafe`
+  help: put this in an `unsafe { }` block
 E [main.ay][4][58] a `raw fn` is called only inside `unsafe`
   help: put this in an `unsafe { }` block
 E [main.ay][4][110] expected 1 argument, found 0
@@ -11853,9 +11891,9 @@ type F = fn(own str, raw fn(i32), fn(x i32) i32) fn(i32) i32 fn main() { let f F
 E [main.ay][1][82] expected 3 arguments, found 0
 ===
 --- main.ay
-struct B { go fn() } fn a() { } fn main() { let b = B { a } b.go() (b.go)() }
+struct B { go fn() } fn a() { } fn main() { let b = B { a } b.go(); (b.go)() }
 --- answer
-E [main.ay][1][63] `go` is a field, call it as `(value.go)( )`
+accepted
 ===
 --- main.ay
 fn main() { let f fn(i32 i32) = 1 }
@@ -12309,3 +12347,560 @@ E [main.ay][2][46] `total` cannot change here, `p` still uses it
   [2][46] the `drop` of this value changes it
   [2][56] `p` uses it here
   help: end this value after the last use of `p`
+===
+--- main.ay
+fn main() { let a = 256u8 println("{}", a) }
+--- answer
+E [main.ay][1][21] `256` does not fit in `u8`
+===
+--- main.ay
+fn main() { let a = -5u8 println("{}", a) }
+--- answer
+E [main.ay][1][21] `-5` does not fit in `u8`
+===
+--- main.ay
+fn main() { let a = 0b102 println("{}", a) }
+--- answer
+E [main.ay][1][21] `2` is not a digit of a binary number
+===
+--- main.ay
+fn main() { let a = 0b println("{}", a) }
+--- answer
+E [main.ay][1][21] digits are missing after `0b`
+===
+--- main.ay
+fn main() { let a = 0o18 println("{}", a) }
+--- answer
+E [main.ay][1][21] `8` is not a digit of an octal number
+===
+--- main.ay
+fn main() { let a = 0x println("{}", a) }
+--- answer
+E [main.ay][1][21] digits are missing after `0x`
+===
+--- main.ay
+fn main() { let a = 0XFF println("{}", a) }
+--- answer
+E [main.ay][1][21] `0x`, `0o`, and `0b` are written in small letters
+===
+--- main.ay
+fn main() { let a = 017 println("{}", a) }
+--- answer
+accepted
+===
+--- main.ay
+fn main() { let a = 1e3u32 println("{}", a) }
+--- answer
+E [main.ay][1][21] this number is a float, so `u32` cannot follow it
+===
+--- main.ay
+fn main() { let a = 5_u8 println("{}", a) }
+--- answer
+E [main.ay][1][21] `_` in a number must stand between two digits
+===
+--- main.ay
+fn main() { let a = 5abc println("{}", a) }
+--- answer
+E [main.ay][1][21] `abc` cannot follow a number, only a number type such as `u8` can
+===
+--- main.ay
+fn main() { let a = 16777217f32 println("{}", a) }
+--- answer
+E [main.ay][1][21] `f32` cannot hold `16777217` exactly
+===
+--- main.ay
+fn main() { let a = 1e39f32 println("{}", a) }
+--- answer
+E [main.ay][1][21] `1e+39` does not fit in `f32`
+===
+--- main.ay
+fn main() { let a = 2u8 + 3u16 println("{}", a) }
+--- answer
+E [main.ay][1][21] `+` cannot take `u8` and `u16`
+===
+--- main.ay
+fn main() { let a = 200u8 + 100 println("{}", a) }
+--- answer
+E [main.ay][1][21] this result does not fit in `u8`
+===
+--- main.ay
+fn main() { match 5 { 5u8 -> { }, _ -> { } } }
+--- answer
+E [main.ay][1][24] a number in a pattern has the type of the matched value, leave out `u8`
+===
+--- main.ay
+fn main() { let a = wrap { 300 as u8 } println("{}", a) }
+--- answer
+E [main.ay][1][28] `300` does not fit in `u8`
+===
+--- main.ay
+fn main() { let a = saturate { 300u8 } println("{}", a) }
+--- answer
+E [main.ay][1][32] `300` does not fit in `u8`
+===
+--- main.ay
+const BIG f64 = 1e30
+fn main() { let a = wrap { BIG as i32 } println("{}", a) }
+--- answer
+E [main.ay][2][28] `1000000000000000019884624838656` does not fit in `i32`
+===
+--- main.ay
+fn n() i32 { 300 }
+fn main() { let a = wrap { checked { n() as u8 } } println("{}", a) }
+--- answer
+accepted
+===
+--- main.ay
+fn n() f64 { 0.5 }
+fn main() { let a = saturate { n() as u8 } println("{}", a) }
+--- answer
+accepted
+===
+--- main.ay
+fn n() i32 { -1 }
+fn main() { let a = wrap { n() as char } println("{}", a) }
+--- answer
+accepted
+===
+--- main.ay
+fn n() i32 { i32::max }
+fn main() { let a = reorder { n() + 1 } println("{}", a) }
+--- answer
+accepted
+===
+--- main.ay
+fn n() f64 { 0.0 }
+fn main() { let a = reorder { 1.0 / n() } println("{}", a) }
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn k() { }
+fn f(n i32) i32 {
+    let t = n
+    -1
+}
+fn main() { _ = f(1) }
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn k() { }
+fn f(n i32) i32 {
+    let t = n
+    - 1
+}
+fn main() { _ = f(1) }
+--- answer
+E [main.ay][5][5] this can continue the line above or begin a new statement
+  help: to begin a new statement, end the line above with `;`
+  help: to subtract, write it in parentheses
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn k() { }
+fn f(n i32) i32 {
+    let t = n
+    - 1
+    t
+}
+fn main() { _ = f(1) }
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn k() { }
+fn f(n i32) i32 {
+    let t = n
+    -1
+    t
+}
+fn main() { _ = f(1) }
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn k() { }
+fn f(n i32) i32 {
+    let t = n
+    t += 1
+    -1
+}
+fn main() { _ = f(1) }
+--- answer
+E [main.ay][6][5] this can continue the line above or begin a new statement
+  help: to begin a new statement, end the line above with `;`
+  help: to subtract, write it in parentheses
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn k() { }
+fn f(n i32) i32 {
+    g(n)
+    - 1
+}
+fn main() { _ = f(1) }
+--- answer
+E [main.ay][5][5] this can continue the line above or begin a new statement
+  help: to begin a new statement, end the line above with `;`
+  help: to subtract, write it on one line
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn k() { }
+fn f(n i32) i32 {
+    k()
+    -1
+}
+fn main() { _ = f(1) }
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn k() { }
+fn f(n i32) i32 {
+    if n == 0 { return 0 }
+    -1
+}
+fn main() { _ = f(1) }
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn k() { }
+fn f(n i32) i32 {
+    n
+    - 1
+}
+fn main() { _ = f(1) }
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn k() { }
+fn f(n i32) i32 {
+    return n
+    - 1
+}
+fn main() { _ = f(1) }
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn k() { }
+fn f(n i32) i32<> {
+    let t = n
+    <1, 2>
+}
+fn main() { _ = f(1) }
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn k() { }
+fn f(n i32, m i32) bool {
+    let t = n
+    < m and m > n
+    t
+}
+fn main() { _ = f(1, 2) }
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn k() { }
+struct H { go fn() }
+fn main() {
+    let h = H { k }
+    let t = 5
+    (h.go)()
+}
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn k() { }
+fn main() {
+    let t = g
+    (3)
+}
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn k() { }
+fn main() {
+    g
+    (3)
+}
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn k() { }
+fn f(n i32) i32[1] {
+    let t = n
+    [n]
+}
+fn main() { _ = f(1) }
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn k() { }
+fn f(n i32) i32[1] {
+    let t = [n]
+    [0]
+}
+fn main() { _ = f(1) }
+--- answer
+accepted
+===
+--- main.ay
+struct V { x i32 }
+apply V { operator -(a V) V { V { 0 - a.x } } operator +(a V, b V) V { V { a.x + b.x } } }
+fn main() {
+    let v = V { 1 };
+    -v;
+    v + v
+}
+--- answer
+E [main.ay][5][5] this value is not used, write `_ =` to ignore it
+E [main.ay][6][5] this value is not used, write `_ =` to ignore it
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn mk() fn(i32) i32 { g }
+fn k() { }
+struct H { go fn() }
+fn f(n i32) i32 {
+    let t = n
+    -1
+    t
+}
+fn main() { _ = f(1) }
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn mk() fn(i32) i32 { g }
+fn k() { }
+struct H { go fn() }
+fn f(n i32) i32 {
+    let t = g
+    (3)
+}
+fn main() { _ = f(1) }
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn mk() fn(i32) i32 { g }
+fn k() { }
+struct H { go fn() }
+fn main() {
+    let t = g
+    (3)
+    let u = [1, 2]
+    [0]
+    _ = t + u
+}
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn mk() fn(i32) i32 { g }
+fn k() { }
+struct H { go fn() }
+fn f(n i32) i32[2] {
+    let t = [n]
+    [n, 2]
+}
+fn main() { _ = f(1) }
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn mk() fn(i32) i32 { g }
+fn k() { }
+struct H { go fn() }
+fn main() {
+    let h = H { k }
+    let t = g
+    (h.go)()
+}
+--- answer
+E [main.ay][8][5] this can continue the line above or begin a new statement
+  help: to begin a new statement, end the line above with `;`
+  help: to call it, write it on one line
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn mk() fn(i32) i32 { g }
+fn k() { }
+struct H { go fn() }
+fn f() i32 {
+    mk()
+    (3)
+}
+fn main() { _ = f() }
+--- answer
+E [main.ay][7][5] this can continue the line above or begin a new statement
+  help: to begin a new statement, end the line above with `;`
+  help: to call it, write it on one line
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn mk() fn(i32) i32 { g }
+fn k() { }
+struct H { go fn() }
+fn main() {
+    let x = 5
+    for i in 0..3 {
+        x += i
+        -1
+    }
+}
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn mk() fn(i32) i32 { g }
+fn k() { }
+struct H { go fn() }
+fn f(n i32) i32 {
+    let t = n
+    if n > 0 {
+        t = n
+        - 1
+    } else {
+        t += n
+        -1
+    }
+    t
+}
+fn main() { _ = f(1) }
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn mk() fn(i32) i32 { g }
+fn k() { }
+struct H { go fn() }
+fn f(n i32) i32 {
+    if n > 0 {
+        let t = n
+        -1
+    } else {
+        let t = n
+        -2
+    }
+}
+fn main() { _ = f(1) }
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn mk() fn(i32) i32 { g }
+fn k() { }
+struct H { go fn() }
+fn f(n i32) i32 {
+    match n {
+        1 -> {
+            let t = n
+            -1
+        },
+        _ -> n
+    }
+}
+fn main() { _ = f(1) }
+--- answer
+accepted
+===
+--- main.ay
+fn g(n i32) i32 { n }
+fn mk() fn(i32) i32 { g }
+fn k() { }
+struct H { go fn() }
+fn f(n i32) i32 {
+    let t = n
+    - 1
+    - 2
+}
+fn main() { _ = f(1) }
+--- answer
+E [main.ay][7][5] this can continue the line above or begin a new statement
+  help: to begin a new statement, end the line above with `;`
+  help: to subtract, write it in parentheses
+===
+--- main.ay
+struct H { go fn(), next fn(i32) i32, later ?fn(), len i32 }
+fn k() { }
+fn one(n i32) i32 { n }
+fn f() H { H { k, one, None, 5 } }
+apply H { fn len(self H) i32 { self.len } }
+fn main() { let h = f() h.go() _ = h.next(4) + f().next(2) + h.len() f().go() let v = <f()> v.<0>.go() let p = &h p^.go() if h.later != None { h.later() } }
+--- answer
+accepted
+===
+--- main.ay
+struct H { go fn(), next fn(i32) i32, later ?fn(), len i32 }
+fn k() { }
+fn one(n i32) i32 { n }
+fn f() H { H { k, one, None, 5 } }
+fn main() { let h = f() h.go(1) let p = &h p.go() h.len() h.none() }
+--- answer
+E [main.ay][5][25] expected 0 arguments, found 1
+E [main.ay][5][46] this is a pointer, write `^.go`
+E [main.ay][5][53] this type has no `len`
+E [main.ay][5][61] this type has no `none`
+===
+--- main.ay
+struct H { go fn(), next fn(i32) i32, later ?fn(), len i32 }
+fn k() { }
+fn one(n i32) i32 { n }
+fn f() H { H { k, one, None, 5 } }
+fn main() { let h = f() h.later() }
+--- answer
+E [main.ay][5][25] this may be `None` here
+  help: check it first with `!= None`
+===
+--- main.ay
+struct H { go fn(), next fn(i32) i32, later ?fn(), len i32 }
+fn k() { }
+fn one(n i32) i32 { n }
+fn f() H { H { k, one, None, 5 } }
+apply H { fn go(self H) { } fn later() { } fn next2() { } }
+fn main() { }
+--- answer
+E [main.ay][5][14] `H` already has a field `go` that holds a function
+E [main.ay][5][32] `H` already has a field `later` that holds a function
+===
+--- main.ay
+struct H { copy fn() }
+fn k() { }
+fn main() { let h = H { k } h.copy() (h.copy)() }
+--- answer
+E [main.ay][3][31] every value has a `copy`, and this one also has a field `copy`
+  help: to call the field, write `(value.copy)()`

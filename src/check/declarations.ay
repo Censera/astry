@@ -6,7 +6,7 @@ use syntax/ast {
     Field, Import, ItemKind, MaybeName, Name, Path, Payload, StatedSize, TypeKind, Use,
     Visibility
 }
-use syntax/load { Unit }
+use syntax/load { IO_UNIT, Unit }
 
 pub enum Entity {
     local(usize),
@@ -172,7 +172,7 @@ apply Declarations {
         }
         d.number_items()
         let modules = Map::new()
-        for i in 0..d.units.len() - 1 { modules.set(d.units.<i>.module.copy(), i) }
+        for i in 0..d.units.len() { modules.set(d.units.<i>.module.copy(), i) }
 
         let first usize = 0
         for unit in 0..d.units.len() {
@@ -370,7 +370,7 @@ apply Declarations {
 
     fn prints(self ^const Declarations, function usize) bool {
         let place = self^.functions.<function>
-        if self.unit_of(place.item) + 1 != self^.units.len() { return false }
+        if self.unit_of(place.item) != IO_UNIT { return false }
         let name = self.signature(function).name.text
         name == "print" or name == "println" or name == "eprint" or name == "eprintln"
     }
@@ -449,8 +449,6 @@ apply Declarations {
         let message = match found {
             Maybe::some(at) -> if self.type_name(at) != target.text {
                 name .. " is a second name, write `apply` with the first one"
-            } else if self.unit_of(at) + 1 == self^.units.len() {
-                name .. " is a built-in type"
             } else {
                 return found
             },
@@ -547,6 +545,9 @@ apply Declarations {
                 }
             }
         }
+        if unit != IO_UNIT and not scope.qualifiers.has("io") and not scope.declared.names.has("io") {
+            scope.qualifiers.set("io", IO_UNIT)
+        }
         self^.scopes.<unit> = scope
     }
 
@@ -615,18 +616,23 @@ apply Declarations {
     }
 
     fn find(self ^const Declarations, unit usize, path Path) Lookup {
-        self.find_within(unit, path, 0)
+        let followed usize<> = <>
+        self.find_within(unit, path, &followed)
     }
 
-    pri fn first_name(self ^const Declarations, found Entity, followed usize) Entity {
+    pri fn first_name(self ^const Declarations, found Entity, followed ^usize<>) Entity {
         let at = match found {
             Entity::second_name(at) -> at,
             _ -> { return found }
         }
-        if followed > self^.items.len() { return found }
+        // Stop at the alias that closes the cycle so the checker can diagnose its use.
+        for previous in followed^ {
+            if previous == at { return Entity::second_name(followed^.<followed^.len() - 1>) }
+        }
         let segments = self.path_behind(at)
         if segments.len() == 0 { return found }
-        match self.find_within(self.unit_of(at), Path { segments }, followed + 1) {
+        followed^.push(at)
+        match self.find_within(self.unit_of(at), Path { segments }, followed) {
             Lookup::found(entity) -> entity,
             Lookup::failed(_) -> found
         }
@@ -645,7 +651,7 @@ apply Declarations {
     }
 
     pri fn find_within(
-        self ^const Declarations, unit usize, path Path, followed usize
+        self ^const Declarations, unit usize, path Path, followed ^usize<>
     ) Lookup {
         let segments = path.segments.copy()
         let first = segments.<0>.copy()
@@ -678,9 +684,11 @@ apply Declarations {
 
     pri fn exported(self ^const Declarations, from usize, target usize, name Name) Lookup {
         let module = self^.units.<target>.module.copy()
+        let tracker = self^.units.<from>.is_tracker and module == "std/mem" and
+            (name.text == "reserve" or name.text == "enable" or name.text == "pages" or name.text == "PAGE")
         match self^.scopes.<target>.declared.find(name.text) {
             Known::none -> failed(name, "`" .. module .. "` has no `" .. name.text .. "`"),
-            Known::entity(entity) -> if from != target and not self.is_public(entity) {
+            Known::entity(entity) -> if from != target and not tracker and not self.is_public(entity) {
                 failed(name, "`" .. name.text .. "` is private in `" .. module .. "`")
             } else {
                 Lookup::found(entity)
@@ -720,9 +728,8 @@ apply Declarations {
         }
         if first != "" { return found }
 
-        let prelude = self^.scopes.len() - 1
-        match self^.scopes.<prelude>.declared.find(text) {
-            Known::entity(entity) -> { return Lookup::found(entity) },
+        match self^.scopes.<IO_UNIT>.declared.find(text) {
+            Known::entity(entity) -> if self.is_public(entity) { return Lookup::found(entity) },
             Known::none -> { }
         }
         match builtin_named(text) {

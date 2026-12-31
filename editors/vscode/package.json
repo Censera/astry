@@ -1,0 +1,43 @@
+{
+  "name": "astry",
+  "displayName": "Astry",
+  "icon": "dist/astry.png",
+  "description": "Astry is a compiled systems language designed for game development. This extension adds syntax highlighting, snippets and symbol navigation to VS Code.",
+  "version": "0.1.1",
+  "author": "Fornax",
+  "publisher": "Fornax",
+  "homepage": "https://astry.censera.space",
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "https://github.com/Censera/astry", "directory": "editors/vscode" },
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Programming Languages"],
+  "main": "./extension.js",
+  "capabilities": { "untrustedWorkspaces": { "supported": true } },
+  "contributes": {
+    "languages": [{
+      "id": "astry",
+      "extensions": [".ay"],
+      "aliases": ["Astry", "astry"],
+      "configuration": "./language-configuration.json"
+    }],
+    "grammars": [{
+      "language": "astry",
+      "scopeName": "source.astry",
+      "path": "./dist/astry.tmLanguage.json"
+    }],
+    "snippets": [{ "language": "astry", "path": "./snippets.json" }],
+    "configurationDefaults": {
+      "[astry]": { "editor.tabSize": 4, "editor.insertSpaces": true }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "node build.js",
+    "build": "node build.js",
+    "test": "node build.js && node test.js"
+  },
+  "devDependencies": {
+    "web-tree-sitter": "0.25.10",
+    "vscode-textmate": "9.4.1",
+    "vscode-oniguruma": "2.0.1"
+  }
+}

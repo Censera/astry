@@ -62,3 +62,4 @@ Checked 1 file in 1 ms
 | --- | --- |
 | `^const` for a `^T` parameter that is only read | Others can read the value at the same time |
 | A name for the function type in `fn<>(T) T<>` | An array of functions that return arrays is hard to read |
+| A `reorder { }` block without float math | The block has no effect |

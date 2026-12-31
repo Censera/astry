@@ -1,0 +1,42 @@
+use std/process
+
+fn expect(ok bool) require { ok } { }
+
+![test]
+fn process_ids() {
+    expect(process::id() > 0)
+    expect(process::parent_id() >= 0)
+    expect(process::id() != process::parent_id())
+}
+
+![test]
+fn child_status() {
+    let first = process::spawn(<"sh", "-c", "exit 23">)
+    let second = process::spawn(<"sh", "-c", "exit 42">)
+    expect(first > 0 and second > 0 and first != second)
+    expect(process::wait(-1) == -1)
+    expect(process::wait(0) == -1)
+    expect(process::wait(second) == 42)
+    expect(process::wait(first) == 23)
+    expect(process::wait(first) == -1)
+    expect(process::run(<"sh", "-c", "kill -TERM $$">) == 143)
+}
+
+![test]
+fn literal_arguments() {
+    let words = <"test", "two  words", "=", "two  words">
+    expect(process::run(words) == 0)
+    expect(words.len() == 4)
+    expect(process::run(<"test", "-z", "">) == 0)
+    expect(process::run(<"test", "héllo", "=", "héllo">) == 0)
+    expect(process::run(<"test", "$HOME", "!=", "">) == 0)
+}
+
+![test]
+fn invalid_commands() {
+    expect(process::spawn(<>) == -1)
+    expect(process::run(<"">) == -1)
+    expect(process::run(<"astry-no-such-executable">) == -1)
+    expect(process::run(<"true\0extra">) == -1)
+    expect(process::run(<"true", "a\0b">) == -1)
+}

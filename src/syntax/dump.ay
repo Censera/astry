@@ -331,6 +331,7 @@ fn expr(tree ^const Tree, at usize) {
         ExprKind::float(value) -> print("(Float {value}"),
         ExprKind::character(value) -> print("(Char {}", value as i32),
         ExprKind::text(value) -> { print("(Str ") text(value) },
+        ExprKind::embedded { path, _ } -> { print("(Embed ") text(path) },
         ExprKind::boolean(value) -> print("(Bool {value}"),
         ExprKind::path(value) -> { print("(Path ") path(value) },
         ExprKind::positional { path, values } -> {
@@ -358,7 +359,8 @@ fn expr(tree ^const Tree, at usize) {
                 OverflowMode::wrapping -> print("(Mode Wrap "),
                 OverflowMode::saturating -> print("(Mode Saturate "),
                 OverflowMode::trusting -> print("(Mode Trusted "),
-                OverflowMode::checking -> print("(Mode Checked ")
+                OverflowMode::checking -> print("(Mode Checked "),
+                OverflowMode::reordering -> print("(Mode Reorder ")
             }
             self::block(tree, block)
         },

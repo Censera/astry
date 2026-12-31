@@ -11,6 +11,14 @@ Astry is a compiled systems programming language focused on performance, predict
 
 **Documentation:** [Read the documentation](https://astry.censera.space/)
 
+## Why Astry
+
+Astry combines memory safety with direct control over memory and performance. The compiler checks ownership, so programs need no garbage collector. Code can opt out of individual checks where it requires more control.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## License
 
 Astry is licensed under the [Apache License](LICENSE).

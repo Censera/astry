@@ -334,7 +334,7 @@ def load_test():
     return module
 
 
-def wrong_in(safety, compiler, folder, runtime, program):
+def wrong_in(safety, compiler, folder, program):
     (folder / "main.ay").write_text(program.source)
     built = safety.run([compiler, "build", "main.ay", "-o", "main"], folder)
     if built.returncode:
@@ -346,7 +346,7 @@ def wrong_in(safety, compiler, folder, runtime, program):
     if program.stop is None:
         if result.returncode or result.stderr:
             return f"stopped without a mistake\n{result.stderr[:300]}"
-        return safety.mistake_in(compiler, folder, runtime, True)
+        return safety.mistake_in(compiler, folder, True)
     message, line = program.stop
     shape = r"error: (.*?)(?: main\.ay:(\d+):\d+)?\n  main\.ay:(\d+):\d+\n"
     found = re.fullmatch(shape, result.stderr)
@@ -365,7 +365,7 @@ def work(job):
     r = random.Random(f"{seed}/{number}")
     program = Program(r, may_fail=number % 4 != 0).write(r.choice([8, 20, 50]))
     try:
-        return program, wrong_in(safety, compiler, folder, base / "runtime.o", program)
+        return program, wrong_in(safety, compiler, folder, program)
     except subprocess.TimeoutExpired as error:
         return program, str(error)
     finally:
@@ -380,7 +380,6 @@ def main():
     print(f"seed {seed}, {count} programs", flush=True)
     with tempfile.TemporaryDirectory() as folder:
         base = Path(folder)
-        safety.build_runtimes(base)
         jobs = [(safety, compiler, base, number, seed) for number in range(count)]
         with ThreadPoolExecutor(os.cpu_count()) as pool:
             results = list(pool.map(work, jobs))

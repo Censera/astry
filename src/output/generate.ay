@@ -4,7 +4,7 @@ use check/typed {
     Pattern, Program, Signature, Statement, StatementKind, ValueUse
 }
 use check/types {
-    BOOL, CHAR, I32, NEVER, NOTHING, STR, Type, U8, USIZE, builtin_name, is_float, is_signed
+    BOOL, CHAR, F32, I32, NEVER, NOTHING, STR, Type, U8, USIZE, is_float, is_signed
 }
 use common/diagnostics { Position }
 use common/map { Maybe }
@@ -20,15 +20,15 @@ use output/manual {
     raw_target, resize_raw
 }
 use output/memory {
-    allocate, clear, copier, copy_from, drop_at, empty, field_address, fill, item_address, load,
-    new_dynamic_array, payload, push, set_length, store, dynamic_array_at, dynamic_array_parts
+    allocate, clear, copier, copy_bytes, copy_from, drop_at, empty, field_address, fill, item_address, load,
+    new_dynamic_array, payload, push, set_length, store, dynamic_array_at, dynamic_array_parts, text_buffer
 }
 use output/values {
     captures_type, new_value, offer_values, part_address, pass_place, shape_name, write_start
 }
 use output/writer {
-    LOCATION, LoopBlocks, Profile, TEXT_TYPE, Writer, empty_code, extension, has_no_value,
-    local_name, related_name
+    DYNAMIC_ARRAY_TYPE, LOCATION, LoopBlocks, Profile, TEXT_TYPE, Writer, debug_call, empty_code, has_no_value,
+    local_name, related_name, std_call
 }
 use syntax/ast { BinaryOperator, Compound, ConditionKind, ItemKind }
 
@@ -71,9 +71,6 @@ struct Counting {
 pub fn generate(program own Program, declarations own Declarations, profile Profile) str<> {
     let w = Writer::new(program, declarations, profile)
     w.define_types()
-    if profile.checks_stack {
-        w.head_line("@astry_rt_stack_limit = external thread_local(initialexec) global i64")
-    }
     for item in 0..w.declarations.items.len() {
         match w.declarations.kind(item) {
             ItemKind::binding(_) -> w.define_global(item),
@@ -81,26 +78,43 @@ pub fn generate(program own Program, declarations own Declarations, profile Prof
         }
     }
     for at in 0..w.program.functions.len() {
-        if w.declarations.is_test(at) and not profile.is_testing { continue }
+        if w.declarations.is_test(at) and not profile.is_testing {
+            continue
+        }
         match w.program.functions.<at>.body {
             Maybe::some(body) -> {
                 let written = w.program.functions.<at>.copy()
                 let takes_location = written.takes_place()
                 function(&w, at, written, body)
-                if w.declarations.is_offered(at) { offer_to_c(&w, at, takes_location) }
+                if w.declarations.is_offered(at) {
+                    offer_to_c(&w, at, takes_location)
+                }
             },
             Maybe::none -> { }
         }
     }
-    for at in given_functions(w) { declare_foreign(&w, at) }
+    for at in given_functions(w) {
+        declare_foreign(&w, at)
+    }
     offer_values(&w)
-    if profile.is_testing { test_entry(&w) } else { entry(&w) }
+    if profile.is_testing {
+        test_entry(&w)
+    } else {
+        entry(&w)
+    }
+    startup(&w)
 
     let lines str<> = <>
-    for line in w.head { lines.push(line.copy()) }
+    for line in w.head {
+        lines.push(line.copy())
+    }
     lines.push("\n")
-    for line in w.functions { lines.push(line.copy()) }
-    for line in w.helpers { lines.push(line.copy()) }
+    for line in w.functions {
+        lines.push(line.copy())
+    }
+    for line in w.helpers {
+        lines.push(line.copy())
+    }
     lines
 }
 
@@ -140,12 +154,16 @@ fn function(w ^Writer, at usize, function Function, body usize) {
         write_conditions(w, function, before, after, name, inner)
         w^.code.frame += body_frame
     }
-    if w^.profile.checks_stack { w.record_frame(name, w^.code.frame) }
+    if w^.profile.checks_stack {
+        w.record_frame(name, w^.code.frame)
+    }
     w^.frames.<at> = w^.code.frame
 }
 
 fn finish(w ^Writer, header str) {
-    for line in w.finish(header) { w^.functions.push(line.copy()) }
+    for line in w.finish(header) {
+        w^.functions.push(line.copy())
+    }
 }
 
 fn write_body(w ^Writer, function Function, body usize, name str) {
@@ -189,7 +207,9 @@ fn write_conditions(
     w ^Writer, function Function, before Condition<>, after Condition<>, name str, inner str
 ) {
     let parameters = parameters(w, function)
-    if function.takes_place() { parameters.push(LOCATION) }
+    if function.takes_place() {
+        parameters.push(LOCATION)
+    }
     for condition in before {
         let value = expr(w, condition.value)
         close(w, 0)
@@ -202,7 +222,9 @@ fn write_conditions(
     let result = function.signature.result
     let is_memory = w.is_in_memory(result)
     let arguments str<> = <>
-    if is_memory { arguments.push("ptr " .. RESULT) }
+    if is_memory {
+        arguments.push("ptr " .. RESULT)
+    }
     for i in 0..function.parameters.len() {
         let ty = function.signature.parameters.<i>
         let value = load(w, ty, local_name(function.parameters.<i>))
@@ -217,7 +239,11 @@ fn write_conditions(
         match condition.result {
             Maybe::some(local) -> {
                 w.reserve_local(local)
-                let value = if is_memory { RESULT } else { returned.copy() }
+                let value = if is_memory {
+                    RESULT
+                } else {
+                    returned.copy()
+                }
                 store(w, result, value, local_name(local))
             },
             Maybe::none -> { }
@@ -231,7 +257,9 @@ fn write_conditions(
 }
 
 fn called(w ^Writer, result str, call str) str {
-    if result != "void" { return w.result(call) }
+    if result != "void" {
+        return w.result(call)
+    }
     w.emit(call)
     ""
 }
@@ -258,7 +286,11 @@ fn parameters(w ^Writer, function Function) str<> {
             continue
         }
         let passed = "%p" .. at.to_str()
-        let promise = if w.is_tracked(ty) { " noalias " } else { " " }
+        let promise = if w.is_tracked(ty) {
+            " noalias "
+        } else {
+            " "
+        }
         parameters.push(w.type_text(ty) .. promise .. passed)
         w.reserve_local(local)
         store(w, ty, passed, name)
@@ -269,10 +301,43 @@ fn parameters(w ^Writer, function Function) str<> {
 fn header(w ^Writer, function Function, name str, parameters str<>) str {
     let result = function.signature.result
     let all str<> = <>
-    if w.is_in_memory(result) { all.push("ptr " .. RESULT) }
-    for parameter in parameters { all.push(parameter.copy()) }
+    if w.is_in_memory(result) {
+        all.push("ptr " .. RESULT)
+    }
+    for parameter in parameters {
+        all.push(parameter.copy())
+    }
     "define internal " .. w.returned_type(result) .. " " .. name .. "(" ..
     joined(all, ", ") .. ")"
+}
+
+fn startup(w ^Writer) {
+    let position = Position { 0, 0 }
+    w^.code = empty_code(0)
+    w.head_line("@astry_stack_limit = internal thread_local(initialexec) global i64 0, align 8")
+    w.head_line("@astry_signal_stack = internal global [65536 x i8] zeroinitializer, align 16")
+    w.head_line("@stdout = external global ptr")
+    let output = w.result("load ptr, ptr @stdout")
+    w.emit("call void @\"std/runtime::init\"(ptr " .. output .. ")")
+    w.emit("call void @\"std/io::init\"(ptr " .. output .. ")")
+    w.enter_stack()
+    w.emit("call void @\"std/stack::watch\"(ptr @astry_signal_stack, i64 65536, " ..
+        "ptr @\"std/stack::fault\")")
+
+    for module in w^.modules {
+        if module == "std/env" {
+            _ = std_call(w, position, "env::init", "void", "i32 %argc, ptr %argv")
+            break
+        }
+    }
+
+    let code = w.result("call i32 @astry_main()")
+    _ = std_call(w, position, "io::flush", "void", "")
+    if w^.profile.is_debug {
+        _ = std_call(w, position, "debug::leaks", "void", "")
+    }
+    w.end("ret i32 " .. code)
+    finish(w, "define i32 @main(i32 %argc, ptr %argv)")
 }
 
 fn entry(w ^Writer) {
@@ -292,30 +357,34 @@ fn entry(w ^Writer) {
     let arguments str<> = <>
     for i in 0..main.signature.parameters.len() {
         let ty = main.signature.parameters.<i>
-        let words = w.reserve(ty)
-        w.declare("@astry_rt_arguments", "void @astry_rt_arguments(ptr)")
-        w.emit("call void @astry_rt_arguments(ptr " .. words .. ")")
-        if not main.signature.kept.<i> { free_later(w, ty, words) }
-        arguments.push(w.type_text(ty) .. " " .. load(w, ty, words))
+        let get_args = "@\"std/env::args\""
+        w.require_stack(get_args, position)
+        let value = w.result("call " .. w.type_text(ty) .. " " .. get_args .. "()")
+        if not main.signature.kept.<i> {
+            let words = w.reserve(ty)
+            store(w, ty, value, words)
+            free_later(w, ty, words)
+        }
+        arguments.push(w.type_text(ty) .. " " .. value)
     }
-    if main.takes_place() { arguments.push(w.location(position)) }
+    if main.takes_place() {
+        arguments.push(w.location(position))
+    }
     let call = name .. "(" .. joined(arguments, ", ") .. ")"
-    if main.signature.result == I32 {
-        let code = w.result("call i32 " .. call)
-        close(w, 0)
-        w.end("ret i32 " .. code)
+    let code = if main.signature.result == I32 {
+        w.result("call i32 " .. call)
     } else {
         w.emit("call void " .. call)
-        close(w, 0)
-        w.end("ret i32 0")
+        "0"
     }
-    finish(w, "define i32 @astry_main()")
+    close(w, 0)
+    w.end("ret i32 " .. code)
+    finish(w, "define internal i32 @astry_main()")
 }
 
 fn test_entry(w ^Writer) {
     w^.code = empty_code(0)
-    w.declare("@astry_rt_chosen_test", "i64 @astry_rt_chosen_test()")
-    let chosen = w.result("call i64 @astry_rt_chosen_test()")
+    let chosen = std_call(w, Position { 0, 0 }, "env::chosen", "i64", "")
     let tests = w^.declarations.tests()
     let blocks str<> = <>
     let cases str<> = <>
@@ -334,20 +403,30 @@ fn test_entry(w ^Writer) {
         w^.code.unit = w^.declarations.unit_of(w^.declarations.functions.<tests.<i>>.item)
         w.begin(blocks.<i>)
         w.require_stack(name, position)
-        let location = if function.takes_place() { w.location(position) } else { "" }
+        let location = if function.takes_place() {
+            w.location(position)
+        } else {
+            ""
+        }
         w.emit("call void " .. name .. "(" .. location .. ")")
         w.end("ret i32 0")
     }
     w.begin(unknown)
     w.end("ret i32 1")
-    finish(w, "define i32 @astry_main()")
+    finish(w, "define internal i32 @astry_main()")
 }
 
-fn ty_of(w ^const Writer, at usize) usize { w^.program.exprs.<at>.ty }
+fn ty_of(w ^const Writer, at usize) usize {
+    w^.program.exprs.<at>.ty
+}
 
-fn position_of(w ^const Writer, at usize) Position { w^.program.exprs.<at>.position }
+fn position_of(w ^const Writer, at usize) Position {
+    w^.program.exprs.<at>.position
+}
 
-fn use_of(w ^const Writer, at usize) ValueUse { w^.program.uses.<at> }
+fn use_of(w ^const Writer, at usize) ValueUse {
+    w^.program.uses.<at>
+}
 
 fn hand_on(w ^Writer, at usize, root str, address str) {
     if not w.drops(ty_of(w, at)) {
@@ -374,7 +453,9 @@ fn split_off(w ^Writer, at usize, root str) str {
             while other > 0 {
                 other -= 1
                 let ty = w^.program.parts.<part>.fields.<other>.ty
-                if other == field or not w.owns(ty) { continue }
+                if other == field or not w.owns(ty) {
+                    continue
+                }
                 free_later(w, ty, field_address(w, owner, address, other))
             }
             field_address(w, owner, address, field)
@@ -403,10 +484,16 @@ fn temporary(w ^Writer, at usize) str {
 }
 
 fn expr(w ^Writer, at usize) str {
-    if not use_of(w, at).is_temporary { return value(w, at) }
+    if not use_of(w, at).is_temporary {
+        return value(w, at)
+    }
     let memory = temporary(w, at)
     let ty = ty_of(w, at)
-    if w.is_in_memory(ty) { memory } else { load(w, ty, memory) }
+    if w.is_in_memory(ty) {
+        memory
+    } else {
+        load(w, ty, memory)
+    }
 }
 
 fn value(w ^Writer, at usize) str {
@@ -453,7 +540,9 @@ fn value(w ^Writer, at usize) str {
         },
         ExprKind::block { statements, value } -> {
             let depth = w^.code.cleanups.len()
-            for statement in statements { self::statement(w, statement) }
+            for statement in statements {
+                self::statement(w, statement)
+            }
             let value = match value {
                 Maybe::some(value) -> expr(w, value),
                 Maybe::none -> ""
@@ -469,15 +558,17 @@ fn value(w ^Writer, at usize) str {
         ExprKind::call_pointer { callee, arguments } -> call_pointer(w, at, callee, arguments, ""),
         ExprKind::builtin { function, arguments } ->
             builtin(w, position_of(w, at), function, arguments),
-        ExprKind::cast(value) -> {
+        ExprKind::cast { value, overflow } -> {
             let from = ty_of(w, value)
             let value = expr(w, value)
-            if is_raw(w, ty) or is_function(w, ty) { return value }
+            if is_raw(w, ty) or is_function(w, ty) {
+                return value
+            }
             if is_raw(w, from) {
                 let element = raw_target(w, from)
                 return raw_place(w, element, value, "0", Access::look, position_of(w, at))
             }
-            cast(w, position_of(w, at), value, from, ty)
+            cast(w, position_of(w, at), overflow, value, from, ty)
         },
         ExprKind::unary { operator, overflow, operand } -> {
             let operand = self::operand(w, operand)
@@ -488,11 +579,15 @@ fn value(w ^Writer, at usize) str {
         ExprKind::assign { operator, overflow, place, value } ->
             assign(w, position_of(w, at), operator, overflow, place, value),
         ExprKind::update { place, value } -> update(w, place, value),
-        ExprKind::join(parts) -> join_texts(w, parts),
+        ExprKind::join(parts) -> join_texts(w, position_of(w, at), parts),
         ExprKind::dynamic_array(values) -> {
             let element = w.element_of(ty)
-            if values.len() == 0 { return "zeroinitializer" }
-            if leaves_after(w, values, 0) { return pushed(w, ty, values) }
+            if values.len() == 0 {
+                return "zeroinitializer"
+            }
+            if leaves_after(w, values, 0) {
+                return pushed(w, ty, values)
+            }
             let length = values.len().to_str()
             let items = allocate(w, element, length)
             items_into(w, element, values, items)
@@ -523,7 +618,9 @@ fn value(w ^Writer, at usize) str {
             let place = place(w, at)
             let address = address(w, place)
             let value = load(w, ty, address)
-            if use_of(w, at).is_moved { hand_on(w, at, place.root, address) }
+            if use_of(w, at).is_moved {
+                hand_on(w, at, place.root, address)
+            }
             value
         }
     }
@@ -557,7 +654,9 @@ fn value_into(w ^Writer, at usize, memory str) {
         },
         ExprKind::block { statements, value } -> {
             let depth = w^.code.cleanups.len()
-            for statement in statements { self::statement(w, statement) }
+            for statement in statements {
+                self::statement(w, statement)
+            }
             match value {
                 Maybe::some(value) -> expr_into(w, value, memory),
                 Maybe::none -> { }
@@ -596,7 +695,9 @@ fn value_into(w ^Writer, at usize, memory str) {
             let place = place(w, at)
             let address = address(w, place)
             store(w, ty, address, memory)
-            if use_of(w, at).is_moved { hand_on(w, at, place.root, address) }
+            if use_of(w, at).is_moved {
+                hand_on(w, at, place.root, address)
+            }
         }
     }
 }
@@ -616,7 +717,11 @@ fn array_length(w ^const Writer, ty usize) u64 {
 }
 
 fn leaves_after(w ^const Writer, values usize<>, at usize) bool {
-    for i in at..values.len() { if use_of(w, values.<i>).leaves { return true } }
+    for i in at..values.len() {
+        if use_of(w, values.<i>).leaves {
+            return true
+        }
+    }
     false
 }
 
@@ -628,27 +733,35 @@ fn guard(w ^Writer, ty usize, address str) usize {
 
 fn release(w ^Writer, guards usize<>) {
     w^.code.guards -= guards.len()
-    for guard in guards { w^.code.cleanups.<guard - 1>.is_active = false }
+    for guard in guards {
+        w^.code.cleanups.<guard - 1>.is_active = false
+    }
 }
 
 fn pushed(w ^Writer, ty usize, values usize<>) str {
     let dynamic_array = w.reserve(ty)
     clear(w, ty, dynamic_array)
     let guard = guard(w, ty, dynamic_array)
-    for value in values { push(w, w.element_of(ty), expr(w, value), dynamic_array) }
+    for value in values {
+        push(w, w.element_of(ty), expr(w, value), dynamic_array)
+    }
     release(w, <guard>)
     load(w, ty, dynamic_array)
 }
 
 fn fields_into(w ^Writer, owner str, fields FieldValue<>, memory str) {
     let values usize<> = <>
-    for next in fields { values.push(next.value) }
+    for next in fields {
+        values.push(next.value)
+    }
     let guards usize<> = <>
     for i in 0..fields.len() {
         let field = field_address(w, owner, memory, fields.<i>.field)
         expr_into(w, values.<i>, field)
         let ty = ty_of(w, values.<i>)
-        if w.owns(ty) and leaves_after(w, values, i + 1) { guards.push(guard(w, ty, field)) }
+        if w.owns(ty) and leaves_after(w, values, i + 1) {
+            guards.push(guard(w, ty, field))
+        }
     }
     release(w, guards)
 }
@@ -665,7 +778,9 @@ fn items_into(w ^Writer, element usize, values usize<>, items str) {
     release(w, guards)
 }
 
-fn operand(w ^Writer, at usize) Operand { Operand { ty_of(w, at), expr(w, at) } }
+fn operand(w ^Writer, at usize) Operand {
+    Operand { ty_of(w, at), expr(w, at) }
+}
 
 fn two_sided(
     w ^Writer, position Position, operator BinaryOperator, overflow Overflow, left usize,
@@ -685,16 +800,24 @@ fn two_sided(
 fn short_circuit(w ^Writer, is_and bool, left usize, right usize) str {
     let left = expr(w, left)
     let before = w^.code.block.copy()
-    if before == "" { return left }
+    if before == "" {
+        return left
+    }
     let more = w.new_block()
     let after = w.new_block()
-    if is_and { w.branch(left, more, after) } else { w.branch(left, after, more) }
+    if is_and {
+        w.branch(left, more, after)
+    } else {
+        w.branch(left, after, more)
+    }
     w.begin(more)
     let depth = w^.code.cleanups.len()
     let right = expr(w, right)
     close(w, depth)
     let incoming = <Incoming { if is_and { "false" } else { "true" }, before }>
-    if w^.code.block != "" { incoming.push(Incoming { right, w^.code.block.copy() }) }
+    if w^.code.block != "" {
+        incoming.push(Incoming { right, w^.code.block.copy() })
+    }
     w.jump(after)
     w.begin(after)
     phi(w, "i1", incoming)
@@ -702,7 +825,9 @@ fn short_circuit(w ^Writer, is_and bool, left usize, right usize) str {
 
 fn phi(w ^Writer, ty str, incoming Incoming<>) str {
     let values str<> = <>
-    for next in incoming { values.push("[ " .. next.value .. ", %" .. next.block .. " ]") }
+    for next in incoming {
+        values.push("[ " .. next.value .. ", %" .. next.block .. " ]")
+    }
     w.result("phi " .. ty .. " " .. joined(values, ", "))
 }
 
@@ -729,7 +854,11 @@ fn update(w ^Writer, target usize, value usize) str {
     set_access(&place, Access::replace)
     let ty = ty_of(w, target)
     let old = load(w, ty, address(w, place))
-    let memory = if w.is_in_memory(ty) { w.reserve(ty) } else { "" }
+    let memory = if w.is_in_memory(ty) {
+        w.reserve(ty)
+    } else {
+        ""
+    }
     let position = position_of(w, value)
     let result = match w^.program.exprs.<value>.kind.copy() {
         ExprKind::call { function, arguments } ->
@@ -766,32 +895,31 @@ fn replace(w ^Writer, target usize, place own Place, stored own str) str {
     stored
 }
 
-fn join_texts(w ^Writer, parts usize<>) str {
-    let values str<> = <>
-    for part in parts { values.push(short_text(w, part)) }
-    let texts = texts_in_memory(w, values)
-    let out = w.reserve(STR)
-    w.declare(
-        "@astry_rt_join", "void @astry_rt_join(ptr nocapture, ptr nocapture readonly, i64)"
-    )
-    w.emit(
-        "call void @astry_rt_join(ptr " .. out .. ", ptr " .. texts .. ", i64 " ..
-        values.len().to_str() .. ")"
-    )
-    load(w, STR, out)
+fn join_texts(w ^Writer, position Position, parts usize<>) str {
+    let args = text_parts(w, parts, 0)
+    let data = std_call(w, position, "text::join", DYNAMIC_ARRAY_TYPE, args)
+    let bytes = dynamic_array_parts(w, data)
+    text_value(w, bytes.items, bytes.length)
 }
 
-fn texts_in_memory(w ^Writer, values str<>) str {
+fn text_parts(w ^Writer, parts usize<>, start usize) str {
+    let values str<> = <>
+    for i in start..parts.len() {
+        values.push(short_text(w, parts.<i>))
+    }
     let count = values.len()
     let texts = w.reserve(w^.program.types.array(STR, count as u64))
     for i in 0..count {
         let place = item_address(w, STR, texts, i.to_str())
         store(w, STR, values.<i>, place)
     }
-    texts
+    let length = count.to_str()
+    DYNAMIC_ARRAY_TYPE .. " " .. new_dynamic_array(w, texts, length, length)
 }
 
-fn at_root(root own str) Place { Place { root, <> } }
+fn at_root(root own str) Place {
+    Place { root, <> }
+}
 
 fn place(w ^Writer, at usize) Place {
     match w^.program.exprs.<at>.kind {
@@ -825,7 +953,9 @@ fn place(w ^Writer, at usize) Place {
             place
         },
         _ -> {
-            if use_of(w, at).is_temporary { return at_root(temporary(w, at)) }
+            if use_of(w, at).is_temporary {
+                return at_root(temporary(w, at))
+            }
             let memory = w.reserve(ty_of(w, at))
             expr_into(w, at, memory)
             at_root(memory)
@@ -834,7 +964,9 @@ fn place(w ^Writer, at usize) Place {
 }
 
 fn set_access(place ^Place, wanted Access) {
-    if place^.steps.len() == 0 { return }
+    if place^.steps.len() == 0 {
+        return
+    }
     let last = place^.steps.len() - 1
     match place^.steps.<last>.copy() {
         Step::raw_item { element, index, _, position } -> {
@@ -879,7 +1011,11 @@ fn fill_places(
     let start = wide_index(w, kind, expr(w, start))
     let end = wide_index(w, kind, expr(w, end))
     let value = expr(w, value)
-    let less = if is_signed(kind) { "icmp slt i64 " } else { "icmp ult i64 " }
+    let less = if is_signed(kind) {
+        "icmp slt i64 "
+    } else {
+        "icmp ult i64 "
+    }
     let runs = w.result(less .. start .. ", " .. end)
     let difference = w.result("sub i64 " .. end .. ", " .. start)
     let count = w.result("select i1 " .. runs .. ", i64 " .. difference .. ", i64 0")
@@ -945,13 +1081,13 @@ fn pop(w ^Writer, position Position, dynamic_array usize) str {
 fn call(
     w ^Writer, position Position, function usize, arguments usize<>, memory str, first str
 ) str {
-    let item = w^.declarations.functions.<function>.item
-    if w^.declarations.unit_of(item) + 1 == w^.declarations.units.len() {
-        return runtime_call(w, position, function, arguments, memory)
-    }
     let called_function = w^.program.functions.<function>.copy()
     let signature = called_function.signature.copy()
     let name = w^.function_names.<function>.copy()
+    if name == "@\"std/io::print\"" or name == "@\"std/io::println\"" {
+        print_parts(w, position, arguments.<0>, name == "@\"std/io::println\"")
+        return ""
+    }
     let is_external = match called_function.body {
         Maybe::some(_) -> false,
         Maybe::none -> true
@@ -960,10 +1096,43 @@ fn call(
     if is_external {
         return foreign_call(w, position, name, signature, true, given.values, memory)
     }
-    if called_function.takes_place() { given.values.push(w.location(position)) }
-    if w^.profile.is_debug and w^.trusts_raw { keep_apart(w, given.pointers, position) }
+    if called_function.takes_place() {
+        given.values.push(w.location(position))
+    }
+    if w^.profile.is_debug and w^.trusts_raw {
+        keep_apart(w, given.pointers, position)
+    }
     w.require_stack(name, position)
     own_call(w, name, signature, "", given.values, memory)
+}
+
+fn print_parts(w ^Writer, position Position, text usize, ends_line bool) {
+    let parts = match w^.program.exprs.<text>.kind.copy() {
+        ExprKind::join(parts) -> parts,
+        _ -> <text>
+    }
+    let ending = if ends_line { "\n" } else { "" }
+    let values str<> = <>
+    for i in 0..parts.len() {
+        let value = match w^.program.exprs.<parts.<i>>.kind.copy() {
+            ExprKind::constant(constant) -> match constant {
+                Constant::text(text) -> if i + 1 == parts.len() {
+                    let whole = text .. ending
+                    ending = ""
+                    w.constant(Constant::text(whole))
+                } else {
+                    short_text(w, parts.<i>)
+                },
+                _ -> short_text(w, parts.<i>)
+            },
+            _ -> short_text(w, parts.<i>)
+        }
+        values.push(value)
+    }
+    if ending != "" { values.push(w.constant(Constant::text(ending))) }
+    for value in values {
+        _ = std_call(w, position, "io::put", "void", TEXT_TYPE .. " " .. value)
+    }
 }
 
 fn given_values(
@@ -974,7 +1143,11 @@ fn given_values(
     let pointers Passed<> = <>
     for i in 0..arguments.len() {
         let is_given = i == 0 and first != ""
-        let value = if is_given { first.copy() } else { expr(w, arguments.<i>) }
+        let value = if is_given {
+            first.copy()
+        } else {
+            expr(w, arguments.<i>)
+        }
         let ty = ty_of(w, arguments.<i>)
         match w^.program.types.kinds.<signature.parameters.<i>> {
             Type::pointer { read_only, target } -> {
@@ -1017,14 +1190,26 @@ fn own_call(
     w ^Writer, name str, signature Signature, value str, values str<>, memory str
 ) str {
     let all str<> = <>
-    if memory != "" { all.push("ptr " .. memory) }
-    if value != "" { all.push("ptr nocapture readonly " .. value) }
+    if memory != "" {
+        all.push("ptr " .. memory)
+    }
+    if value != "" {
+        all.push("ptr nocapture readonly " .. value)
+    }
     for i in 0..values.len() {
         let is_place = i == signature.parameters.len()
-        let start = if is_place { "" } else { w.passed_type(signature.parameters.<i>) .. " " }
+        let start = if is_place {
+            ""
+        } else {
+            w.passed_type(signature.parameters.<i>) .. " "
+        }
         all.push(start .. values.<i>)
     }
-    let result = if memory != "" { "void" } else { w.type_text(signature.result) }
+    let result = if memory != "" {
+        "void"
+    } else {
+        w.type_text(signature.result)
+    }
     called(w, result, "call " .. result .. " " .. name .. "(" .. joined(all, ", ") .. ")")
 }
 
@@ -1057,7 +1242,9 @@ fn call_pointer(
     if shape.is_raw {
         return foreign_call(w, position, function, signature, false, given.values, memory)
     }
-    if w^.profile.is_debug and w^.trusts_raw { keep_apart(w, given.pointers, position) }
+    if w^.profile.is_debug and w^.trusts_raw {
+        keep_apart(w, given.pointers, position)
+    }
     w.require_stack(shape_name(at_shape), position)
     pass_place(w, shape, position)
     let code = w.result("load ptr, ptr " .. function)
@@ -1071,7 +1258,9 @@ fn keep_apart(w ^Writer, pointers Passed<>, position Position) {
             let second = pointers.<i>.copy()
             let is_free = first.read_only and second.read_only or first.size == 0 or
                 second.size == 0
-            if is_free { continue }
+            if is_free {
+                continue
+            }
             let is_before = ends_before(w, first, second)
             let is_after = ends_before(w, second, first)
             let is_nowhere = w.result("icmp eq ptr " .. first.value .. ", null")
@@ -1090,44 +1279,6 @@ fn ends_before(w ^Writer, first Passed, second Passed) str {
     w.result("icmp ule ptr " .. end .. ", " .. second.value)
 }
 
-fn runtime_call(
-    w ^Writer, position Position, function usize, arguments usize<>, memory str
-) str {
-    let name = w^.declarations.signature(function).name.text
-    let values str<> = <>
-    let types str<> = <>
-    if memory != "" {
-        values.push("ptr " .. memory)
-        types.push("ptr")
-    }
-    for argument in arguments {
-        let value = expr(w, argument)
-        let address = ""
-        let length = ""
-        if ty_of(w, argument) == STR {
-            address = w.text_part(value, 0)
-            length = w.text_part(value, 1)
-        } else {
-            let dynamic_array = dynamic_array_parts(w, value)
-            address = dynamic_array.items
-            length = dynamic_array.length
-        }
-        if name == "run" {
-            let has_words = w.result("icmp ne i64 " .. length .. ", 0")
-            w.demand(has_words, position, "this names no program to run")
-        }
-        values.push("ptr " .. address .. ", i64 " .. length)
-        types.push("ptr, i64")
-    }
-
-    let result = w^.program.functions.<function>.signature.result
-    let returned = if memory != "" { "void" } else { w.type_text(result) }
-    let start = if memory != "" { "void" } else { extension(result) .. " " .. returned }
-    let start = start .. " @astry_rt_" .. name .. "("
-    w.declare("@astry_rt_" .. name, start .. joined(types, ", ") .. ")")
-    called(w, returned, "call " .. start .. joined(values, ", ") .. ")")
-}
-
 fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) str {
     let receiver = arguments.<0>
     match function {
@@ -1138,9 +1289,12 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
         },
         Builtin::text_byte -> text_byte(w, receiver, arguments.<1>),
         Builtin::to_text -> text_of(w, receiver),
-        Builtin::text_bytes -> text_items(w, "@astry_rt_bytes", U8, receiver),
-        Builtin::text_chars -> text_items(w, "@astry_rt_chars", CHAR, receiver),
-        Builtin::text_to_c -> text_to_c(w, position, receiver),
+        Builtin::text_bytes -> text_bytes(w, position, receiver, false),
+        Builtin::text_chars -> {
+            let text = expr(w, receiver)
+            std_call(w, position, "utf8::chars", DYNAMIC_ARRAY_TYPE, TEXT_TYPE .. " " .. text)
+        },
+        Builtin::text_to_c -> text_bytes(w, position, receiver, true),
         Builtin::text_from_bytes -> text_from_bytes(w, position, receiver),
         Builtin::text_from_c -> text_from_c(w, position, receiver),
         Builtin::dynamic_array_length -> dynamic_array_parts(w, expr(w, receiver)).length,
@@ -1160,15 +1314,17 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
             ""
         },
         Builtin::string_push -> {
-            add_texts(w, arguments)
+            add_texts(w, position, arguments)
             ""
         },
         Builtin::string_pop -> {
             let address = address(w, place(w, receiver))
-            let has_text = w.result("icmp ne i64 " .. dynamic_array_at(w, address).length .. ", 0")
+            let bytes = dynamic_array_at(w, address)
+            let has_text = w.result("icmp ne i64 " .. bytes.length .. ", 0")
             w.demand(has_text, position, "this text is empty")
-            w.declare("@astry_rt_pop_char", "i32 @astry_rt_pop_char(ptr nocapture)")
-            w.result("call i32 @astry_rt_pop_char(ptr " .. address .. ")")
+            let text = text_value(w, bytes.items, bytes.length)
+            let length = field_address(w, DYNAMIC_ARRAY_TYPE, address, 1)
+            std_call(w, position, "utf8::pop", "i32", TEXT_TYPE .. " " .. text .. ", ptr " .. length)
         },
         Builtin::string_clear -> {
             set_length(w, address(w, place(w, receiver)), "0")
@@ -1197,71 +1353,59 @@ fn text_byte(w ^Writer, receiver usize, index usize) str {
     load(w, U8, item_address(w, U8, bytes, at))
 }
 
-fn text_items(w ^Writer, name str, item usize, receiver usize) str {
-    let text = expr(w, receiver)
-    let bytes = w.text_part(text, 0)
-    let length = w.text_part(text, 1)
-    let ty = w^.program.types.dynamic_array(item)
-    let out = w.reserve(ty)
-    w.declare(name, "void " .. name .. "(ptr nocapture, ptr, i64)")
-    w.emit(
-        "call void " .. name .. "(ptr " .. out .. ", ptr " .. bytes .. ", i64 " .. length .. ")"
-    )
-    load(w, ty, out)
+fn text_value(w ^Writer, bytes str, length str) str {
+    let start = "insertvalue " .. TEXT_TYPE .. " "
+    let pointer = w.result(start .. "zeroinitializer, ptr " .. bytes .. ", 0")
+    w.result(start .. pointer .. ", i64 " .. length .. ", 1")
 }
 
-fn text_to_c(w ^Writer, position Position, receiver usize) str {
+fn text_bytes(w ^Writer, position Position, receiver usize, to_c bool) str {
+    let name = if to_c {
+        "text::cstring"
+    } else {
+        "text::bytes"
+    }
     let text = expr(w, receiver)
-    let bytes = w.text_part(text, 0)
-    let length = w.text_part(text, 1)
-    let ty = w^.program.types.dynamic_array(U8)
-    let out = w.reserve(ty)
-    w.declare(
-        "@astry_rt_text_to_c", "zeroext i1 @astry_rt_text_to_c(ptr nocapture, ptr, i64)"
-    )
-    let is_whole = w.result(
-        "call zeroext i1 @astry_rt_text_to_c(ptr " .. out .. ", ptr " .. bytes .. ", i64 " ..
-        length .. ")"
-    )
-    w.demand(is_whole, position, "this text has a zero byte inside, where C would end it")
-    load(w, ty, out)
+    let data = std_call(w, position, name, DYNAMIC_ARRAY_TYPE, TEXT_TYPE .. " " .. text)
+    if to_c {
+        let length = dynamic_array_parts(w, data).length
+        let valid = w.result("icmp ne i64 " .. length .. ", 0")
+        w.demand(valid, position, "this text has a zero byte inside, where C would end it")
+    }
+    data
+}
+
+fn validated_text(w ^Writer, position Position, data str, message str) str {
+    let valid = std_call(w, position, "utf8::is_utf8", "i1", DYNAMIC_ARRAY_TYPE .. " " .. data)
+    w.demand(valid, position, message)
+    let bytes = dynamic_array_parts(w, data)
+    let copy = text_buffer(w, bytes.length)
+    copy_bytes(w, bytes.items, copy, bytes.length)
+    text_value(w, copy, bytes.length)
 }
 
 fn text_from_bytes(w ^Writer, position Position, receiver usize) str {
-    let bytes = dynamic_array_parts(w, expr(w, receiver))
-    let out = w.reserve(STR)
-    w.declare(
-        "@astry_rt_text_from", "zeroext i1 @astry_rt_text_from(ptr nocapture, ptr, i64)"
-    )
-    let is_valid = w.result(
-        "call zeroext i1 @astry_rt_text_from(ptr " .. out .. ", ptr " .. bytes.items ..
-        ", i64 " .. bytes.length .. ")"
-    )
-    w.demand(is_valid, position, "these bytes are not valid UTF-8")
-    load(w, STR, out)
+    let data = expr(w, receiver)
+    validated_text(w, position, data, "these bytes are not valid UTF-8")
 }
 
 fn text_from_c(w ^Writer, position Position, receiver usize) str {
     let bytes = expr(w, receiver)
     let is_there = w.result("icmp ne ptr " .. bytes .. ", null")
     w.demand(is_there, position, "this pointer is `None`, so it points to nothing")
-    if w^.profile.is_debug {
-        let name = "@astry_rt_look_for_end"
-        w.declare(name, "void " .. name .. "(ptr, " .. LOCATION .. ")")
-        w.emit("call void " .. name .. "(ptr " .. bytes .. ", " .. w.location(position) .. ")")
+    if w.tracks_memory() {
+        _ = debug_call(w, position, "scan", "void", "ptr " .. bytes)
     }
-    let out = w.reserve(STR)
-    w.declare("@astry_rt_text_from_c", "zeroext i1 @astry_rt_text_from_c(ptr nocapture, ptr)")
-    let is_valid = w.result(
-        "call zeroext i1 @astry_rt_text_from_c(ptr " .. out .. ", ptr " .. bytes .. ")"
-    )
-    w.demand(is_valid, position, "this text from C is not valid UTF-8")
-    load(w, STR, out)
+    let length = std_call(w, position, "text::strlen", "i64", "ptr " .. bytes)
+    let data = new_dynamic_array(w, bytes, length, length)
+    validated_text(w, position, data, "this text from C is not valid UTF-8")
 }
 
 fn copied(w ^Writer, at usize) str {
     let ty = ty_of(w, at)
-    if not w.owns(ty) { return expr(w, at) }
+    if not w.owns(ty) {
+        return expr(w, at)
+    }
     let copy = w.reserve(ty)
     copy_into(w, at, copy)
     load(w, ty, copy)
@@ -1270,22 +1414,22 @@ fn copied(w ^Writer, at usize) str {
 fn copy_into(w ^Writer, at usize, memory str) {
     let ty = ty_of(w, at)
     expr_into(w, at, memory)
-    if not w.owns(ty) { return }
+    if not w.owns(ty) {
+        return
+    }
     let name = copier(w, ty)
     let location = w.location(position_of(w, at))
     w.emit("call void " .. name .. "(ptr " .. memory .. ", " .. location .. ")")
 }
 
-fn add_texts(w ^Writer, arguments usize<>) {
+fn add_texts(w ^Writer, position Position, arguments usize<>) {
     let place = place(w, arguments.<0>)
-    let values str<> = <>
-    for i in 1..arguments.len() { values.push(short_text(w, arguments.<i>)) }
-    let texts = texts_in_memory(w, values)
-    w.declare("@astry_rt_add_texts", "void @astry_rt_add_texts(ptr nocapture, ptr, i64)")
-    w.emit(
-        "call void @astry_rt_add_texts(ptr " .. address(w, place) .. ", ptr " .. texts ..
-        ", i64 " .. values.len().to_str() .. ")"
-    )
+    let parts = text_parts(w, arguments, 1)
+    let out = address(w, place)
+    let capacity = dynamic_array_at(w, out).capacity
+    let function = "@\"std/text::append\""
+    w.require_stack(function, position)
+    w.emit("call void " .. function .. "(ptr " .. out .. ", i64 " .. capacity .. ", " .. parts .. ")")
 }
 
 fn short_text(w ^Writer, at usize) str {
@@ -1293,7 +1437,7 @@ fn short_text(w ^Writer, at usize) str {
         ExprKind::builtin { function, arguments } -> match function {
             Builtin::to_text -> {
                 let buffer = w.reserve(w^.program.types.array(U8, SHORT_TEXT))
-                return written_text(w, arguments.<0>, "ptr " .. buffer .. ", ", "write")
+                return written_text(w, arguments.<0>, buffer)
             },
             _ -> { }
         },
@@ -1302,9 +1446,11 @@ fn short_text(w ^Writer, at usize) str {
     expr(w, at)
 }
 
-fn text_of(w ^Writer, at usize) str { written_text(w, at, "", "to_str") }
+fn text_of(w ^Writer, at usize) str {
+    written_text(w, at, "")
+}
 
-fn written_text(w ^Writer, at usize, buffer str, work str) str {
+fn written_text(w ^Writer, at usize, buffer str) str {
     let from = ty_of(w, at)
     let ty = w.type_text(from)
     let value = expr(w, at)
@@ -1316,28 +1462,53 @@ fn written_text(w ^Writer, at usize, buffer str, work str) str {
             " " .. no
         )
     }
-    let wanted = if is_float(from) { ty.copy() } else if from == CHAR { "i32" } else { "i64" }
-    let kind = if is_float(from) {
-        builtin_name(from)
-    } else if from == CHAR {
-        "char"
-    } else if is_signed(from) {
-        "i64"
+    if from == CHAR {
+        let bytes = if buffer == "" {
+            text_buffer(w, "4")
+        } else {
+            buffer.copy()
+        }
+        let args = "i32 " .. value .. ", ptr " .. bytes
+        let length = std_call(w, position_of(w, at), "utf8::encode", "i64", args)
+        return text_value(w, bytes, length)
+    }
+    if not is_float(from) {
+        let signed = is_signed(from)
+        if ty != "i64" {
+            let widen = if signed {
+                "sext "
+            } else {
+                "zext "
+            }
+            value = w.result(widen .. ty .. " " .. value .. " to i64")
+        }
+        let bytes = if buffer == "" {
+            text_buffer(w, "20")
+        } else {
+            buffer.copy()
+        }
+        let name = if signed {
+            "fmt::signed"
+        } else {
+            "fmt::unsigned"
+        }
+        let args = "i64 " .. value .. ", ptr " .. bytes
+        let length = std_call(w, position_of(w, at), name, "i64", args)
+        return text_value(w, bytes, length)
+    }
+    let bytes = if buffer == "" {
+        text_buffer(w, SHORT_TEXT.to_str())
     } else {
-        "u64"
+        buffer.copy()
     }
-    if ty != wanted {
-        let widen = if is_signed(from) { "sext " } else { "zext " }
-        value = w.result(widen .. ty .. " " .. value .. " to " .. wanted)
+    let name = if from == F32 {
+        "fmt::float32"
+    } else {
+        "fmt::float64"
     }
-    let name = "@astry_rt_" .. kind .. "_" .. work
-    let start = if buffer == "" { "(ptr nocapture, " } else { "(ptr nocapture, ptr, " }
-    w.declare(name, "void " .. name .. start .. wanted .. ")")
-    let out = w.reserve(STR)
-    w.emit(
-        "call void " .. name .. "(ptr " .. out .. ", " .. buffer .. wanted .. " " .. value .. ")"
-    )
-    load(w, STR, out)
+    let args = ty .. " " .. value .. ", ptr " .. bytes
+    let length = std_call(w, position_of(w, at), name, "i64", args)
+    text_value(w, bytes, length)
 }
 
 fn statement(w ^Writer, statement Statement) {
@@ -1372,7 +1543,9 @@ fn run_statement(w ^Writer, statement Statement) {
             match value {
                 Maybe::none -> {
                     let ty = w^.program.locals.<local>
-                    if w.owns(ty) and not w.drops(ty) { clear(w, ty, local_name(local)) }
+                    if w.owns(ty) and not w.drops(ty) {
+                        clear(w, ty, local_name(local))
+                    }
                 },
                 Maybe::some(at) -> if w^.code.loops.len() == 0 {
                     expr_into(w, at, local_name(local))
@@ -1444,7 +1617,9 @@ fn run_statement(w ^Writer, statement Statement) {
 
 fn blocks_of(w ^const Writer, id usize) LoopBlocks {
     let at = w^.code.loops.len() - 1
-    while w^.code.loops.<at>.id != id { at -= 1 }
+    while w^.code.loops.<at>.id != id {
+        at -= 1
+    }
     w^.code.loops.<at>.copy()
 }
 
@@ -1459,7 +1634,11 @@ fn loop_body(w ^Writer, id usize, next str, exit str, body usize) {
 fn count(w ^Writer, counting Counting) {
     let kind = ty_of(w, counting.start)
     let ty = w.type_text(kind)
-    let less = if is_signed(kind) { "icmp slt " } else { "icmp ult " }
+    let less = if is_signed(kind) {
+        "icmp slt "
+    } else {
+        "icmp ult "
+    }
     let counter = match counting.variable {
         Maybe::some(variable) -> {
             w.reserve_local(variable)
@@ -1486,7 +1665,11 @@ fn count(w ^Writer, counting Counting) {
     w.begin(next)
     let now = w.result("load " .. ty .. ", ptr " .. counter)
     let added = w.result("add " .. ty .. " " .. now .. ", 1")
-    let reached = if counting.inclusive { now } else { added.copy() }
+    let reached = if counting.inclusive {
+        now
+    } else {
+        added.copy()
+    }
     let is_last = w.result("icmp eq " .. ty .. " " .. reached .. ", " .. last)
     w.branch(is_last, exit, step)
     w.begin(step)
@@ -1572,7 +1755,11 @@ fn match_expression(w ^Writer, ty usize, value usize, arms Arm<>, memory str) st
     let switched = if is_enum {
         let place = place(w, value)
         base = address(w, place)
-        for arm in arms { if hands_on(w, arm) { flag = "%taken" .. value.to_str() } }
+        for arm in arms {
+            if hands_on(w, arm) {
+                flag = "%taken" .. value.to_str()
+            }
+        }
         if flag != "" {
             w.reserve_as(flag, BOOL)
             set_flag(w, flag, false)
@@ -1586,8 +1773,10 @@ fn match_expression(w ^Writer, ty usize, value usize, arms Arm<>, memory str) st
 
     let join = Join { after = w.new_block(), memory = memory.copy(), incoming = <> }
     let blocks str<> = <>
-    for _ in arms { blocks.push(w.new_block()) }
-    switch(w, if is_enum { "i64" } else { w.type_text(from) }, from, switched, arms, blocks)
+    for _ in arms {
+        blocks.push(w.new_block())
+    }
+    switch(w, position_of(w, value), if is_enum { "i64" } else { w.type_text(from) }, from, switched, arms, blocks)
     for i in 0..arms.len() {
         w.begin(blocks.<i>)
         let depth = w^.code.cleanups.len()
@@ -1609,7 +1798,7 @@ fn match_expression(w ^Writer, ty usize, value usize, arms Arm<>, memory str) st
 }
 
 fn switch(
-    w ^Writer, value_type str, from usize, switched str, arms Arm<>, blocks str<>
+    w ^Writer, position Position, value_type str, from usize, switched str, arms Arm<>, blocks str<>
 ) {
     let cases str<> = <>
     let default = ""
@@ -1625,7 +1814,7 @@ fn switch(
                 Pattern::variant { variant, _ } -> variant.to_str()
             }
             if from == STR {
-                let same = same_text(w, switched, case)
+                let same = same_text(w, position, switched, case)
                 let other = w.new_block()
                 w.branch(same, block, other)
                 w.begin(other)
@@ -1635,7 +1824,11 @@ fn switch(
         }
     }
     let missing = w.new_block()
-    let target = if default == "" { missing.copy() } else { default.copy() }
+    let target = if default == "" {
+        missing.copy()
+    } else {
+        default.copy()
+    }
     if from == STR {
         w.jump(target)
     } else {
@@ -1672,7 +1865,11 @@ fn hands_on(w ^const Writer, arm Arm) bool {
     for pattern in arm.patterns {
         match pattern {
             Pattern::variant { _, fields } -> {
-                for bound in fields { if has_moved_part(w, bound.local, "") { return true } }
+                for bound in fields {
+                    if has_moved_part(w, bound.local, "") {
+                        return true
+                    }
+                }
             },
             _ -> { }
         }
@@ -1691,9 +1888,15 @@ fn own_parts(w ^Writer, ty usize, variant usize, fields BoundField<>, base str) 
     while at > 0 {
         at -= 1
         let ty = w^.program.parts.<part>.fields.<at>.ty
-        if not w.owns(ty) { continue }
+        if not w.owns(ty) {
+            continue
+        }
         let root = Maybe::none
-        for bound in fields { if bound.field == at { root = Maybe::some(bound.local) } }
+        for bound in fields {
+            if bound.field == at {
+                root = Maybe::some(bound.local)
+            }
+        }
         match root {
             Maybe::some(local) -> {
                 start_root(w, local)
@@ -1722,8 +1925,12 @@ fn arm(w ^Writer, at usize, join ^Join, depth usize) {
 }
 
 fn joined_value(w ^Writer, ty usize, join Join) str {
-    if join.incoming.len() == 0 { return "" }
+    if join.incoming.len() == 0 {
+        return ""
+    }
     w.begin(join.after)
-    if join.memory != "" or has_no_value(ty) { return "" }
+    if join.memory != "" or has_no_value(ty) {
+        return ""
+    }
     phi(w, w.type_text(ty), join.incoming)
 }

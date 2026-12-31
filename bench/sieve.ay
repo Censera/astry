@@ -1,8 +1,7 @@
 const LIMIT usize = 5000000
 
 fn primes() usize {
-    let crossed bool<> = <>
-    for _ in 0..LIMIT { crossed.push(false) }
+    let crossed bool<LIMIT, false>
     let count usize = 0
     for number in 2..LIMIT {
         if crossed.<number> { continue }
