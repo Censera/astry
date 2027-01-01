@@ -89,6 +89,17 @@ sound = "libs/libsound.so"
 - `astry` links finished libraries and does not compile C.
 - A library with a missing file, or one that is not installed, is an error when the program is built. `astry check` does not look for libraries.
 
+## Advice
+
+`[advice]` turns [advice](@/compiler/messages.md#advice) of `astry check` off. Each advice shows its name below the message:
+
+```toml
+[advice]
+loop_overflow = false
+```
+
+Every advice is on by default. An unknown name is an error. `astry check FILE` uses these settings too, when the command runs inside the project.
+
 ## Format
 
 The file supports a part of TOML: comments, sections, and settings with a text, `true`, or `false`. Any other line is an error.

@@ -30,6 +30,7 @@ fn show(problems FileProblem<>, is_advice bool) {
     let has_color = accepts_color(2)
     let file = ""
     let source = ""
+    let explained str<> = <>
     for found in problems {
         if found.file != file {
             file = found.file.copy()
@@ -39,10 +40,21 @@ fn show(problems FileProblem<>, is_advice bool) {
             }
         }
         let draw = if is_advice {
-            drawn_advice(found, source, has_color)
+            let why = found.problem.why.copy()
+            let is_first = not has(explained, why)
+            if is_first { explained.push(why) }
+            drawn_advice(found, source, is_first, has_color)
         } else {
             drawn(found, source, has_color)
         }
         eprint("{draw}\n")
+        if is_advice { eprint("\n") }
     }
+}
+
+fn has(all str<>, wanted str) bool {
+    for next in all {
+        if next == wanted { return true }
+    }
+    false
 }

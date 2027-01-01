@@ -1,3 +1,5 @@
+use common/advices { reason_for }
+
 pub struct Position {
     line i32,
     column i32
@@ -38,7 +40,10 @@ pub struct Problem {
     label str,
     notes Note<>,
     helps Help<>,
-    cost str
+    width usize,
+    why str,
+    cost str,
+    name str
 }
 
 pub struct FileProblem {
@@ -49,7 +54,8 @@ pub struct FileProblem {
 apply Problem {
     fn new(position Position, message own str) Problem {
         Problem {
-            position = position, message = message, label = "", notes = <>, helps = <>, cost = ""
+            position = position, message = message, label = "", notes = <>, helps = <>, width = 0,
+            why = "", cost = "", name = ""
         }
     }
 
@@ -60,6 +66,22 @@ apply Problem {
 
     fn with_note(self own Problem, position Position, label own str) Problem {
         self.notes.push(Note { position, label })
+        self
+    }
+
+    fn advice(position Position, name str, message own str) Problem {
+        let problem = Problem::new(position, message)
+        problem.name = name.copy()
+        problem.with_why(reason_for(name))
+    }
+
+    fn with_why(self own Problem, why own str) Problem {
+        self.why = why
+        self
+    }
+
+    fn with_width(self own Problem, width usize) Problem {
+        self.width = width
         self
     }
 

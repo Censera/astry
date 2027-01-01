@@ -16,6 +16,7 @@ pub struct Project {
     debug Building,
     release Building,
     libraries Library<>,
+    silent str<>,
     settings str
 }
 
@@ -68,7 +69,8 @@ fn project_in(folder str) Found {
     }
     Found::Project(Project {
         folder = folder.copy(), name = settings.name, main = main, debug = settings.debug,
-        release = settings.release, libraries = libraries, settings = file
+        release = settings.release, libraries = libraries,
+        silent = settings.silent, settings = file
     })
 }
 

@@ -35,25 +35,44 @@ fn main() {
 ```terminal
 $ astry format --check main.ay
 advice: the name of a constant is written in capital letters with `_` between words
+
   main.ay:1:7
   1 | const limit = 3
     |       ^^^^^
-  help: call it `LIMIT`
-  1 - const limit = 3
-  1 + const LIMIT = 3
+
+  why
+    The form of a name shows what it is: `move_player` is a function,
+    `MAX_SPEED` is a constant, and `PlayerState` is a type. `astry format`
+    does not change names, because other programs can use them.
+
+  fix
+    Call it `LIMIT`:
+
+    1 - const limit = 3
+    1 + const LIMIT = 3
+
 
 advice: the spaces here do not follow the style
+
   main.ay:4:10
   4 |     let a=1
     |          ^
-  help: write it this way
-  4 - ····let·a=1
-  4 + ····let·a·=·1
+
+  why
+    All Astry code has one style, so code from others is as easy to read as
+    your own. `astry format` makes this change for you.
+
+  fix
+    Write it this way:
+
+    4 - ····let·a=1
+    4 + ····let·a·=·1
+
 
 error: 2 places in 1 file to change
 ```
 
-When only the spaces of a line change, the fix shows `·` for a space and `→` for a tab.
+When only the spaces of a line change, the fix shows `·` for a space and `→` for a tab. The rules have no settings, so that all Astry code looks the same.
 
 ## Names
 
@@ -88,10 +107,18 @@ fn main() {
 ```terminal
 $ astry format --check main.ay
 advice: this index holds another index and a calculation
+
   main.ay:3:21
   3 |     println("{}", v.<v.<0> as usize - 1>)
     |                     ^
-  help: give the inner value a name with `let`, it is easier to read
+
+  why
+    The reader has to follow two indexes and a calculation at the same time.
+    A name for the inner value says what it is.
+
+  fix
+    Give the inner value a name with `let`.
+
 
 error: 1 place in 1 file to change
 ```

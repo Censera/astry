@@ -535,39 +535,98 @@ fn main() {
 """
 
 SLOW_ADVICE = """advice: this loop checks for overflow again after every 4 rounds
+
   main.ay:5:44
   5 |         n = if n % 2 == 0 { n / 2 } else { n * 3 + 1 }
-    |                                            ^ the next round needs this result
-  help: if the result can never be too big, put it in `wrap { }`
-  5 -         n = if n % 2 == 0 { n / 2 } else { n * 3 + 1 }
-  5 +         n = if n % 2 == 0 { n / 2 } else { wrap { n * 3 + 1 } }
-  cost: a result that is too big no longer stops the program
+    |                                            ^^^^^^^^^ the next round needs this result
+
+  why
+    Each round needs the result of the round before, so the program cannot
+    check all rounds before the loop. It checks whether the numbers are
+    small enough for the next 4 rounds, and repeats this until the loop
+    ends.
+
+  fix
+    If the result can never be too big, put it in `wrap { }`:
+
+    5 -         n = if n % 2 == 0 { n / 2 } else { n * 3 + 1 }
+    5 +         n = if n % 2 == 0 { n / 2 } else { wrap { n * 3 + 1 } }
+
+  cost
+    A result that is too big no longer stops the program.
+
+  turn off
+    Write `round_overflow = false` under `[advice]` in `astry.toml`.
+
 
 advice: this sum adds one number at a time
+
   main.ay:13:18
   13 |     for x in a { sum += x }
      |                  ^^^ another order would round differently
-  help: if the order does not matter, put it in `reorder { }`
-  13 -     for x in a { sum += x }
-  13 +     for x in a { reorder { sum += x } }
-  cost: the last digits of the result can change
+
+  why
+    `f32` and `f64` round after every addition, so another order gives
+    slightly different last digits. The compiler keeps your order. This
+    stops the processor from adding several numbers at once.
+
+  fix
+    If the order does not matter, put it in `reorder { }`:
+
+    13 -     for x in a { sum += x }
+    13 +     for x in a { reorder { sum += x } }
+
+  cost
+    The last digits of the result can change.
+
+  turn off
+    Write `float_sum = false` under `[advice]` in `astry.toml`.
+
 
 advice: this loop checks for overflow in every round
+
   main.ay:18:37
   18 |     for i in 0..a^.len() { a^.<i> = a^.<i> * by + a^.<i> * 2 }
      |                                     ^             - and here
-  help: if the result can never be too big, put it in `wrap { }`
-  18 -     for i in 0..a^.len() { a^.<i> = a^.<i> * by + a^.<i> * 2 }
-  18 +     for i in 0..a^.len() { a^.<i> = wrap { a^.<i> * by + a^.<i> * 2 } }
-  cost: a result that is too big no longer stops the program
+
+  why
+    After each of these calculations, the program checks that the result
+    still fits into its type. This check stops the processor from
+    calculating several numbers at once.
+
+  fix
+    If the result can never be too big, put it in `wrap { }`:
+
+    18 -     for i in 0..a^.len() { a^.<i> = a^.<i> * by + a^.<i> * 2 }
+    18 +     for i in 0..a^.len() { a^.<i> = wrap { a^.<i> * by + a^.<i> * 2 } }
+
+  cost
+    A result that is too big no longer stops the program.
+
+  turn off
+    Write `loop_overflow = false` under `[advice]` in `astry.toml`.
+
 
 advice: this `while` checks its indexes in every round
+
   main.ay:23:11
   23 |     while i < a^.len() {
      |           ^
-  help: a `for` checks them once before the loop, without `let i` and `i += 1`
-  23 -     while i < a^.len() {
-  23 +     for i in 0..a^.len() {
+
+  why
+    A `while` can change its variable in any way, so the program checks the
+    index in every round. In a `for` with a range, the indexes are known
+    before the loop, and the program checks them once.
+
+  fix
+    Write a `for`, and remove `let i` and `i += 1`:
+
+    23 -     while i < a^.len() {
+    23 +     for i in 0..a^.len() {
+
+  turn off
+    Write `while_index = false` under `[advice]` in `astry.toml`.
+
 
 """
 
@@ -964,26 +1023,72 @@ def results_of(compiler):
         found.append(("no C function", (1, "", missing), run(compiler, folder, "run", "main.ay")))
         main.write_text(ONLY_READ)
         advice = (
-            "advice: `p` is only read, so `^const` is enough\n  main.ay:1:10\n"
-            "  1 | fn reads(p ^i32<>) i32 { p^.<0> }\n    |          ^\n"
-            "  help: with `^const`, others can read the value at the same time\n\n"
+            "advice: `p` is only read, so `^const` is enough\n"
+            "\n"
+            "  main.ay:1:10\n"
+            "  1 | fn reads(p ^i32<>) i32 { p^.<0> }\n"
+            "    |          ^\n"
+            "\n"
+            "  why\n"
+            "    With `^`, the function may change the value, so nothing else can use it\n"
+            "    during the call. This function only reads it. With `^const`, others can\n"
+            "    read the value at the same time.\n"
+            "\n"
+            "  fix\n"
+            "    Write `^const` in the type:\n"
+            "\n"
+            "    1 - fn reads(p ^i32<>) i32 { p^.<0> }\n"
+            "    1 + fn reads(p ^const i32<>) i32 { p^.<0> }\n"
+            "\n"
+            "  turn off\n"
+            "    Write `only_read = false` under `[advice]` in `astry.toml`.\n"
+            "\n"
+            "\n"
         )
         code, printed, shown = run(compiler, folder, "check", "main.ay")
         found.append(("advice", (0, "", advice), (code, printed, shown.split("Checked")[0])))
         main.write_text("fn f(a fn<>(i32) i32<>, b fn[1](i32) i32) { }\nfn main() { f(<>, [x |-> x]) }")
         hard = (
             "advice: an array of functions that return arrays is easier to read with a name\n"
-            "  main.ay:1:8\n  1 | fn f(a fn<>(i32) i32<>, b fn[1](i32) i32) { }\n    |        ^^\n"
-            "  help: write `type Name = fn(..) ..` and then `Name<>`\n\n"
+            "\n"
+            "  main.ay:1:8\n"
+            "  1 | fn f(a fn<>(i32) i32<>, b fn[1](i32) i32) { }\n"
+            "    |        ^^\n"
+            "\n"
+            "  why\n"
+            "    In `fn<>(i32) i32<>`, the first `<>` belongs to the functions, and the\n"
+            "    last one to their result. The two are easy to confuse.\n"
+            "\n"
+            "  fix\n"
+            "    Write `type Name = fn(..) ..`, and then `Name<>`.\n"
+            "\n"
+            "  turn off\n"
+            "    Write `function_arrays = false` under `[advice]` in `astry.toml`.\n"
+            "\n"
+            "\n"
         )
         code, printed, shown = run(compiler, folder, "check", "main.ay")
         found.append(("array advice", (0, "", hard), (code, printed, shown.split("Checked")[0])))
         main.write_text("fn main() { let n = 1 reorder { n += 1 } }")
         idle = (
             "advice: `reorder` does nothing here, the block has no `f32` or `f64` math\n"
-            "  main.ay:1:23\n  1 | fn main() { let n = 1 reorder { n += 1 } }\n"
+            "\n"
+            "  main.ay:1:23\n"
+            "  1 | fn main() { let n = 1 reorder { n += 1 } }\n"
             "    |                       ^^^^^^^\n"
-            "  help: it covers math written inside the block, not the functions it calls\n\n"
+            "\n"
+            "  why\n"
+            "    `reorder` lets the compiler change the order of `f32` and `f64` math.\n"
+            "    This block has none, so `reorder` changes nothing. It covers only math\n"
+            "    written inside the block, not the functions that the block calls.\n"
+            "\n"
+            "  fix\n"
+            "    Remove `reorder`, or put it directly around the math.\n"
+            "\n"
+            "  turn off\n"
+            "    Write `idle_reorder = false` under `[advice]` in `astry.toml`.\n"
+            "\n"
+            "\n"
         )
         code, printed, shown = run(compiler, folder, "check", "main.ay")
         found.append(("idle advice", (0, "", idle), (code, printed, shown.split("Checked")[0])))
@@ -993,10 +1098,23 @@ def results_of(compiler):
         main.write_text("fn main() { let x = 0.5 _ = x as f32 _ = 0.5 as f32 _ = 1 as f32 }")
         exact = (
             "advice: this `as` stops the program when `f32` cannot hold the value exactly\n"
+            "\n"
             "  main.ay:1:29\n"
             "  1 | fn main() { let x = 0.5 _ = x as f32 _ = 0.5 as f32 _ = 1 as f32 }\n"
             "    |                             ^\n"
-            "  help: to round to the nearest `f32`, write `.to_f32()`\n\n"
+            "\n"
+            "  why\n"
+            "    An `f32` keeps about 7 digits, and an `f64` about 16. `as` never changes\n"
+            "    a value silently, so it stops the program when digits would be lost.\n"
+            "    This happens even with 0.1.\n"
+            "\n"
+            "  fix\n"
+            "    To round to the nearest `f32`, write `.to_f32()`.\n"
+            "\n"
+            "  turn off\n"
+            "    Write `exact_f32 = false` under `[advice]` in `astry.toml`.\n"
+            "\n"
+            "\n"
         )
         code, printed, shown = run(compiler, folder, "check", "main.ay")
         found.append(("exact advice", (0, "", exact), (code, printed, shown.split("Checked")[0])))
@@ -1185,18 +1303,23 @@ def project_results(compiler):
         )
         wrong = (
             "advice: the name of a function is written in small letters with `_` between words\n"
-            "  src/parts/one.ay:2:8\n  2 | pub fn Go( ) i32{two::go()}\n    |        ^^\n"
-            "  help: call it `go`\n"
-            "  2 - pub fn Go( ) i32{two::go()}\n  2 + pub fn go( ) i32{two::go()}\n\n"
+            "\n  src/parts/one.ay:2:8\n  2 | pub fn Go( ) i32{two::go()}\n    |        ^^\n\n"
+            "  why\n    The form of a name shows what it is: `move_player` is a function,\n"
+            "    `MAX_SPEED` is a constant, and `PlayerState` is a type. `astry format`\n"
+            "    does not change names, because other programs can use them.\n\n"
+            "  fix\n    Call it `go`:\n\n"
+            "    2 - pub fn Go( ) i32{two::go()}\n    2 + pub fn go( ) i32{two::go()}\n\n\n"
             "advice: the spaces here do not follow the style\n"
-            "  src/parts/one.ay:2:12\n  2 | pub fn Go( ) i32{two::go()}\n    |            ^\n"
-            "  help: write it this way\n"
-            "  2 - pub·fn·Go(·)·i32{two::go()}\n  2 + pub·fn·Go()·i32·{·two::go()·}\n\n"
+            "\n  src/parts/one.ay:2:12\n  2 | pub fn Go( ) i32{two::go()}\n    |            ^\n\n"
+            "  fix\n    Write it this way:\n\n"
+            "    2 - pub·fn·Go(·)·i32{two::go()}\n    2 + pub·fn·Go()·i32·{·two::go()·}\n\n\n"
         )
         missing = (
             "advice: an empty line is missing here\n"
-            "  src/parts/one.ay:2:1\n  2 | pub fn Go( ) i32{two::go()}\n    | ^^^\n"
-            "  help: add it\n  2 + \n\n"
+            "\n  src/parts/one.ay:2:1\n  2 | pub fn Go( ) i32{two::go()}\n    | ^^^\n\n"
+            "  why\n    All Astry code has one style, so code from others is as easy to read as\n"
+            "    your own. `astry format` makes this change for you.\n\n"
+            "  fix\n    Add it:\n\n    2 + \n\n\n"
         )
         shown = missing + wrong + "error: 3 places in 1 file to change\n"
         check("format checks", (1, "", shown), hello, "format", "--check", "src/parts/one.ay")
@@ -1316,22 +1439,35 @@ def project_results(compiler):
             fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
             found.append((f"sums and several checks: {words}", debug, fast))
         found.append(("a stop inside a small function names its file", "src/rules.ay:" in str(other), True))
+        (hello / "src/main.ay").write_text(SLOW)
+        usual = (hello / "astry.toml").read_text()
+        names = ("loop_overflow", "round_overflow", "float_sum", "while_index")
+        silent = "\n[advice]\n" + "".join(f"{name} = false\n" for name in names)
+        (hello / "astry.toml").write_text(usual + silent)
+        check("advice is turned off", (0, "", right), hello, "check")
+        check("advice is turned off for a file", (0, "", right), hello, "check", "src/main.ay")
+        (hello / "astry.toml").write_text(usual + silent.replace("float_sum = false", "float_sum = true"))
+        code, _, shown = run(compiler, hello, "check")
+        found.append(("one advice stays", (0, 1, True), (code, shown.count("advice: "), "one number at a time" in shown)))
+        (hello / "astry.toml").write_text(usual)
         variants = "enum Key { Escape, left_shift, none }\n\nfn main() { }\n"
         (hello / "src/main.ay").write_text(variants)
         code, _, shown = run(compiler, hello, "format", "src/main.ay", "--check")
-        helps = [line for line in shown.splitlines() if "help:" in line or "  1 + " in line]
+        helps = [line for line in shown.splitlines() if "Call it" in line or "  1 + " in line]
         wanted = [
-            "  help: call it `LeftShift`", "  1 + enum Key { Escape, LeftShift, none }",
-            "  help: call it `None`",
-            "  1 + enum Key { Escape, left_shift, None }",
+            "    Call it `LeftShift`:", "    1 + enum Key { Escape, LeftShift, none }",
+            "    Call it `None`:",
+            "    1 + enum Key { Escape, left_shift, None }",
         ]
         found.append(("names of variants", (1, wanted), (code, helps)))
         nested = "fn main() {\n    let v = <1, 2>\n    print(\"{}\", v.<v.<0> as usize - 1>)\n}\n"
         (hello / "src/main.ay").write_text(nested)
         shown = (
-            "advice: this index holds another index and a calculation\n  src/main.ay:3:19\n"
-            "  3 |     print(\"{}\", v.<v.<0> as usize - 1>)\n    |                   ^\n"
-            "  help: give the inner value a name with `let`, it is easier to read\n\n"
+            "advice: this index holds another index and a calculation\n\n  src/main.ay:3:19\n"
+            "  3 |     print(\"{}\", v.<v.<0> as usize - 1>)\n    |                   ^\n\n"
+            "  why\n    The reader has to follow two indexes and a calculation at the same time.\n"
+            "    A name for the inner value says what it is.\n\n"
+            "  fix\n    Give the inner value a name with `let`.\n\n\n"
             "error: 1 place in 1 file to change\n"
         )
         check("nested index", (1, "", shown), hello, "format", "src/main.ay", "--check")

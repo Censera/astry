@@ -6,7 +6,7 @@ use command/programs { build, start, test }
 use command/projects { Opened, init, new, open_project }
 use command/report { stop }
 use common/text { starts_with }
-use project/project { output_of }
+use project/project { Found, find_project, output_of }
 
 pub fn fire(args str<>) i32 {
     let words str<> = <>
@@ -45,11 +45,11 @@ pub fn fire(args str<>) i32 {
         },
         "check" -> if given == 0 {
             match open_project() {
-                Opened::Project(project) -> check(project.main, project.release.cpu),
+                Opened::Project(project) -> check(project.main, project.release.cpu, project.silent),
                 Opened::Failed -> 1
             }
         } else if given == 1 {
-            check(words.<1>, "")
+            check_file(words.<1>)
         } else {
             misused("`check` takes at most one file")
         },
@@ -63,6 +63,13 @@ pub fn fire(args str<>) i32 {
         },
         "--version" | "-V" -> version(),
         _ -> misused("`" .. command .. "` is not a command")
+    }
+}
+
+fn check_file(file str) i32 {
+    match find_project() {
+        Found::Project(project) -> check(file, project.release.cpu, project.silent),
+        _ -> check(file, "", <>)
     }
 }
 

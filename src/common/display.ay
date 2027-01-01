@@ -1,7 +1,8 @@
-use common/diagnostics { Around, FileProblem, Fix, Position }
+use common/diagnostics { Around, FileProblem, Fix, Position, Problem }
 use common/text { character_end, filled, is_word_byte, joined, part }
 
 const WIDEST usize = 100
+const TEXT_WIDTH usize = 72
 pub const RED = "1;31"
 const BLUE = "1;34"
 pub const YELLOW = "1;33"
@@ -14,6 +15,7 @@ const ON_GREEN = "7;32"
 struct Mark {
     line usize,
     column usize,
+    width usize,
     label str,
     is_main bool
 }
@@ -36,31 +38,91 @@ struct Piece {
 }
 
 pub fn drawn(found FileProblem, source str, has_color bool) str {
-    drawn_as("error", RED, found, source, has_color)
+    let problem = found.problem.copy()
+    let lines = <title_of("error", RED, problem.message, has_color), place_of(found)>
+    let width = number_width(problem)
+    draw_source(&lines, problem, source, width, RED, has_color)
+    for help in problem.helps {
+        lines.push("  " .. painted("help", GREEN, has_color) .. ": " .. help.text)
+        draw_fix(&lines, source, help.fix, width, has_color)
+    }
+    joined(lines, "\n") .. "\n"
 }
 
-pub fn drawn_advice(found FileProblem, source str, has_color bool) str {
-    drawn_as("advice", YELLOW, found, source, has_color)
-}
-
-fn drawn_as(title str, color str, found FileProblem, source str, has_color bool) str {
+pub fn drawn_advice(
+    found FileProblem, source str, is_first bool, has_color bool
+) str {
     let problem = found.problem.copy()
     let lines = <
-        painted(title, color, has_color) .. painted(": " .. problem.message, BOLD, has_color)
+        title_of("advice", YELLOW, problem.message, has_color), "", place_of(found)
     >
-    let position = problem.position
-    lines.push(
-        "  " .. found.file .. ":" .. position.line.to_str() .. ":" .. position.column.to_str()
-    )
-    let marks = <Mark {
-        position.line as usize, position.column as usize, problem.label.copy(), true
-    }>
-    for note in problem.notes {
-        insert(&marks, Mark {
-            note.position.line as usize, note.position.column as usize, note.label.copy(), false
-        })
+    let width = number_width(problem)
+    draw_source(&lines, problem, source, width, YELLOW, has_color)
+    if is_first and problem.why != "" {
+        draw_section(&lines, "why", BLUE, problem.why, has_color)
     }
-    let last = marks.<marks.len() - 1>.line
+    for help in problem.helps {
+        draw_section(&lines, "fix", GREEN, help.text, has_color)
+        let changed str<> = <>
+        draw_fix(&changed, source, help.fix, width, has_color)
+        if changed.len() > 0 { lines.push("") }
+        for line in changed { lines.push("  " .. line) }
+    }
+    if problem.cost != "" { draw_section(&lines, "cost", RED, problem.cost, has_color) }
+    if is_first and problem.name != "" {
+        let text = "Write `" .. problem.name .. " = false` under `[advice]` in `astry.toml`."
+        draw_section(&lines, "turn off", CYAN, text, has_color)
+    }
+    joined(lines, "\n") .. "\n"
+}
+
+fn title_of(title str, color str, message str, has_color bool) str {
+    painted(title, color, has_color) .. painted(": " .. message, BOLD, has_color)
+}
+
+fn place_of(found FileProblem) str {
+    let position = found.problem.position
+    "  " .. found.file .. ":" .. position.line.to_str() .. ":" .. position.column.to_str()
+}
+
+fn draw_section(
+    lines ^str<>, title str, color str, text str, has_color bool
+) {
+    lines^.push("")
+    lines^.push("  " .. painted(title, color, has_color))
+    let line = ""
+    for word in words_of(text) {
+        if line != "" and characters_of(line).len() + characters_of(word).len() >= TEXT_WIDTH {
+            lines^.push("    " .. line)
+            line = ""
+        }
+        line = if line == "" { word.copy() } else { line .. " " .. word }
+    }
+    lines^.push("    " .. line)
+}
+
+fn words_of(text str) str<> {
+    let words str<> = <>
+    let word = ""
+    let is_code = false
+    for character in characters_of(text) {
+        if character == "`" { is_code = not is_code }
+        if character == " " and not is_code {
+            words.push(word)
+            word = ""
+        } else {
+            word = word .. character
+        }
+    }
+    words.push(word)
+    words
+}
+
+fn number_width(problem Problem) usize {
+    let last = problem.position.line as usize
+    for note in problem.notes {
+        if note.position.line as usize > last { last = note.position.line as usize }
+    }
     for help in problem.helps {
         match help.fix {
             Fix::Replace { line, before, after } -> {
@@ -71,7 +133,21 @@ fn drawn_as(title str, color str, found FileProblem, source str, has_color bool)
             _ -> { }
         }
     }
-    let width = last.to_str().len()
+    last.to_str().len()
+}
+
+fn draw_source(
+    lines ^str<>, problem Problem, source str, width usize, color str, has_color bool
+) {
+    let position = problem.position
+    let marks = <Mark {
+        position.line as usize, position.column as usize, problem.width, problem.label.copy(), true
+    }>
+    for note in problem.notes {
+        insert(&marks, Mark {
+            note.position.line as usize, note.position.column as usize, 0, note.label.copy(), false
+        })
+    }
     let at usize = 0
     while at < marks.len() {
         let end = at + 1
@@ -81,19 +157,11 @@ fn drawn_as(title str, color str, found FileProblem, source str, has_color bool)
         for i in at..end { group.push(marks.<i>.copy()) }
         let line = marks.<at>.line
         if at > 0 and line > marks.<at - 1>.line + 1 {
-            lines.push(painted("  ...", BLUE, has_color))
+            lines^.push(painted("  ...", BLUE, has_color))
         }
-        draw_line(&lines, line_at(source, line), group, width, color, has_color)
+        draw_line(lines, line_at(source, line), group, width, color, has_color)
         at = end
     }
-    for help in problem.helps {
-        lines.push("  " .. painted("help", GREEN, has_color) .. ": " .. help.text)
-        draw_fix(&lines, source, help.fix, width, has_color)
-    }
-    if problem.cost != "" {
-        lines.push("  " .. painted("cost", YELLOW, has_color) .. ": " .. problem.cost)
-    }
-    joined(lines, "\n") .. "\n"
 }
 
 fn draw_fix(lines ^str<>, source str, fix Fix, width usize, has_color bool) {
@@ -162,8 +230,7 @@ fn draw_fix(lines ^str<>, source str, fix Fix, width usize, has_color bool) {
         },
         Fix::Rename { before, line, uses, name, added } ->
             draw_rename(lines, source, before, line, uses, name, added, width, has_color),
-        Fix::Replace { line, before, after } ->
-            draw_replacement(lines, line, before, after, width, has_color),
+        Fix::Replace { line, before, after } -> draw_replacement(lines, line, before, after, width, has_color),
         Fix::Nothing -> { }
     }
 }
@@ -238,7 +305,9 @@ fn draw_rename(
     added str, width usize, has_color bool
 ) {
     let last = before.line
-    for next in uses { if next.line > last { last = next.line } }
+    for next in uses {
+        if next.line > last { last = next.line }
+    }
     for number in before.line..=last {
         let line = line_at(source, number as usize)
         let indent usize = 0
@@ -415,7 +484,7 @@ fn draw_line(
     let pieces Piece<> = <>
     for mark in marks {
         let at = mark.column - 1
-        let until = word_end(characters, at)
+        let until = if mark.width > 0 { at + mark.width } else { word_end(characters, at) }
         if until > last { until = last }
         let from = column_of(shown, at, first)
         let column_end = column_of(shown, until, first)
@@ -518,7 +587,9 @@ fn draw_pieces(lines ^str<>, row str, pieces Piece<>, color str, has_color bool)
     }
 }
 
-fn color_of(piece Piece, main str) str { if piece.is_main { main.copy() } else { BLUE } }
+fn color_of(piece Piece, main str) str {
+    if piece.is_main { main.copy() } else { BLUE }
+}
 
 fn bars(pieces Piece<>, count usize, color str, has_color bool) Shown {
     let text = ""

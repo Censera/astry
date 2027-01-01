@@ -1,4 +1,5 @@
 use check/types { I32, builtin_name }
+use common/advices { FLOAT_SUM, LOOP_OVERFLOW, ROUND_OVERFLOW, WHILE_INDEX }
 use common/diagnostics { FileProblem, Fix, Place, Position, Problem }
 use common/map { Maybe }
 use common/text { character_end, contains, part }
@@ -76,30 +77,35 @@ fn problem_of(missed Missed, text ^const Text) Found {
     let first = missed.places.<0>.position
     match missed.why {
         Why::Checked -> {
-            let problem = Problem::new(first, "this loop checks for overflow in every round")
+            let problem = Problem::advice(
+                first, LOOP_OVERFLOW, "this loop checks for overflow in every round"
+            )
             Found::Problem(wrapped(problem, missed.places, text))
         },
         Why::Grouped -> {
-            let problem = Problem::new(
-                first, "this loop checks for overflow again after every 4 rounds"
+            let problem = Problem::advice(
+                first, ROUND_OVERFLOW,
+                "this loop checks for overflow again after every 4 rounds"
             )
             let labeled = problem.with_label("the next round needs this result")
             Found::Problem(wrapped(labeled, missed.places, text))
         },
         Why::Ordered -> {
-            let problem = Problem::new(first, "this sum adds one number at a time")
+            let problem = Problem::advice(
+                first, FLOAT_SUM, "this sum adds one number at a time"
+            )
             let labeled = problem.with_label("another order would round differently")
-            let help = "if the order does not matter, put it in `reorder { }`"
             let fix = around(text, first, "reorder", true)
+            let help = "If the order does not matter, put it in `reorder { }`" .. ending(fix)
             let fixed = labeled.with_fix(help, fix)
-            Found::Problem(fixed.with_cost("the last digits of the result can change"))
+            Found::Problem(fixed.with_cost("The last digits of the result can change."))
         },
         Why::Counted { ty, start } -> counted_loop(text, first, ty, start)
     }
 }
 
 fn wrapped(problem own Problem, places Place<>, text ^const Text) Problem {
-    let help = "if the result can never be too big, put it in `wrap { }`"
+    let help = "If the result can never be too big, put it in `wrap { }`"
     let all = problem
     let first = places.<0>
     let fix = around(text, first.position, "wrap", false)
@@ -115,8 +121,20 @@ fn wrapped(problem own Problem, places Place<>, text ^const Text) Problem {
         seen.push(place.position)
         all = all.with_note(place.position, "and here")
     }
-    let fixed = all.with_fix(help, fix)
-    fixed.with_cost("a result that is too big no longer stops the program")
+    if seen.len() == 1 and found.is_known {
+        let line = text^.lines.<first.position.line as usize - 1>.copy()
+        let start = byte_of(line, first.position.column)
+        all = all.with_width(count(part(line, start, found.end)))
+    }
+    let fixed = all.with_fix(help .. ending(fix), fix)
+    fixed.with_cost("A result that is too big no longer stops the program.")
+}
+
+fn ending(fix Fix) str {
+    match fix {
+        Fix::Nothing -> ".",
+        _ -> ":"
+    }
 }
 
 fn covers(text ^const Text, found Columns, first Position, other Position) bool {
@@ -162,9 +180,10 @@ fn counted_loop(text ^const Text, position Position, ty usize, start usize) Foun
     let begin = byte_of(line, text^.tokens.<at - 1>.position.column)
     let header = "for " .. name .. " in " .. first .. ".." .. bound
     let after = part(line, 0, begin) .. header .. part(line, to, line.len())
-    let problem = Problem::new(position, "this `while` checks its indexes in every round")
-    let help = "a `for` checks them once before the loop, without `let " .. name ..
-        "` and `" .. name .. " += 1`"
+    let problem = Problem::advice(
+        position, WHILE_INDEX, "this `while` checks its indexes in every round"
+    )
+    let help = "Write a `for`, and remove `let " .. name .. "` and `" .. name .. " += 1`:"
     Found::Problem(
         problem.with_fix(
             help, Fix::Replace { line = position.line, before = <line>, after = <after> }
@@ -356,6 +375,16 @@ fn token_at(text ^const Text, position Position) Maybe {
         }
     }
     Maybe::Nothing
+}
+
+fn count(text str) usize {
+    let at usize = 0
+    let count usize = 0
+    while at < text.len() {
+        at = character_end(text, at)
+        count += 1
+    }
+    count
 }
 
 fn byte_of(line str, column i32) usize {

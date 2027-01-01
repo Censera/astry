@@ -17,7 +17,10 @@ pub fn nested_indexes(unit Unit, source str) FileProblem<> {
         }
         let problem = Problem::new(
             tokens.<at>.position, "this index holds another index and a calculation"
-        ).with_help("give the inner value a name with `let`, it is easier to read")
+        ).with_why(
+            "The reader has to follow two indexes and a calculation at the same time. A name " ..
+            "for the inner value says what it is."
+        ).with_help("Give the inner value a name with `let`.")
         found.push(FileProblem { unit.file.copy(), problem })
         at = pieces.<at>.pair
     }
@@ -27,8 +30,8 @@ pub fn nested_indexes(unit Unit, source str) FileProblem<> {
 fn is_index(pieces Piece<>, at usize) bool {
     let piece = &pieces.<at>
     if piece^.pair == NOWHERE or not piece^.is_open or at == 0 { return false }
-    piece^.word == "[" and piece^.is_postfix or
-        piece^.word == "<" and pieces.<at - 1>.word == "."
+    (piece^.word == "[" and piece^.is_postfix) or
+    (piece^.word == "<" and pieces.<at - 1>.word == ".")
 }
 
 fn is_hard(pieces Piece<>, open usize) bool {

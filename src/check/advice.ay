@@ -1,7 +1,8 @@
 use check/declarations { Declarations }
 use check/typed { Builtin, ExprKind, Function, Program, StatementKind }
 use check/types { Type }
-use common/diagnostics { FileProblem, Problem }
+use common/advices { EXACT_F32, FUNCTION_ARRAYS, IDLE_REORDER, ONLY_READ }
+use common/diagnostics { FileProblem, Fix, Position, Problem }
 use common/map { Maybe }
 use syntax/ast { Tree, TypeKind }
 
@@ -31,38 +32,48 @@ pub fn advice(program own Program, declarations Declarations) FileProblem<> {
         for i in 0..function.parameters.len() {
             if not r.is_only_read(function, i) { continue }
             let name = written.parameters.<i>.name.copy()
-            let problem = Problem::new(
-                name.position, "`" .. name.text .. "` is only read, so `^const` is enough"
+            let problem = Problem::advice(
+                name.position, ONLY_READ,
+                "`" .. name.text .. "` is only read, so `^const` is enough"
             )
+            let ty = declarations.units.<unit>.tree.types.<written.parameters.<i>.ty>.copy()
+            let fix = match ty.kind {
+                TypeKind::Pointer { _, _, _ } -> Fix::Insert {
+                    at = Position { ty.position.line, ty.position.column + 1 }, text = "const "
+                },
+                _ -> Fix::Nothing
+            }
             found.push(FileProblem {
                 declarations.units.<unit>.file.copy(),
-                problem.with_help("with `^const`, others can read the value at the same time")
+                problem.with_fix("Write `^const` in the type:", fix)
             })
         }
     }
     for place in r.program.idle {
-        let problem = Problem::new(
-            place.position, "`reorder` does nothing here, the block has no `f32` or `f64` math"
+        let problem = Problem::advice(
+            place.position, IDLE_REORDER,
+            "`reorder` does nothing here, the block has no `f32` or `f64` math"
         )
         found.push(FileProblem {
             declarations.units.<place.unit>.file.copy(),
-            problem.with_help("it covers math written inside the block, not the functions it calls")
+            problem.with_help("Remove `reorder`, or put it directly around the math.")
         })
     }
     for place in r.program.narrowed {
-        let problem = Problem::new(
-            place.position, "this `as` stops the program when `f32` cannot hold the value exactly"
+        let problem = Problem::advice(
+            place.position, EXACT_F32,
+            "this `as` stops the program when `f32` cannot hold the value exactly"
         )
         found.push(FileProblem {
             declarations.units.<place.unit>.file.copy(),
-            problem.with_help("to round to the nearest `f32`, write `.to_f32()`")
+            problem.with_help("To round to the nearest `f32`, write `.to_f32()`.")
         })
     }
     for unit in declarations.units {
         for ty in unit.tree.types {
             if not is_hard_to_read(&unit.tree, ty.kind) { continue }
-            let problem = Problem::new(
-                ty.position,
+            let problem = Problem::advice(
+                ty.position, FUNCTION_ARRAYS,
                 "an array of functions that return arrays is easier to read with a name"
             )
             let help = match ty.kind {
@@ -71,7 +82,7 @@ pub fn advice(program own Program, declarations Declarations) FileProblem<> {
             }
             found.push(FileProblem {
                 unit.file.copy(),
-                problem.with_help("write `type Name = fn(..) ..` and then " .. help)
+                problem.with_help("Write `type Name = fn(..) ..`, and then " .. help .. ".")
             })
         }
     }
@@ -103,7 +114,7 @@ apply Reads {
     pri fn is_only_read(self ^const Reads, function Function, parameter usize) bool {
         let local = function.parameters.<parameter>
         self.points(self^.program.locals.<local>, false) and self^.uses.<local> > 0 and
-            self^.risks.<local> == 0 and not self^.changed.<local>
+        self^.risks.<local> == 0 and not self^.changed.<local>
     }
 
     pri fn points(self ^const Reads, ty usize, reads bool) bool {

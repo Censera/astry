@@ -10,6 +10,10 @@ enum Style {
     Pascal
 }
 
+const NAMES = "The form of a name shows what it is: `move_player` is a function, `MAX_SPEED` is a " ..
+    "constant, and `PlayerState` is a type. `astry format` does not change names, because other " ..
+    "programs can use them."
+
 struct Checker {
     file str,
     source str,
@@ -29,7 +33,9 @@ pub fn wrong_names(unit Unit, source str) FileProblem<> {
                 for parameter in parameters { c.name("a variable", parameter.name, Style::Small) }
             },
             ExprKind::Choice { _, arms } -> {
-                for arm in arms { for pattern in arm.patterns { c.pattern(pattern) } }
+                for arm in arms {
+                    for pattern in arm.patterns { c.pattern(pattern) }
+                }
             },
             _ -> { }
         }
@@ -53,7 +59,7 @@ pub fn in_order(advice FileProblem<>) FileProblem<> {
 }
 
 fn is_before(a Position, b Position) bool {
-    a.line < b.line or a.line == b.line and a.column < b.column
+    a.line < b.line or (a.line == b.line and a.column < b.column)
 }
 
 apply Checker {
@@ -114,7 +120,7 @@ apply Checker {
         let indent usize = 0
         while indent < line.len() and line.<indent> == ' ' as u8 { indent += 1 }
         let kept = "![name(\"" .. name.text .. "\")]"
-        let help = "call it `" .. better .. "`, and write `" .. kept .. "` above it for C"
+        let help = "Call it `" .. better .. "`, and write `" .. kept .. "` above it for C:"
         let after = <part(line, 0, indent) .. kept, replaced(line, name, better)>
         let fix = Fix::Replace { name.position.line, <line>, after }
         self.add(problem.with_fix(help, fix))
@@ -186,11 +192,11 @@ apply Checker {
         let line = self.line_of(name)
         let after = replaced(line, name, better)
         let fix = Fix::Replace { name.position.line, <line>, <after> }
-        self.add(problem.with_fix("call it `" .. better .. "`", fix))
+        self.add(problem.with_fix("Call it `" .. better .. "`:", fix))
     }
 
     fn add(self ^Checker, problem own Problem) {
-        self^.advice.push(FileProblem { self^.file.copy(), problem })
+        self^.advice.push(FileProblem { self^.file.copy(), problem.with_why(NAMES) })
     }
 }
 

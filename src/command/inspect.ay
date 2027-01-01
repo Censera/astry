@@ -9,7 +9,7 @@ use syntax/dump { show_unit }
 use syntax/lexer { Kind }
 use syntax/load { IMPLICIT_UNITS, Source, read_source }
 
-pub fn check(file str, cpu str) i32 {
+pub fn check(file str, cpu str, silent str<>) i32 {
     let feedback = Feedback::new()
     feedback.step("Checking", file)
     let loaded = load::load(file)
@@ -31,11 +31,23 @@ pub fn check(file str, cpu str) i32 {
             let missed = missed_speed(program, declarations, cpu.copy())
             for next in speed_advice(missed, names) { found.push(next.copy()) }
             feedback.clear()
-            advise(found)
+            advise(not_silent(found, silent))
             feedback.finish("Checked", files)
             0
         }
     }
+}
+
+fn not_silent(found FileProblem<>, silent str<>) FileProblem<> {
+    let kept FileProblem<> = <>
+    for next in found {
+        let is_silent = false
+        for name in silent {
+            if name == next.problem.name { is_silent = true }
+        }
+        if not is_silent { kept.push(next.copy()) }
+    }
+    kept
 }
 
 pub fn parse(file str) i32 {

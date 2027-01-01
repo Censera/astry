@@ -490,18 +490,19 @@ fn words_of(source str) str {
 }
 
 ![test]
-fn only_changed_characters_have_color() {
+fn changed_characters_stand_out() {
     let escape = str::from(<27>)
     let end = escape .. "[0m"
     let changed = escape .. "[7;32m"
+    let green = escape .. "[1;32m"
     let source = "fn f(n i32) i32 {\nlet m = n m = 5\n-1\n}"
     let files = <SourceFile { "main.ay", source.copy() }>
     let shown = match analyze(load_from(Files::Memory(files), "main.ay").units, false) {
         Analysis::Failed(found) -> drawn(found.<0>, source, true),
         _ -> ""
     }
-    let added = escape .. "[1;32m  2 +" .. end .. " let m = n m = " .. changed .. "(" .. end ..
-        "5" .. changed .. " - 1)" .. end .. "\n"
+    let added = green .. "  2 +" .. end .. " " .. green .. "let m = n m = " .. end .. changed ..
+        "(" .. end .. green .. "5" .. end .. changed .. " - 1)" .. end .. "\n"
     let removed = escape .. "[1;31m  3 -" .. end .. " " .. escape .. "[7;31m-1" .. end .. "\n"
     expect(ends_with(shown, removed .. added))
 }

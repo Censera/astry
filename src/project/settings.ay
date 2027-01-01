@@ -1,3 +1,4 @@
+use common/advices { is_advice }
 use common/diagnostics { Position, Problem }
 use common/names { is_digit, is_lower, snake }
 use common/text { character_end, contains, ends_with, is_word_byte, part, starts_with }
@@ -24,6 +25,7 @@ pub struct Settings {
     debug Building,
     release Building,
     libraries Library<>,
+    silent str<>,
     problems Problem<>
 }
 
@@ -64,7 +66,7 @@ pub fn read_settings(source str) Settings {
     let settings = Settings {
         name = "", main = DEFAULT_MAIN, main_position = Position { 0, 0 },
         debug = usual_building(false), release = usual_building(true), libraries = <>,
-        problems = <>
+        silent = <>, problems = <>
     }
     let r = Reader {
         source = source.copy(), at = 0, position = Position { 1, 1 }, section = "", known = <>,
@@ -90,7 +92,7 @@ pub fn name_mistake(name str) str {
     let better = snake(name)
     let example = if is_project_name(better) { better } else { "hello" }
     "a project's name has up to 64 lowercase English letters, digits, and `_`, " ..
-        "and begins with a letter, as in `" .. example .. "`"
+    "and begins with a letter, as in `" .. example .. "`"
 }
 
 fn is_project_name(name str) bool {
@@ -131,7 +133,9 @@ apply Reader {
     }
 
     fn has(self ^const Reader, name str) bool {
-        for known in self^.known { if known.name == name { return true } }
+        for known in self^.known {
+            if known.name == name { return true }
+        }
         false
     }
 
@@ -154,6 +158,10 @@ apply Reader {
         }
         if self^.section == "libraries" {
             self.library()
+            return
+        }
+        if self^.section == "advice" {
+            self.advice()
             return
         }
         let key = self.key()
@@ -179,6 +187,28 @@ apply Reader {
         let is_switch = key == "checks" or key == "stack-check"
         let value = if is_switch { self.switch() } else { self.text() }
         if value.is_right { self.set(key, value.text, place) }
+    }
+
+    fn advice(self ^Reader) {
+        let position = self^.position
+        let name = self.key()
+        if not is_advice(name) {
+            self.fail(
+                position, "there is no advice with this name",
+                "`astry check` shows the name below each advice, as in `loop_overflow = false`"
+            )
+            return
+        }
+        if not self.is_new(name .. " in advice", "`" .. name .. "`", position) { return }
+        self.skip_blank()
+        if not self.is('=' as u8) {
+            self.fail(self^.position, "expected `=` after `" .. name .. "`", "")
+            return
+        }
+        self.advance()
+        self.skip_blank()
+        let value = self.switch()
+        if value.is_right and value.text == "false" { self^.settings.silent.push(name) }
     }
 
     fn library(self ^Reader) {
@@ -225,11 +255,11 @@ apply Reader {
         self.skip_blank()
         let name = self.key()
         self.skip_blank()
-        if name != "debug" and name != "release" and name != "libraries" {
+        if name != "debug" and name != "release" and name != "libraries" and name != "advice" {
             self^.section = "?"
             self.fail(
                 position, "this section is not known",
-                "the sections are `[debug]`, `[release]`, and `[libraries]`"
+                "the sections are `[debug]`, `[release]`, `[libraries]`, and `[advice]`"
             )
             return
         }
@@ -248,7 +278,7 @@ apply Reader {
         let is_later = key == "optimize" or key == "checks" or key == "stack-check" or key == "cpu"
         let is_top = self^.section == ""
         if self^.section == "?" { return false }
-        if is_top and is_first or not is_top and is_later { return true }
+        if (is_top and is_first) or (not is_top and is_later) { return true }
         let message = "`" .. key .. "` is not a setting"
         let help = if is_first {
             message = "`" .. key .. "` belongs before the sections"
@@ -300,7 +330,7 @@ apply Reader {
                 _ -> self.fail(
                     place, "this processor is not known",
                     "`cpu` is `\"x86-64\"`, `\"x86-64-v2\"`, `\"x86-64-v3\"`, `\"x86-64-v4\"`, " ..
-                        "or `\"x86-64-dynamic\"`"
+                    "or `\"x86-64-dynamic\"`"
                 )
             },
             _ -> match value {
@@ -428,7 +458,7 @@ fn is_built(building Building, optimize str, has_checks bool, checks_stack bool)
         Optimize::Size -> "size"
     }
     found == optimize and building.has_checks == has_checks and
-        building.checks_stack == checks_stack
+    building.checks_stack == checks_stack
 }
 
 ![test]
@@ -466,6 +496,15 @@ fn libraries_are_read() {
     expect(found.libraries.<1>.name == "lua5.4")
     let last = found.libraries.<2>.copy()
     expect(last.path == "../libs/lib.so.1" and last.position.column == 8)
+}
+
+![test]
+fn advice_is_turned_off() {
+    let settings = read_settings(
+        "name = \"a\"\n[advice]\nfloat_sum = false\nonly_read = true\n"
+    )
+    expect(settings.problems.len() == 0)
+    expect(settings.silent.len() == 1 and settings.silent.<0> == "float_sum")
 }
 
 ![test]
@@ -515,6 +554,9 @@ fn wrong_settings_are_explained() {
         "`optimize` is `\"none\"`, `\"speed\"`, or `\"size\"`"
     )
     expect_problem(name .. "[release]\ncpu = \"v3\"", 3, 7, "this processor is not known")
+    expect_problem(name .. "[advice]\nspeed = false", 3, 1, "there is no advice with this name")
+    expect_problem(name .. "[advice]\nfloat_sum = 1", 3, 13, "expected `true` or `false`")
+    expect_problem(name .. "[advice]\nfloat_sum", 3, 10, "expected `=` after `float_sum`")
     expect_problem(name .. "= 1", 2, 1, "expected a setting, as in `name = \"hello\"`")
     expect_problem(name .. "main \"a.ay\"", 2, 6, "expected `=` after `main`")
     expect_problem(name .. "main = a.ay", 2, 8, "expected text in `\"`")
