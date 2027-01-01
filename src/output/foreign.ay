@@ -249,7 +249,7 @@ pub fn offer_to_c(w ^Writer, at usize, takes_location bool) {
 
 fn is_written(w ^const Writer, ty usize) bool {
     match w^.program.types.kinds.<ty> {
-        Type::untracked { read_only, _ } -> not read_only,
+        Type::Untracked { read_only, _ } -> not read_only,
         _ -> false
     }
 }
@@ -345,13 +345,13 @@ fn pieces(w ^Writer, ty usize) Piece<> {
 
 fn find_integers(w ^Writer, ty usize, offset u64, found ^bool[2]) {
     match w^.program.types.kinds.<ty> {
-        Type::array { element, length } -> {
+        Type::Array { element, length } -> {
             let size = w.layout(element).size
             for i in 0..length {
                 find_integers(w, element, offset + i * size, found)
             }
         },
-        Type::structure(item) -> {
+        Type::Structure(item) -> {
             let at = offset
             for field in w^.program.parts.<w.part_of(item, 0)>.fields.copy() {
                 let layout = w.layout(field.ty)

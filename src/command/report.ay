@@ -34,8 +34,8 @@ fn show(problems FileProblem<>, is_advice bool) {
         if found.file != file {
             file = found.file.copy()
             source = match read_source(file) {
-                Source::text(text) -> text,
-                Source::failed(_) -> ""
+                Source::Text(text) -> text,
+                Source::Failed(_) -> ""
             }
         }
         let draw = if is_advice {

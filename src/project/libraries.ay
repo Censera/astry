@@ -72,15 +72,15 @@ pub fn where_searched(libraries Library<>) str {
 
 fn folder_of(path str) str {
     match last_of(path, '/' as u8) {
-        Maybe::some(at) -> part(path, 0, at + 1),
-        Maybe::none -> "."
+        Maybe::Some(at) -> part(path, 0, at + 1),
+        Maybe::Nothing -> "."
     }
 }
 
 fn name_of(path str) str {
     match last_of(path, '/' as u8) {
-        Maybe::some(at) -> part(path, at + 1, path.len()),
-        Maybe::none -> path.copy()
+        Maybe::Some(at) -> part(path, at + 1, path.len()),
+        Maybe::Nothing -> path.copy()
     }
 }
 

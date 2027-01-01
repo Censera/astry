@@ -10,9 +10,9 @@ pub fn last_of(text str, byte u8) Maybe {
     let at = text.len()
     while at > 0 {
         at -= 1
-        if text.<at> == byte { return Maybe::some(at) }
+        if text.<at> == byte { return Maybe::Some(at) }
     }
-    Maybe::none
+    Maybe::Nothing
 }
 
 pub fn ends_with(text str, end str) bool {

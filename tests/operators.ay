@@ -14,13 +14,13 @@ apply Vec2 {
 
 struct Body { place Vec2, trail Vec2<> }
 
-enum Turn { left, right }
+enum Turn { Left, Right }
 
 apply Turn {
     operator +(a Turn, b Turn) Turn {
-        match a { Turn::left -> b, Turn::right -> if b.is_left() { a } else { Turn::left } }
+        match a { Turn::Left -> b, Turn::Right -> if b.is_left() { a } else { Turn::Left } }
     }
-    fn is_left(self Turn) bool { match self { Turn::left -> true, Turn::right -> false } }
+    fn is_left(self Turn) bool { match self { Turn::Left -> true, Turn::Right -> false } }
 }
 
 struct Name { text str, count i32 }
@@ -99,8 +99,8 @@ fn assignment_reads_the_old_value() {
 
 ![test]
 fn enums_and_types_with_memory_have_operators() {
-    let turn = Turn::left + Turn::right
-    turn += Turn::right
+    let turn = Turn::Left + Turn::Right
+    turn += Turn::Right
     expect(turn.is_left())
     let name = Name { "x", 1 } + Name { "y", 2 }
     name += Name { "z", 3 }

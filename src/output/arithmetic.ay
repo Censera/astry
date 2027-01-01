@@ -18,16 +18,16 @@ pub struct Operand {
 
 fn stops(w ^const Writer, overflow Overflow) bool {
     match overflow {
-        Overflow::checking -> true,
-        Overflow::wrapping | Overflow::saturating -> false,
-        Overflow::none | Overflow::reordering -> true,
-        Overflow::trusting -> w^.profile.is_debug
+        Overflow::Checking -> true,
+        Overflow::Wrapping | Overflow::Saturating -> false,
+        Overflow::Nothing | Overflow::Reordering -> true,
+        Overflow::Trusting -> w^.profile.is_debug
     }
 }
 
 fn stops_floats(w ^const Writer, overflow Overflow) bool {
     match overflow {
-        Overflow::none | Overflow::reordering -> w^.profile.is_debug,
+        Overflow::Nothing | Overflow::Reordering -> w^.profile.is_debug,
         _ -> stops(w, overflow)
     }
 }
@@ -37,8 +37,8 @@ pub fn unary(
 ) str {
     let value = operand.value.copy()
     match operator {
-        UnaryOperator::logic_not -> w.result("xor i1 " .. value .. ", true"),
-        UnaryOperator::bit_not ->
+        UnaryOperator::LogicNot -> w.result("xor i1 " .. value .. ", true"),
+        UnaryOperator::BitNot ->
             w.result("xor " .. w.type_text(operand.ty) .. " " .. value .. ", -1"),
         _ -> if is_integer(operand.ty) {
             overflowing(w, position, overflow, operand.ty, "sub", "0", value)
@@ -57,17 +57,17 @@ pub fn binary(
     let b = right.value.copy()
     let start = " " .. w.type_text(ty) .. " " .. a .. ", " .. b
     match operator {
-        BinaryOperator::equal | BinaryOperator::not_equal | BinaryOperator::less |
-        BinaryOperator::greater | BinaryOperator::less_equal |
-        BinaryOperator::greater_equal -> compare(w, position, operator, ty, a, b),
-        BinaryOperator::add | BinaryOperator::subtract | BinaryOperator::multiply |
-        BinaryOperator::divide | BinaryOperator::remainder ->
+        BinaryOperator::Equal | BinaryOperator::NotEqual | BinaryOperator::Less |
+        BinaryOperator::Greater | BinaryOperator::LessEqual |
+        BinaryOperator::GreaterEqual -> compare(w, position, operator, ty, a, b),
+        BinaryOperator::Add | BinaryOperator::Subtract | BinaryOperator::Multiply |
+        BinaryOperator::Divide | BinaryOperator::Remainder ->
             calculate(w, position, operator, overflow, ty, a, b),
-        BinaryOperator::shift_left -> shift(w, "shl", ty, a, right),
-        BinaryOperator::shift_right ->
+        BinaryOperator::ShiftLeft -> shift(w, "shl", ty, a, right),
+        BinaryOperator::ShiftRight ->
             shift(w, if is_signed(ty) { "ashr" } else { "lshr" }, ty, a, right),
-        BinaryOperator::bit_and -> w.result("and" .. start),
-        BinaryOperator::bit_or -> w.result("or" .. start),
+        BinaryOperator::BitAnd -> w.result("and" .. start),
+        BinaryOperator::BitOr -> w.result("or" .. start),
         _ -> w.result("xor" .. start)
     }
 }
@@ -78,10 +78,10 @@ fn calculate(
 ) str {
     if is_float(ty) { return float(w, position, operator, overflow, ty, a, b) }
     match operator {
-        BinaryOperator::add -> overflowing(w, position, overflow, ty, "add", a, b),
-        BinaryOperator::subtract -> overflowing(w, position, overflow, ty, "sub", a, b),
-        BinaryOperator::multiply -> overflowing(w, position, overflow, ty, "mul", a, b),
-        BinaryOperator::divide -> divide(w, position, overflow, ty, "div", a, b),
+        BinaryOperator::Add -> overflowing(w, position, overflow, ty, "add", a, b),
+        BinaryOperator::Subtract -> overflowing(w, position, overflow, ty, "sub", a, b),
+        BinaryOperator::Multiply -> overflowing(w, position, overflow, ty, "mul", a, b),
+        BinaryOperator::Divide -> divide(w, position, overflow, ty, "div", a, b),
         _ -> divide(w, position, overflow, ty, "rem", a, b)
     }
 }
@@ -90,16 +90,16 @@ fn compare(w ^Writer, position Position, operator BinaryOperator, ty usize, a st
     if ty == STR {
         let same = same_text(w, position, a, b)
         return match operator {
-            BinaryOperator::equal -> same,
+            BinaryOperator::Equal -> same,
             _ -> w.result("xor i1 " .. same .. ", true")
         }
     }
     let words = match operator {
-        BinaryOperator::equal -> ["oeq", "eq", "eq"],
-        BinaryOperator::not_equal -> ["une", "ne", "ne"],
-        BinaryOperator::less -> ["olt", "slt", "ult"],
-        BinaryOperator::greater -> ["ogt", "sgt", "ugt"],
-        BinaryOperator::less_equal -> ["ole", "sle", "ule"],
+        BinaryOperator::Equal -> ["oeq", "eq", "eq"],
+        BinaryOperator::NotEqual -> ["une", "ne", "ne"],
+        BinaryOperator::Less -> ["olt", "slt", "ult"],
+        BinaryOperator::Greater -> ["ogt", "sgt", "ugt"],
+        BinaryOperator::LessEqual -> ["ole", "sle", "ule"],
         _ -> ["oge", "sge", "uge"]
     }
     let start = if is_float(ty) {
@@ -187,21 +187,21 @@ fn limit_of_product(w ^Writer, kind usize, a str, b str) str {
 
 fn is_saturating(overflow Overflow) bool {
     match overflow {
-        Overflow::saturating -> true,
+        Overflow::Saturating -> true,
         _ -> false
     }
 }
 
 fn is_wrapping(overflow Overflow) bool {
     match overflow {
-        Overflow::wrapping -> true,
+        Overflow::Wrapping -> true,
         _ -> false
     }
 }
 
 fn is_trusting(overflow Overflow) bool {
     match overflow {
-        Overflow::trusting -> true,
+        Overflow::Trusting -> true,
         _ -> false
     }
 }
@@ -261,7 +261,7 @@ fn float(
 ) str {
     let ty = builtin_text(kind)
     let divides = match operator {
-        BinaryOperator::divide | BinaryOperator::remainder -> true,
+        BinaryOperator::Divide | BinaryOperator::Remainder -> true,
         _ -> false
     }
     if divides {
@@ -269,14 +269,14 @@ fn float(
         w.demand(valid, position, "this divides by zero")
     }
     let operation = match operator {
-        BinaryOperator::add -> "fadd",
-        BinaryOperator::subtract -> "fsub",
-        BinaryOperator::multiply -> "fmul",
-        BinaryOperator::divide -> "fdiv",
+        BinaryOperator::Add -> "fadd",
+        BinaryOperator::Subtract -> "fsub",
+        BinaryOperator::Multiply -> "fmul",
+        BinaryOperator::Divide -> "fdiv",
         _ -> "frem"
     }
     let order = match overflow {
-        Overflow::reordering -> if w^.profile.is_debug { " " } else { " reassoc nsz " },
+        Overflow::Reordering -> if w^.profile.is_debug { " " } else { " reassoc nsz " },
         _ -> " "
     }
     let value = w.result(operation .. order .. ty .. " " .. a .. ", " .. b)

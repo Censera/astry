@@ -32,7 +32,7 @@ pub fn check_sizes(c ^Checker) bool {
     }
     for at in 0..c^.globals.len() {
         match c^.declarations.kind(at) {
-            ItemKind::binding(binding) -> {
+            ItemKind::Binding(binding) -> {
                 let unit = c^.declarations.unit_of(at)
                 let ty = c^.globals.<at>.ty
                 if not has_size(c, unit, binding.name.position, ty, &sizes) { is_fine = false }
@@ -65,8 +65,8 @@ pub fn check_sizes(c ^Checker) bool {
 fn measure(c ^Checker, at usize, sizes ^Sizes) bool {
     if sizes^.known.<at> { return true }
     let count usize = match c^.declarations.kind(at) {
-        ItemKind::structure { _, _ } -> 1,
-        ItemKind::enumeration { _, variants } -> variants.len(),
+        ItemKind::Structure { _, _ } -> 1,
+        ItemKind::Enumeration { _, variants } -> variants.len(),
         _ -> { return true }
     }
     let unit = c^.declarations.unit_of(at)
@@ -84,12 +84,12 @@ fn measure(c ^Checker, at usize, sizes ^Sizes) bool {
         for field in c^.parts.<part>.fields.copy() {
             let ty = innermost(c, field.ty)
             let inner = match c^.types.kinds.<ty> {
-                Type::structure(item) -> Maybe::some(item),
-                Type::enumeration(item) -> Maybe::some(item),
-                _ -> Maybe::none
+                Type::Structure(item) -> Maybe::Some(item),
+                Type::Enumeration(item) -> Maybe::Some(item),
+                _ -> Maybe::Nothing
             }
             match inner {
-                Maybe::some(item) -> {
+                Maybe::Some(item) -> {
                     for open in sizes^.open {
                         if open == item {
                             let message = "`" .. c.type_name(ty) ..
@@ -105,7 +105,7 @@ fn measure(c ^Checker, at usize, sizes ^Sizes) bool {
                     }
                     if not measure(c, item, sizes) { return false }
                 },
-                Maybe::none -> { }
+                Maybe::Nothing -> { }
             }
             if not has_size(c, unit, field.position, field.ty, sizes) { return false }
             size += (size_of(c, field.ty, sizes) + 7) / 8 * 8
@@ -121,7 +121,7 @@ fn measure(c ^Checker, at usize, sizes ^Sizes) bool {
 
 fn innermost(c ^Checker, ty usize) usize {
     match c^.types.kinds.<ty> {
-        Type::array { element, _ } -> innermost(c, element),
+        Type::Array { element, _ } -> innermost(c, element),
         _ -> ty
     }
 }
@@ -136,7 +136,7 @@ fn has_size(
 fn size_of(c ^const Checker, ty usize, sizes ^const Sizes) u64 {
     let too_much = MAX_SIZE + 1
     match c^.types.kinds.<ty> {
-        Type::builtin -> if ty == STR {
+        Type::Builtin -> if ty == STR {
             16
         } else if ty == STRING {
             24
@@ -147,14 +147,14 @@ fn size_of(c ^const Checker, ty usize, sizes ^const Sizes) u64 {
         } else {
             (bits(ty) / 8) as u64
         },
-        Type::structure(item) -> sizes^.sizes.<item>,
-        Type::enumeration(item) -> sizes^.sizes.<item>,
-        Type::pointer { _, target } ->
+        Type::Structure(item) -> sizes^.sizes.<item>,
+        Type::Enumeration(item) -> sizes^.sizes.<item>,
+        Type::Pointer { _, target } ->
             if size_of(c, target, sizes) > MAX_SIZE { too_much } else { 8 },
-        Type::untracked { _, _ } | Type::function(_) | Type::optional(_) -> 8,
-        Type::dynamic_array(element) ->
+        Type::Untracked { _, _ } | Type::Function(_) | Type::Optional(_) -> 8,
+        Type::DynamicArray(element) ->
             if size_of(c, element, sizes) > MAX_SIZE { too_much } else { 24 },
-        Type::array { element, length } -> {
+        Type::Array { element, length } -> {
             let size = size_of(c, element, sizes)
             if size > MAX_SIZE or size > 0 and length > MAX_SIZE / size {
                 too_much

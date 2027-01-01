@@ -19,23 +19,23 @@ use syntax/ast { ItemKind, Module }
 use syntax/load { Unit, include_arguments, include_env }
 
 pub enum Analysis {
-    fine { program Program, declarations Declarations },
-    failed(FileProblem<>)
+    Fine { program Program, declarations Declarations },
+    Failed(FileProblem<>)
 }
 
 pub fn analyze(units own Unit<>, needs_main bool) Analysis {
     let problems = if needs_main { include_arguments(&units) } else { include_env(&units) }
-    if problems.len() > 0 { return Analysis::failed(problems) }
+    if problems.len() > 0 { return Analysis::Failed(problems) }
     let errors = Errors { <> }
     let declarations = Declarations::collect(units, &errors)
     let names = resolve(&declarations, &errors)
     if needs_main { require_main(declarations.units.<0>, &errors) }
-    if errors.found.len() > 0 { return Analysis::failed(errors.problems(declarations.units)) }
+    if errors.found.len() > 0 { return Analysis::Failed(errors.problems(declarations.units)) }
 
     let c = Checker::new(declarations, names, errors)
     let functions Function<> = <>
     if not check_program(&c, &functions) {
-        return Analysis::failed(c.errors.problems(c.declarations.units))
+        return Analysis::Failed(c.errors.problems(c.declarations.units))
     }
     errors = c.errors
     declarations = c.declarations
@@ -53,20 +53,20 @@ pub fn analyze(units own Unit<>, needs_main bool) Analysis {
     check_values(&program, &declarations, &names, &errors)
     check_owners(&program, &declarations, &names, &errors)
     check_required(program, declarations, &errors)
-    if errors.found.len() > 0 { return Analysis::failed(errors.problems(declarations.units)) }
-    Analysis::fine { program, declarations }
+    if errors.found.len() > 0 { return Analysis::Failed(errors.problems(declarations.units)) }
+    Analysis::Fine { program, declarations }
 }
 
 fn require_main(unit Unit, errors ^Errors) {
     for item in unit.items {
         match item.kind {
-            ItemKind::function(function) -> if function.signature.name.text == "main" { return },
+            ItemKind::Function(function) -> if function.signature.name.text == "main" { return },
             _ -> { }
         }
     }
     let position = match unit.header.module {
-        Module::named(path) -> path.position(),
-        Module::unnamed -> Position { 1, 1 }
+        Module::Named(path) -> path.position(),
+        Module::Unnamed -> Position { 1, 1 }
     }
     errors.add(0, position, "a program needs `fn main` in its main file")
 }
@@ -77,7 +77,7 @@ fn check_program(c ^Checker, functions ^Function<>) bool {
         functions^.push(Function {
             is_checked = false, signature = Signature { false, <>, <>, FAILED, <> },
             parameters = <>,
-            conditions = <>, body = Maybe::none
+            conditions = <>, body = Maybe::Nothing
         })
     }
     for at in 0..c^.declarations.items.len() {
@@ -94,29 +94,29 @@ fn check_program(c ^Checker, functions ^Function<>) bool {
 fn check_item(c ^Checker, at usize, functions ^Function<>) bool {
     let first = c^.declarations.items.<at>.first_function
     match c^.declarations.kind(at) {
-        ItemKind::function(function) -> {
+        ItemKind::Function(function) -> {
             let is_fine = not c^.declarations.is_foreign(at) or
                 can_be_offered(c, first, function.signature)
             is_fine and check_function(c, first, function, functions)
         },
-        ItemKind::external(written) -> check_external(c, first, written, functions),
-        ItemKind::structure { _, _ } -> if c^.declarations.is_foreign(at) {
+        ItemKind::External(written) -> check_external(c, first, written, functions),
+        ItemKind::Structure { _, _ } -> if c^.declarations.is_foreign(at) {
             has_c_fields(c, at)
         } else {
-            let part = fields(c, at, Maybe::none)
+            let part = fields(c, at, Maybe::Nothing)
             not part.is_failed
         },
-        ItemKind::enumeration { _, variants } -> {
+        ItemKind::Enumeration { _, variants } -> {
             let is_fine = true
             for variant in 0..variants.len() {
-                let part = fields(c, at, Maybe::some(variant))
+                let part = fields(c, at, Maybe::Some(variant))
                 if part.is_failed { is_fine = false }
             }
             is_fine
         },
-        ItemKind::methods { _, _ } -> check_methods(c, at, functions),
-        ItemKind::binding(binding) -> global(c, at, binding.name.position) != FAILED,
-        ItemKind::second_name { name, _ } -> global(c, at, name.position) != FAILED
+        ItemKind::Methods { _, _ } -> check_methods(c, at, functions),
+        ItemKind::Binding(binding) -> global(c, at, binding.name.position) != FAILED,
+        ItemKind::SecondName { name, _ } -> global(c, at, name.position) != FAILED
     }
 }
 
@@ -134,7 +134,7 @@ fn check_methods(c ^Checker, item usize, functions ^Function<>) bool {
 
 fn has_own_name(c ^Checker, item usize, written ast::Signature) bool {
     match c^.declarations.owners.<item> {
-        Maybe::some(owner) -> {
+        Maybe::Some(owner) -> {
             let name = written.name.copy()
             if written.is_operator or not is_function_field(c, owner, name) { return true }
             let text = "`" .. name.text .. "`"
@@ -145,7 +145,7 @@ fn has_own_name(c ^Checker, item usize, written ast::Signature) bool {
             )
             false
         },
-        Maybe::none -> true
+        Maybe::Nothing -> true
     }
 }
 
@@ -154,13 +154,13 @@ fn has_drop_form(c ^Checker, at usize, written ast::Function) bool {
     let found = signature(c, at)
     if found.result == FAILED { return false }
     let has_result = match written.signature.result {
-        Maybe::some(_) -> true,
-        Maybe::none -> false
+        Maybe::Some(_) -> true,
+        Maybe::Nothing -> false
     }
     if written.signature.has_receiver and found.parameters.len() == 1 and not has_result and
         written.conditions.len() == 0 {
         match c^.types.kinds.<found.parameters.<0>> {
-            Type::pointer { read_only, _ } -> if not read_only { return true },
+            Type::Pointer { read_only, _ } -> if not read_only { return true },
             _ -> { }
         }
     }
@@ -190,7 +190,7 @@ fn check_function(
     if body == FAILED or not is_fine { return false }
     functions^.<at> = Function {
         is_checked = true, signature = signature, parameters = parameters,
-        conditions = conditions, body = Maybe::some(body)
+        conditions = conditions, body = Maybe::Some(body)
     }
     true
 }
@@ -205,8 +205,8 @@ fn can_be_offered(c ^Checker, at usize, written ast::Signature) bool {
         }
     }
     match written.result {
-        Maybe::some(ty) -> is_safe_for_c(c, ty, signature.result) and is_fine,
-        Maybe::none -> is_fine
+        Maybe::Some(ty) -> is_safe_for_c(c, ty, signature.result) and is_fine,
+        Maybe::Nothing -> is_fine
     }
 }
 
@@ -225,13 +225,13 @@ fn check_external(
         }
     }
     match written.result {
-        Maybe::some(ty) -> if not crosses_to_c(c, ty, signature.result) { return false },
-        Maybe::none -> { }
+        Maybe::Some(ty) -> if not crosses_to_c(c, ty, signature.result) { return false },
+        Maybe::Nothing -> { }
     }
     functions^.<at> = Function {
         is_checked = true, signature = signature.copy(),
         parameters = declare_parameters(c, written, signature), conditions = <>,
-        body = Maybe::none
+        body = Maybe::Nothing
     }
     true
 }
@@ -253,12 +253,12 @@ fn declare_parameters(c ^Checker, written ast::Signature, signature Signature) u
     let parameters usize<> = <>
     for i in 0..written.parameters.len() {
         match c.declare(written.parameters.<i>.name, signature.parameters.<i>) {
-            Maybe::some(local) -> {
+            Maybe::Some(local) -> {
                 c^.lent.<local> = not signature.kept.<i> and
                     owns(c, signature.parameters.<i>, <>)
                 parameters.push(local)
             },
-            Maybe::none -> { }
+            Maybe::Nothing -> { }
         }
     }
     parameters
@@ -268,7 +268,7 @@ fn check_main(c ^Checker) bool {
     c^.context = empty_context(0)
     for item in 0..c^.declarations.units.<0>.items.len() {
         match c^.declarations.kind(item) {
-            ItemKind::function(_) -> { },
+            ItemKind::Function(_) -> { },
             _ -> { continue }
         }
         let at = c^.declarations.items.<item>.first_function
@@ -300,8 +300,8 @@ fn compare_externals(c ^Checker) bool {
     for at in 0..c^.declarations.items.len() {
         let unit = c^.declarations.unit_of(at)
         let name = match c^.declarations.kind(at) {
-            ItemKind::external(written) -> written.name,
-            ItemKind::function(written) -> {
+            ItemKind::External(written) -> written.name,
+            ItemKind::Function(written) -> {
                 if not c^.declarations.is_foreign(at) { continue }
                 written.signature.name
             },
@@ -318,8 +318,8 @@ fn compare_externals(c ^Checker) bool {
             continue
         }
         match known.find(text) {
-            Maybe::none -> known.set(text, function),
-            Maybe::some(first) -> if c^.declarations.is_offered(function) or
+            Maybe::Nothing -> known.set(text, function),
+            Maybe::Some(first) -> if c^.declarations.is_offered(function) or
                 c^.declarations.is_offered(first) {
                 let message = "the C name `" .. text .. "` is already used in `" ..
                     c^.declarations.module_of(first) .. "`"

@@ -2,7 +2,7 @@ type Step = fn(i32) i32
 
 struct Item { name str }
 struct Button { size i32, go fn(i32) i32, later ?fn(i32) i32 }
-enum Action { run(fn(i32) i32), nothing }
+enum Action { Run(fn(i32) i32), Nothing }
 
 let total i32 = 0
 const LIMIT i32 = 100
@@ -29,8 +29,8 @@ fn run_all(steps fn<>(i32) i32, n i32) i32 {
 }
 fn act(action Action) i32 {
     match action {
-        Action::run(f) -> f(3),
-        Action::nothing -> 0
+        Action::Run(f) -> f(3),
+        Action::Nothing -> 0
     }
 }
 
@@ -66,7 +66,7 @@ fn lambdas_are_stored() {
     if button.later != None { expect(button.later(1) == 0) }
     let all Step<> = <x |-> x + 1, x |-> x + 2>
     expect((all.<0>)(0) == 1 and (all.<1>)(0) == 2)
-    expect(act(Action::run(x |-> x * x)) == 9 and act(Action::nothing) == 0)
+    expect(act(Action::Run(x |-> x * x)) == 9 and act(Action::Nothing) == 0)
     let made = (a i32) |-> (b i32) |-> b + 1
     expect((made(1))(2) == 3)
 }

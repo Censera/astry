@@ -17,7 +17,7 @@ pub fn sort_uses(pieces ^Piece<>, items_at usize) {
     let lines Part<> = <>
     for i in 0..items_at {
         let is_line = match pieces^.<i>.start {
-            Start::item -> true,
+            Start::Item -> true,
             _ -> false
         }
         if not is_line { continue }

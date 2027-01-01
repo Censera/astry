@@ -15,20 +15,20 @@ const ONLY_OWNER u32 = 448
 const MOST_FOLDERS i32 = 1000
 
 pub enum Folder {
-    made(str),
-    failed(str)
+    Made(str),
+    Failed(str)
 }
 
 pub fn temporary_folder() Folder {
     let start = system_folder() .. "/astry-" .. process::id().to_str() .. "-"
     if start.len() + 32 > LONGEST_PATH {
-        return Folder::failed("the path of the folder for temporary files is too long")
+        return Folder::Failed("the path of the folder for temporary files is too long")
     }
     for number in 0..MOST_FOLDERS {
         let folder = start .. number.to_str()
-        if make_folder_for(folder, ONLY_OWNER) { return Folder::made(folder) }
+        if make_folder_for(folder, ONLY_OWNER) { return Folder::Made(folder) }
     }
-    Folder::failed("cannot create a temporary folder in " .. system_folder())
+    Folder::Failed("cannot create a temporary folder in " .. system_folder())
 }
 
 pub fn code_of(pid i32) i32 {
@@ -73,9 +73,9 @@ pub fn link(
     if not fs::write_bytes(program, bytes_of(lines)) { return "cannot write " .. program }
 
     let level = match optimize {
-        Optimize::none -> "-O0",
-        Optimize::speed -> "-O2",
-        Optimize::size -> "-Os"
+        Optimize::Nothing -> "-O0",
+        Optimize::Speed -> "-O2",
+        Optimize::Size -> "-Os"
     }
     let words = <
         "env", "LC_ALL=C", "clang", level, "-w", "-Wno-override-module", "-pthread", program
@@ -100,8 +100,8 @@ pub fn start_quietly(words str<>, output str, errors str) i32 {
 
 pub fn errors_in(folder str) str {
     match read_source(folder .. "/errors") {
-        Source::text(errors) -> errors,
-        Source::failed(_) -> ""
+        Source::Text(errors) -> errors,
+        Source::Failed(_) -> ""
     }
 }
 

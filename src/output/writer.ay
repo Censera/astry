@@ -123,13 +123,13 @@ apply Writer {
                 continue
             }
             w.function_names.push(match w.declarations.kind(item) {
-                ItemKind::external(_) -> {
+                ItemKind::External(_) -> {
                     let name = w.declarations.c_name(item)
                     let is_square_root = name == "sqrt" and
                         w.modules.<w.declarations.unit_of(item)> == "std/math"
                     if is_square_root { "@llvm.sqrt.f64" } else { "@" .. name }
                 },
-                ItemKind::methods { target, _ } ->
+                ItemKind::Methods { target, _ } ->
                     "@" .. w.item_name(item, target.text .. "." .. name),
                 _ -> "@" .. w.item_name(item, name)
             })
@@ -151,7 +151,7 @@ apply Writer {
     pri fn has_trusted_pointer(self ^const Writer) bool {
         for expr in self^.program.exprs {
             match expr.kind {
-                ExprKind::cast { value, _ } -> {
+                ExprKind::Cast { value, _ } -> {
                     let from = self^.program.exprs.<value>.ty
                     if self.is_tracked(expr.ty) and not self.is_tracked(from) {
                         return true
@@ -165,7 +165,7 @@ apply Writer {
 
     fn is_tracked(self ^const Writer, ty usize) bool {
         match self^.program.types.kinds.<ty> {
-            Type::pointer { _, _ } -> true,
+            Type::Pointer { _, _ } -> true,
             _ -> false
         }
     }
@@ -180,7 +180,7 @@ apply Writer {
 
     fn value_name(self ^const Writer, function usize, ty usize) str {
         match self^.program.types.kinds.<ty> {
-            Type::function(at) -> if self^.program.types.functions.<at>.is_raw {
+            Type::Function(at) -> if self^.program.types.functions.<at>.is_raw {
                 return self.foreign_name(function)
             },
             _ -> { }
@@ -215,8 +215,8 @@ apply Writer {
 
     fn text(self ^Writer, text str) str {
         match self^.texts.find(text) {
-            Maybe::some(number) -> { return text_address(number) },
-            Maybe::none -> { }
+            Maybe::Some(number) -> { return text_address(number) },
+            Maybe::Nothing -> { }
         }
         let number = self^.texts.keys.len()
         self^.texts.set(text.copy(), number)
@@ -247,11 +247,11 @@ apply Writer {
 
     fn constant(self ^Writer, value Constant) str {
         match value {
-            Constant::integer(value) -> value.text(),
-            Constant::float(value) -> "0x" .. hex(float_pattern(value), 16),
-            Constant::character(value) -> (value as u32).to_str(),
-            Constant::boolean(value) -> value.to_str(),
-            Constant::text(value) ->
+            Constant::Integer(value) -> value.text(),
+            Constant::Float(value) -> "0x" .. hex(float_pattern(value), 16),
+            Constant::Character(value) -> (value as u32).to_str(),
+            Constant::Boolean(value) -> value.to_str(),
+            Constant::Text(value) ->
                 "{ ptr " .. self.text(value) .. ", i64 " .. value.len().to_str() .. " }"
         }
     }
@@ -361,7 +361,7 @@ apply Writer {
     }
 
     fn line_values(self ^Writer, line own Line) str<> {
-        if line.text != "" { line.values.push(self.constant(Constant::text(line.text))) }
+        if line.text != "" { line.values.push(self.constant(Constant::Text(line.text))) }
         line.values
     }
 
@@ -392,15 +392,15 @@ apply Writer {
 
     fn is_in_memory(self ^const Writer, ty usize) bool {
         match self^.program.types.kinds.<ty> {
-            Type::structure(_) | Type::enumeration(_) | Type::array { _, _ } -> true,
+            Type::Structure(_) | Type::Enumeration(_) | Type::Array { _, _ } -> true,
             _ -> false
         }
     }
 
     fn element_of(self ^const Writer, ty usize) usize {
         match self^.program.types.kinds.<ty> {
-            Type::array { element, _ } -> element,
-            Type::dynamic_array(element) -> element,
+            Type::Array { element, _ } -> element,
+            Type::DynamicArray(element) -> element,
             _ -> NOTHING
         }
     }
@@ -411,13 +411,13 @@ apply Writer {
         }
         if self^.type_texts.<ty> == "" {
             let text = match self^.program.types.kinds.<ty> {
-                Type::builtin -> builtin_text(ty),
-                Type::pointer { _, _ } | Type::untracked { _, _ } | Type::function(_) -> "ptr",
-                Type::structure(item) -> self.type_name(item),
-                Type::enumeration(item) -> self.type_name(item),
-                Type::array { element, length } ->
+                Type::Builtin -> builtin_text(ty),
+                Type::Pointer { _, _ } | Type::Untracked { _, _ } | Type::Function(_) -> "ptr",
+                Type::Structure(item) -> self.type_name(item),
+                Type::Enumeration(item) -> self.type_name(item),
+                Type::Array { element, length } ->
                     "[" .. length.to_str() .. " x " .. self.type_text(element) .. "]",
-                Type::dynamic_array(_) -> DYNAMIC_ARRAY_TYPE,
+                Type::DynamicArray(_) -> DYNAMIC_ARRAY_TYPE,
                 _ -> "void"
             }
             self^.type_texts.<ty> = text
@@ -444,9 +444,9 @@ apply Writer {
     fn define_types(self ^Writer) {
         for item in 0..self^.declarations.items.len() {
             match self^.declarations.kind(item) {
-                ItemKind::structure { _, _ } ->
+                ItemKind::Structure { _, _ } ->
                     self.define_fields(self.type_name(item), self.part_of(item, 0)),
-                ItemKind::enumeration { _, variants } -> {
+                ItemKind::Enumeration { _, variants } -> {
                     for variant in 0..variants.len() {
                         let name = self.variant_name(item, variant)
                         self.define_fields(name, self.part_of(item, variant))
@@ -457,7 +457,7 @@ apply Writer {
         }
         for item in 0..self^.declarations.items.len() {
             match self^.declarations.kind(item) {
-                ItemKind::enumeration { _, _ } -> {
+                ItemKind::Enumeration { _, _ } -> {
                     let room = self.item_layout(item).size / 8 - 1
                     self.head_line(
                         self.type_name(item) .. " = type { i64, [" .. room.to_str() ..
@@ -492,7 +492,7 @@ apply Writer {
 
     fn layout(self ^Writer, ty usize) Layout {
         match self^.program.types.kinds.<ty> {
-            Type::builtin -> {
+            Type::Builtin -> {
                 if ty == STR {
                     return known_layout(16, 8)
                 }
@@ -508,15 +508,15 @@ apply Writer {
                 let size = (bits(ty) / 8) as u64
                 known_layout(size, size)
             },
-            Type::pointer { _, _ } | Type::untracked { _, _ } | Type::function(_) ->
+            Type::Pointer { _, _ } | Type::Untracked { _, _ } | Type::Function(_) ->
                 known_layout(8, 8),
-            Type::dynamic_array(_) -> known_layout(24, 8),
-            Type::array { element, length } -> {
+            Type::DynamicArray(_) -> known_layout(24, 8),
+            Type::Array { element, length } -> {
                 let inner = self.layout(element)
                 known_layout(inner.size * length, inner.align)
             },
-            Type::structure(item) -> self.item_layout(item),
-            Type::enumeration(item) -> self.item_layout(item),
+            Type::Structure(item) -> self.item_layout(item),
+            Type::Enumeration(item) -> self.item_layout(item),
             _ -> known_layout(0, 1)
         }
     }
@@ -526,7 +526,7 @@ apply Writer {
             return self^.layouts.<item>
         }
         let layout = match self^.declarations.kind(item) {
-            ItemKind::enumeration { _, variants } -> {
+            ItemKind::Enumeration { _, variants } -> {
                 let largest u64 = 0
                 for variant in 0..variants.len() {
                     let size = self.fields_layout(self.part_of(item, variant)).size
@@ -557,21 +557,21 @@ apply Writer {
 
     fn owns(self ^const Writer, ty usize) bool {
         match self^.program.types.kinds.<ty> {
-            Type::dynamic_array(_) -> true,
-            Type::array { element, _ } -> self.owns(element),
-            Type::structure(item) -> self^.program.owning.<item>,
-            Type::enumeration(item) -> self^.program.owning.<item>,
-            Type::function(at) -> not self^.program.types.functions.<at>.is_raw,
+            Type::DynamicArray(_) -> true,
+            Type::Array { element, _ } -> self.owns(element),
+            Type::Structure(item) -> self^.program.owning.<item>,
+            Type::Enumeration(item) -> self^.program.owning.<item>,
+            Type::Function(at) -> not self^.program.types.functions.<at>.is_raw,
             _ -> ty == STR or ty == STRING
         }
     }
 
     fn drops(self ^const Writer, ty usize) bool {
         match self^.program.types.kinds.<ty> {
-            Type::dynamic_array(element) -> self.drops(element),
-            Type::array { element, _ } -> self.drops(element),
-            Type::structure(item) -> self^.program.dropping.<item>,
-            Type::enumeration(item) -> self^.program.dropping.<item>,
+            Type::DynamicArray(element) -> self.drops(element),
+            Type::Array { element, _ } -> self.drops(element),
+            Type::Structure(item) -> self^.program.dropping.<item>,
+            Type::Enumeration(item) -> self^.program.dropping.<item>,
             _ -> false
         }
     }
@@ -602,15 +602,15 @@ apply Writer {
     pri fn known_value(self ^Writer, at usize) KnownValue {
         let ty = self^.program.exprs.<at>.ty
         match self^.program.exprs.<at>.kind.copy() {
-            typed::ExprKind::constant(value) ->
+            typed::ExprKind::Constant(value) ->
                 KnownValue { self.type_text(ty), self.constant(value) },
-            typed::ExprKind::nowhere -> KnownValue { "ptr", "null" },
-            typed::ExprKind::function(function) ->
+            typed::ExprKind::Nowhere -> KnownValue { "ptr", "null" },
+            typed::ExprKind::Function(function) ->
                 KnownValue { "ptr", self.value_name(function, ty) },
-            typed::ExprKind::global(item) ->
+            typed::ExprKind::Global(item) ->
                 self.known_value(self^.program.globals.<item>.value),
-            typed::ExprKind::structure(fields) -> known_struct(self.known_fields(fields)),
-            typed::ExprKind::variant { variant, fields } -> {
+            typed::ExprKind::Structure(fields) -> known_struct(self.known_fields(fields)),
+            typed::ExprKind::Variant { variant, fields } -> {
                 let unused = self.layout(ty).size - 8 - self.variant_size(ty, variant)
                 known_struct(<
                     KnownValue { "i64", variant.to_str() },
@@ -618,17 +618,17 @@ apply Writer {
                     KnownValue { "[" .. unused.to_str() .. " x i8]", "zeroinitializer" }
                 >)
             },
-            typed::ExprKind::array(values) -> {
+            typed::ExprKind::Array(values) -> {
                 let parts KnownValue<> = <>
                 for value in values {
                     parts.push(self.known_value(value))
                 }
                 self.known_array(ty, parts)
             },
-            typed::ExprKind::array_fill(value) -> {
+            typed::ExprKind::ArrayFill(value) -> {
                 let parts KnownValue<> = <>
                 let length = match self^.program.types.kinds.<ty> {
-                    Type::array { _, length } -> length,
+                    Type::Array { _, length } -> length,
                     _ -> 0
                 }
                 let element = self.known_value(value)
@@ -643,7 +643,7 @@ apply Writer {
 
     pri fn variant_size(self ^Writer, ty usize, variant usize) u64 {
         match self^.program.types.kinds.<ty> {
-            Type::enumeration(item) -> self.fields_layout(self.part_of(item, variant)).size,
+            Type::Enumeration(item) -> self.fields_layout(self.part_of(item, variant)).size,
             _ -> 0
         }
     }

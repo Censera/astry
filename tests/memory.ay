@@ -6,7 +6,7 @@ struct Point { x i32, y f64, tag u8 }
 
 struct Empty { }
 
-enum Shape { circle(f64), named { name str, handle Handle }, none }
+enum Shape { Circle(f64), Named { name str, handle Handle }, Nothing }
 
 struct Stack { items raw ^Handle, count usize, room usize }
 
@@ -192,25 +192,25 @@ fn whole_values_keep_their_parts() {
 fn variants_are_matched_in_place() {
     unsafe {
         let shapes = alloc Shape<3>
-        let shapes.<0> = Shape::circle(2.0)
-        let shapes.<1> = Shape::named { name = text(1), handle = Handle { 7 } }
-        let shapes.<2> = Shape::none
+        let shapes.<0> = Shape::Circle(2.0)
+        let shapes.<1> = Shape::Named { name = text(1), handle = Handle { 7 } }
+        let shapes.<2> = Shape::Nothing
         let names = ""
         for i in 0..3 {
             names = names .. match shapes.<i> {
-                Shape::circle(_) -> "circle ",
-                Shape::named { name, _ } -> name .. " ",
-                Shape::none -> "none "
+                Shape::Circle(_) -> "circle ",
+                Shape::Named { name, _ } -> name .. " ",
+                Shape::Nothing -> "none "
             }
         }
         expect(names == "circle text1 none ")
         let name = match own shapes.<1> {
-            Shape::named { name, _ } -> name,
+            Shape::Named { name, _ } -> name,
             _ -> ""
         }
         expect(name == "text1")
         _ = own shapes.<0>
-        shapes.<2> = Shape::named { name = name, handle = Handle { 8 } }
+        shapes.<2> = Shape::Named { name = name, handle = Handle { 8 } }
         _ = own shapes.<2>
         free shapes
     }

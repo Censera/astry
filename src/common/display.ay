@@ -63,7 +63,7 @@ fn drawn_as(title str, color str, found FileProblem, source str, has_color bool)
     let last = marks.<marks.len() - 1>.line
     for help in problem.helps {
         match help.fix {
-            Fix::replace { line, before, after } -> {
+            Fix::Replace { line, before, after } -> {
                 let longest = if before.len() > after.len() { before.len() } else { after.len() }
                 let end = line as usize + longest
                 if end > last + 1 { last = end - 1 }
@@ -95,7 +95,7 @@ fn drawn_as(title str, color str, found FileProblem, source str, has_color bool)
 
 fn draw_fix(lines ^str<>, source str, fix Fix, width usize, has_color bool) {
     match fix {
-        Fix::insert { at, text } -> {
+        Fix::Insert { at, text } -> {
             let line = line_at(source, at.line as usize)
             let cut = byte_of(line, at.column)
             let kept = Span { line.copy(), false }
@@ -106,7 +106,7 @@ fn draw_fix(lines ^str<>, source str, fix Fix, width usize, has_color bool) {
             >
             draw_change(lines, at.line, "+", changed, width, has_color)
         },
-        Fix::shift { from, end, to } -> {
+        Fix::Shift { from, end, to } -> {
             let line = line_at(source, from.line as usize)
             let start = byte_of(line, from.column)
             let after = byte_of(line, end.column)
@@ -123,7 +123,7 @@ fn draw_fix(lines ^str<>, source str, fix Fix, width usize, has_color bool) {
             >
             draw_change(lines, from.line, "+", added, width, has_color)
         },
-        Fix::join { at, text, from, around } -> {
+        Fix::Join { at, text, from, around } -> {
             let line = line_at(source, at.line as usize)
             let cut = byte_of(line, at.column)
             let below = line_at(source, from.line as usize)
@@ -139,11 +139,11 @@ fn draw_fix(lines ^str<>, source str, fix Fix, width usize, has_color bool) {
             draw_change(lines, from.line, "-", removed, width, has_color)
             let spans Span<> = <>
             match around {
-                Around::none -> {
+                Around::Nothing -> {
                     spans.push(Span { part(line, 0, cut), false })
                     spans.push(Span { text .. rest_of(below, start), true })
                 },
-                Around::parentheses { open, close } -> {
+                Around::Parentheses { open, close } -> {
                     let first = byte_of(line, open)
                     let last = byte_of(below, close)
                     spans.push(Span { part(line, 0, first), false })
@@ -157,11 +157,11 @@ fn draw_fix(lines ^str<>, source str, fix Fix, width usize, has_color bool) {
             spans.push(Span { rest_of(line, cut), false })
             draw_change(lines, at.line, "+", spans, width, has_color)
         },
-        Fix::rename { before, line, uses, name, added } ->
+        Fix::Rename { before, line, uses, name, added } ->
             draw_rename(lines, source, before, line, uses, name, added, width, has_color),
-        Fix::replace { line, before, after } ->
+        Fix::Replace { line, before, after } ->
             draw_replacement(lines, line, before, after, width, has_color),
-        Fix::none -> { }
+        Fix::Nothing -> { }
     }
 }
 

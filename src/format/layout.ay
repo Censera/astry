@@ -46,7 +46,7 @@ apply Layout {
             if comment.begins_line or comment.ends_line { return true }
         }
         match self^.pieces.<at>.start {
-            Start::item | Start::attributed | Start::method -> true,
+            Start::Item | Start::Attributed | Start::Method -> true,
             _ -> self^.pieces.<at>.text == ""
         }
     }
@@ -56,7 +56,7 @@ apply Layout {
         let piece = &self^.pieces.<at>
         if piece^.is_contract or piece^.is_body or piece^.is_close { return true }
         match piece^.start {
-            Start::statement -> { return true },
+            Start::Statement -> { return true },
             _ -> { }
         }
         let before = &self^.pieces.<at - 1>
@@ -146,7 +146,7 @@ apply Layout {
 
     pri fn is_block(self ^const Layout, at usize) bool {
         match self^.pieces.<at>.shape {
-            Shape::block -> self^.pieces.<at>.pair != NOWHERE,
+            Shape::Block -> self^.pieces.<at>.pair != NOWHERE,
             _ -> false
         }
     }
@@ -155,7 +155,7 @@ apply Layout {
         if self.is_in_contract(open) { return false }
         for i in open + 1..close {
             let is_block = match self^.pieces.<i>.shape {
-                Shape::block | Shape::arms -> true,
+                Shape::Block | Shape::Arms -> true,
                 _ -> false
             }
             if is_block and self^.pieces.<i>.pair > i + 1 { return true }
@@ -169,19 +169,19 @@ apply Layout {
             return
         }
         match self^.pieces.<open>.shape {
-            Shape::group -> {
+            Shape::Group -> {
                 self.keep_line(open + 1, false)
                 self.keep_line(close, false)
             },
-            Shape::list -> {
+            Shape::List -> {
                 let is_split = self.is_method_list(open) or self.is_split_list(open, close)
                 self.keep_line(open + 1, is_split)
                 self.keep_line(close, is_split)
             },
-            Shape::block | Shape::arms -> {
+            Shape::Block | Shape::Arms -> {
                 let starts = self.starts_in(open, close)
                 let is_block = match self^.pieces.<open>.shape {
-                    Shape::block -> true,
+                    Shape::Block -> true,
                     _ -> false
                 }
                 let is_split = starts.len() >= if is_block { 2 } else { MANY }
@@ -200,7 +200,7 @@ apply Layout {
 
     pri fn is_method_list(self ^const Layout, open usize) bool {
         match self^.pieces.<open + 1>.start {
-            Start::method -> true,
+            Start::Method -> true,
             _ -> false
         }
     }
@@ -225,8 +225,8 @@ apply Layout {
         for i in open + 2..close {
             if self^.pieces.<i>.parent != open { continue }
             let is_start = match self^.pieces.<open>.shape {
-                Shape::block -> match self^.pieces.<i>.start {
-                    Start::statement -> true,
+                Shape::Block -> match self^.pieces.<i>.start {
+                    Start::Statement -> true,
                     _ -> false
                 },
                 _ -> self^.pieces.<i - 1>.word == ","
@@ -251,7 +251,7 @@ apply Layout {
         let inside = self.level_inside(piece^.parent)
         if at == 0 or piece^.is_contract { return if at == 0 { 0 } else { inside + 1 } }
         match piece^.start {
-            Start::none -> { },
+            Start::Nothing -> { },
             _ -> { return inside }
         }
         let before = &self^.pieces.<at - 1>
@@ -267,9 +267,9 @@ apply Layout {
         let parent = self^.pieces.<at>.parent
         if parent == NOWHERE or not self^.pieces.<parent + 1>.has_line { return false }
         match self^.pieces.<parent>.shape {
-            Shape::list | Shape::arms -> { },
-            Shape::block -> { return self.is_plain_statement(at) },
-            Shape::group -> { return false }
+            Shape::List | Shape::Arms -> { },
+            Shape::Block -> { return self.is_plain_statement(at) },
+            Shape::Group -> { return false }
         }
         let i = at - 1
         while i > parent {
@@ -299,7 +299,7 @@ apply Layout {
                     _ -> { }
                 }
                 match piece^.start {
-                    Start::statement -> { return true },
+                    Start::Statement -> { return true },
                     _ -> { }
                 }
             }
@@ -384,7 +384,7 @@ apply Layout {
 
     pri fn is_start(self ^const Layout, at usize) bool {
         match self^.pieces.<at>.start {
-            Start::item | Start::statement -> true,
+            Start::Item | Start::Statement -> true,
             _ -> false
         }
     }
@@ -421,7 +421,7 @@ apply Layout {
 
     pri fn is_arm(self ^const Layout, at usize) bool {
         match self^.pieces.<self^.pieces.<at>.parent>.shape {
-            Shape::arms -> true,
+            Shape::Arms -> true,
             _ -> false
         }
     }
@@ -526,7 +526,7 @@ apply Layout {
         let has_split = false
         for i in first..end - 1 {
             let is_block = match self^.pieces.<i>.shape {
-                Shape::block | Shape::arms -> true,
+                Shape::Block | Shape::Arms -> true,
                 _ -> false
             }
             let is_whole = is_block and self^.pieces.<i>.pair < end
@@ -566,7 +566,7 @@ apply Layout {
         for i in first..end - 1 {
             let piece ^const Piece = &self^.pieces.<i>
             let is_list = match piece^.shape {
-                Shape::list -> piece^.is_open and piece^.pair < end and piece^.pair > i + 1,
+                Shape::List -> piece^.is_open and piece^.pair < end and piece^.pair > i + 1,
                 _ -> false
             }
             if not is_list or not self.is_here(i, parent) { continue }
@@ -586,7 +586,7 @@ apply Layout {
         let last = NOWHERE
         for i in 0..self^.pieces.len() {
             let is_item = match self^.pieces.<i>.start {
-                Start::item -> true,
+                Start::Item -> true,
                 _ -> false
             }
             let is_first = i == 0 or self^.pieces.<i - 1>.is_open
@@ -594,7 +594,7 @@ apply Layout {
                 self^.pieces.<i>.has_gap = false
             }
             match self^.pieces.<i>.start {
-                Start::attributed -> { self^.pieces.<i>.has_gap = false },
+                Start::Attributed -> { self^.pieces.<i>.has_gap = false },
                 _ -> { }
             }
             if is_item {
@@ -627,12 +627,12 @@ apply Layout {
     pri fn is_large(self ^const Layout, start usize) bool {
         for i in start + 1..self^.pieces.len() {
             match self^.pieces.<i>.start {
-                Start::item -> { return false },
-                Start::attributed -> { },
+                Start::Item -> { return false },
+                Start::Attributed -> { },
                 _ -> if self^.pieces.<i>.has_line and self^.pieces.<i>.word == "}" { return true }
             }
             let is_body = match self^.pieces.<i>.shape {
-                Shape::block -> self^.pieces.<i>.parent == NOWHERE and
+                Shape::Block -> self^.pieces.<i>.parent == NOWHERE and
                     self^.pieces.<i>.owner != NOWHERE,
                 _ -> false
             }

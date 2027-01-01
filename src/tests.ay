@@ -28,8 +28,8 @@ fn expect(ok bool) require { ok } { }
 
 fn text_of(file str) str {
     match read_source(file) {
-        Source::text(text) -> text,
-        Source::failed(why) -> {
+        Source::Text(text) -> text,
+        Source::Failed(why) -> {
             print("{}: {}, run the tests from the folder of the project\n", file, why)
             expect(false)
             ""
@@ -53,15 +53,15 @@ fn lines_of(text str) str<> {
 fn program(source str) SourceFile<> { <SourceFile { "main.ay", source.copy() }> }
 
 fn answer_to(files SourceFile<>) str {
-    let loaded = load_from(Files::memory(files.copy()), "main.ay")
+    let loaded = load_from(Files::Memory(files.copy()), "main.ay")
     if loaded.problems.len() > 0 { return shown(loaded.problems, files) }
     match analyze(loaded.units, true) {
-        Analysis::failed(problems) -> if problems.len() == 0 {
+        Analysis::Failed(problems) -> if problems.len() == 0 {
             "failed without an error"
         } else {
             shown(problems, files)
         },
-        Analysis::fine { program, declarations } -> {
+        Analysis::Fine { program, declarations } -> {
             expect(generate(program, declarations, Profile { true, true, false }).len() > 0)
             "accepted"
         }
@@ -78,11 +78,11 @@ fn line_of(found FileProblem) str {
 }
 
 fn drawing_of(files SourceFile<>) str {
-    let loaded = load_from(Files::memory(files.copy()), "main.ay")
+    let loaded = load_from(Files::Memory(files.copy()), "main.ay")
     let problems = loaded.problems.copy()
     if problems.len() == 0 {
         match analyze(loaded.units, true) {
-            Analysis::failed(found) -> { problems = found },
+            Analysis::Failed(found) -> { problems = found },
             _ -> { }
         }
     }
@@ -217,13 +217,13 @@ fn format_saved(file str) {
 }
 
 fn formats(files SourceFile<>, is_accepted bool) bool {
-    let first = match formatted(files, "main.ay") {
-        Formatted::files(found) -> found,
-        Formatted::wrong(_) -> { return false },
-        Formatted::failed(_) -> <>
+    let first = match formatted(files, "", "main.ay") {
+        Formatted::Files(found) -> found,
+        Formatted::Wrong(_) -> { return false },
+        Formatted::Failed(_) -> <>
     }
-    let second = match formatted(first, "main.ay") {
-        Formatted::files(found) -> found,
+    let second = match formatted(first, "", "main.ay") {
+        Formatted::Files(found) -> found,
         _ -> <>
     }
     let is_right = first.len() == files.len() and second.len() == files.len() and
@@ -478,11 +478,11 @@ fn words_of(source str) str {
     let words = String::new()
     for token in output.tokens {
         words.push("{} ", match token.kind {
-            Kind::identifier(text) -> text.copy(),
-            Kind::keyword(text) -> text.copy(),
-            Kind::symbol(text) -> text.copy(),
-            Kind::text(text) -> text.copy(),
-            Kind::integer(number) -> number.to_str(),
+            Kind::Identifier(text) -> text.copy(),
+            Kind::Keyword(text) -> text.copy(),
+            Kind::Symbol(text) -> text.copy(),
+            Kind::Text(text) -> text.copy(),
+            Kind::Integer(number) -> number.to_str(),
             _ -> "?"
         })
     }
@@ -496,8 +496,8 @@ fn only_changed_characters_have_color() {
     let changed = escape .. "[7;32m"
     let source = "fn f(n i32) i32 {\nlet m = n m = 5\n-1\n}"
     let files = <SourceFile { "main.ay", source.copy() }>
-    let shown = match analyze(load_from(Files::memory(files), "main.ay").units, false) {
-        Analysis::failed(found) -> drawn(found.<0>, source, true),
+    let shown = match analyze(load_from(Files::Memory(files), "main.ay").units, false) {
+        Analysis::Failed(found) -> drawn(found.<0>, source, true),
         _ -> ""
     }
     let added = escape .. "[1;32m  2 +" .. end .. " let m = n m = " .. changed .. "(" .. end ..

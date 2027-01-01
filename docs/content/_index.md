@@ -8,19 +8,19 @@ Programs can also [manage memory](@/language/manual-memory.md) themselves inside
 
 ```astry
 enum Shape {
-    circle(f64),
-    rect { w f64, h f64 }
+    Circle(f64),
+    Rect { w f64, h f64 }
 }
 
 fn area(shape Shape) f64 {
     match shape {
-        Shape::circle(r) -> 3.14 * r * r,
-        Shape::rect { w, h } -> w * h
+        Shape::Circle(r) -> 3.14 * r * r,
+        Shape::Rect { w, h } -> w * h
     }
 }
 
 fn main() {
-    let shapes = <Shape::circle(1.0), Shape::rect { w = 2.0, h = 3.0 }>
+    let shapes = <Shape::Circle(1.0), Shape::Rect { w = 2.0, h = 3.0 }>
     for shape in shapes {
         println("{}", area(shape))
     }

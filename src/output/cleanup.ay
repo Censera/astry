@@ -4,14 +4,14 @@ use common/text { starts_with }
 use output/memory { drop_at, field_address, load, payload, store }
 use output/writer { Cleanup, Writer }
 
-pub fn free_later(w ^Writer, ty usize, address str) { add(w, ty, address, "", Maybe::none) }
+pub fn free_later(w ^Writer, ty usize, address str) { add(w, ty, address, "", Maybe::Nothing) }
 
 pub fn free_root(w ^Writer, ty usize, address str, root usize) {
-    add(w, ty, address, "", Maybe::some(root))
+    add(w, ty, address, "", Maybe::Some(root))
 }
 
 pub fn free_unless(w ^Writer, ty usize, address str, flag str) {
-    add(w, ty, address, flag, Maybe::none)
+    add(w, ty, address, flag, Maybe::Nothing)
 }
 
 fn add(w ^Writer, ty usize, address str, flag str, root Maybe) {
@@ -29,8 +29,8 @@ pub fn free_down_to(w ^Writer, depth usize) {
         if not next.is_active or w^.code.block == "" { continue }
         let after = if next.flag == "" { "" } else { skip_if(w, next.flag) }
         match next.root {
-            Maybe::some(root) -> drop_left(w, root, "", next.ty, next.address),
-            Maybe::none -> drop_at(w, next.ty, next.address)
+            Maybe::Some(root) -> drop_left(w, root, "", next.ty, next.address),
+            Maybe::Nothing -> drop_at(w, next.ty, next.address)
         }
         go_on(w, after)
     }
@@ -86,9 +86,9 @@ pub fn drop_left(w ^Writer, root usize, path str, ty usize, address str) {
 
 fn drop_parts(w ^Writer, root usize, path str, ty usize, address str) {
     match w^.program.types.kinds.<ty> {
-        Type::structure(item) ->
+        Type::Structure(item) ->
             drop_fields(w, root, path .. ".", w.type_name(item), w.part_of(item, 0), address),
-        Type::enumeration(item) -> {
+        Type::Enumeration(item) -> {
             let tag = w.result("load i64, ptr " .. address)
             let after = w.new_block()
             for variant in 0..w^.declarations.variants(item).len() {

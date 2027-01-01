@@ -4,16 +4,16 @@ use syntax/ast { Name }
 use syntax/lexer { is_keyword }
 
 pub enum Piece {
-    text(str),
-    shown { position Position, value Source, is_plain bool, shape Shape }
+    Text(str),
+    Shown { position Position, value Source, is_plain bool, shape Shape }
 }
 
 pub enum Source {
-    none,
-    next,
-    fixed(usize),
-    place { at usize, position Position },
-    name(Name)
+    Nothing,
+    Next,
+    Fixed(usize),
+    Place { at usize, position Position },
+    Name(Name)
 }
 
 pub struct Shape {
@@ -84,14 +84,14 @@ pub fn pieces(text str, position Position) Pieces {
         let name = part(text, name_start, at)
         at += 1
         column += 1
-        if plain != "" { found.push(Piece::text(plain)) }
+        if plain != "" { found.push(Piece::Text(plain)) }
         plain = ""
         let reader = Reader { name.chars(), 0, name_position, <> }
         let piece = reader.placeholder(start)
         if reader.problems.len() > 0 { return Pieces { found = <>, problems = reader.problems } }
         found.push(piece)
     }
-    if plain != "" { found.push(Piece::text(plain)) }
+    if plain != "" { found.push(Piece::Text(plain)) }
     Pieces { found = found, problems = <> }
 }
 
@@ -105,21 +105,21 @@ apply Reader {
         if has_shape { _ = self.taken() }
         let is_plain = self.is_over()
         let shape_start = if is_plain { start } else { self^.position }
-        Piece::shown {
+        Piece::Shown {
             position = start, value = source, is_plain = is_plain, shape = self.shape(shape_start)
         }
     }
 
     pri fn value(self ^Reader, text str, position Position) Source {
-        if text == "" { return Source::next }
-        if is_number(text) { return Source::place { at = self.number(text), position = position } }
-        if is_name(text) { return Source::name(Name { text.copy(), position }) }
+        if text == "" { return Source::Next }
+        if is_number(text) { return Source::Place { at = self.number(text), position = position } }
+        if is_name(text) { return Source::Name(Name { text.copy(), position }) }
         self.fail(
             position,
             "only a name can stand here, for anything else write `{}` and add the value " ..
             "after the text"
         )
-        Source::none
+        Source::Nothing
     }
 
     pri fn shape(self ^Reader, position Position) Shape {
@@ -135,12 +135,12 @@ apply Reader {
         let is_place = self.has(1) and self.letter(1) == '$'
         let zeros = not is_place and self.takes('0')
         let width = self.count()
-        let precision = Source::none
+        let precision = Source::Nothing
         if self.takes('.') {
             let digits = self^.position
             precision = self.count()
             match precision {
-                Source::none -> self.fail(
+                Source::Nothing -> self.fail(
                     digits, "a number or `name$` belongs after this `.`, as in `{:.2}`"
                 ),
                 _ -> { }
@@ -158,23 +158,23 @@ apply Reader {
             word = word .. self^.letters.<end>.to_str()
             end += 1
         }
-        if word == "" { return Source::none }
+        if word == "" { return Source::Nothing }
         let is_place = end < self^.letters.len() and self^.letters.<end> == '$'
         if is_place {
             self.skip(word.len() + 1)
             if is_number(word) {
-                return Source::place { at = self.number(word), position = position }
+                return Source::Place { at = self.number(word), position = position }
             }
-            if is_name(word) { return Source::name(Name { word, position }) }
+            if is_name(word) { return Source::Name(Name { word, position }) }
             self.fail(position, "`" .. word .. "` is not a name")
-            return Source::none
+            return Source::Nothing
         }
         let digits = ""
         while not self.is_over() and is_digit(self.next()) { digits = digits .. self.taken() }
-        if digits == "" { return Source::none }
+        if digits == "" { return Source::Nothing }
         let columns = self.number(digits)
         if columns > MOST_COLUMNS { self.fail(position, TOO_MANY_COLUMNS) }
-        Source::fixed(columns)
+        Source::Fixed(columns)
     }
 
     pri fn kind(self ^Reader) char {

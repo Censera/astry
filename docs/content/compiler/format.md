@@ -9,10 +9,13 @@ weight = 8
 ```sh
 astry format
 astry format src/main.ay
+astry format src/ tests/
 astry format --check
 ```
 
-Without a file, the command formats the main file and every file that it imports, directly or through other files. With a file, it formats only that file. Files that already have the style are not written again.
+Without a file, the command formats the main file and every file that it imports, directly or through other files. With files and folders, it formats only those. Files that already have the style are not written again.
+
+In a folder, the command formats every `.ay` file, also in the folders inside it. It skips links to folders, folders with the name `target`, and names that begin with a dot.
 
 A file is changed only when the result is the same program with the same comments. `astry format` reads the result again to check this. When a file has a syntax error, no file is changed.
 
@@ -54,9 +57,9 @@ error: 2 places in 1 file to change
 
 | Name | Style | Example |
 | --- | --- | --- |
-| Functions, variables, fields, variants, and constants inside functions | Small letters, `_` between words | `move_player` |
+| Functions, variables, fields, and constants inside functions | Small letters, `_` between words | `move_player` |
 | Constants outside functions | Capital letters, `_` between words | `MAX_SPEED` |
-| Types | A capital letter for each word | `PlayerState` |
+| Types and variants | A capital letter for each word | `PlayerState`, `Key::Escape` |
 
 `astry format --check` reports other names. `astry format` does not change them, because other programs can use a `pub` name. The fix shows the line where the name is declared. The places that use the name need the same change.
 

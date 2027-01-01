@@ -14,17 +14,17 @@ pub struct Note {
 }
 
 pub enum Around {
-    none,
-    parentheses { open i32, close i32 }
+    Nothing,
+    Parentheses { open i32, close i32 }
 }
 
 pub enum Fix {
-    none,
-    insert { at Position, text str },
-    shift { from Position, end Position, to Position },
-    join { at Position, text str, from Position, around Around },
-    rename { before Position, line str, uses Position<>, name str, added str },
-    replace { line i32, before str<>, after str<> }
+    Nothing,
+    Insert { at Position, text str },
+    Shift { from Position, end Position, to Position },
+    Join { at Position, text str, from Position, around Around },
+    Rename { before Position, line str, uses Position<>, name str, added str },
+    Replace { line i32, before str<>, after str<> }
 }
 
 pub struct Help {
@@ -61,7 +61,7 @@ apply Problem {
     }
 
     fn with_help(self own Problem, text own str) Problem {
-        self.with_fix(text, Fix::none)
+        self.with_fix(text, Fix::Nothing)
     }
 
     fn with_fix(self own Problem, text own str, fix own Fix) Problem {

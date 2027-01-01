@@ -98,21 +98,21 @@ A value of an enum is one of its variants. A variant can hold values.
 
 ```astry
 enum Shape {
-    point,
-    circle(f64),
-    rect { w f64, h f64 }
+    Point,
+    Circle(f64),
+    Rect { w f64, h f64 }
 }
 
 fn area(shape Shape) f64 {
     match shape {
-        Shape::point -> 0.0,
-        Shape::circle(r) -> 3.14 * r * r,
-        Shape::rect { w, h } -> w * h
+        Shape::Point -> 0.0,
+        Shape::Circle(r) -> 3.14 * r * r,
+        Shape::Rect { w, h } -> w * h
     }
 }
 
 fn main() {
-    println("{}", area(Shape::rect { w = 2.0, h = 1.5 }))
+    println("{}", area(Shape::Rect { w = 2.0, h = 1.5 }))
 }
 ```
 
@@ -125,6 +125,7 @@ $ astry run main.ay
 - A pattern for a variant with named fields lists every field, or `_` in its place.
 - The names cannot change, and exist only in their arm.
 - A `match` that misses a variant is an error.
+- The name of a variant begins with a capital letter. `None` cannot be one, because it is the [empty pointer](@/language/pointers.md).
 
 ## Visibility
 

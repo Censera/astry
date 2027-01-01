@@ -5,20 +5,20 @@ use common/numbers { Number }
 use syntax/ast { BinaryOperator, Compound, ConditionKind, UnaryOperator }
 
 pub enum Overflow {
-    none,
-    wrapping,
-    saturating,
-    trusting,
-    checking,
-    reordering
+    Nothing,
+    Wrapping,
+    Saturating,
+    Trusting,
+    Checking,
+    Reordering
 }
 
 pub enum Constant {
-    integer(Number),
-    float(f64),
-    character(char),
-    boolean(bool),
-    text(str)
+    Integer(Number),
+    Float(f64),
+    Character(char),
+    Boolean(bool),
+    Text(str)
 }
 
 pub struct ValueUse {
@@ -80,8 +80,8 @@ apply Program {
             let captures usize = 0
             let is_lasting = true
             let function = match expr.kind {
-                ExprKind::function(function) -> function,
-                ExprKind::lambda { function, values, is_kept } -> {
+                ExprKind::Function(function) -> function,
+                ExprKind::Lambda { function, values, is_kept } -> {
                     captures = values.len()
                     is_lasting = is_kept
                     function
@@ -89,7 +89,7 @@ apply Program {
                 _ -> { continue }
             }
             let shape = match self^.types.kinds.<expr.ty> {
-                Type::function(at) -> at,
+                Type::Function(at) -> at,
                 _ -> { continue }
             }
             if self^.types.functions.<shape>.is_raw or self.is_given(function) { continue }
@@ -104,7 +104,7 @@ apply Program {
 
     fn captured_type(self ^const Program, function usize, at usize) usize {
         match self^.types.kinds.<self^.functions.<function>.signature.parameters.<at>> {
-            Type::pointer { _, target } -> target,
+            Type::Pointer { _, target } -> target,
             _ -> NOTHING
         }
     }
@@ -138,7 +138,7 @@ apply Function {
     fn takes_place(self ^const Function) bool {
         for condition in self^.conditions {
             match condition.kind {
-                ConditionKind::requires -> { return true },
+                ConditionKind::Requires -> { return true },
                 _ -> { }
             }
         }
@@ -191,71 +191,71 @@ pub struct FieldValue {
 }
 
 pub enum ExprKind {
-    failed,
-    nowhere,
-    constant(Constant),
-    local(usize),
-    global(usize),
-    structure(FieldValue<>),
-    variant { variant usize, fields FieldValue<> },
-    array(usize<>),
-    array_fill(usize),
-    dynamic_array(usize<>),
-    dynamic_array_fill { length usize, value usize },
-    dynamic_array_with_capacity(usize),
-    checked_length { dynamic_array usize, length usize },
-    block { statements Statement<>, value Maybe },
-    condition { condition usize, then usize, otherwise Maybe },
-    choice { value usize, arms Arm<> },
-    function(usize),
-    lambda { function usize, values usize<>, is_kept bool },
-    call { function usize, arguments usize<> },
-    call_pointer { callee usize, arguments usize<> },
-    builtin { function Builtin, arguments usize<> },
-    field { base usize, field usize },
-    array_index { base usize, index usize },
-    dynamic_array_index { base usize, index usize },
-    raw_index { base usize, index usize },
-    allocation(usize),
-    resizing { place usize, count usize },
-    release(usize),
-    taking(usize),
-    filling { base usize, start usize, end usize, value usize },
-    join(usize<>),
-    dereference(usize),
-    viewed(usize),
-    address_of(usize),
-    cast { value usize, overflow Overflow },
-    unary { operator UnaryOperator, overflow Overflow, operand usize },
-    binary { operator BinaryOperator, overflow Overflow, left usize, right usize },
-    assign { operator Compound, overflow Overflow, place usize, value usize },
-    update { place usize, value usize }
+    Failed,
+    Nowhere,
+    Constant(Constant),
+    Local(usize),
+    Global(usize),
+    Structure(FieldValue<>),
+    Variant { variant usize, fields FieldValue<> },
+    Array(usize<>),
+    ArrayFill(usize),
+    DynamicArray(usize<>),
+    DynamicArrayFill { length usize, value usize },
+    DynamicArrayWithCapacity(usize),
+    CheckedLength { dynamic_array usize, length usize },
+    Block { statements Statement<>, value Maybe },
+    Condition { condition usize, then usize, otherwise Maybe },
+    Choice { value usize, arms Arm<> },
+    Function(usize),
+    Lambda { function usize, values usize<>, is_kept bool },
+    Call { function usize, arguments usize<> },
+    CallPointer { callee usize, arguments usize<> },
+    Builtin { function Builtin, arguments usize<> },
+    Field { base usize, field usize },
+    ArrayIndex { base usize, index usize },
+    DynamicArrayIndex { base usize, index usize },
+    RawIndex { base usize, index usize },
+    Allocation(usize),
+    Resizing { place usize, count usize },
+    Release(usize),
+    Taking(usize),
+    Filling { base usize, start usize, end usize, value usize },
+    Join(usize<>),
+    Dereference(usize),
+    Viewed(usize),
+    AddressOf(usize),
+    Cast { value usize, overflow Overflow },
+    Unary { operator UnaryOperator, overflow Overflow, operand usize },
+    Binary { operator BinaryOperator, overflow Overflow, left usize, right usize },
+    Assign { operator Compound, overflow Overflow, place usize, value usize },
+    Update { place usize, value usize }
 }
 
 pub enum Builtin {
-    text_from_bytes,
-    text_from_c,
-    text_length,
-    text_byte,
-    text_bytes,
-    text_chars,
-    text_to_c,
-    to_text,
-    formatted,
-    dynamic_array_length,
-    copy,
-    dynamic_array_push,
-    dynamic_array_pop,
-    dynamic_array_clear,
-    string_push,
-    string_pop,
-    string_clear,
-    truncate,
-    floor,
-    ceil,
-    round,
-    narrow,
-    distance
+    TextFromBytes,
+    TextFromC,
+    TextLength,
+    TextByte,
+    TextBytes,
+    TextChars,
+    TextToC,
+    ToText,
+    Formatted,
+    DynamicArrayLength,
+    Copy,
+    DynamicArrayPush,
+    DynamicArrayPop,
+    DynamicArrayClear,
+    StringPush,
+    StringPop,
+    StringClear,
+    Truncate,
+    Floor,
+    Ceil,
+    Round,
+    Narrow,
+    Distance
 }
 
 pub struct Arm {
@@ -264,9 +264,9 @@ pub struct Arm {
 }
 
 pub enum Pattern {
-    wildcard,
-    constant(Constant),
-    variant { variant usize, fields BoundField<> }
+    Wildcard,
+    Constant(Constant),
+    Variant { variant usize, fields BoundField<> }
 }
 
 pub struct BoundField {
@@ -280,14 +280,14 @@ pub struct Statement {
 }
 
 pub enum StatementKind {
-    declare { local usize, value Maybe },
-    expr(usize),
-    put { place usize, value usize },
-    endless { id usize, body usize },
-    repeat { id usize, condition usize, body usize },
-    range { id usize, variable Maybe, start usize, end usize, inclusive bool, body usize },
-    each { id usize, variable Maybe, items usize, body usize },
-    leave(Maybe),
-    stop(usize),
-    next(usize)
+    Declare { local usize, value Maybe },
+    Expr(usize),
+    Put { place usize, value usize },
+    Endless { id usize, body usize },
+    Repeat { id usize, condition usize, body usize },
+    Range { id usize, variable Maybe, start usize, end usize, inclusive bool, body usize },
+    Each { id usize, variable Maybe, items usize, body usize },
+    Leave(Maybe),
+    Stop(usize),
+    Next(usize)
 }

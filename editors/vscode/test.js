@@ -29,7 +29,7 @@ async function test() {
 
     const snippets = require('./snippets.json');
     const library = fs.readFileSync('../../src/std.ay', 'utf8');
-    const modules = [...library.matchAll(/"([a-z0-9]+)" -> Module::found/g)].map(m => m[1]);
+    const modules = [...library.matchAll(/"([a-z0-9]+)" -> Module::Found/g)].map(m => m[1]);
     assert.deepEqual(snippets['Import standard module'].body.split('|')[1].split(','), modules);
 
     await Parser.init();

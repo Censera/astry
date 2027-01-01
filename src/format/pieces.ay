@@ -7,18 +7,18 @@ use syntax/lexer { Kind, Token }
 pub const NOWHERE usize = 0xFFFFFFFF
 
 pub enum Start {
-    none,
-    item,
-    attributed,
-    method,
-    statement
+    Nothing,
+    Item,
+    Attributed,
+    Method,
+    Statement
 }
 
 pub enum Shape {
-    list,
-    block,
-    arms,
-    group
+    List,
+    Block,
+    Arms,
+    Group
 }
 
 pub struct Comment {
@@ -80,7 +80,7 @@ pub fn pieces_of(source str, tokens Token<>, marks Mark<>, has_all_ends bool) Pi
     for token in tokens {
         let start = cursor.move_to(token.position)
         let end = match token.kind {
-            Kind::end -> start,
+            Kind::End -> start,
             _ -> cursor.move_to(token.end)
         }
         let piece = piece_of(part(source, start, end), spelling(token.kind))
@@ -109,7 +109,7 @@ fn piece_of(text own str, word own str) Piece {
     let is_close = word == ")" or word == "]" or word == "}"
     let strength i32 = if word == "|" { 1 } else { 0 }
     Piece {
-        text = text, word = word, comments = <>, start = Start::none, shape = Shape::list,
+        text = text, word = word, comments = <>, start = Start::Nothing, shape = Shape::List,
         is_contract = false, is_body = false, is_unary = false, is_postfix = false,
         is_open = is_open, is_close = is_close, strength = strength, opened = 0,
         closed = 0, owner = NOWHERE, pair = NOWHERE,
@@ -120,30 +120,30 @@ fn piece_of(text own str, word own str) Piece {
 fn add_mark(pieces ^Piece<>, mark Mark) {
     if mark.at >= pieces^.len() { return }
     match mark.role {
-        Role::wrapped(end) -> { pieces^.<end>.closed += 1 },
+        Role::Wrapped(end) -> { pieces^.<end>.closed += 1 },
         _ -> { }
     }
     let piece = &pieces^.<mark.at>
     match mark.role {
-        Role::wrapped(_) -> { piece^.opened += 1 },
-        Role::item -> { piece^.start = Start::item },
-        Role::attributed -> match piece^.start {
-            Start::none -> { piece^.start = Start::attributed },
+        Role::Wrapped(_) -> { piece^.opened += 1 },
+        Role::Item -> { piece^.start = Start::Item },
+        Role::Attributed -> match piece^.start {
+            Start::Nothing -> { piece^.start = Start::Attributed },
             _ -> { }
         },
-        Role::method -> { piece^.start = Start::method },
-        Role::statement -> if piece^.word != "}" { piece^.start = Start::statement },
-        Role::contract -> { piece^.is_contract = true },
-        Role::body -> { piece^.is_body = true },
-        Role::block -> { piece^.shape = Shape::block },
-        Role::arms -> { piece^.shape = Shape::arms },
-        Role::group -> { piece^.shape = Shape::group },
-        Role::binary(strength) -> { piece^.strength = strength },
-        Role::unary -> { piece^.is_unary = piece^.word != "not" and piece^.word != "NOT" },
-        Role::postfix -> { piece^.is_postfix = true },
-        Role::open_angle -> { piece^.is_open = true },
-        Role::close_angle -> { piece^.is_close = true },
-        Role::owned(owner) -> { piece^.owner = owner }
+        Role::Method -> { piece^.start = Start::Method },
+        Role::Statement -> if piece^.word != "}" { piece^.start = Start::Statement },
+        Role::Contract -> { piece^.is_contract = true },
+        Role::Body -> { piece^.is_body = true },
+        Role::Block -> { piece^.shape = Shape::Block },
+        Role::Arms -> { piece^.shape = Shape::Arms },
+        Role::Group -> { piece^.shape = Shape::Group },
+        Role::Binary(strength) -> { piece^.strength = strength },
+        Role::Unary -> { piece^.is_unary = piece^.word != "not" and piece^.word != "NOT" },
+        Role::Postfix -> { piece^.is_postfix = true },
+        Role::OpenAngle -> { piece^.is_open = true },
+        Role::CloseAngle -> { piece^.is_close = true },
+        Role::Owned(owner) -> { piece^.owner = owner }
     }
 }
 
@@ -250,12 +250,12 @@ fn without_ends(pieces Piece<>, has_all_ends bool) Piece<> {
 
 fn open_before(piece ^Piece) Piece {
     let open = piece_of("(", "(")
-    open.shape = Shape::group
+    open.shape = Shape::Group
     open.start = piece^.start
     open.comments = piece^.comments.copy()
     open.has_line = piece^.has_line
     open.has_gap = piece^.has_gap
-    piece^.start = Start::none
+    piece^.start = Start::Nothing
     piece^.comments.clear()
     piece^.has_line = false
     piece^.has_gap = false
@@ -277,7 +277,7 @@ fn drops_end(pieces Piece<>, at usize) bool {
         start -= 1
         if pieces.<start>.parent != pieces.<at>.parent { continue }
         match pieces.<start>.start {
-            Start::statement -> { break },
+            Start::Statement -> { break },
             _ -> { }
         }
     }

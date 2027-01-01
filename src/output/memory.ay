@@ -2,7 +2,7 @@ use check/types { NOTHING, STRING, Type, U8, USIZE }
 use common/map { Maybe }
 use output/writer { DYNAMIC_ARRAY_TYPE, LOCATION, TEXT_TYPE, Writer, empty_code }
 
-enum Work { copy, drop }
+enum Work { Copy, Drop }
 
 pub struct DynamicArrayParts {
     items str,
@@ -185,19 +185,19 @@ pub fn empty(w ^Writer, element usize, address str) {
     let parts = dynamic_array_at(w, address)
     set_length(w, address, "0")
     if w.owns(element) {
-        each_item(w, Work::drop, element, parts.items, parts.length)
+        each_item(w, Work::Drop, element, parts.items, parts.length)
     }
 }
 
 pub fn copier(w ^Writer, ty usize) str {
-    helper(w, Work::copy, ty)
+    helper(w, Work::Copy, ty)
 }
 
 pub fn drop_at(w ^Writer, ty usize, address str) {
     if w^.code.block == "" or not w.owns(ty) {
         return
     }
-    let name = helper(w, Work::drop, ty)
+    let name = helper(w, Work::Drop, ty)
     w.emit("call void " .. name .. "(ptr " .. address .. ")")
 }
 
@@ -220,8 +220,8 @@ pub fn clear(w ^Writer, ty usize, address str) {
 
 fn helper(w ^Writer, work Work, ty usize) str {
     let is_copy = match work {
-        Work::copy -> true,
-        Work::drop -> false
+        Work::Copy -> true,
+        Work::Drop -> false
     }
     let known = if is_copy {
         &w^.copiers
@@ -242,21 +242,21 @@ fn helper(w ^Writer, work Work, ty usize) str {
         w.stop_unless(w.stack_fits(name), LOCATION, "this is nested too deeply to copy")
     }
     match w^.program.types.kinds.<ty> {
-        Type::dynamic_array(element) -> dynamic_array_work(w, work, element),
-        Type::array { element, length } -> each_item(w, work, element, "%value", length.to_str()),
-        Type::structure(item) -> {
+        Type::DynamicArray(element) -> dynamic_array_work(w, work, element),
+        Type::Array { element, length } -> each_item(w, work, element, "%value", length.to_str()),
+        Type::Structure(item) -> {
             if not is_copy {
                 start_drop(w, item, name)
             }
             each_field(w, work, w.type_name(item), w.part_of(item, 0), "%value")
         },
-        Type::enumeration(item) -> {
+        Type::Enumeration(item) -> {
             if not is_copy {
                 start_drop(w, item, name)
             }
             each_variant(w, work, item)
         },
-        Type::function(_) -> {
+        Type::Function(_) -> {
             let value = w.result("load ptr, ptr %value")
             let exists = w.new_block()
             let has_work = w.new_block()
@@ -345,12 +345,12 @@ fn start_drop(w ^Writer, item usize, name str) {
         w.demand(w.stack_fits(name), position, "a value of this type is nested too deeply to free")
     }
     match w^.declarations.drops.<item> {
-        Maybe::some(function) -> {
+        Maybe::Some(function) -> {
             let drop = w^.function_names.<function>.copy()
             w.require_stack(drop, position)
             w.emit("call void " .. drop .. "(ptr %value)")
         },
-        Maybe::none -> { }
+        Maybe::Nothing -> { }
     }
 }
 
@@ -368,8 +368,8 @@ fn holds(w ^const Writer, item usize, wanted usize, seen ^usize<>) bool {
                 ty = w.element_of(ty)
             }
             let next = match w^.program.types.kinds.<ty> {
-                Type::structure(next) -> next,
-                Type::enumeration(next) -> next,
+                Type::Structure(next) -> next,
+                Type::Enumeration(next) -> next,
                 _ -> { continue }
             }
             if next == wanted or holds(w, next, wanted, seen) {
@@ -382,16 +382,16 @@ fn holds(w ^const Writer, item usize, wanted usize, seen ^usize<>) bool {
 
 fn dynamic_array_work(w ^Writer, work Work, element usize) {
     match work {
-        Work::copy -> storage(w, "clone", "%value", element),
-        Work::drop -> { }
+        Work::Copy -> storage(w, "clone", "%value", element),
+        Work::Drop -> { }
     }
     if w.owns(element) {
         let dynamic_array = dynamic_array_at(w, "%value")
         each_item(w, work, element, dynamic_array.items, dynamic_array.length)
     }
     match work {
-        Work::copy -> { },
-        Work::drop -> release(w, dynamic_array_at(w, "%value").items)
+        Work::Copy -> { },
+        Work::Drop -> release(w, dynamic_array_at(w, "%value").items)
     }
 }
 
@@ -401,8 +401,8 @@ fn work_at(w ^Writer, work Work, ty usize, address str) {
     }
     let name = helper(w, work, ty)
     let location = match work {
-        Work::copy -> ", " .. LOCATION,
-        Work::drop -> ""
+        Work::Copy -> ", " .. LOCATION,
+        Work::Drop -> ""
     }
     w.emit("call void " .. name .. "(ptr " .. address .. location .. ")")
 }
@@ -448,8 +448,8 @@ fn each_field(w ^Writer, work Work, owner str, part usize, base str) {
 
 fn helper_name(work Work, number usize) str {
     let name = match work {
-        Work::copy -> "copy",
-        Work::drop -> "drop"
+        Work::Copy -> "copy",
+        Work::Drop -> "drop"
     }
     "@\"#" .. name .. number.to_str() .. "\""
 }

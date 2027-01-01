@@ -11,17 +11,17 @@ const SYMBOLS str[39] = [
 ]
 
 pub enum Kind {
-    identifier(str),
-    label(str),
-    integer(u64),
-    float(f64),
-    suffix(str),
-    character(char),
-    text(str),
-    keyword(str),
-    symbol(str),
-    end,
-    bad
+    Identifier(str),
+    Label(str),
+    Integer(u64),
+    Float(f64),
+    Suffix(str),
+    Character(char),
+    Text(str),
+    Keyword(str),
+    Symbol(str),
+    End,
+    Bad
 }
 
 pub struct Token {
@@ -44,8 +44,8 @@ struct Scanner {
 }
 
 enum Escape {
-    character(char),
-    failed(Problem)
+    Character(char),
+    Failed(Problem)
 }
 
 pub fn lex(source str) Output {
@@ -59,12 +59,12 @@ pub fn lex(source str) Output {
         let position = s.position
         let kind = s.next_kind()
         match kind {
-            Kind::bad -> { continue },
+            Kind::Bad -> { continue },
             _ -> { }
         }
         tokens.push(Token { position, s.position, kind.copy() })
         match kind {
-            Kind::end -> { break },
+            Kind::End -> { break },
             _ -> { }
         }
     }
@@ -173,17 +173,17 @@ apply Scanner {
 
     fn fail(self ^Scanner, position Position, message own str) Kind {
         self^.problems.push(Problem::new(position, message))
-        Kind::bad
+        Kind::Bad
     }
 
     fn next_kind(self ^Scanner) Kind {
-        if self.is_done() { return Kind::end }
+        if self.is_done() { return Kind::End }
         let next = self.byte(0)
         if self^.has_suffix {
             self^.has_suffix = false
             let start = self^.at
             self.skip_word()
-            Kind::suffix(self.text_from(start))
+            Kind::Suffix(self.text_from(start))
         } else if is_digit(next) {
             self.number()
         } else if is_word_part(next) {
@@ -207,7 +207,7 @@ apply Scanner {
             match word {
                 "AND" | "OR" | "XOR" | "SHL" | "SHR" -> {
                     self.advance()
-                    return Kind::symbol(word .. "=")
+                    return Kind::Symbol(word .. "=")
                 },
                 _ -> { }
             }
@@ -216,7 +216,7 @@ apply Scanner {
             "comptime" | "typeof" | "model" | "construct" |
             "hid" -> self.fail(position, "`" .. word .. "` is not part of Astry"),
 
-            _ -> if is_keyword(word) { Kind::keyword(word) } else { Kind::identifier(word) }
+            _ -> if is_keyword(word) { Kind::Keyword(word) } else { Kind::Identifier(word) }
         }
     }
 
@@ -298,7 +298,7 @@ apply Scanner {
                 return self.fail(position, "this number does not fit in `f64`")
             }
             self^.has_suffix = suffix != ""
-            return Kind::float(value)
+            return Kind::Float(value)
         }
         let value u64 = 0
         for written in digits {
@@ -311,7 +311,7 @@ apply Scanner {
             value = value * base + digit
         }
         self^.has_suffix = suffix != ""
-        Kind::integer(value)
+        Kind::Integer(value)
     }
 
     fn exponent_mark(self ^const Scanner) usize {
@@ -337,8 +337,8 @@ apply Scanner {
             }
             if self.byte(0) == '\\' as u8 {
                 match self.escape() {
-                    Escape::character(c) -> bytes.push(c as u8),
-                    Escape::failed(problem) -> bad.push(problem)
+                    Escape::Character(c) -> bytes.push(c as u8),
+                    Escape::Failed(problem) -> bad.push(problem)
                 }
             } else {
                 for i in 0..self.width() { bytes.push(self.byte(i)) }
@@ -347,9 +347,9 @@ apply Scanner {
         }
         if bad.len() > 0 {
             self^.problems.push(bad.<0>.copy())
-            return Kind::bad
+            return Kind::Bad
         }
-        Kind::text(str::from(bytes))
+        Kind::Text(str::from(bytes))
     }
 
     fn escape(self ^Scanner) Escape {
@@ -357,20 +357,20 @@ apply Scanner {
         self.advance()
         if self.is_done() or self.byte(0) == 10 {
             problem.message = "nothing follows this `\\`"
-            return Escape::failed(problem)
+            return Escape::Failed(problem)
         }
         let start = self^.at
         let c = self.peek()
         self.advance()
         match c {
-            'n' -> Escape::character('\n'),
-            'r' -> Escape::character('\r'),
-            't' -> Escape::character('\t'),
-            '0' -> Escape::character('\0'),
-            '\\' | '"' | '\'' -> Escape::character(c),
+            'n' -> Escape::Character('\n'),
+            'r' -> Escape::Character('\r'),
+            't' -> Escape::Character('\t'),
+            '0' -> Escape::Character('\0'),
+            '\\' | '"' | '\'' -> Escape::Character(c),
             _ -> {
                 problem.message = "`\\" .. self.text_from(start) .. "` is not a known escape"
-                Escape::failed(problem)
+                Escape::Failed(problem)
             }
         }
     }
@@ -389,12 +389,12 @@ apply Scanner {
             let is_closed = self.byte(0) == quote
             if is_closed { self.advance() }
             return match value {
-                Escape::failed(problem) -> {
+                Escape::Failed(problem) -> {
                     self^.problems.push(problem)
-                    Kind::bad
+                    Kind::Bad
                 },
-                Escape::character(c) -> if is_closed {
-                    Kind::character(c)
+                Escape::Character(c) -> if is_closed {
+                    Kind::Character(c)
                 } else {
                     self.fail(position, "this character has no closing `'`")
                 }
@@ -408,7 +408,7 @@ apply Scanner {
             let c = self.peek()
             self.advance()
             self.advance()
-            return Kind::character(c)
+            return Kind::Character(c)
         }
         if is_word_part(next) and not is_digit(next) {
             let start = self^.at
@@ -420,7 +420,7 @@ apply Scanner {
                     position, "a character holds one character, use `\"` for text"
                 )
             }
-            return Kind::label(name)
+            return Kind::Label(name)
         }
         self.fail(position, "expected a character or a label after `'`")
     }
@@ -448,7 +448,7 @@ apply Scanner {
         for symbol in SYMBOLS {
             if self.starts_with(symbol) {
                 for _ in 0..symbol.len() { self.advance() }
-                return Kind::symbol(symbol.copy())
+                return Kind::Symbol(symbol.copy())
             }
         }
         let start = self^.at

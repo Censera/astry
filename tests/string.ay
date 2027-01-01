@@ -2,7 +2,7 @@ struct User { name str, age i32 }
 
 struct Page { title String, lines String<> }
 
-enum Part { text(String), number(i32) }
+enum Part { Text(String), Number(i32) }
 
 fn expect(ok bool) require { ok } { }
 
@@ -138,12 +138,12 @@ fn strings_have_one_owner() {
     page.lines.<0>.clear()
     same(other.title .. other.lines.<0> .. other.lines.<1>, "titleab\n!5")
     same(page.lines.pop(), "5")
-    let parts = [Part::text(made("p")), Part::number(3)]
+    let parts = [Part::Text(made("p")), Part::Number(3)]
     let all = String::new()
     for part in parts {
         match part {
-            Part::text(text) -> all.push(text),
-            Part::number(number) -> all.push("{number}")
+            Part::Text(text) -> all.push(text),
+            Part::Number(number) -> all.push("{number}")
         }
     }
     same(all, "p3")

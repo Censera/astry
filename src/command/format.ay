@@ -1,73 +1,190 @@
 use command/feedback { Feedback }
 use command/report { advise, counted, report, stop }
 use common/diagnostics { FileProblem }
-use common/files { real_path }
+use common/files { astry_files, is_folder, real_path }
+use common/text { ends_with, part, starts_with }
 use format/changes { changes }
 use format/format { Formatted, formatted }
 use format/names { in_order, wrong_names }
 use format/nested { nested_indexes }
-use project/project { Found, find_project }
+use project/project { Found, Project, find_project }
 use std/fs
-use syntax/load { Source, SourceFile, read_source }
+use syntax/load { Source, SourceFile, Unit, folder, load_in, read_source }
 
-pub fn format_file(file str, only_checks bool) i32 {
-    match find_project() {
-        Found::project(project) -> {
-            let wanted = real_path(file)
-            for unit in load::load(project.main).units {
-                if real_path(unit.file) == wanted {
-                    return format(project.main, unit.file, only_checks)
-                }
-            }
-        },
-        _ -> { }
-    }
-    format(file, file, only_checks)
+struct Work {
+    unit Unit,
+    before str,
+    after str
 }
 
-pub fn format(main str, only str, only_checks bool) i32 {
-    let feedback = Feedback::new()
-    feedback.step(
-        if only_checks { "Checking" } else { "Formatting" },
-        if only == "" { main.copy() } else { only.copy() }
-    )
-    let loaded = load::load(main)
-    if loaded.problems.len() > 0 {
-        feedback.clear()
-        return report(loaded.problems, "")
+enum Program {
+    Works(Work<>),
+    Wrong(FileProblem<>),
+    Failed(str)
+}
+
+struct Wanted {
+    file str,
+    place str,
+    root str,
+    is_done bool
+}
+
+pub fn format_project(main str, only_checks bool) i32 {
+    let feedback = started(main, only_checks)
+    match program(folder(main), main) {
+        Program::Works(works) -> finished(feedback, works, only_checks),
+        Program::Wrong(problems) -> {
+            feedback.clear()
+            report(problems, "")
+        },
+        Program::Failed(file) -> cannot_format(feedback, file)
     }
+}
+
+pub fn format_files(given str<>, only_checks bool) i32 {
+    let wanted Wanted<> = <>
+    for path in given {
+        if not is_folder(path) {
+            add_wanted(&wanted, path, folder(path))
+            continue
+        }
+        let root = if ends_with(path, "/") { path.copy() } else { path .. "/" }
+        let files = astry_files(root)
+        if files.len() == 0 { return stop("there is no `.ay` file in `" .. path .. "`") }
+        for file in files { add_wanted(&wanted, file, root) }
+    }
+    let count = wanted.len()
+    let what = if count == 1 { wanted.<0>.file.copy() } else { counted(count, "file") }
+    let feedback = started(what, only_checks)
+    let works Work<> = <>
+    match find_project() {
+        Found::Project(project) -> add_from_project(&works, &wanted, project),
+        _ -> { }
+    }
+    let problems FileProblem<> = <>
+    let reported str<> = <>
+    for i in 0..count {
+        if wanted.<i>.is_done { continue }
+        let file = wanted.<i>.file.copy()
+        let root = wanted.<i>.root.copy()
+        let found = program(folder(file), file)
+        if is_wrong(found) and root != folder(file) { found = program(root, file) }
+        match found {
+            Program::Works(more) -> take(&works, &wanted, more),
+            Program::Wrong(more) -> {
+                let before = reported.copy()
+                for problem in more {
+                    if has(before, problem.file) { continue }
+                    if not has(reported, problem.file) { reported.push(problem.file.copy()) }
+                    problems.push(problem.copy())
+                }
+            },
+            Program::Failed(broken) -> { return cannot_format(feedback, broken) }
+        }
+    }
+    if problems.len() > 0 {
+        feedback.clear()
+        return report(problems, "")
+    }
+    finished(feedback, works, only_checks)
+}
+
+fn add_wanted(wanted ^Wanted<>, file str, root str) {
+    let place = real_path(file)
+    for known in wanted^ { if known.place == place { return } }
+    wanted^.push(Wanted { file.copy(), place, root.copy(), false })
+}
+
+fn add_from_project(works ^Work<>, wanted ^Wanted<>, project Project) {
+    let root = folder(project.main)
+    let place = real_path(if root == "" { "." } else { root.copy() }) .. "/"
+    let is_inside = false
+    for i in 0..wanted^.len() {
+        let file = wanted^.<i>.place.copy()
+        if not starts_with(file, place) { continue }
+        wanted^.<i>.file = root .. part(file, place.len(), file.len())
+        wanted^.<i>.root = root.copy()
+        is_inside = true
+    }
+    if not is_inside { return }
+    match program(root, project.main) {
+        Program::Works(found) -> take(works, wanted, found),
+        _ -> { }
+    }
+}
+
+fn take(works ^Work<>, wanted ^Wanted<>, found Work<>) {
+    for work in found {
+        let place = real_path(work.unit.file)
+        for i in 0..wanted^.len() {
+            if wanted^.<i>.is_done or wanted^.<i>.place != place { continue }
+            wanted^.<i>.is_done = true
+            works^.push(work.copy())
+        }
+    }
+}
+
+fn is_wrong(found Program) bool {
+    match found {
+        Program::Wrong(_) -> true,
+        _ -> false
+    }
+}
+
+fn has(files str<>, wanted str) bool {
+    for file in files { if file == wanted { return true } }
+    false
+}
+
+fn program(root str, main str) Program {
+    let loaded = load_in(root, main)
+    if loaded.problems.len() > 0 { return Program::Wrong(loaded.problems) }
     let files SourceFile<> = <>
+    let units Unit<> = <>
     for unit in loaded.units {
         match read_source(unit.file) {
-            Source::text(source) -> files.push(SourceFile { unit.file.copy(), source }),
-            Source::failed(_) -> { }
+            Source::Text(source) -> {
+                files.push(SourceFile { unit.file.copy(), source })
+                units.push(unit.copy())
+            },
+            Source::Failed(_) -> { }
         }
     }
-    let found = match formatted(files, main) {
-        Formatted::files(found) -> found,
-        Formatted::wrong(problems) -> {
-            feedback.clear()
-            return report(problems, "")
-        },
-        Formatted::failed(file) -> {
-            feedback.clear()
-            return stop(
-                "`" .. file .. "` cannot be formatted without changing its meaning\n" ..
-                "this is a mistake in Astry, no file was changed"
-            )
-        }
+    let found = match formatted(files, root, main) {
+        Formatted::Files(found) -> found,
+        Formatted::Wrong(problems) -> { return Program::Wrong(problems) },
+        Formatted::Failed(file) -> { return Program::Failed(file) }
     }
-    let all = counted(if only == "" { files.len() } else { 1 }, "file")
+    let works Work<> = <>
+    for i in 0..files.len() {
+        works.push(Work { units.<i>.copy(), files.<i>.source.copy(), found.<i>.source.copy() })
+    }
+    Program::Works(works)
+}
+
+fn started(what str, only_checks bool) Feedback {
+    let feedback = Feedback::new()
+    feedback.step(if only_checks { "Checking" } else { "Formatting" }, what)
+    feedback
+}
+
+fn cannot_format(feedback Feedback, file str) i32 {
+    feedback.clear()
+    stop(
+        "`" .. file .. "` cannot be formatted without changing its meaning\n" ..
+        "this is a mistake in Astry, no file was changed"
+    )
+}
+
+fn finished(feedback Feedback, works Work<>, only_checks bool) i32 {
+    let all = counted(works.len(), "file")
     if only_checks {
         let advice FileProblem<> = <>
-        for i in 0..files.len() {
-            if only != "" and files.<i>.path != only { continue }
-            let of_file = changes(files.<i>.path, files.<i>.source, found.<i>.source)
-            for unit in loaded.units {
-                if unit.file != files.<i>.path { continue }
-                for wrong in wrong_names(unit, files.<i>.source) { of_file.push(wrong.copy()) }
-                for hard in nested_indexes(unit, files.<i>.source) { of_file.push(hard.copy()) }
-            }
+        for work in works {
+            let of_file = changes(work.unit.file, work.before, work.after)
+            for wrong in wrong_names(work.unit, work.before) { of_file.push(wrong.copy()) }
+            for hard in nested_indexes(work.unit, work.before) { of_file.push(hard.copy()) }
             for next in in_order(of_file) { advice.push(next.copy()) }
         }
         feedback.clear()
@@ -79,12 +196,11 @@ pub fn format(main str, only str, only_checks bool) i32 {
         return stop(counted(advice.len(), "place") .. " in " .. all .. " to change")
     }
     let changed usize = 0
-    for i in 0..files.len() {
-        if only != "" and files.<i>.path != only { continue }
-        if files.<i>.source == found.<i>.source { continue }
-        if not fs::write(files.<i>.path, found.<i>.source) {
+    for work in works {
+        if work.before == work.after { continue }
+        if not fs::write(work.unit.file, work.after) {
             feedback.clear()
-            return stop("cannot write " .. files.<i>.path)
+            return stop("cannot write " .. work.unit.file)
         }
         changed += 1
     }

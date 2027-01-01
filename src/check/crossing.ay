@@ -8,7 +8,7 @@ pub fn crosses_to_c(c ^Checker, written usize, ty usize) bool {
     let position = c.written_type(written).position
     let name = "`" .. c.type_name(inner) .. "`"
     _ = c.fail(position, match c^.types.kinds.<inner> {
-        Type::structure(_) -> name .. " can only cross to C when it is an `ext struct`",
+        Type::Structure(_) -> name .. " can only cross to C when it is an `ext struct`",
         _ -> "`" .. c.type_name(ty) .. "` cannot cross to C, only integers, `bool`, `f32`, " ..
             "`f64`, `ext struct` types, pointers to those, and `raw fn` can"
     })
@@ -17,15 +17,15 @@ pub fn crosses_to_c(c ^Checker, written usize, ty usize) bool {
 
 pub fn is_shared(c ^const Checker, ty usize) bool {
     match c^.types.kinds.<ty> {
-        Type::structure(item) -> c^.declarations.is_foreign(item),
-        Type::function(at) -> c^.types.functions.<at>.is_raw,
+        Type::Structure(item) -> c^.declarations.is_foreign(item),
+        Type::Function(at) -> c^.types.functions.<at>.is_raw,
         _ -> is_builtin(ty) and ty != CHAR and ty != STR
     }
 }
 
 pub fn is_safe_for_c(c ^Checker, written usize, ty usize) bool {
     let raw = match c^.types.kinds.<ty> {
-        Type::pointer { read_only, target } -> c^.types.untracked(read_only, target),
+        Type::Pointer { read_only, target } -> c^.types.untracked(read_only, target),
         _ -> { return crosses_to_c(c, written, ty) }
     }
     _ = c.fail(

@@ -531,6 +531,37 @@ def project_results(compiler):
             found.append((title, (0, after), (code, (hello / "src/main.ay").read_text())))
             code, _, _ = run(compiler, hello, "format", "src/main.ay", "--check")
             found.append((title + " again", 0, code))
+        (hello / "src/main.ay").write_text("use parts/one\nfn main(){one::Go()}\n")
+        (hello / "src/parts/extra.ay").write_text("use parts/two\npub fn  extra() i32 { two::go() }\n")
+        for folder in ("more/inner", "more/target", "more/.hidden", "empty"):
+            (hello / folder).mkdir(parents=True)
+        for name in ("more/a.ay", "more/inner/b.ay", "more/target/c.ay", "more/.hidden/d.ay"):
+            (hello / name).write_text("fn  main() { }\n")
+        (hello / "more/text.txt").write_text("fn  main() { }\n")
+        (hello / "more/inner/again").symlink_to("..")
+        code, _, shown = run(compiler, hello, "format", "--check", "src/", "more")
+        found.append(("format checks folders", (1, "error: 8 places in 7 files to change"), (code, shown.splitlines()[-1])))
+        check("format folders", (0, "", "Formatted 5 of 7 files in TIME\n"), hello, "format", "src/", "more", "more/a.ay")
+        check("format folders again", (0, "", "Formatted 0 of 7 files in TIME\n"), hello, "format", "./src", "more/")
+        kept = [(hello / name).read_text() for name in ("more/target/c.ay", "more/.hidden/d.ay", "more/text.txt")]
+        found.append(("files that stay", ["fn  main() { }\n"] * 3, kept))
+        none = "error: there is no `.ay` file in `empty`\n"
+        check("format an empty folder", (1, "", none), hello, "format", "empty")
+        (hello / "more/a.ay").write_text("fn  main() { }\n")
+        (hello / "more/inner/b.ay").write_text("fn (\n")
+        code, _, _ = run(compiler, hello, "format", "more")
+        found.append(("a syntax error changes no file", (1, "fn  main() { }\n"), (code, (hello / "more/a.ay").read_text())))
+        (hello / "src/parts/extra.ay").unlink()
+        variants = "enum Key { Escape, left_shift, none }\n\nfn main() { }\n"
+        (hello / "src/main.ay").write_text(variants)
+        code, _, shown = run(compiler, hello, "format", "src/main.ay", "--check")
+        helps = [line for line in shown.splitlines() if "help:" in line or "  1 + " in line]
+        wanted = [
+            "  help: call it `LeftShift`", "  1 + enum Key { Escape, LeftShift, none }",
+            "  help: call it `Nothing`, because `None` is the empty pointer",
+            "  1 + enum Key { Escape, left_shift, Nothing }",
+        ]
+        found.append(("names of variants", (1, wanted), (code, helps)))
         nested = "fn main() {\n    let v = <1, 2>\n    print(\"{}\", v.<v.<0> as usize - 1>)\n}\n"
         (hello / "src/main.ay").write_text(nested)
         shown = (

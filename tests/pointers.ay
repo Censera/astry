@@ -2,7 +2,7 @@ struct Point { x i32, y i32 }
 
 struct User { name str, tags str<>, home Point }
 
-enum Shape { circle(Point), named { name str, size i32 }, none }
+enum Shape { Circle(Point), Named { name str, size i32 }, Nothing }
 
 struct List { items i32<>, name str }
 
@@ -35,7 +35,7 @@ fn tag(user ^User, at usize) ^str { &user^.tags.<at> }
 
 fn chosen(shape ^const Shape, other ^const str) ^const str {
     match shape^ {
-        Shape::named { name, size } -> if size > 0 { &name } else { other },
+        Shape::Named { name, size } -> if size > 0 { &name } else { other },
         _ -> other
     }
 }
@@ -108,10 +108,10 @@ fn parts_are_returned() {
     let copy = tag(&u, 1)^.copy()
     tag(&u, 0)^ = copy
     expect(u.tags.<0> == "cd" and tag(&u, 1)^.len() == 2)
-    let shape = Shape::named { name = "n" .. "m", size = 1 }
+    let shape = Shape::Named { name = "n" .. "m", size = 1 }
     let other = "o" .. "p"
     expect(chosen(&shape, &other)^ == "nm")
-    shape = Shape::none
+    shape = Shape::Nothing
     expect(chosen(&shape, &other)^ == "op")
     let text = chosen(&shape, &other)^.copy()
     other = ""

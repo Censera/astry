@@ -2,12 +2,12 @@ use common/diagnostics { Position }
 use common/text { starts_with }
 
 pub enum Broken {
-    no,
-    changed(Position),
-    dropped(Position),
-    read(Position),
-    handed(Position),
-    ended
+    No,
+    Changed(Position),
+    Dropped(Position),
+    Read(Position),
+    Handed(Position),
+    Ended
 }
 
 pub struct Loan {
@@ -22,7 +22,7 @@ pub struct Loan {
 
 pub fn is_broken(broken Broken) bool {
     match broken {
-        Broken::no -> false,
+        Broken::No -> false,
         _ -> true
     }
 }
@@ -77,7 +77,7 @@ pub fn break_loans(
         if loans^.<i>.holder == holder or is_broken(loans^.<i>.broken) { continue }
         if not writes and not loans^.<i>.writes { continue }
         let is_handed = match broken {
-            Broken::handed(_) -> true,
+            Broken::Handed(_) -> true,
             _ -> false
         }
         if loans^.<i>.waits and not is_handed { continue }
@@ -97,7 +97,7 @@ pub fn end_loans(loans ^Loan<>, root usize) {
     let left = without_pointer(loans^, root)
     for i in 0..left.len() {
         if left.<i>.root == root and not is_broken(left.<i>.broken) {
-            left.<i>.broken = Broken::ended
+            left.<i>.broken = Broken::Ended
         }
     }
     loans^ = left

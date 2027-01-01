@@ -7,14 +7,14 @@ use common/numbers {
 use syntax/ast { BinaryOperator, UnaryOperator }
 
 pub enum Calculated {
-    value(Constant),
-    failed(str),
-    unknown
+    Value(Constant),
+    Failed(str),
+    Unknown
 }
 
 pub fn integer(value Number, ty usize) Calculated {
     if value.fits(ty) {
-        Calculated::value(Constant::integer(value))
+        Calculated::Value(Constant::Integer(value))
     } else {
         failed("`" .. value.text() .. "` does not fit in `" .. builtin_name(ty) .. "`")
     }
@@ -22,17 +22,17 @@ pub fn integer(value Number, ty usize) Calculated {
 
 pub fn cast(value Constant, target usize, overflow Overflow) Calculated {
     let number = match value {
-        Constant::integer(value) -> value,
-        Constant::character(value) -> whole(value as u64),
-        Constant::boolean(value) -> whole(value as u64),
-        Constant::float(float) -> {
+        Constant::Integer(value) -> value,
+        Constant::Character(value) -> whole(value as u64),
+        Constant::Boolean(value) -> whole(value as u64),
+        Constant::Float(float) -> {
             if target == F32 and nearest(float, F32) != float {
                 return failed(
                     "`f32` cannot hold `" .. float.to_str() ..
                     "` exactly, round it first with `.to_f32()`"
                 )
             }
-            if not is_integer(target) { return Calculated::value(value.copy()) }
+            if not is_integer(target) { return Calculated::Value(value.copy()) }
             if float.trunc() != float {
                 return failed(
                     "`" .. plain_fraction(float) ..
@@ -49,14 +49,14 @@ pub fn cast(value Constant, target usize, overflow Overflow) Calculated {
                     builtin_name(target) .. "`"
                 )
             }
-            if not is_saturating(overflow) { overflow = Overflow::none }
+            if not is_saturating(overflow) { overflow = Overflow::Nothing }
             Number { float < 0.0, size as u64 }
         },
-        Constant::text(_) -> { return Calculated::value(value.copy()) }
+        Constant::Text(_) -> { return Calculated::Value(value.copy()) }
     }
     if is_float(target) {
         return if is_exact_float(number, target) {
-            Calculated::value(Constant::float(to_float(number)))
+            Calculated::Value(Constant::Float(to_float(number)))
         } else {
             failed(
                 "`" .. builtin_name(target) .. "` cannot hold `" .. number.text() .. "` exactly"
@@ -68,14 +68,14 @@ pub fn cast(value Constant, target usize, overflow Overflow) Calculated {
         return if number.negative or n > 0x10FFFF or n >= 0xD800 and n < 0xE000 {
             failed("`" .. number.text() .. "` is not the number of a character")
         } else {
-            Calculated::value(Constant::character(n as char))
+            Calculated::Value(Constant::Character(n as char))
         }
     }
     if target == BOOL {
         return if number.negative or number.magnitude > 1 {
             failed("`" .. number.text() .. "` is not a `bool`, only 0 and 1 convert")
         } else {
-            Calculated::value(Constant::boolean(number.magnitude == 1))
+            Calculated::Value(Constant::Boolean(number.magnitude == 1))
         }
     }
     if is_wrapping(overflow) or is_saturating(overflow) { return fit(number, target, overflow) }
@@ -86,21 +86,21 @@ pub fn unary(
     operator UnaryOperator, ty usize, value Constant, overflow Overflow
 ) Calculated {
     match value {
-        Constant::integer(value) -> match operator {
-            UnaryOperator::negate -> fit(value.opposite(), ty, overflow),
-            UnaryOperator::bit_not ->
-                Calculated::value(Constant::integer(from_pattern(NOT value.pattern(), ty))),
-            _ -> Calculated::unknown
+        Constant::Integer(value) -> match operator {
+            UnaryOperator::Negate -> fit(value.opposite(), ty, overflow),
+            UnaryOperator::BitNot ->
+                Calculated::Value(Constant::Integer(from_pattern(NOT value.pattern(), ty))),
+            _ -> Calculated::Unknown
         },
-        Constant::float(value) -> match operator {
-            UnaryOperator::negate -> Calculated::value(Constant::float(-value)),
-            _ -> Calculated::unknown
+        Constant::Float(value) -> match operator {
+            UnaryOperator::Negate -> Calculated::Value(Constant::Float(-value)),
+            _ -> Calculated::Unknown
         },
-        Constant::boolean(value) -> match operator {
-            UnaryOperator::logic_not -> Calculated::value(Constant::boolean(not value)),
-            _ -> Calculated::unknown
+        Constant::Boolean(value) -> match operator {
+            UnaryOperator::LogicNot -> Calculated::Value(Constant::Boolean(not value)),
+            _ -> Calculated::Unknown
         },
-        _ -> Calculated::unknown
+        _ -> Calculated::Unknown
     }
 }
 
@@ -108,86 +108,86 @@ pub fn binary(
     operator BinaryOperator, ty usize, left Constant, right Constant, overflow Overflow
 ) Calculated {
     match left {
-        Constant::integer(a) -> match right {
-            Constant::integer(b) -> {
+        Constant::Integer(a) -> match right {
+            Constant::Integer(b) -> {
                 let known = compared(operator, a.is(b), a.is_less(b), b.is_less(a))
                 match known {
-                    Calculated::unknown -> integers(operator, ty, a, b, overflow),
+                    Calculated::Unknown -> integers(operator, ty, a, b, overflow),
                     _ -> known
                 }
             },
-            _ -> Calculated::unknown
+            _ -> Calculated::Unknown
         },
-        Constant::float(a) -> match right {
-            Constant::float(b) -> {
+        Constant::Float(a) -> match right {
+            Constant::Float(b) -> {
                 let known = compared(operator, a == b, a < b, a > b)
                 match known {
-                    Calculated::unknown -> floats(operator, ty, a, b),
+                    Calculated::Unknown -> floats(operator, ty, a, b),
                     _ -> known
                 }
             },
-            _ -> Calculated::unknown
+            _ -> Calculated::Unknown
         },
-        Constant::character(a) -> match right {
-            Constant::character(b) -> compared(operator, a == b, a < b, a > b),
-            _ -> Calculated::unknown
+        Constant::Character(a) -> match right {
+            Constant::Character(b) -> compared(operator, a == b, a < b, a > b),
+            _ -> Calculated::Unknown
         },
-        Constant::boolean(a) -> match right {
-            Constant::boolean(b) -> booleans(operator, a, b),
-            _ -> Calculated::unknown
+        Constant::Boolean(a) -> match right {
+            Constant::Boolean(b) -> booleans(operator, a, b),
+            _ -> Calculated::Unknown
         },
-        Constant::text(a) -> match right {
-            Constant::text(b) -> compared(operator, a == b, false, false),
-            _ -> Calculated::unknown
+        Constant::Text(a) -> match right {
+            Constant::Text(b) -> compared(operator, a == b, false, false),
+            _ -> Calculated::Unknown
         }
     }
 }
 
-fn failed(message own str) Calculated { Calculated::failed(message) }
+fn failed(message own str) Calculated { Calculated::Failed(message) }
 
-fn truth(value bool) Calculated { Calculated::value(Constant::boolean(value)) }
+fn truth(value bool) Calculated { Calculated::Value(Constant::Boolean(value)) }
 
 fn compared(operator BinaryOperator, same bool, less bool, greater bool) Calculated {
     match operator {
-        BinaryOperator::equal -> truth(same),
-        BinaryOperator::not_equal -> truth(not same),
-        BinaryOperator::less -> truth(less),
-        BinaryOperator::greater -> truth(greater),
-        BinaryOperator::less_equal -> truth(less or same),
-        BinaryOperator::greater_equal -> truth(greater or same),
-        _ -> Calculated::unknown
+        BinaryOperator::Equal -> truth(same),
+        BinaryOperator::NotEqual -> truth(not same),
+        BinaryOperator::Less -> truth(less),
+        BinaryOperator::Greater -> truth(greater),
+        BinaryOperator::LessEqual -> truth(less or same),
+        BinaryOperator::GreaterEqual -> truth(greater or same),
+        _ -> Calculated::Unknown
     }
 }
 
 fn booleans(operator BinaryOperator, a bool, b bool) Calculated {
     match operator {
-        BinaryOperator::equal -> truth(a == b),
-        BinaryOperator::not_equal | BinaryOperator::logic_xor -> truth(a != b),
-        BinaryOperator::logic_and -> truth(a and b),
-        BinaryOperator::logic_or -> truth(a or b),
-        _ -> Calculated::unknown
+        BinaryOperator::Equal -> truth(a == b),
+        BinaryOperator::NotEqual | BinaryOperator::LogicXor -> truth(a != b),
+        BinaryOperator::LogicAnd -> truth(a and b),
+        BinaryOperator::LogicOr -> truth(a or b),
+        _ -> Calculated::Unknown
     }
 }
 
 fn floats(operator BinaryOperator, ty usize, a f64, b f64) Calculated {
     let result = wrap {
         match operator {
-            BinaryOperator::add -> a + b,
-            BinaryOperator::subtract -> a - b,
-            BinaryOperator::multiply -> a * b,
-            BinaryOperator::divide -> a / b,
-            BinaryOperator::remainder -> a % b,
-            _ -> { return Calculated::unknown }
+            BinaryOperator::Add -> a + b,
+            BinaryOperator::Subtract -> a - b,
+            BinaryOperator::Multiply -> a * b,
+            BinaryOperator::Divide -> a / b,
+            BinaryOperator::Remainder -> a % b,
+            _ -> { return Calculated::Unknown }
         }
     }
     let kept = nearest(result, ty)
-    if fits_float(kept, ty) { Calculated::value(Constant::float(kept)) } else { does_not_fit(ty) }
+    if fits_float(kept, ty) { Calculated::Value(Constant::Float(kept)) } else { does_not_fit(ty) }
 }
 
 pub fn float(value f64, ty usize) Calculated {
     let kept = nearest(value, ty)
     if fits_float(kept, ty) {
-        Calculated::value(Constant::float(kept))
+        Calculated::Value(Constant::Float(kept))
     } else {
         failed("`" .. value.to_str() .. "` does not fit in `" .. builtin_name(ty) .. "`")
     }
@@ -200,15 +200,15 @@ fn integers(
     let x = a.pattern()
     let y = b.pattern()
     let pattern = match operator {
-        BinaryOperator::add -> {
+        BinaryOperator::Add -> {
             if not wraps { return added(a, b, ty, overflow) }
             wrap { x + y }
         },
-        BinaryOperator::subtract -> {
+        BinaryOperator::Subtract -> {
             if not wraps { return added(a, b.opposite(), ty, overflow) }
             wrap { x - y }
         },
-        BinaryOperator::multiply -> {
+        BinaryOperator::Multiply -> {
             if not wraps {
                 if b.magnitude != 0 and a.magnitude > u64::max / b.magnitude {
                     return outside(a.negative != b.negative, ty, overflow)
@@ -218,30 +218,30 @@ fn integers(
             }
             wrap { x * y }
         },
-        BinaryOperator::divide -> {
+        BinaryOperator::Divide -> {
             if b.magnitude == 0 { return failed("this divides by zero") }
             let size = a.magnitude / b.magnitude
             return fit(number(a.negative != b.negative, size), ty, overflow)
         },
-        BinaryOperator::remainder -> {
+        BinaryOperator::Remainder -> {
             if b.magnitude == 0 { return failed("this divides by zero") }
             if b.negative and b.magnitude == 1 and a.is(smallest(ty)) {
                 return match overflow {
-                    Overflow::wrapping | Overflow::saturating -> integer(whole(0), ty),
+                    Overflow::Wrapping | Overflow::Saturating -> integer(whole(0), ty),
                     _ -> does_not_fit(ty)
                 }
             }
             return fit(number(a.negative, a.magnitude % b.magnitude), ty, overflow)
         },
-        BinaryOperator::bit_and -> x AND y,
-        BinaryOperator::bit_or -> x OR y,
-        BinaryOperator::bit_xor -> x XOR y,
-        BinaryOperator::shift_left -> x SHL b.magnitude,
-        BinaryOperator::shift_right ->
+        BinaryOperator::BitAnd -> x AND y,
+        BinaryOperator::BitOr -> x OR y,
+        BinaryOperator::BitXor -> x XOR y,
+        BinaryOperator::ShiftLeft -> x SHL b.magnitude,
+        BinaryOperator::ShiftRight ->
             if a.negative { NOT (NOT x SHR b.magnitude) } else { x SHR b.magnitude },
-        _ -> { return Calculated::unknown }
+        _ -> { return Calculated::Unknown }
     }
-    Calculated::value(Constant::integer(from_pattern(pattern, ty)))
+    Calculated::Value(Constant::Integer(from_pattern(pattern, ty)))
 }
 
 fn added(a Number, b Number, ty usize, overflow Overflow) Calculated {
@@ -259,9 +259,9 @@ fn added(a Number, b Number, ty usize, overflow Overflow) Calculated {
 
 fn fit(value Number, ty usize, overflow Overflow) Calculated {
     if is_wrapping(overflow) {
-        Calculated::value(Constant::integer(from_pattern(value.pattern(), ty)))
+        Calculated::Value(Constant::Integer(from_pattern(value.pattern(), ty)))
     } else if value.fits(ty) {
-        Calculated::value(Constant::integer(value))
+        Calculated::Value(Constant::Integer(value))
     } else {
         outside(value.negative, ty, overflow)
     }
@@ -269,9 +269,9 @@ fn fit(value Number, ty usize, overflow Overflow) Calculated {
 
 fn outside(is_negative bool, ty usize, overflow Overflow) Calculated {
     match overflow {
-        Overflow::saturating -> {
+        Overflow::Saturating -> {
             let limit = if is_negative { smallest(ty) } else { largest(ty) }
-            Calculated::value(Constant::integer(limit))
+            Calculated::Value(Constant::Integer(limit))
         },
         _ -> does_not_fit(ty)
     }
@@ -283,22 +283,22 @@ fn does_not_fit(ty usize) Calculated {
 
 fn is_saturating(overflow Overflow) bool {
     match overflow {
-        Overflow::saturating -> true,
+        Overflow::Saturating -> true,
         _ -> false
     }
 }
 
 fn is_wrapping(overflow Overflow) bool {
     match overflow {
-        Overflow::wrapping -> true,
+        Overflow::Wrapping -> true,
         _ -> false
     }
 }
 
 pub fn is_same(a Constant, b Constant) bool {
-    match binary(BinaryOperator::equal, BOOL, a, b, Overflow::none) {
-        Calculated::value(result) -> match result {
-            Constant::boolean(same) -> same,
+    match binary(BinaryOperator::Equal, BOOL, a, b, Overflow::Nothing) {
+        Calculated::Value(result) -> match result {
+            Constant::Boolean(same) -> same,
             _ -> false
         },
         _ -> false

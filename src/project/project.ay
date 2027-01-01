@@ -20,9 +20,9 @@ pub struct Project {
 }
 
 pub enum Found {
-    project(Project),
-    wrong(FileProblem<>),
-    nothing
+    Project(Project),
+    Wrong(FileProblem<>),
+    Nothing
 }
 
 pub fn find_project() Found {
@@ -34,16 +34,16 @@ pub fn find_project() Found {
         if fs::exists(folder .. SETTINGS_FILE) { return project_in(folder) }
         folder = "../" .. folder
     }
-    Found::nothing
+    Found::Nothing
 }
 
 fn project_in(folder str) Found {
     let file = folder .. SETTINGS_FILE
     let source = match read_source(file) {
-        Source::text(source) -> source,
-        Source::failed(why) -> {
+        Source::Text(source) -> source,
+        Source::Failed(why) -> {
             let problem = Problem::new(Position { 1, 1 }, "cannot read this file: " .. why)
-            return Found::wrong(<FileProblem { file, problem }>)
+            return Found::Wrong(<FileProblem { file, problem }>)
         }
     }
     let settings = read_settings(source)
@@ -61,12 +61,12 @@ fn project_in(folder str) Found {
         }
         problems.push(FileProblem { file = file.copy(), problem = problem.with_help(help) })
     }
-    if problems.len() > 0 { return Found::wrong(problems) }
+    if problems.len() > 0 { return Found::Wrong(problems) }
     let libraries = settings.libraries.copy()
     for at in 0..libraries.len() {
         if libraries.<at>.path != "" { libraries.<at>.path = folder .. libraries.<at>.path }
     }
-    Found::project(Project {
+    Found::Project(Project {
         folder = folder.copy(), name = settings.name, main = main, debug = settings.debug,
         release = settings.release, libraries = libraries, settings = file
     })
@@ -125,7 +125,7 @@ fn fill_project(folder str, name str) str {
 
 fn last_name(path str) str {
     match last_of(path, '/' as u8) {
-        Maybe::some(at) -> snake(part(path, at + 1, path.len())),
-        Maybe::none -> snake(path)
+        Maybe::Some(at) -> snake(part(path, at + 1, path.len())),
+        Maybe::Nothing -> snake(path)
     }
 }

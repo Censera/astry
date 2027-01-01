@@ -3,7 +3,7 @@ type Change = fn(x i32) i32
 struct Item { name str, count i32 }
 struct Button { name str, on_click fn(^const str) str }
 struct Point { x f64, y f64, z f64 }
-enum Action { nothing, run(fn(i32) i32) }
+enum Action { Nothing, Run(fn(i32) i32) }
 
 apply Item {
     fn new(name str) Item { Item { name.copy(), 0 } }
@@ -67,7 +67,7 @@ fn functions_stand_in_types() {
     let sum = 0
     for f in all { sum += f(6) }
     expect(sum == 23 and all.<1>(7) == 14)
-    let result = match Action::run(double) { Action::run(f) -> f(21), _ -> 0 }
+    let result = match Action::Run(double) { Action::Run(f) -> f(21), _ -> 0 }
     expect(result == 42)
     let fixed Change[2] = [add_two, double]
     expect(fixed[0](0) == 2 and fixed[1](1) == 2)

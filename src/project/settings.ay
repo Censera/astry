@@ -5,9 +5,9 @@ use common/text { character_end, contains, ends_with, is_word_byte, part, starts
 pub const DEFAULT_MAIN = "src/main.ay"
 
 pub enum Optimize {
-    none,
-    speed,
-    size
+    Nothing,
+    Speed,
+    Size
 }
 
 pub struct Building {
@@ -53,9 +53,9 @@ struct Value {
 
 pub fn usual_building(is_release bool) Building {
     if is_release {
-        Building { Optimize::speed, false, false }
+        Building { Optimize::Speed, false, false }
     } else {
-        Building { Optimize::none, true, true }
+        Building { Optimize::Nothing, true, true }
     }
 }
 
@@ -290,9 +290,9 @@ apply Reader {
             },
             "stack-check" -> { building.checks_stack = value == "true" },
             _ -> match value {
-                "none" -> { building.optimize = Optimize::none },
-                "speed" -> { building.optimize = Optimize::speed },
-                "size" -> { building.optimize = Optimize::size },
+                "none" -> { building.optimize = Optimize::Nothing },
+                "speed" -> { building.optimize = Optimize::Speed },
+                "size" -> { building.optimize = Optimize::Size },
                 _ -> self.fail(place, "`optimize` is `\"none\"`, `\"speed\"`, or `\"size\"`", "")
             }
         }
@@ -409,9 +409,9 @@ fn settings_are_read() {
 
 fn is_built(building Building, optimize str, has_checks bool, checks_stack bool) bool {
     let found = match building.optimize {
-        Optimize::none -> "none",
-        Optimize::speed -> "speed",
-        Optimize::size -> "size"
+        Optimize::Nothing -> "none",
+        Optimize::Speed -> "speed",
+        Optimize::Size -> "size"
     }
     found == optimize and building.has_checks == has_checks and
         building.checks_stack == checks_stack
