@@ -25,7 +25,7 @@ pub fn stops(w ^const Writer, overflow Overflow) bool {
     }
 }
 
-fn stops_floats(w ^const Writer, overflow Overflow) bool {
+pub fn stops_floats(w ^const Writer, overflow Overflow) bool {
     match overflow {
         Overflow::Nothing | Overflow::Reordering -> w^.profile.is_debug,
         _ -> stops(w, overflow)
@@ -136,6 +136,11 @@ fn overflowing(
             return w.result("mul nuw " .. ty .. " " .. a .. ", " .. b)
         }
     }
+    if w^.code.late.flag != "" and not saturates {
+        let result = plainly(w, kind, operation, a, b)
+        w.demand(result.fits, position, does_not_fit(kind))
+        return result.value
+    }
     let name = "@llvm." .. sign .. operation .. ".with.overflow." .. ty
     let pair = "{ " .. ty .. ", i1 }"
     w.declare(name, pair .. " " .. name .. "(" .. ty .. ", " .. ty .. ")")
@@ -153,6 +158,34 @@ fn overflowing(
     let fits = w.result("xor i1 " .. failed .. ", true")
     w.demand(fits, position, does_not_fit(kind))
     value
+}
+
+struct Plain {
+    value str,
+    fits str
+}
+
+fn plainly(w ^Writer, kind usize, operation str, a str, b str) Plain {
+    let ty = builtin_text(kind)
+    let pair = ty .. " " .. a .. ", " .. b
+    let value = w.result(operation .. " " .. pair)
+    if not is_signed(kind) {
+        let fits = if operation == "add" {
+            w.result("icmp uge " .. ty .. " " .. value .. ", " .. a)
+        } else {
+            w.result("icmp uge " .. pair)
+        }
+        return Plain { value, fits }
+    }
+    let first = if operation == "add" {
+        w.result("xor " .. ty .. " " .. b .. ", " .. value)
+    } else {
+        w.result("xor " .. pair)
+    }
+    let second = w.result("xor " .. ty .. " " .. a .. ", " .. value)
+    let signs = w.result("and " .. ty .. " " .. first .. ", " .. second)
+    let fits = w.result("icmp sge " .. ty .. " " .. signs .. ", 0")
+    Plain { value, fits }
 }
 
 fn is_constant(value str) bool {

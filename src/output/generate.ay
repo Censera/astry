@@ -19,6 +19,7 @@ use output/cleanup {
 use output/foreign { declare_foreign, foreign_call, offer_to_c }
 use output/gathered { Gathered, calls_itself, gathered }
 use output/inline { choices, find_crowded, has_calls, is_lent, opened_with }
+use output/late { Late, late_check }
 use output/manual {
     Access, allocate_raw, distance, filled_places, free_raw, is_function, is_raw, raw_place,
     raw_target, resize_raw
@@ -36,7 +37,7 @@ use output/values {
 }
 use output/writer {
     Choice, Copy, DYNAMIC_ARRAY_TYPE, Demand, Ending, Gathering, LOCATION, Line, LoopBlocks, Profile,
-    TEXT_TYPE, Writer, debug_call, empty_code, has_no_value, local_name, related_name, std_call
+    TEXT_TYPE, Waiting, Writer, debug_call, empty_code, has_no_value, local_name, related_name, std_call
 }
 use syntax/ast { BinaryOperator, Compound, ConditionKind, ItemKind }
 
@@ -2271,12 +2272,13 @@ fn versions(w ^Writer, turning Turning, variable Maybe, body usize, exit str) {
     if found.len() == 0 {
         let opened = prepared(w, body)
         let found = confirmed_rounds(w, turning, opened)
+        let late = late_rounds(w, opened, found.proven)
         if found.proven.len() == 0 {
-            turn(w, turning, body, exit)
+            turn_late(w, turning, if late.is_found { opened } else { body }, late, exit)
             return
         }
         let slow = begin_fast(w, found)
-        turn(w, turning, opened, exit)
+        turn_late(w, turning, opened, late, exit)
         begin_slow(w, slow)
         turn(w, turning, body, exit)
         w^.code.repeats = false
@@ -2330,6 +2332,7 @@ fn chosen_version(
         addresses.push(address)
     }
     let found = confirmed_rounds(w, turning, version.body)
+    let late = late_rounds(w, version.body, found.proven)
     if found.proven.len() > 0 {
         let fast = w.new_block()
         w.branch(found.fits, fast, slow)
@@ -2338,7 +2341,7 @@ fn chosen_version(
     }
     let after = w.new_block()
     w^.code.repeats = true
-    turn(w, turning, version.body, after)
+    turn_late(w, turning, version.body, late, after)
     w^.code.repeats = false
     w^.code.proven.clear()
     w.begin(after)
@@ -2348,6 +2351,31 @@ fn chosen_version(
             let ty = w^.program.locals.<next.local>
             copy_from(w, ty, local_name(next.local), addresses.<i>)
         }
+    }
+    w.jump(exit)
+}
+
+fn late_rounds(w ^const Writer, body usize, proven usize<>) Late {
+    if not is_countable(w, body) { return Late { false, "" } }
+    late_check(w, body, proven)
+}
+
+fn turn_late(w ^Writer, turning Turning, body usize, late Late, exit str) {
+    if not late.is_found {
+        turn(w, turning, body, exit)
+        return
+    }
+    let flag = w.reserve(BOOL)
+    w.emit("store i1 false, ptr " .. flag)
+    w^.code.late = Waiting { flag = flag.copy(), message = late.message.copy(), location = "" }
+    let after = w.new_block()
+    turn(w, turning, body, after)
+    let location = w^.code.late.location.copy()
+    w^.code.late = Waiting { "", "", "" }
+    w.begin(after)
+    if location != "" {
+        let failed = w.result("load i1, ptr " .. flag)
+        w.stop_unless(w.result("xor i1 " .. failed .. ", true"), location, late.message)
     }
     w.jump(exit)
 }
@@ -2644,6 +2672,10 @@ fn demand_all(w ^Writer, fits str<>, needed Demand<>) {
     if needed.len() == 0 { return }
     let all = fits.<0>.copy()
     for at in 1..fits.len() { all = w.result("and i1 " .. all .. ", " .. fits.<at>) }
+    if w^.code.late.flag != "" {
+        w.demand(all, needed.<0>.position, needed.<0>.message)
+        return
+    }
     let stop = w.new_block()
     let go_on = w.new_block()
     w.end("br i1 " .. all .. ", label %" .. go_on .. ", label %" .. stop .. ", !unpredictable !{}")

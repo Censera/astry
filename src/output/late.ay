@@ -1,0 +1,158 @@
+use check/typed { Builtin, Constant, ExprKind, Overflow, Statement, StatementKind }
+use check/types { NOTHING, bits, is_float, is_integer, is_signed }
+use common/map { Maybe }
+use output/arithmetic { does_not_fit, stops, stops_floats }
+use output/plain { parts_of }
+use output/writer { Writer }
+use syntax/ast { BinaryOperator, Compound, UnaryOperator }
+
+pub struct Late {
+    is_found bool,
+    message str
+}
+
+struct Search {
+    proven usize<>,
+    declared usize<>,
+    found Maybe,
+    fails bool
+}
+
+pub fn late_check(w ^const Writer, body usize, proven usize<>) Late {
+    let search = Search {
+        proven = proven.copy(), declared = <>, found = Maybe::Nothing, fails = false
+    }
+    search.walk(w, body, false)
+    if search.fails { return Late { false, "" } }
+    match search.found {
+        Maybe::Some(ty) -> Late { true, does_not_fit(ty) },
+        Maybe::Nothing -> Late { false, "" }
+    }
+}
+
+apply Search {
+    pri fn walk(self ^Search, w ^const Writer, at usize, is_kept bool) {
+        if self^.fails { return }
+        let expr = w^.program.exprs.<at>.copy()
+        let is_inside = is_kept
+        match expr.kind {
+            ExprKind::Constant(_) | ExprKind::Local(_) | ExprKind::Global(_) |
+            ExprKind::Viewed(_) | ExprKind::Dereference(_) | ExprKind::Structure(_) |
+            ExprKind::Condition { _, _, _ } -> { },
+            ExprKind::Field { _, _ } -> { },
+            ExprKind::ArrayIndex { _, _ } | ExprKind::DynamicArrayIndex { _, _ } ->
+                if not self.is_proven(at) { self^.fails = true },
+            ExprKind::Builtin { function, _ } -> match function {
+                Builtin::DynamicArrayLength -> { },
+                _ -> self^.fails = true
+            },
+            ExprKind::Inlined { _, locals, _, needed, _ } -> {
+                if needed.len() > 0 { self^.fails = true }
+                for local in locals { self^.declared.push(local) }
+            },
+            ExprKind::Cast { value, _ } -> if not widens(w^.program.exprs.<value>.ty, expr.ty) {
+                self^.fails = true
+            },
+            ExprKind::Unary { operator, overflow, _ } -> match operator {
+                UnaryOperator::LogicNot | UnaryOperator::BitNot -> { },
+                UnaryOperator::Negate -> if is_integer(expr.ty) and stops(w, overflow) {
+                    self.add(expr.ty, is_kept)
+                },
+                _ -> self^.fails = true
+            },
+            ExprKind::Binary { operator, overflow, left, right } -> {
+                let ty = w^.program.exprs.<left>.ty
+                self.calculate(w, at, operator, overflow, ty, right, is_kept)
+            },
+            ExprKind::Assign { operator, overflow, place, value } -> {
+                let ty = w^.program.exprs.<place>.ty
+                is_inside = self.stays(w, place)
+                match operator {
+                    Compound::With(operator) -> self.calculate(w, at, operator, overflow, ty, value, is_inside),
+                    Compound::Plain -> { }
+                }
+            },
+            ExprKind::Block { statements, _ } -> self.enter(statements),
+            _ -> self^.fails = true
+        }
+        for part in parts_of(w, at).all { self.walk(w, part.at, is_inside) }
+    }
+
+    pri fn enter(self ^Search, statements Statement<>) {
+        for statement in statements {
+            match statement.kind {
+                StatementKind::Declare { local, _ } -> self^.declared.push(local),
+                StatementKind::Expr(_) | StatementKind::Next(_) |
+                StatementKind::Answer(_) -> { },
+                _ -> self^.fails = true
+            }
+        }
+    }
+
+    pri fn calculate(
+        self ^Search, w ^const Writer, at usize, operator BinaryOperator, overflow Overflow,
+        ty usize, right usize, is_kept bool
+    ) {
+        match operator {
+            BinaryOperator::Add | BinaryOperator::Subtract | BinaryOperator::Multiply -> {
+                if is_float(ty) {
+                    if stops_floats(w, overflow) { self^.fails = true }
+                    return
+                }
+                if self.is_proven(at) or not stops(w, overflow) { return }
+                match operator {
+                    BinaryOperator::Multiply -> self^.fails = true,
+                    _ -> self.add(ty, is_kept)
+                }
+            },
+            BinaryOperator::Divide | BinaryOperator::Remainder ->
+                if is_float(ty) or not is_positive(w, right) { self^.fails = true },
+            _ -> { }
+        }
+    }
+
+    pri fn add(self ^Search, ty usize, is_kept bool) {
+        match self^.found {
+            Maybe::Some(_) -> self^.fails = true,
+            Maybe::Nothing -> self^.found = Maybe::Some(ty)
+        }
+        if is_kept { self^.fails = true }
+    }
+
+    pri fn stays(self ^const Search, w ^const Writer, place usize) bool {
+        match w^.program.exprs.<place>.kind {
+            ExprKind::Local(local) -> {
+                for next in self^.declared {
+                    if next == local { return false }
+                }
+                true
+            },
+            ExprKind::Field { base, _ } -> self.stays(w, base),
+            _ -> false
+        }
+    }
+
+    pri fn is_proven(self ^const Search, at usize) bool {
+        for next in self^.proven {
+            if next == at { return true }
+        }
+        false
+    }
+}
+
+fn widens(from usize, to usize) bool {
+    if from == to { return true }
+    if not is_integer(from) or not is_integer(to) { return false }
+    if is_signed(from) { return is_signed(to) and bits(from) <= bits(to) }
+    if is_signed(to) { bits(from) < bits(to) } else { bits(from) <= bits(to) }
+}
+
+fn is_positive(w ^const Writer, at usize) bool {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::Constant(constant) -> match constant {
+            Constant::Integer(number) -> not number.negative and number.magnitude > 0,
+            _ -> false
+        },
+        _ -> false
+    }
+}

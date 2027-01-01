@@ -73,9 +73,16 @@ pub struct Code {
     owners str<>,
     first_owner usize,
     gathering Gathering,
+    late Waiting,
     items Map,
     delays bool,
     delayed Demand<>
+}
+
+pub struct Waiting {
+    flag str,
+    message str,
+    location str
 }
 
 pub struct Gathering {
@@ -143,7 +150,7 @@ pub fn empty_code(unit usize) Code {
         unit = unit, storage = <>, body = <>, block = "start", next = 0, frame = 0,
         loops = <>, endings = <>, cleanups = <>, guards = 0,
         waiting = Line { values = <>, text = "" }, proven = <>, repeats = false, reserved = <>,
-        owners = <>, first_owner = 0, gathering = Gathering { NOTHING, "", NOTHING, "", "", "" }, items = Map::new(), delays = false, delayed = <>
+        owners = <>, first_owner = 0, gathering = Gathering { NOTHING, "", NOTHING, "", "", "" }, late = Waiting { "", "", "" }, items = Map::new(), delays = false, delayed = <>
     }
 }
 
@@ -469,6 +476,15 @@ apply Writer {
     fn demand(self ^Writer, condition str, position Position, message str) {
         if self^.code.delays {
             self^.code.delayed.push(Demand { condition.copy(), position, message.copy() })
+            return
+        }
+        if self^.code.late.flag != "" and message == self^.code.late.message {
+            let flag = self^.code.late.flag.copy()
+            self^.code.late.location = self.location(position)
+            let before = self.result("load i1, ptr " .. flag)
+            let fails = self.result("xor i1 " .. condition .. ", true")
+            let all = self.result("or i1 " .. before .. ", " .. fails)
+            self.emit("store i1 " .. all .. ", ptr " .. flag)
             return
         }
         self.stop_unless(condition, self.location(position), message)

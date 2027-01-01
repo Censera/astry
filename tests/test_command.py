@@ -415,6 +415,70 @@ fn main() {
 }
 """
 
+ROWS = """fn add(a ^i32<>, b i32<>) { for i in 0..a^.len() { a^.<i> = a^.<i> + b.<i> } }
+
+fn lower(a ^u8<>, by u8) { for i in 0..a^.len() { if a^.<i> > 9 { a^.<i> -= by } } }
+
+fn grow(a ^i16<>, by i16) { for i in 0..a^.len() { a^.<i> = a^.<i> * by } }
+
+fn run_on(a ^i32<>, b i32<>) { for i in 1..a^.len() { a^.<i> = a^.<i - 1> + b.<i> } }
+
+fn turn(a ^i32<>, b i32<>) { for i in 0..a^.len() { a^.<i> = -b.<i> } }
+
+fn two(a ^i32<>, b i32<>) {
+    for i in 0..a^.len() {
+        a^.<i> = a^.<i> + b.<i>
+        a^.<i> = 7 / (a^.<i> + 2147483647)
+    }
+}
+
+fn most(a i32<>, b i32<>) i32 {
+    let best = 0
+    for i in 0..a.len() {
+        let sum = a.<i> + b.<i>
+        if sum > best { best = sum }
+    }
+    best
+}
+
+fn number(text str) usize {
+    let n usize = 0
+    for i in 0..text.len() { n = n * 10 + (text.<i> - 48) as usize }
+    n
+}
+
+fn main(args str<>) i32 {
+    let a i32<> = <>
+    let b i32<> = <>
+    let bytes u8<> = <>
+    let small i16<> = <>
+    for i in 0..37 {
+        a.push(i)
+        b.push(i * 3)
+        bytes.push(i as u8)
+        small.push(i as i16)
+    }
+    let at = number(args.<1>)
+    if at < 37 {
+        a.<at> = 2147483647
+        b.<at> = if args.<0> == "5" { -2147483648 } else { 1 }
+        bytes.<at> = 10
+        small.<at> = 30000
+    }
+    match args.<0> {
+        "1" -> add(&a, b),
+        "2" -> lower(&bytes, 10 + (at % 2) as u8),
+        "3" -> grow(&small, 3),
+        "4" -> run_on(&a, b),
+        "5" -> turn(&a, b),
+        "6" -> two(&a, b),
+        _ -> println("{}", most(a, b))
+    }
+    for i in 0..37 { println("{} {} {}", a.<i>, bytes.<i>, small.<i>) }
+    0
+}
+"""
+
 ITSELF = """fn number(text str) i32 {
     let n = 0
     for i in 0..text.len() { if text.<i> != 45 { n = n * 10 + (text.<i> - 48) as i32 } }
@@ -1044,6 +1108,14 @@ def project_results(compiler):
             debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
             fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
             found.append((f"a function that calls itself: {words}", debug, fast))
+        (hello / "src/main.ay").write_text(ROWS)
+        for words in (
+            "1 99", "1 0", "1 36", "2 98", "2 11", "3 99", "3 20", "4 99", "4 5", "5 99", "5 0",
+            "5 33", "6 99", "6 3", "7 99", "7 35",
+        ):
+            debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
+            fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
+            found.append((f"one check after a loop: {words}", debug, fast))
         found.append(("a stop inside a small function names its file", "src/rules.ay:" in str(other), True))
         variants = "enum Key { Escape, left_shift, none }\n\nfn main() { }\n"
         (hello / "src/main.ay").write_text(variants)
