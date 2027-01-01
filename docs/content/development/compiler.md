@@ -19,7 +19,7 @@ The compiler goes through these steps in order. LLVM code is only generated when
 | Generate | `src/output/generate.ay` | LLVM code as text |
 | Link | `src/build.ay` | The program |
 
-`astry check` stops before the LLVM code is generated. When there are no errors, it also looks for advice in `src/check/advice.ay`.
+`astry check` builds no program. When there are no errors, it also looks for advice in `src/check/advice.ay`. For advice about speed, it generates the LLVM code of every function with a loop and discards it. `src/output/missed.ay` notes why a loop stays slow, and `src/command/speed.ay` writes the advice and the changed line.
 
 ## LLVM code
 

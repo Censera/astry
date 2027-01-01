@@ -1,0 +1,365 @@
+use check/types { I32, builtin_name }
+use common/diagnostics { FileProblem, Fix, Place, Position, Problem }
+use common/map { Maybe }
+use common/text { character_end, contains, part }
+use output/writer { Missed, Why }
+use syntax/lexer { Kind, Token }
+use syntax/load { Source, read_source }
+
+const WIDEST usize = 100
+
+struct Text {
+    file str,
+    lines str<>,
+    tokens Token<>
+}
+
+struct Columns {
+    is_known bool,
+    start usize,
+    end usize
+}
+
+pub fn speed_advice(missed Missed<>, files str<>) FileProblem<> {
+    let texts Text<> = <>
+    let found FileProblem<> = <>
+    for next in deepest_first(missed) {
+        let file = files.<next.places.<0>.unit>.copy()
+        let at usize = 0
+        while at < texts.len() and texts.<at>.file != file { at += 1 }
+        if at == texts.len() { texts.push(text_of(file)) }
+        match problem_of(next, &texts.<at>) {
+            Found::Problem(problem) -> found.push(FileProblem { file.copy(), problem }),
+            Found::Nothing -> { }
+        }
+    }
+    found
+}
+
+fn deepest_first(missed Missed<>) Missed<> {
+    let sorted Missed<> = <>
+    let deepest usize = 0
+    for next in missed {
+        if next.depth > deepest { deepest = next.depth }
+    }
+    for left in 0..=deepest {
+        for next in missed {
+            if next.depth == deepest - left { sorted.push(next.copy()) }
+        }
+    }
+    sorted
+}
+
+enum Found {
+    Nothing,
+    Problem(Problem)
+}
+
+fn text_of(file str) Text {
+    match read_source(file) {
+        Source::Text(source) -> {
+            let lines str<> = <>
+            let start usize = 0
+            for at in 0..source.len() {
+                if source.<at> != '\n' as u8 { continue }
+                lines.push(part(source, start, at))
+                start = at + 1
+            }
+            lines.push(part(source, start, source.len()))
+            Text { file.copy(), lines, lexer::lex(source).tokens }
+        },
+        Source::Failed(_) -> Text { file.copy(), <>, <> }
+    }
+}
+
+fn problem_of(missed Missed, text ^const Text) Found {
+    let first = missed.places.<0>.position
+    match missed.why {
+        Why::Checked -> {
+            let problem = Problem::new(first, "this loop checks for overflow in every round")
+            Found::Problem(wrapped(problem, missed.places, text))
+        },
+        Why::Grouped -> {
+            let problem = Problem::new(
+                first, "this loop checks for overflow again after every 4 rounds"
+            )
+            let labeled = problem.with_label("the next round needs this result")
+            Found::Problem(wrapped(labeled, missed.places, text))
+        },
+        Why::Ordered -> {
+            let problem = Problem::new(first, "this sum adds one number at a time")
+            let labeled = problem.with_label("another order would round differently")
+            let help = "if the order does not matter, put it in `reorder { }`"
+            let fix = around(text, first, "reorder", true)
+            let fixed = labeled.with_fix(help, fix)
+            Found::Problem(fixed.with_cost("the last digits of the result can change"))
+        },
+        Why::Counted { ty, start } -> counted_loop(text, first, ty, start)
+    }
+}
+
+fn wrapped(problem own Problem, places Place<>, text ^const Text) Problem {
+    let help = "if the result can never be too big, put it in `wrap { }`"
+    let all = problem
+    let first = places.<0>
+    let fix = around(text, first.position, "wrap", false)
+    let found = columns_at(text, first.position, false)
+    let seen = <first.position>
+    for place in places {
+        if place.unit != first.unit {
+            fix = Fix::Nothing
+            continue
+        }
+        if not covers(text, found, first.position, place.position) { fix = Fix::Nothing }
+        if is_seen(seen, place.position) { continue }
+        seen.push(place.position)
+        all = all.with_note(place.position, "and here")
+    }
+    let fixed = all.with_fix(help, fix)
+    fixed.with_cost("a result that is too big no longer stops the program")
+}
+
+fn covers(text ^const Text, found Columns, first Position, other Position) bool {
+    if not found.is_known or first.line != other.line { return false }
+    let at = byte_of(text^.lines.<first.line as usize - 1>, other.column)
+    at >= found.start and at < found.end
+}
+
+fn is_seen(seen Position<>, wanted Position) bool {
+    for next in seen {
+        if next.line == wanted.line and next.column == wanted.column { return true }
+    }
+    false
+}
+
+fn counted_loop(text ^const Text, position Position, ty usize, start usize) Found {
+    let at = match token_at(text, position) {
+        Maybe::Some(at) -> at,
+        Maybe::Nothing -> { return Found::Nothing }
+    }
+    if at < 1 or not is_word(text^.tokens.<at - 1>, "while") { return Found::Nothing }
+    let name = match text^.tokens.<at>.kind.copy() {
+        Kind::Identifier(name) -> name,
+        _ -> { return Found::Nothing }
+    }
+    let sign = at + 1
+    if not is_symbol(text^.tokens.<sign>, "<") { return Found::Nothing }
+    let end = sign + 1
+    while end < text^.tokens.len() and not is_symbol(text^.tokens.<end>, "{") { end += 1 }
+    let line = text^.lines.<position.line as usize - 1>.copy()
+    if end == sign + 1 or text^.tokens.<end>.position.line != position.line {
+        return Found::Nothing
+    }
+    let from = byte_of(line, text^.tokens.<sign + 1>.position.column)
+    let to = byte_of(line, text^.tokens.<end - 1>.end.column)
+    let bound = part(line, from, to)
+    let is_plain_number = match text^.tokens.<sign + 1>.kind {
+        Kind::Integer(_) -> end == sign + 2,
+        _ -> false
+    }
+    let first = start.to_str()
+    if is_plain_number and ty != I32 { first = first .. " as " .. builtin_name(ty) }
+    let begin = byte_of(line, text^.tokens.<at - 1>.position.column)
+    let header = "for " .. name .. " in " .. first .. ".." .. bound
+    let after = part(line, 0, begin) .. header .. part(line, to, line.len())
+    let problem = Problem::new(position, "this `while` checks its indexes in every round")
+    let help = "a `for` checks them once before the loop, without `let " .. name ..
+        "` and `" .. name .. " += 1`"
+    Found::Problem(
+        problem.with_fix(
+            help, Fix::Replace { line = position.line, before = <line>, after = <after> }
+        )
+    )
+}
+
+fn around(text ^const Text, position Position, word str, is_statement bool) Fix {
+    let found = columns_at(text, position, is_statement)
+    if not found.is_known { return Fix::Nothing }
+    let line = text^.lines.<position.line as usize - 1>.copy()
+    let changed = part(line, 0, found.start) .. word .. " { " ..
+        part(line, found.start, found.end) .. " }" .. part(line, found.end, line.len())
+    if changed.len() > WIDEST or contains(line, "//") or contains(line, "/*") {
+        return Fix::Nothing
+    }
+    Fix::Replace { line = position.line, before = <line>, after = <changed> }
+}
+
+fn columns_at(text ^const Text, position Position, is_statement bool) Columns {
+    match token_at(text, position) {
+        Maybe::Some(at) -> columns(text, at, is_statement),
+        Maybe::Nothing -> Columns { false, 0, 0 }
+    }
+}
+
+fn columns(text ^const Text, at usize, is_statement bool) Columns {
+    let none = Columns { false, 0, 0 }
+    let line = text^.tokens.<at>.position.line
+    let source = text^.lines.<line as usize - 1>.copy()
+    let is_change = changes(text^.tokens.<at>)
+    let depth = 0
+    let first = at
+    loop {
+        if first == 0 { break }
+        let before = text^.tokens.<first - 1>.copy()
+        if before.position.line != line {
+            if joins(before) { return none }
+            break
+        }
+        if depth == 0 and ends_value(before) and starts_value(text^.tokens.<first>) {
+            if is_symbol(before, ">") { return none }
+            break
+        }
+        if is_symbol(before, ")") or is_symbol(before, "]") or is_symbol(before, ">") { depth += 1 }
+        if is_symbol(before, "}") and depth == 0 { break }
+        if is_symbol(before, "(") or is_symbol(before, "[") or is_symbol(before, "<") or
+            is_symbol(before, ".<") {
+            if depth == 0 {
+                if is_symbol(before, "(") and not is_call(text, first - 1) { break }
+                return none
+            }
+            depth -= 1
+        }
+        if depth == 0 {
+            if is_symbol(before, "{") or is_symbol(before, "->") { break }
+            let is_start = is_symbol(before, "=") or is_symbol(before, ",")
+            if is_start and not is_change and not is_statement { break }
+            if changes(before) and not is_change and not is_statement { break }
+            if stays_apart(before) { return none }
+        }
+        first -= 1
+    }
+    let last = at
+    depth = 0
+    loop {
+        if last + 1 >= text^.tokens.len() { break }
+        let after = text^.tokens.<last + 1>.copy()
+        if after.position.line != line {
+            if joins(text^.tokens.<last>) or joins(after) { return none }
+            break
+        }
+        if is_symbol(after, "}") or is_end(after) { break }
+        if depth == 0 and ends_value(text^.tokens.<last>) and starts_value(after) {
+            if is_symbol(text^.tokens.<last>, ">") { return none }
+            break
+        }
+        if is_symbol(after, "(") or is_symbol(after, "[") or is_symbol(after, "<") or
+            is_symbol(after, ".<") { depth += 1 }
+        if is_symbol(after, ")") or is_symbol(after, "]") or is_symbol(after, ">") {
+            if depth == 0 {
+                if is_symbol(after, ")") { break }
+                return none
+            }
+            depth -= 1
+        }
+        if depth == 0 {
+            if is_symbol(after, ",") { break }
+            if is_symbol(after, "{") or stays_apart(after) { return none }
+        }
+        last += 1
+    }
+    if first > at or last == at or depth != 0 { return none }
+    Columns {
+        true, byte_of(source, text^.tokens.<first>.position.column),
+        byte_of(source, text^.tokens.<last>.end.column)
+    }
+}
+
+fn ends_value(token Token) bool {
+    match token.kind {
+        Kind::Symbol(symbol) -> match symbol {
+            ")" | "]" | "}" | ">" | "^" -> true,
+            _ -> false
+        },
+        _ -> starts_value(token)
+    }
+}
+
+fn starts_value(token Token) bool {
+    match token.kind {
+        Kind::Integer(_) | Kind::Float(_) | Kind::Character(_) | Kind::Text(_) -> true,
+        Kind::Identifier(_) -> not stays_apart(token),
+        Kind::Keyword(word) -> word != "as" and word != "and" and word != "or",
+        _ -> false
+    }
+}
+
+fn is_call(text ^const Text, open usize) bool {
+    if open == 0 { return false }
+    match text^.tokens.<open - 1>.kind {
+        Kind::Identifier(_) -> true,
+        Kind::Symbol(symbol) -> symbol == ")" or symbol == ">" or symbol == "]",
+        _ -> false
+    }
+}
+
+fn changes(token Token) bool {
+    match token.kind {
+        Kind::Symbol(symbol) -> symbol == "+=" or symbol == "-=" or symbol == "*=",
+        _ -> false
+    }
+}
+
+fn joins(token Token) bool {
+    match token.kind {
+        Kind::Symbol(symbol) -> match symbol {
+            "+" | "-" | "*" | "/" | "%" | "=" | "+=" | "-=" | "*=" | ".." | "." | "(" | "," -> true,
+            _ -> stays_apart(token)
+        },
+        _ -> stays_apart(token)
+    }
+}
+
+fn stays_apart(token Token) bool {
+    match token.kind {
+        Kind::Keyword(word) -> match word {
+            "as" | "true" | "false" | "self" | "max" | "min" -> false,
+            _ -> true
+        },
+        Kind::Symbol(symbol) -> match symbol {
+            "==" | "!=" | "<=" | ">=" | ".." | "..=" | "|" | "=" | "|->" -> true,
+            _ -> false
+        },
+        Kind::Identifier(name) -> match name {
+            "AND" | "OR" | "XOR" | "NOT" | "SHL" | "SHR" -> true,
+            _ -> false
+        },
+        _ -> false
+    }
+}
+
+fn is_end(token Token) bool {
+    match token.kind {
+        Kind::End -> true,
+        _ -> false
+    }
+}
+
+fn is_word(token Token, wanted str) bool {
+    match token.kind {
+        Kind::Keyword(word) -> word == wanted,
+        _ -> false
+    }
+}
+
+fn is_symbol(token Token, wanted str) bool {
+    match token.kind {
+        Kind::Symbol(symbol) -> symbol == wanted,
+        _ -> false
+    }
+}
+
+fn token_at(text ^const Text, position Position) Maybe {
+    for at in 0..text^.tokens.len() {
+        let start = text^.tokens.<at>.position
+        if start.line == position.line and start.column == position.column {
+            return Maybe::Some(at)
+        }
+    }
+    Maybe::Nothing
+}
+
+fn byte_of(line str, column i32) usize {
+    let at usize = 0
+    for _ in 1..column { at = character_end(line, at) }
+    at
+}

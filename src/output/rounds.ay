@@ -18,7 +18,8 @@ pub struct Small {
 
 pub struct Group {
     small Small<>,
-    proven usize<>
+    proven usize<>,
+    growing usize<>
 }
 
 struct Range {
@@ -37,26 +38,26 @@ struct Walk {
     given Small<>,
     proven usize<>,
     parts usize,
-    grows bool,
+    growing usize<>,
     fails bool
 }
 
 pub fn grouped(w ^const Writer, condition usize, body usize) Group {
-    let none = Group { <>, <> }
+    let none = Group { <>, <>, <> }
     for shift in SHIFTS {
         let first = walked(w, condition, body, <>, shift)
         if first.fails {
             if first.parts > MOST_PARTS { return none }
             continue
         }
-        if not first.grows or first.proven.len() == 0 { return none }
+        if first.growing.len() == 0 or first.proven.len() == 0 { return none }
         let small = first.given.copy()
         for i in 0..small.len() {
             let larger = small.copy()
             larger.<i>.most = limit_of(w, small.<i>.local, 1)
             if not walked(w, condition, body, larger, shift).fails { small = larger }
         }
-        return Group { small, first.proven }
+        return Group { small, first.proven, first.growing }
     }
     none
 }
@@ -65,7 +66,7 @@ fn walked(
     w ^const Writer, condition usize, body usize, given Small<>, shift i32
 ) Walk {
     let walk = Walk {
-        spans = <>, given = given.copy(), proven = <>, parts = 0, grows = false, fails = false
+        spans = <>, given = given.copy(), proven = <>, parts = 0, growing = <>, fails = false
     }
     for _ in 0..ROUNDS {
         walk.parts = 0
@@ -233,10 +234,10 @@ apply Walk {
             BinaryOperator::Multiply -> false,
             _ -> second.low.is(second.high) or first.low.is(first.high)
         }
-        if not is_step { self^.grows = true }
         for next in self^.proven {
             if next == at { return found }
         }
+        if not is_step { self^.growing.push(at) }
         self^.proven.push(at)
         found
     }

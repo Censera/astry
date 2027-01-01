@@ -4,7 +4,7 @@ use check/types {
     BOOL, CHAR, F32, F64, I16, I32, I8, NEVER, NOTHING, STR, STRING, Type, U16, U32, U8, bits,
     is_integer, is_signed
 }
-use common/diagnostics { Position }
+use common/diagnostics { Place, Position }
 use common/map { Map, Maybe }
 use common/numbers { float_pattern, hex }
 use common/text
@@ -78,6 +78,19 @@ pub struct Code {
     items Map,
     delays bool,
     delayed Demand<>
+}
+
+pub enum Why {
+    Checked,
+    Grouped,
+    Ordered,
+    Counted { ty usize, start usize }
+}
+
+pub struct Missed {
+    why Why,
+    places Place<>,
+    depth usize
 }
 
 pub struct Waiting {
@@ -159,6 +172,8 @@ pub struct Writer {
     known Choice<>,
     copies Copy<>,
     steady bool<>,
+    reads usize<>,
+    missed Missed<>,
     facts usize,
     code Code
 }
@@ -179,7 +194,7 @@ apply Writer {
             functions = <>, helpers = <>, texts = Map::new(), declared = Map::new(),
             copiers = <>, droppers = <>, type_texts = <>, layouts = <>, modules = <>,
             function_names = <>, trusts_raw = false, frames = <>, crowded = <>, known = <>,
-            copies = <>, steady = <>, facts = FIRST_FACT,
+            copies = <>, steady = <>, facts = FIRST_FACT, reads = <>, missed = <>,
             code = empty_code(0)
         }
         w.trusts_raw = w.has_trusted_pointer()

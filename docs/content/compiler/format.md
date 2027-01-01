@@ -47,11 +47,13 @@ advice: the spaces here do not follow the style
   4 |     let a=1
     |          ^
   help: write it this way
-  4 -     let a=1
-  4 +     let a = 1
+  4 - ····let·a=1
+  4 + ····let·a·=·1
 
 error: 2 places in 1 file to change
 ```
+
+When only the spaces of a line change, the fix shows `·` for a space and `→` for a tab.
 
 ## Names
 

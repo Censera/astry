@@ -37,7 +37,8 @@ pub struct Problem {
     message str,
     label str,
     notes Note<>,
-    helps Help<>
+    helps Help<>,
+    cost str
 }
 
 pub struct FileProblem {
@@ -47,7 +48,9 @@ pub struct FileProblem {
 
 apply Problem {
     fn new(position Position, message own str) Problem {
-        Problem { position = position, message = message, label = "", notes = <>, helps = <> }
+        Problem {
+            position = position, message = message, label = "", notes = <>, helps = <>, cost = ""
+        }
     }
 
     fn with_label(self own Problem, label own str) Problem {
@@ -57,6 +60,11 @@ apply Problem {
 
     fn with_note(self own Problem, position Position, label own str) Problem {
         self.notes.push(Note { position, label })
+        self
+    }
+
+    fn with_cost(self own Problem, text own str) Problem {
+        self.cost = text
         self
     }
 

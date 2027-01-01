@@ -2,12 +2,14 @@ use check/advice { advice }
 use check/analyze { Analysis, analyze }
 use command/feedback { Feedback }
 use command/report { advise, counted, report }
+use command/speed { speed_advice }
 use common/diagnostics { FileProblem, Position, Problem }
+use output/generate { missed_speed }
 use syntax/dump { show_unit }
 use syntax/lexer { Kind }
 use syntax/load { IMPLICIT_UNITS, Source, read_source }
 
-pub fn check(file str) i32 {
+pub fn check(file str, cpu str) i32 {
     let feedback = Feedback::new()
     feedback.step("Checking", file)
     let loaded = load::load(file)
@@ -23,7 +25,11 @@ pub fn check(file str) i32 {
             1
         },
         Analysis::Fine { program, declarations } -> {
-            let found = advice(program, declarations)
+            let found = advice(program.copy(), declarations)
+            let names str<> = <>
+            for unit in declarations.units { names.push(unit.file.copy()) }
+            let missed = missed_speed(program, declarations, cpu.copy())
+            for next in speed_advice(missed, names) { found.push(next.copy()) }
             feedback.clear()
             advise(found)
             feedback.finish("Checked", files)

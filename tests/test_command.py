@@ -486,6 +486,91 @@ fn main(args str<>) i32 {
 }
 """
 
+SLOW = """fn steps(start u64) i32 {
+    let n = start
+    let count = 0
+    while n != 1 {
+        n = if n % 2 == 0 { n / 2 } else { n * 3 + 1 }
+        count += 1
+    }
+    count
+}
+
+fn total(a f32<>) f32 {
+    let sum f32 = 0.0
+    for x in a { sum += x }
+    sum
+}
+
+fn scale(a ^i32<>, by i32) {
+    for i in 0..a^.len() { a^.<i> = a^.<i> * by + a^.<i> * 2 }
+}
+
+fn clear_all(a ^i32<>) {
+    let i usize = 0
+    while i < a^.len() {
+        a^.<i> = 0
+        i += 1
+    }
+}
+
+fn quiet(a ^i32<>, b i32<>, c f32<>) i32 {
+    let sum = 0
+    for i in 0..a^.len() { a^.<i> = a^.<i> + b.<i> }
+    for x in b { sum += x }
+    for i in 0..a^.len() { a^.<i> = wrap { a^.<i> * 3 } }
+    let all f32 = 0.0
+    for x in c { reorder { all += x } }
+    for i in 0..9 { a^.<0> = b.<0> * i }
+    sum + all as i32
+}
+
+fn main() {
+    let a i32<> = <1, 2, 3>
+    scale(&a, 2)
+    _ = quiet(&a, <1, 2, 3>, <1.0>)
+    clear_all(&a)
+    println("{} {} {}", steps(27), total(<1.0, 2.0>), a.<0>)
+}
+"""
+
+SLOW_ADVICE = """advice: this loop checks for overflow again after every 4 rounds
+  main.ay:5:44
+  5 |         n = if n % 2 == 0 { n / 2 } else { n * 3 + 1 }
+    |                                            ^ the next round needs this result
+  help: if the result can never be too big, put it in `wrap { }`
+  5 -         n = if n % 2 == 0 { n / 2 } else { n * 3 + 1 }
+  5 +         n = if n % 2 == 0 { n / 2 } else { wrap { n * 3 + 1 } }
+  cost: a result that is too big no longer stops the program
+
+advice: this sum adds one number at a time
+  main.ay:13:18
+  13 |     for x in a { sum += x }
+     |                  ^^^ another order would round differently
+  help: if the order does not matter, put it in `reorder { }`
+  13 -     for x in a { sum += x }
+  13 +     for x in a { reorder { sum += x } }
+  cost: the last digits of the result can change
+
+advice: this loop checks for overflow in every round
+  main.ay:18:37
+  18 |     for i in 0..a^.len() { a^.<i> = a^.<i> * by + a^.<i> * 2 }
+     |                                     ^             - and here
+  help: if the result can never be too big, put it in `wrap { }`
+  18 -     for i in 0..a^.len() { a^.<i> = a^.<i> * by + a^.<i> * 2 }
+  18 +     for i in 0..a^.len() { a^.<i> = wrap { a^.<i> * by + a^.<i> * 2 } }
+  cost: a result that is too big no longer stops the program
+
+advice: this `while` checks its indexes in every round
+  main.ay:23:11
+  23 |     while i < a^.len() {
+     |           ^
+  help: a `for` checks them once before the loop, without `let i` and `i += 1`
+  23 -     while i < a^.len() {
+  23 +     for i in 0..a^.len() {
+
+"""
+
 PROCESSORS = [
     ("x86-64-dynamic", set()),
     ("x86-64", set()),
@@ -902,6 +987,9 @@ def results_of(compiler):
         )
         code, printed, shown = run(compiler, folder, "check", "main.ay")
         found.append(("idle advice", (0, "", idle), (code, printed, shown.split("Checked")[0])))
+        main.write_text(SLOW)
+        code, printed, shown = run(compiler, folder, "check", "main.ay")
+        found.append(("speed advice", (0, "", SLOW_ADVICE), (code, printed, shown.split("Checked")[0])))
         main.write_text("fn main() { let x = 0.5 _ = x as f32 _ = 0.5 as f32 _ = 1 as f32 }")
         exact = (
             "advice: this `as` stops the program when `f32` cannot hold the value exactly\n"
@@ -1103,7 +1191,7 @@ def project_results(compiler):
             "advice: the spaces here do not follow the style\n"
             "  src/parts/one.ay:2:12\n  2 | pub fn Go( ) i32{two::go()}\n    |            ^\n"
             "  help: write it this way\n"
-            "  2 - pub fn Go( ) i32{two::go()}\n  2 + pub fn Go() i32 { two::go() }\n\n"
+            "  2 - pub·fn·Go(·)·i32{two::go()}\n  2 + pub·fn·Go()·i32·{·two::go()·}\n\n"
         )
         missing = (
             "advice: an empty line is missing here\n"

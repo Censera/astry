@@ -65,3 +65,45 @@ Checked 1 file in 1 ms
 | A name for the function type in `fn<>(T) T<>` | An array of functions that return arrays is hard to read |
 | A `reorder { }` block without float math | The block has no effect |
 | `.to_f32()` for `as f32` on an `f64` | `as` stops the program when `f32` cannot hold the value exactly |
+
+### Advice about speed
+
+`astry check` also reports what makes a loop slow when a change in the source can remove it.
+
+```astry
+fn scale(a ^i32<>, by i32) {
+    for i in 0..a^.len() {
+        a^.<i> = a^.<i> * by
+    }
+}
+
+fn main() {
+    let v = <1, 2, 3>
+    scale(&v, 5)
+    println("{}", v.<2>)
+}
+```
+
+```terminal
+$ astry check main.ay
+advice: this loop checks for overflow in every round
+  main.ay:3:18
+  3 |         a^.<i> = a^.<i> * by
+    |                  ^
+  help: if the result can never be too big, put it in `wrap { }`
+  3 -         a^.<i> = a^.<i> * by
+  3 +         a^.<i> = wrap { a^.<i> * by }
+  cost: a result that is too big no longer stops the program
+
+Checked 1 file in 1 ms
+```
+
+`cost` shows what the change takes away. The compiler does not make these changes itself, because they change what the program does.
+
+| Advice | Change | Cost |
+| --- | --- | --- |
+| A loop checks for overflow in every round, or again after every 4 rounds | `wrap { }` | A result that is too big no longer stops the program |
+| A sum of `f32` or `f64` values adds one number at a time | `reorder { }` | The last digits of the result can change |
+| A `while` checks its indexes in every round | `for` with a range | None |
+
+The advice appears only when nothing else in the loop prevents the improvement. Advice for loops inside other loops comes first. `astry check` uses the `cpu` value of `[release]` in `astry.toml`.

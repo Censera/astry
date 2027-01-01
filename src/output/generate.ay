@@ -20,6 +20,9 @@ use output/foreign { declare_foreign, foreign_call, offer_to_c }
 use output/gathered { Gathered, calls_itself, gathered }
 use output/inline { choices, find_crowded, has_calls, is_lent, opened_with }
 use output/late { Late, Waits, late_check, never }
+use output/missed {
+    called_in_loops, note_group, note_rounds, note_while, reads_of
+}
 use output/manual {
     Access, allocate_raw, distance, filled_places, free_raw, is_function, is_raw, raw_place,
     raw_target, resize_raw
@@ -39,7 +42,8 @@ use output/values {
     captures_type, new_value, offer_values, part_address, pass_place, shape_name, write_start
 }
 use output/writer {
-    Choice, Copy, DYNAMIC_ARRAY_TYPE, Demand, Ending, Gathering, LOCATION, Line, LoopBlocks, Profile,
+    Choice, Copy, DYNAMIC_ARRAY_TYPE, Demand, Ending, Gathering, LOCATION, Line, LoopBlocks, Missed,
+    Profile,
     TEXT_TYPE, Writer, debug_call, empty_code, has_no_value, local_name, related_name, std_call, not_waiting
 }
 use syntax/ast { BinaryOperator, Compound, ConditionKind, ItemKind }
@@ -175,6 +179,29 @@ pub fn generate(program own Program, declarations own Declarations, profile Prof
         for line in newer_copies(first) { lines.push(line.copy()) }
     }
     lines
+}
+
+pub fn missed_speed(
+    program own Program, declarations own Declarations, cpu own str
+) Missed<> {
+    let w = Writer::new(program, declarations, Profile { false, false, false, false, cpu })
+    w.reads = reads_of(w.program.exprs, w.program.locals.len())
+    let loops = called_in_loops(w.program)
+    find_steady(&w)
+    for at in 0..w.program.functions.len() {
+        if not loops.has_loop.<at> or w.declarations.is_test(at) { continue }
+        match w.program.functions.<at>.body {
+            Maybe::Some(body) -> {
+                let before = w.missed.len()
+                let written = w.program.functions.<at>.copy()
+                function(&w, at, written, body, w.function_names.<at>.copy())
+                if not loops.is_called.<at> { continue }
+                for i in before..w.missed.len() { w.missed.<i>.depth += 1 }
+            },
+            Maybe::Nothing -> { }
+        }
+    }
+    w.missed
 }
 
 fn given_functions(w Writer) usize<> {
@@ -2241,6 +2268,13 @@ fn repeat(w ^Writer, id usize, condition usize, body usize) {
     if is_first_version(w) and not w^.profile.checks_stack {
         let opened = prepared(w, body)
         let group = grouped(w, condition, opened)
+        if w^.reads.len() > 0 {
+            if group.growing.len() > 0 {
+                note_group(w, group.growing)
+            } else if is_countable(w, opened) {
+                note_while(w, condition, opened)
+            }
+        }
         if group.proven.len() > 0 {
             repeat_grouped(w, id, condition, body, opened, group)
             return
@@ -2360,6 +2394,9 @@ fn versions(w ^Writer, turning Turning, variable Maybe, body usize, exit str) {
         let opened = prepared(w, body)
         let found = confirmed_rounds(w, turning, opened)
         let late = late_rounds(w, turning, opened, found.proven)
+        if w^.reads.len() > 0 and is_countable(w, opened) and not is_short(turning) {
+            note_rounds(w, opened, variable, found.proven)
+        }
         if found.proven.len() == 0 and never_reruns(late) {
             let is_late = waits(late)
             turn_late(w, turning, if is_late { opened } else { body }, late, "", exit)
@@ -3202,4 +3239,18 @@ fn joined_value(w ^Writer, ty usize, join Join) str {
         return ""
     }
     phi(w, w.type_text(ty), join.incoming)
+}
+
+fn is_short(turning Turning) bool {
+    match turning {
+        Turning::Count(count) -> is_small_number(count.first) and is_small_number(count.last),
+        Turning::Each(_) -> false
+    }
+}
+
+fn is_small_number(text str) bool {
+    for byte in text.bytes() {
+        if byte < '0' as u8 or byte > '9' as u8 { return false }
+    }
+    text.len() <= 2
 }

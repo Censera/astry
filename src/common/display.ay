@@ -90,6 +90,9 @@ fn drawn_as(title str, color str, found FileProblem, source str, has_color bool)
         lines.push("  " .. painted("help", GREEN, has_color) .. ": " .. help.text)
         draw_fix(&lines, source, help.fix, width, has_color)
     }
+    if problem.cost != "" {
+        lines.push("  " .. painted("cost", YELLOW, has_color) .. ": " .. problem.cost)
+    }
     joined(lines, "\n") .. "\n"
 }
 
@@ -168,23 +171,48 @@ fn draw_fix(lines ^str<>, source str, fix Fix, width usize, has_color bool) {
 fn draw_replacement(
     lines ^str<>, line i32, before str<>, after str<>, width usize, has_color bool
 ) {
-    let is_paired = before.len() == after.len()
-    for i in 0..before.len() {
-        let spans = if is_paired {
-            compared(before.<i>, after.<i>)
-        } else {
-            <Span { before.<i>.copy(), false }>
+    let shows_blanks = without_blanks(before) == without_blanks(after)
+    draw_side(lines, line, "-", before, after, shows_blanks, width, has_color)
+    draw_side(lines, line, "+", after, before, shows_blanks, width, has_color)
+}
+
+fn draw_side(
+    lines ^str<>, line i32, sign str, mine str<>, other str<>, shows_blanks bool, width usize,
+    has_color bool
+) {
+    for i in 0..mine.len() {
+        let spans = <Span { mine.<i>.copy(), false }>
+        if mine.len() == other.len() {
+            spans = compared(mine.<i>, other.<i>)
+            if shows_blanks and mine.<i> != other.<i> {
+                for at in 0..spans.len() { spans.<at>.text = with_marks(spans.<at>.text) }
+            }
         }
-        draw_change(lines, line + i as i32, "-", spans, width, has_color)
+        draw_change(lines, line + i as i32, sign, spans, width, has_color)
     }
-    for i in 0..after.len() {
-        let spans = if is_paired {
-            compared(after.<i>, before.<i>)
-        } else {
-            <Span { after.<i>.copy(), false }>
+}
+
+fn without_blanks(lines str<>) str {
+    let kept str<> = <>
+    for line in lines {
+        for character in characters_of(line) {
+            if not is_blank(character.<0>) { kept.push(character.copy()) }
         }
-        draw_change(lines, line + i as i32, "+", spans, width, has_color)
+        kept.push("\n")
     }
+    joined(kept, "")
+}
+
+fn with_marks(text str) str {
+    let marked str<> = <>
+    for character in characters_of(text) {
+        marked.push(match character {
+            " " -> "·",
+            "\t" -> "→   ",
+            _ -> character.copy()
+        })
+    }
+    joined(marked, "")
 }
 
 fn compared(line str, other str) Span<> {
@@ -294,7 +322,11 @@ fn draw_change(
             run = run .. visible(characters.<at>)
             at += 1
         }
-        shown = shown .. painted(run, background, has_color and is_changed)
+        shown = shown .. if is_changed {
+            painted(run, background, has_color)
+        } else {
+            painted(run, color, has_color)
+        }
     }
     lines^.push(shown .. if last < characters.len() { "..." } else { "" })
 }

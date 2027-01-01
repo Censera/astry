@@ -70,6 +70,19 @@ pub fn late_check(w ^const Writer, body usize, variable Maybe, proven usize<>) L
     Late { if count == 1 { Waits::Once } else { Waits::Ranked }, message, <>, <> }
 }
 
+pub fn runs_freely(
+    w ^const Writer, body usize, variable Maybe, proven usize<>, may_wait bool
+) bool {
+    let search = Search {
+        proven = proven.copy(), variable = variable.copy(), declared = <>, found = <>, sums = <>,
+        changed = <>, read = <>, updated = <>, writes = false,
+        loads_rarely = false, fails = false
+    }
+    if not parts_of(w, body).is_known { return false }
+    search.walk(w, body, false)
+    not search.fails and (may_wait or search.found.len() + search.sums.len() == 0)
+}
+
 fn times(all usize<>, wanted usize) usize {
     let count usize = 0
     for next in all {
