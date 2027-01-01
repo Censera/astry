@@ -40,12 +40,14 @@ pub fn load(w ^Writer, ty usize, address str) str {
         store(w, ty, address, copy)
         return copy
     }
-    w.result("load " .. w.type_text(ty) .. ", ptr " .. address)
+    let facts = w.facts_of(ty, address)
+    w.result("load " .. w.type_text(ty) .. ", ptr " .. address .. facts)
 }
 
 pub fn store(w ^Writer, ty usize, value str, address str) {
     if not w.is_in_memory(ty) {
-        w.emit("store " .. w.type_text(ty) .. " " .. value .. ", ptr " .. address)
+        let facts = w.facts_of(ty, address)
+        w.emit("store " .. w.type_text(ty) .. " " .. value .. ", ptr " .. address .. facts)
         return
     }
     copy_bytes(w, value, address, w.layout(ty).size.to_str())
@@ -98,7 +100,10 @@ pub fn fill(w ^Writer, ty usize, value str, items str, count str) {
 }
 
 pub fn dynamic_array_at(w ^Writer, address str) DynamicArrayParts {
-    dynamic_array_parts(w, w.result("load " .. DYNAMIC_ARRAY_TYPE .. ", ptr " .. address))
+    let fact = w.header_fact()
+    dynamic_array_parts(
+        w, w.result("load " .. DYNAMIC_ARRAY_TYPE .. ", ptr " .. address .. fact)
+    )
 }
 
 pub fn dynamic_array_parts(w ^Writer, dynamic_array str) DynamicArrayParts {
@@ -154,7 +159,7 @@ pub fn release(w ^Writer, memory str) {
     w.emit("call void @\"std/mem::release\"(ptr " .. memory .. ")")
 }
 
-pub fn push(w ^Writer, ty usize, value str, address str) {
+pub fn push(w ^Writer, ty usize, value str, address str, owner usize) {
     let before = dynamic_array_at(w, address)
     let is_full = w.result("icmp eq i64 " .. before.length .. ", " .. before.capacity)
     let grow = w.new_block()
@@ -164,21 +169,23 @@ pub fn push(w ^Writer, ty usize, value str, address str) {
     let size = w.layout(ty).size.to_str()
     let capacity = w.result("call i64 @\"std/mem::larger\"(i64 " .. before.capacity .. ")")
     let items = heap(w, before.items, capacity, size)
-    w.emit("store ptr " .. items .. ", ptr " .. address)
+    let fact = w.header_fact()
+    w.emit("store ptr " .. items .. ", ptr " .. address .. fact)
     let place = field_address(w, DYNAMIC_ARRAY_TYPE, address, 2)
-    w.emit("store i64 " .. capacity .. ", ptr " .. place)
+    w.emit("store i64 " .. capacity .. ", ptr " .. place .. fact)
     w.jump(ready)
 
     w.begin(ready)
     let dynamic_array = dynamic_array_at(w, address)
     let item = item_address(w, ty, dynamic_array.items, dynamic_array.length)
+    w.know_item(item, owner)
     store(w, ty, value, item)
     set_length(w, address, w.result("add i64 " .. dynamic_array.length .. ", 1"))
 }
 
 pub fn set_length(w ^Writer, dynamic_array str, length str) {
     let place = field_address(w, DYNAMIC_ARRAY_TYPE, dynamic_array, 1)
-    w.emit("store i64 " .. length .. ", ptr " .. place)
+    w.emit("store i64 " .. length .. ", ptr " .. place .. w.header_fact())
 }
 
 pub fn empty(w ^Writer, element usize, address str) {

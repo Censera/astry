@@ -39,6 +39,8 @@ The limits that an `if` sets also count. In `if x < most { x + 1 }`, the calcula
 
 A loop that calls a lambda, such as `items^.<i> = step(items^.<i>)`, gets one version for each small lambda that `step` can hold. Before the first round, the program compares `step` with these lambdas once and runs the version that contains the body. The variables that the lambda uses become variables of that version. Any other lambda runs the version with the calls. When more than 4 small lambdas are possible, a function that receives a lambda written directly in the call gets a copy for that lambda instead.
 
+Release builds also pass facts about dynamic arrays to LLVM. Writing an item never changes the address or the length of an array, so LLVM can keep both in registers. Two arrays never share their items, so writing to one array does not force the program to read the other one again. The second fact applies only to parameters and new local arrays that the function does not move, replace, or lend to code that can change them. `src/output/owners.ay` finds these arrays.
+
 ## Runtime
 
 Every program includes `std/runtime.ay` for error and out-of-memory reporting. The Astry compiler generates the native `main` entry point for programs and tests. It initializes stack protection, passes the argument vector to `std/env` when present, and calls `astry_main`. On return, `std/io` flushes the native stdout stream before the optional leak check. Normal shutdown preserves the exit code. In checked programs, `std/debug` tracks memory from `alloc`.

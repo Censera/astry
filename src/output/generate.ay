@@ -26,6 +26,7 @@ use output/memory {
     empty, field_address, fill, fill_bytes, item_address, load, new_dynamic_array, payload, push,
     set_length, store, text_buffer
 }
+use output/owners { find_steady, owner_of }
 use output/plain { has_answer }
 use output/reach { fits_at_once }
 use output/values {
@@ -53,7 +54,13 @@ struct Place {
 enum Step {
     Field { owner str, field usize },
     ArrayItem { element usize, length u64, index str, is_known bool, position Position },
-    DynamicArrayItem { element usize, index str, is_known bool, position Position },
+    DynamicArrayItem {
+        element usize,
+        index str,
+        is_known bool,
+        owner usize,
+        position Position
+    },
     RawItem { element usize, index str, access Access, position Position }
 }
 
@@ -95,6 +102,7 @@ struct Counted {
 struct Listed {
     rounds Each,
     place Place,
+    owner usize,
     at str
 }
 
@@ -106,6 +114,7 @@ enum Turning {
 pub fn generate(program own Program, declarations own Declarations, profile Profile) str<> {
     let w = Writer::new(program, declarations, profile)
     w.define_types()
+    w.define_facts()
     for item in 0..w.declarations.items.len() {
         match w.declarations.kind(item) {
             ItemKind::Binding(_) -> w.define_global(item),
@@ -113,6 +122,7 @@ pub fn generate(program own Program, declarations own Declarations, profile Prof
         }
     }
     if not profile.is_debug and not profile.keeps_small { find_crowded(&w) }
+    if not profile.is_debug { find_steady(&w) }
     for at in 0..w.program.functions.len() {
         if w.declarations.is_test(at) and not profile.is_testing {
             continue
@@ -919,7 +929,7 @@ fn pushed(w ^Writer, ty usize, values usize<>) str {
     clear(w, ty, dynamic_array)
     let guard = guard(w, ty, dynamic_array)
     for value in values {
-        push(w, w.element_of(ty), expr(w, value), dynamic_array)
+        push(w, w.element_of(ty), expr(w, value), dynamic_array, 0)
     }
     release(w, <guard>)
     load(w, ty, dynamic_array)
@@ -1173,7 +1183,7 @@ fn set_pointing(place ^Place) {
                 }
                 return
             },
-            Step::DynamicArrayItem { _, _, _, _ } -> { return },
+            Step::DynamicArrayItem { _, _, _, _, _ } -> { return },
             _ -> { access = Access::PointInside }
         }
     }
@@ -1219,13 +1229,14 @@ fn item_step(w ^Writer, item usize, base usize, at usize) Step {
             Step::ArrayItem { element, length, index, is_known, position },
         _ -> Step::DynamicArrayItem {
             element = w.element_of(ty_of(w, base)), index = index, is_known = is_proven,
-            position = position
+            owner = owner_of(w, base), position = position
         }
     }
 }
 
 fn address(w ^Writer, place Place) str {
     let address = place.root.copy()
+    let item = Maybe::Nothing
     for step in place.steps {
         address = match step {
             Step::Field { owner, field } -> field_address(w, owner, address, field),
@@ -1237,19 +1248,25 @@ fn address(w ^Writer, place Place) str {
                 }
                 item_address(w, element, address, index)
             },
-            Step::DynamicArrayItem { element, index, is_known, position } -> {
+            Step::DynamicArrayItem { element, index, is_known, owner, position } -> {
                 let dynamic_array = dynamic_array_at(w, address)
                 if not is_known {
                     let fits = w.result("icmp ult i64 " .. index .. ", " .. dynamic_array.length)
                     w.demand(fits, position, "this index is outside this dynamic array")
                 }
+                item = Maybe::Some(owner)
                 item_address(w, element, dynamic_array.items, index)
             },
             Step::RawItem { element, index, access, position } -> {
                 let base = w.result("load ptr, ptr " .. address)
+                item = Maybe::Nothing
                 raw_place(w, element, base, index, access, position)
             }
         }
+    }
+    match item {
+        Maybe::Some(owner) -> w.know_item(address, owner),
+        Maybe::Nothing -> { }
     }
     address
 }
@@ -1598,7 +1615,8 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
         Builtin::DynamicArrayPush -> {
             let place = place(w, receiver)
             let value = expr(w, arguments.<1>)
-            push(w, ty_of(w, arguments.<1>), value, address(w, place))
+            let owner = owner_of(w, receiver)
+            push(w, ty_of(w, arguments.<1>), value, address(w, place), owner)
             ""
         },
         Builtin::DynamicArrayPop -> {
@@ -2227,7 +2245,7 @@ fn turn(w ^Writer, turning Turning, body usize, exit str) {
         Turning::Each(each) -> {
             let rounds = each.rounds.copy()
             rounds.body = body
-            each_round(w, rounds, each.place, each.at, exit)
+            each_round(w, rounds, each, exit)
         }
     }
 }
@@ -2273,12 +2291,13 @@ fn each(w ^Writer, rounds Each, items usize) {
     let at = w.reserve(USIZE)
     w.emit("store i64 0, ptr " .. at)
     let exit = w.new_block()
-    let all = Listed { rounds, place, at }
+    let all = Listed { rounds, place, owner_of(w, items), at }
     versions(w, Turning::Each(all), rounds.variable, rounds.body, exit)
     w.begin(exit)
 }
 
-fn each_round(w ^Writer, rounds Each, place Place, at str, exit str) {
+fn each_round(w ^Writer, rounds Each, all Listed, exit str) {
+    let at = all.at.copy()
     let ty = rounds.ty
     let element = w.element_of(ty)
     let check = w.new_block()
@@ -2288,7 +2307,7 @@ fn each_round(w ^Writer, rounds Each, place Place, at str, exit str) {
 
     w.begin(check)
     let now = w.result("load i64, ptr " .. at)
-    let first = address(w, place)
+    let first = address(w, all.place)
     let length = array_length(w, ty).to_str()
     match w^.program.types.kinds.<ty> {
         Type::DynamicArray(_) -> {
@@ -2312,6 +2331,10 @@ fn each_round(w ^Writer, rounds Each, place Place, at str, exit str) {
         Maybe::Some(variable) -> {
             w.reserve_local(variable)
             let item = item_address(w, element, first, now)
+            match w^.program.types.kinds.<ty> {
+                Type::DynamicArray(_) -> w.know_item(item, all.owner),
+                _ -> { }
+            }
             copy_from(w, element, item, local_name(variable))
         },
         Maybe::Nothing -> { }

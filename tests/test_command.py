@@ -347,6 +347,74 @@ fn main(args str<>) i32 {
     0
 }
 """
+HANDS = """struct Two { first i32<>, second i32<> }
+
+fn spread(from ^const i32<>, into ^i32<>) {
+    for i in 0..into^.len() {
+        for _ in 0..3 { into^.<i> = wrap { into^.<i> * 3 + from^.<i % from^.len()> } }
+    }
+}
+
+fn traded(count usize) i32 {
+    let a i32<> = <4, 5, 6, 7>
+    let b i32<> = <1, 3, 5>
+    let sum i32 = 0
+    for i in 0..count {
+        b.<i % 2> = 7
+        let both = Two { a, b }
+        b = both.first
+        a = both.second
+        sum = wrap { sum + a.<0> * 3 + b.<0> }
+    }
+    sum
+}
+
+fn fields(two ^Two) i32 {
+    two^.first.<0> = 7
+    two^.second.<0> = 9
+    let held = two^.first.copy()
+    two^.first = two^.second.copy()
+    two^.second = held
+    two^.first.<0> * 10 + two^.second.<0>
+}
+
+fn pointed(count usize) i32 {
+    let a i32<> = <1, 2, 3>
+    let b i32<> = <4, 5, 6>
+    let sum i32 = 0
+    for i in 0..count {
+        a.<1> = 3
+        let place = &a
+        place^.<1> = i as i32
+        b.<1> = a.<1>
+        sum = wrap { sum * 5 + a.<1> + b.<1> }
+    }
+    sum
+}
+
+fn regrown(count usize) i32 {
+    let a i32<> = <1>
+    let b i32<> = <2>
+    for i in 0..count {
+        a.<0> = b.<b.len() - 1>
+        b.push(a.<0> + i as i32)
+        a.push(b.<0>)
+    }
+    a.<count> + b.<count>
+}
+
+fn main() {
+    let from i32<> = <1, 2, 3>
+    let into i32<> = <4, 5, 6, 7, 8>
+    spread(&from, &into)
+    for x in into { println("{x}") }
+    println("{} {} {}", traded(1), traded(2), traded(9))
+    let two = Two { <1, 2>, <3, 4> }
+    println("{}", fields(&two))
+    println("{} {}", pointed(6), regrown(9))
+}
+"""
+
 CHOSEN = """fn number(text str) usize {
     let n usize = 0
     for i in 0..text.len() { n = n * 10 + (text.<i> - 48) as usize }
@@ -912,6 +980,10 @@ def project_results(compiler):
             fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
             found.append((f"small functions in a loop: {words}", debug, fast))
         other = run(compiler, hello, "run", "src/main.ay", "--release", "--", "6", "0")
+        (hello / "src/main.ay").write_text(HANDS)
+        debug = run(compiler, hello, "run", "src/main.ay")
+        fast = run(compiler, hello, "run", "src/main.ay", "--release")
+        found.append(("arrays that change hands", debug, fast))
         (hello / "src/main.ay").write_text(CHOSEN)
         for words in (
             "1 5", "1 0", "1 2147483640", "1 2147483647", "2 3", "2 2147483600", "3 4", "4 2",

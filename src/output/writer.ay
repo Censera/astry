@@ -16,6 +16,9 @@ const LARGE_FRAME u64 = 4096
 const PROBES = " \"probe-stack\"=\"inline-asm\""
 
 pub const TEXT_TYPE = "{ ptr, i64 }"
+const FIRST_FACT usize = 5
+const MOST_OWNERS usize = 16
+const HEADER_FACT = ", !noalias !2"
 pub const DYNAMIC_ARRAY_TYPE = "{ ptr, i64, i64 }"
 pub const LOCATION = "ptr %file, i64 %file_length, i32 %line, i32 %column"
 
@@ -67,6 +70,9 @@ pub struct Code {
     proven usize<>,
     repeats bool,
     reserved usize<>,
+    owners str<>,
+    first_owner usize,
+    items Map,
     delays bool,
     delayed Demand<>
 }
@@ -117,6 +123,8 @@ pub struct Writer {
     crowded Choice<>,
     known Choice<>,
     copies Copy<>,
+    steady bool<>,
+    facts usize,
     code Code
 }
 
@@ -125,8 +133,7 @@ pub fn empty_code(unit usize) Code {
         unit = unit, storage = <>, body = <>, block = "start", next = 0, frame = 0,
         loops = <>, endings = <>, cleanups = <>, guards = 0,
         waiting = Line { values = <>, text = "" }, proven = <>, repeats = false, reserved = <>,
-        delays = false,
-        delayed = <>
+        owners = <>, first_owner = 0, items = Map::new(), delays = false, delayed = <>
     }
 }
 
@@ -137,7 +144,7 @@ apply Writer {
             functions = <>, helpers = <>, texts = Map::new(), declared = Map::new(),
             copiers = <>, droppers = <>, type_texts = <>, layouts = <>, modules = <>,
             function_names = <>, trusts_raw = false, frames = <>, crowded = <>, known = <>,
-            copies = <>,
+            copies = <>, steady = <>, facts = FIRST_FACT,
             code = empty_code(0)
         }
         w.trusts_raw = w.has_trusted_pointer()
@@ -366,7 +373,76 @@ apply Writer {
         self^.code.storage.push("  " .. name .. " = alloca " .. self.type_text(ty) .. "\n")
     }
 
-    fn finish(self ^const Writer, header str) str<> {
+    fn define_facts(self ^Writer) {
+        if self^.profile.is_debug { return }
+        self.head_line("!0 = distinct !{!0}")
+        self.head_line("!1 = distinct !{!1, !0}")
+        self.head_line("!2 = !{!1}")
+        self.head_line("!3 = distinct !{!3}")
+    }
+
+    fn owner(self ^Writer, name str) usize {
+        for i in 0..self^.code.owners.len() {
+            if self^.code.owners.<i> == name { return self^.code.first_owner + i * 3 }
+        }
+        let count = self^.code.owners.len()
+        if count == MOST_OWNERS { return 0 }
+        if count == 0 {
+            self^.code.first_owner = self^.facts
+            self^.facts += MOST_OWNERS * 3
+        }
+        self^.code.owners.push(name.copy())
+        self^.code.first_owner + count * 3
+    }
+
+    fn know_item(self ^Writer, address str, owner usize) {
+        if not self^.profile.is_debug { self^.code.items.set(address.copy(), owner) }
+    }
+
+    fn facts_of(self ^const Writer, ty usize, address str) str {
+        if self^.profile.is_debug or self.is_in_memory(ty) { return "" }
+        if self.type_is_array(ty) { return HEADER_FACT }
+        match self^.code.items.find(address) {
+            Maybe::Some(owner) -> if owner == 0 {
+                ", !alias.scope !2"
+            } else {
+                let others = (owner + 2).to_str()
+                ", !alias.scope !" .. (owner + 1).to_str() .. ", !noalias !" .. others
+            },
+            Maybe::Nothing -> ""
+        }
+    }
+
+    fn header_fact(self ^const Writer) str {
+        if self^.profile.is_debug { "" } else { HEADER_FACT }
+    }
+
+    pri fn type_is_array(self ^const Writer, ty usize) bool {
+        match self^.program.types.kinds.<ty> {
+            Type::DynamicArray(_) -> true,
+            _ -> ty == STRING
+        }
+    }
+
+    pri fn define_owners(self ^Writer) {
+        let count = self^.code.owners.len()
+        for i in 0..count {
+            let first = self^.code.first_owner + i * 3
+            let others str<> = <>
+            for other in 0..count {
+                if other != i {
+                    others.push("!" .. (self^.code.first_owner + other * 3).to_str())
+                }
+            }
+            let name = "!" .. first.to_str()
+            self.head_line(name .. " = distinct !{" .. name .. ", !3}")
+            self.head_line("!" .. (first + 1).to_str() .. " = !{!1, " .. name .. "}")
+            self.head_line("!" .. (first + 2).to_str() .. " = !{" .. joined(others, ", ") .. "}")
+        }
+    }
+
+    fn finish(self ^Writer, header str) str<> {
+        self.define_owners()
         let stays_apart = self^.profile.checks_stack and self^.code.frame > LARGE_FRAME
         let rules = if stays_apart { " noinline" } else { "" } .. PROBES
         let lines = <header .. rules .. " {\nstart:\n">
