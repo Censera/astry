@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROUNDS = 5
+ROUNDS = 15
 ASTRY = "Astry"
 TOOLS = {
     ASTRY: "clang",

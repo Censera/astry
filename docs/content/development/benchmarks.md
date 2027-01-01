@@ -21,21 +21,23 @@ The best language is 1.00×. A language at 1.50× needs 50% more time or memory.
 
 | Program | Astry | C | Rust | Zig safe | Zig fast | Odin | C# |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `blend` | 132 | 138 | 133 | 518 | 506 | 163 | 533 |
-| `calls` | 763 | 516 | 549 | 749 | 526 | 547 | 624 |
-| `count` | 684 | 399 | 403 | 666 | 400 | 421 | 747 |
-| `lambda` | 490 | 399 | 397 | 475 | 436 | 434 | 754 |
-| `matrix` | 80 | 81 | 80 | 225 | 142 | 107 | 465 |
-| `move` | 220 | 220 | 211 | 211 | 214 | 245 | 318 |
-| `sieve` | 266 | 193 | 177 | 273 | 220 | 238 | 256 |
-| `sort` | 363 | 320 | 339 | 372 | 332 | 357 | 455 |
-| `text` | 53 | 177 | 178 | 308 | 204 | 484 | 233 |
-| `tree` | 223 | 206 | 226 | 247 | 250 | 531 | 600 |
-| `words` | 829 | 1033 | 1206 | 720 | 515 | 1138 | 1096 |
+| `blend` | 280 | 278 | 282 | 894 | 889 | 317 | 1017 |
+| `calls` | 942 | 829 | 703 | 992 | 854 | 838 | 921 |
+| `count` | 933 | 696 | 701 | 1464 | 700 | 693 | 1029 |
+| `lambda` | 34 | 389 | 390 | 462 | 487 | 488 | 1049 |
+| `matrix` | 225 | 224 | 217 | 411 | 332 | 229 | 629 |
+| `move` | 454 | 467 | 468 | 469 | 465 | 446 | 565 |
+| `sieve` | 511 | 491 | 506 | 542 | 540 | 502 | 549 |
+| `sort` | 450 | 390 | 434 | 502 | 442 | 437 | 594 |
+| `text` | 96 | 269 | 276 | 723 | 478 | 872 | 403 |
+| `tree` | 312 | 299 | 332 | 443 | 315 | 668 | 854 |
+| `words` | 936 | 974 | 1064 | 1035 | 787 | 1251 | 1170 |
 
 </div>
 
-The overflow check is the main cost in `count` and `calls`. With `wrap { }` around the calculation `n * 3 + 1`, `count` takes about as long as in C. See [Overflow](@/language/operators.md#overflow).
+The overflow check is the main cost in `count` and `calls`. With `wrap { }` around `n * 3 + 1` in `count`, and around the sum in `calls`, both take about as long as in C. See [Overflow](@/language/operators.md#overflow).
+
+In `lambda`, the compiler puts the bodies of the lambdas into the loop. See [LLVM code](@/development/compiler.md#llvm-code).
 
 ### Memory
 
@@ -43,21 +45,21 @@ The overflow check is the main cost in `count` and `calls`. With `wrap { }` arou
 
 | Program | Astry | C | Rust | Zig safe | Zig fast | Odin | C# |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `blend` | 2.47 | 1.95 | 2.45 | 0.85 | 0.66 | 2.69 | 26.57 |
-| `calls` | 2.18 | 1.68 | 2.19 | 0.70 | 0.66 | 2.41 | 25.84 |
-| `count` | 2.22 | 1.70 | 1.97 | 0.71 | 0.66 | 2.30 | 24.60 |
-| `lambda` | 2.31 | 1.49 | 2.19 | 0.66 | 0.66 | 2.28 | 25.05 |
-| `matrix` | 13.35 | 13.14 | 13.39 | 11.82 | 11.79 | 13.26 | 37.44 |
-| `move` | 2.80 | 2.26 | 2.63 | 1.23 | 1.09 | 2.62 | 26.56 |
-| `sieve` | 7.00 | 6.54 | 7.07 | 5.48 | 5.32 | 6.93 | 35.47 |
-| `sort` | 17.37 | 16.87 | 17.40 | 15.93 | 15.77 | 17.38 | 40.18 |
-| `text` | 2.33 | 1.77 | 2.29 | 0.86 | 0.66 | 2.40 | 30.07 |
-| `tree` | 6.29 | 5.34 | 6.19 | 7.93 | 6.64 | 12.04 | 43.20 |
-| `words` | 12.59 | 11.99 | 12.62 | 10.55 | 10.30 | 12.32 | 60.71 |
+| `blend` | 2.45 | 1.96 | 2.28 | 0.50 | 0.50 | 2.30 | 28.11 |
+| `calls` | 2.07 | 1.67 | 1.88 | 0.50 | 0.50 | 2.01 | 25.62 |
+| `count` | 1.91 | 1.84 | 2.01 | 0.50 | 0.50 | 1.96 | 24.44 |
+| `lambda` | 1.91 | 1.78 | 2.12 | 0.50 | 0.50 | 1.81 | 24.95 |
+| `matrix` | 13.45 | 13.20 | 13.27 | 11.42 | 11.57 | 13.20 | 39.12 |
+| `move` | 2.55 | 2.21 | 2.38 | 0.75 | 0.75 | 2.33 | 28.60 |
+| `sieve` | 6.92 | 6.49 | 6.76 | 5.05 | 5.11 | 6.68 | 35.46 |
+| `sort` | 17.43 | 17.07 | 17.26 | 15.52 | 15.61 | 17.08 | 40.15 |
+| `text` | 2.21 | 1.97 | 2.00 | 0.70 | 0.52 | 2.02 | 27.35 |
+| `tree` | 6.17 | 5.52 | 6.14 | 8.05 | 6.63 | 11.77 | 41.56 |
+| `words` | 12.30 | 12.08 | 12.80 | 11.26 | 10.82 | 13.85 | 60.31 |
 
 </div>
 
-The Zig programs do not use the C library, which lowers their memory by about 1 MB. The runtime of C# takes about 25 MB in every program.
+The Zig programs do not use the C library, which lowers their memory by more than 1 MB in most programs. The runtime of C# takes about 25 MB in every program.
 
 ## Programs
 
@@ -99,6 +101,6 @@ python3 bench/run.py <compiler>
 
 It needs `clang`. It leaves out the languages whose compiler is not installed. All programs must give the same answers.
 
-Each program runs five times, and the fastest run counts. The time of C# includes the start of its runtime. Memory is the most that a program uses at once. The average is the geometric mean of all programs, compared with the best average.
+Each program runs 15 times, and the fastest run counts, because other programs on the computer can slow down a run. The time of C# includes the start of its runtime. Memory is the most that a program uses at once. The average is the geometric mean of all programs, compared with the best average.
 
 Results depend on the processor and on the versions of the compilers. Small programs show the speed of single operations, not of large programs.
