@@ -468,6 +468,7 @@ E [main.ay][2][34] expected a function, a type, `apply`, `let`, or `const`, foun
 E [main.ay][16][15] expected a type, found `,`
 === 1 195
 E [main.ay][9][58] expected a function, a type, `apply`, `let`, or `const`, found `ensure`
+E [main.ay][27][21] `_later` does not exist, names with `_` in front belong to the language
 === 1 196
 E [main.ay][21][32] expected a value, found `,`
 === 1 197
@@ -1945,6 +1946,7 @@ E [main.ay][9][43] expected `{`, found `,`
 E [main.ay][24][40] expected `{`, found `andnot`
 === 1 819
 E [main.ay][9][53] expected a value, found `=`
+E [main.ay][18][43] `_new` does not exist, names with `_` in front belong to the language
 === 1 820
 E [main.ay][21][45] expected `)`, found `]`
 === 1 821
@@ -2183,7 +2185,8 @@ E [main.ay][11][26] expected `->`, found `-`
 E [main.ay][25][17] expected `{`, found `)`
 === 1 920
 E [main.ay][8][17] expected a type, found `)`
-E [main.ay][18][36] a pattern names a variant with its type, such as `Type::_x`, and `_` matches anything
+E [main.ay][18][36] a name cannot begin with `_`, such names belong to the language
+  help: to match anything, write `_`
 === 1 921
 accepted
 === 1 922

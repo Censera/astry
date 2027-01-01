@@ -212,7 +212,7 @@ EXAMPLES = {
         "fn f() ^const str { &H }\n"
         "fn main() { _ = global(1) let p = f() shrink() show(p^) }\n",
     "calls to C change nothing":
-        "let rows str<> = <> ext fn emptied() { rows = <> }\n"
+        "let rows str<> = <> out fn emptied() { rows = <> }\n"
         "fn main() { rows = <\"a\" .. H> let p ^const str = &rows.<0> let done i32 = 0 "
         "_ = pthread_once(&done, emptied) show(p^) }\n",
     "a change of a part reaches the whole":

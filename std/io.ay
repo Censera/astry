@@ -7,7 +7,8 @@ ext fn native_write(fd i32, buffer ^const u8, count usize) isize
 
 ext fn fwrite(data raw ^const u8, size usize, count usize, stream raw ^u8) usize
 ext fn fflush(stream raw ^u8) i32
-ext fn _Exit(code i32)
+![name("_Exit")]
+ext fn exit_now(code i32)
 
 pub const STDIN i32 = 0
 pub const STDOUT i32 = 1
@@ -22,7 +23,7 @@ fn init(stream raw ^u8) {
 
 fn stop() {
     _ = write(STDERR, "error: cannot write to standard output\n")
-    _Exit(101)
+    exit_now(101)
 }
 
 fn put(text str) {

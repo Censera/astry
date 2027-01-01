@@ -30,8 +30,8 @@ pub fn advice(program own Program, declarations Declarations) FileProblem<> {
         let function = r.program.functions.<at>.copy()
         let unit = declarations.unit_of(declarations.functions.<at>.item)
         for i in 0..function.parameters.len() {
-            if not r.is_only_read(function, i) { continue }
             let name = written.parameters.<i>.name.copy()
+            if name.text == "_" or not r.is_only_read(function, i) { continue }
             let problem = Problem::advice(
                 name.position, ONLY_READ,
                 "`" .. name.text .. "` is only read, so `^const` is enough"

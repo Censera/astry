@@ -33,7 +33,7 @@ ext fn pthread_join(thread u64, result raw ^raw ^u8) i32
 type Work = raw fn(p raw ^u8) raw ^u8
 let total = 0
 fn text(n i32) str { "text" .. n.to_str() }
-ext fn work(p raw ^u8) raw ^u8 {
+out fn work(p raw ^u8) raw ^u8 {
     let all str<> = <>
     for i in 0..300 {
         all.push(text(i))

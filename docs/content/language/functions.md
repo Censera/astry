@@ -33,6 +33,7 @@ fn first_even(numbers i32<>) i32 {
 - A function with a result type must give a result on every path.
 - The order of functions in a file does not matter.
 - Each name is declared once. Two functions cannot share a name with different parameters.
+- `_` in place of a parameter name marks a value that the function does not use: `fn on_click(_ i32, y i32)`. Several parameters can be `_`.
 
 ## Parameters
 

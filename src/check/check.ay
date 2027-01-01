@@ -435,7 +435,7 @@ fn lambda(
     let is_wanted = wanted.len() > 0
     if is_wanted and wanted.<0>.is_raw {
         return c.fail_with(
-            position, "C cannot call a lambda", "declare an `ext fn` and pass its name"
+            position, "C cannot call a lambda", "declare an `out fn` and pass its name"
         )
     }
     if is_wanted and wanted.<0>.parameters.len() != written.len() {

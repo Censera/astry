@@ -31,6 +31,8 @@ fn sign(n i32) i32 {
 
 ## Scope
 
+A name consists of English letters, digits, and `_`. It cannot begin with a digit or with `_`. Names with `_` in front are reserved for the language.
+
 A variable exists until the end of its block. A second `let` with the same name creates a new variable, which hides the first one.
 
 ```astry

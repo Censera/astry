@@ -416,7 +416,7 @@ apply Checker {
         let is_for_c = self.is_raw_function(ty) and self.is_function(found) and
             not self.is_raw_function(found)
         if is_for_c {
-            problem = problem.with_help("to give a function to C, declare it with `ext fn`")
+            problem = problem.with_help("to give a function to C, declare it with `out fn`")
         }
         if found == U8 and ty == CHAR { problem = problem.with_help(WHOLE_CHARACTER) }
         if self.names_function(at) and not self.is_function(wanted) {

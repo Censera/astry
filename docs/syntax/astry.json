@@ -78,7 +78,7 @@
           "match": "\\b(?:true|false|None)\\b"
         },
         {
-          "match": "\\b(ext\\s+)?(fn)\\s+([A-Za-z_]\\w*)",
+          "match": "\\b((?:ext|out)\\s+)?(fn)\\s+([A-Za-z_]\\w*)",
           "captures": {
             "1": {
               "name": "keyword.control.astry"

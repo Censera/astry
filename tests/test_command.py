@@ -486,6 +486,23 @@ fn main(args str<>) i32 {
 }
 """
 
+UNUSED = """struct Noisy { id i32 }
+
+apply Noisy {
+    fn drop(self ^Noisy) { println("dropped") }
+}
+
+fn second(_ i32, b i32, _ ^i32, _ own Noisy) i32 { b }
+
+fn main() {
+    let n = 5
+    let taken = second(1, 2, &n, Noisy { 3 })
+    let g fn(i32, str) i32 = (_, _) |-> 7
+    let h fn(i32) i32 = _ |-> 9
+    println("{} {} {}", taken, g(1, "x"), h(n))
+}
+"""
+
 SLOW = """fn steps(start u64) i32 {
     let n = start
     let count = 0
@@ -1092,6 +1109,10 @@ def results_of(compiler):
         )
         code, printed, shown = run(compiler, folder, "check", "main.ay")
         found.append(("idle advice", (0, "", idle), (code, printed, shown.split("Checked")[0])))
+        main.write_text(UNUSED)
+        for mode in ([], ["--release"]):
+            found.append((f"unused parameters {mode}", (0, "dropped\n2 7 9\n", ""), run(compiler, folder, "run", "main.ay", *mode)))
+        found.append(("no advice for unused parameters", False, "advice" in run(compiler, folder, "check", "main.ay")[2]))
         main.write_text(SLOW)
         code, printed, shown = run(compiler, folder, "check", "main.ay")
         found.append(("speed advice", (0, "", SLOW_ADVICE), (code, printed, shown.split("Checked")[0])))
@@ -1712,11 +1733,11 @@ def callback_results(compiler):
 ext fn pthread_join(thread u64, result raw ^raw ^u8) i32
 type Work = raw fn(p raw ^u8) raw ^u8
 fn deep(n i64) i64 { let a i64[8, n] if n < 0 { 0 } else { deep(n + 1) + a[1] } }
-ext fn work(p raw ^u8) raw ^u8 {
+out fn work(p raw ^u8) raw ^u8 {
     for i in 0..2000 { unsafe { let m = alloc i64<4> m.<0..4> = 3 m.<1> += 1 free m } }
     None
 }
-ext fn sink(p raw ^u8) raw ^u8 { println("{}", deep(1)) None }
+out fn sink(p raw ^u8) raw ^u8 { println("{}", deep(1)) None }
 fn start(f Work) u64 { let t u64 = 0 _ = pthread_create(&t, None, f, None) t }
 fn main() {
     let all = <start(work), start(work), start(work), start(work)>
@@ -1727,7 +1748,7 @@ fn main() {
 }
 """
     empty = """type Call = raw fn(n i32) i32
-ext fn plus(n i32) i32 require { n > 0 } { n + 1 }
+out fn plus(n i32) i32 require { n > 0 } { n + 1 }
 fn main() {
     let f Call = plus
     println("{}", unsafe { f(1) })
@@ -1736,7 +1757,7 @@ fn main() {
 }
 const FIRST Call = None
 """
-    broken = """ext fn plus(n i32) i32 require { n > 0 } { n + 1 }
+    broken = """out fn plus(n i32) i32 require { n > 0 } { n + 1 }
 fn main() { let f = plus unsafe { _ = f(0) } }
 """
     found = []

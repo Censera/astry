@@ -31,7 +31,8 @@ ext fn getrlimit(resource i32, limits ^u64) i32
 ext fn sigaltstack(stack ^const Alternate, previous raw ^Alternate) i32
 ext fn sigaction(number i32, action raw ^const Action, previous raw ^Action) i32
 ext fn write(fd i32, buffer ^const u8, count usize) isize
-ext fn _Exit(code i32)
+![name("_Exit")]
+ext fn exit_now(code i32)
 
 let bottom usize = 0
 
@@ -105,7 +106,7 @@ fn warn(text str) {
         bytes[i] = text.<i>
     }
     _ = write(2, &bytes[0], text.len())
-    _Exit(101)
+    exit_now(101)
 }
 
 fn fault(number i32, info raw ^const usize, context raw ^u8) {

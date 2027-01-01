@@ -49,7 +49,7 @@ fn global(n usize) usize { G[n % 2] = "n" .. G[n % 2] H = H .. "h" H.len() }
 fn shrink() { H = "" .. "s" G[0] = "" .. "r" }
 fn show(s str) { print("{}\\n", s) }
 ext fn pthread_once(done ^i32, call raw fn()) i32
-ext fn called() { H = H .. "c" G[1] = "c" .. G[1] }
+out fn called() { H = H .. "c" G[1] = "c" .. G[1] }
 fn ends(s str, x own Item) { eat(x) show(s) }
 fn late(s str) { shrink() show(s) }
 fn run(s str, f fn()) { f() show(s) }

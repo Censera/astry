@@ -1547,7 +1547,7 @@ E [main.ay][1][10] expected `{`, found `let`
 fn main() { }
 --- answer
 E [main.ay][1][1] `size` needs the fields of the struct, as in `{ x i32 }`
-E [main.ay][2][1] `name` can only be written above an `ext fn`
+E [main.ay][2][1] `name` can only be written above an `ext fn` or an `out fn`
 E [main.ay][3][8] this cannot be the name of a C function
 E [main.ay][4][8] this cannot be the name of a C function
 E [main.ay][5][8] expected the name in C, as in `![name("puts")]`, found a number
@@ -2007,15 +2007,15 @@ accepted
 ===
 --- main.ay
 ext fn run(f raw fn(n i32) i32) i32
-ext fn plus(n i32) i32 { n + 1 }
+out fn plus(n i32) i32 { n + 1 }
 fn normal(n i32) i32 { n }
-ext fn other(n i64) i32 { 1 }
-ext fn none() { }
+out fn other(n i64) i32 { 1 }
+out fn none() { }
 ext fn abs(n i32) i32
 fn main() { _ = run(plus) _ = run(abs) _ = run(None) _ = plus(1) _ = run(normal) _ = run(other) _ = run(none) _ = run(run) _ = run(println) _ = run(1) let f = plus f = None _ = f == plus _ = f == other _ = f < f _ = f + 1 _ = None == f plus = f _ = &plus }
 --- answer
 E [main.ay][7][74] expected `raw fn(i32) i32`, found `fn(i32) i32`
-  help: to give a function to C, declare it with `ext fn`
+  help: to give a function to C, declare it with `out fn`
 E [main.ay][7][90] expected `raw fn(i32) i32`, found `raw fn(i64) i32`
 E [main.ay][7][105] expected `raw fn(i32) i32`, found `raw fn()`
 E [main.ay][7][119] expected `raw fn(i32) i32`, found `raw fn(raw fn(i32) i32) i32`
@@ -2059,12 +2059,12 @@ E [main.ay][1][19] `missing` does not exist
 E [main.ay][1][28] `other` does not exist
 ===
 --- main.ay
-ext fn a(p ^i32) { }
-ext fn b(p raw ^i32) ^i32 { &b }
-ext fn c(s str) { }
-ext fn d() str { "" }
-ext fn e(v i32<>) i32 { 1 }
-ext fn g(v own String) { }
+out fn a(p ^i32) { }
+out fn b(p raw ^i32) ^i32 { &b }
+out fn c(s str) { }
+out fn d() str { "" }
+out fn e(v i32<>) i32 { 1 }
+out fn g(v own String) { }
 fn main() { }
 --- answer
 E [main.ay][1][12] the compiler cannot follow a pointer through C, write `raw ^i32`
@@ -2076,26 +2076,26 @@ E [main.ay][5][12] `i32<>` cannot cross to C, only integers, `bool`, `f32`, `f64
 E [main.ay][6][16] `String` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, pointers to those, and `raw fn` can
 ===
 --- main.ay
-ext fn h(self i32) { }
+out fn h(self i32) { }
 fn main() { }
 --- answer
 E [main.ay][1][10] `self` can only be the first parameter of a function in `apply`
 ===
 --- main.ay
 use other
-ext fn first() { }
-![name("shared")] ext fn second() { }
+out fn first() { }
+![name("shared")] out fn second() { }
 ext fn abs(n i32) i32
-ext fn main_one() { }
-![name("main")] ext fn third() { }
-![name("astry_rt_stop")] ext fn fourth() { }
+out fn main_one() { }
+![name("main")] out fn third() { }
+![name("astry_rt_stop")] out fn fourth() { }
 struct Between { x i32 }
-ext fn after() { }
+out fn after() { }
 fn main() { }
 --- other.ay
-![name("first")] ext fn mine() { }
-ext fn shared() { }
-ext fn abs(n i32) i32 { n }
+![name("first")] out fn mine() { }
+out fn shared() { }
+out fn abs(n i32) i32 { n }
 ext fn after() i32
 --- answer
 E [main.ay][6][24] the runtime uses the C name `main` itself
@@ -2106,13 +2106,13 @@ E [other.ay][3][8] the C name `abs` is already used in `main`
 E [other.ay][4][8] the C name `after` is already used in `main`
 ===
 --- main.ay
-![test] ext fn a() { }
+![test] out fn a() { }
 fn main() { }
 --- answer
-E [main.ay][1][1] a test cannot be an `ext fn`
+E [main.ay][1][1] a test cannot be an `out fn`
 ===
 --- main.ay
-![size(4)] ext fn a() { }
+![size(4)] out fn a() { }
 fn main() { }
 --- answer
 E [main.ay][1][1] `size` can only be written above an `ext struct`
@@ -2140,7 +2140,7 @@ E [main.ay][4][198] `n` is a value and cannot be called
 E [main.ay][4][203] only a function can be called
 ===
 --- main.ay
-ext fn a() { }
+out fn a() { }
 fn main() { let p = a as raw ^u8 let f = p as raw fn(n i32) let g = f as raw fn() let h = 1 as raw fn() let i = f as i64 let k = f as ^i32 let l = "" as raw fn() let m = None as raw fn() _ = m == g }
 --- answer
 E [main.ay][2][91] `as` cannot convert `i32` to `raw fn()`
@@ -2165,7 +2165,7 @@ accepted
 --- main.ay
 let names str[2] = ["a", "b"]
 let count = 0
-ext fn on_key(key i32) { names[0] = "" .. "x" count += 1 }
+out fn on_key(key i32) { names[0] = "" .. "x" count += 1 }
 ext fn poll()
 ext fn get() raw fn()
 fn wait() { poll() }
@@ -2195,7 +2195,7 @@ E [main.ay][8][231] `count` cannot change here, `c` still uses it
 ===
 --- main.ay
 let names str[2] = ["a", "b"]
-ext fn on_key(key i32) { println(names[0]) }
+out fn on_key(key i32) { println(names[0]) }
 ext fn poll()
 fn main() { let p = &names[0] poll() p^ = "x" .. "y" names[0] = "" .. "z" for name in names { poll() println(name) } }
 --- answer
@@ -2205,8 +2205,8 @@ E [main.ay][4][31] `names` cannot be read here, `p` can still change it
   help: if `p` only reads, make it a `^const`
 ===
 --- main.ay
-ext fn on_key(key i32) i32 require { key > 0 } ensure { result > key } { key + 1 }
-ext fn loops(n i32) i32 { loops(n) }
+out fn on_key(key i32) i32 require { key > 0 } ensure { result > key } { key + 1 }
+out fn loops(n i32) i32 { loops(n) }
 const F = on_key
 const L raw fn(n i32) i32[2] = [None, None]
 type Call = raw fn(n i32) i32
@@ -2224,12 +2224,12 @@ E [main.ay][1][51] expected `fn()`, but `None` is only for `raw` pointers and `?
 E [main.ay][1][72] `==` does not work on `fn(i32) i32`
 ===
 --- main.ay
-fn a(x i32) { } ext fn b(x i32) { } fn main() { let f fn(str) = a let g fn(i32) = b let h raw fn(i32) = a let i = print }
+fn a(x i32) { } out fn b(x i32) { } fn main() { let f fn(str) = a let g fn(i32) = b let h raw fn(i32) = a let i = print }
 --- answer
 E [main.ay][1][65] expected `fn(str)`, found `fn(i32)`
 E [main.ay][1][83] expected `fn(i32)`, found `raw fn(i32)`
 E [main.ay][1][105] expected `raw fn(i32)`, found `fn(i32)`
-  help: to give a function to C, declare it with `ext fn`
+  help: to give a function to C, declare it with `out fn`
 E [main.ay][1][115] `print` is a function, call it with `( )`
   help: to pass it on, write a function that calls it
 ===
@@ -2519,7 +2519,7 @@ E [main.ay][1][45] expected a value, found `_`
 ext fn atexit(f raw fn()) i32 fn main() { _ = atexit(() |-> { }) }
 --- answer
 E [main.ay][1][54] C cannot call a lambda
-  help: declare an `ext fn` and pass its name
+  help: declare an `out fn` and pass its name
 ===
 --- main.ay
 struct Item { name str }
@@ -3757,3 +3757,73 @@ pub fn other() { map::build() }
 E [main.ay][2][13] `build` does not exist
   help: it is in `geo/map`, add `use geo/map { build }`
 E [main.ay][2][31] `hidden` is private in `geo/size`
+===
+--- main.ay
+fn f(_n i32) { }
+fn main() { }
+--- answer
+E [main.ay][1][6] a name cannot begin with `_`, such names belong to the language
+  help: if it is not used, write `_`
+  help: call it `n`
+===
+--- main.ay
+ext fn _exit(code i32)
+fn main() { }
+--- answer
+E [main.ay][1][8] a name cannot begin with `_`, such names belong to the language
+  help: choose another name, and write `![name("_exit")]` above it for C
+===
+--- main.ay
+struct _Two { a i32 }
+fn main() { let __1 = 2 }
+--- answer
+E [main.ay][1][8] a name cannot begin with `_`, such names belong to the language
+  help: call it `Two`
+E [main.ay][2][17] a name cannot begin with `_`, such names belong to the language
+  help: choose another name
+===
+--- main.ay
+fn main() { _halt() }
+--- answer
+E [main.ay][1][13] `_halt` does not exist, names with `_` in front belong to the language
+===
+--- main.ay
+fn f(_ i32, _ i32) i32 { _ }
+fn main() { }
+--- answer
+E [main.ay][1][28] expected `=`, found `}`
+===
+--- main.ay
+ext fn on_key(key i32) { }
+ext fn two(n i32) i32 require { n > 0 } { n }
+fn main() { }
+--- answer
+E [main.ay][1][1] an `ext fn` comes from outside, so it has no body
+  help: to offer this function to the outside, write `out fn`
+E [main.ay][2][1] an `ext fn` comes from outside, so it has no body
+  help: to offer this function to the outside, write `out fn`
+===
+--- main.ay
+out fn on_key(key i32)
+fn main() { on_key(3) }
+--- answer
+E [main.ay][1][1] an `out fn` is offered to the outside, so it needs a body
+  help: for a function that comes from outside, write `ext fn`
+===
+--- main.ay
+out fn add(a i32, out i32) i32 { a + out }
+fn main() { let out = 3 out += add(out, 1) }
+--- answer
+accepted
+===
+--- main.ay
+out let a = 1
+fn main() { }
+--- answer
+E [main.ay][1][1] expected a function, a type, `apply`, `let`, or `const`, found `out`
+===
+--- main.ay
+fn main() { match 3 { 1 -> { }, _other -> { } } for _i in 0..3 { } }
+--- answer
+E [main.ay][1][33] a name cannot begin with `_`, such names belong to the language
+  help: to match anything, write `_`

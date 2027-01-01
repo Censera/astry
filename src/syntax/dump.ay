@@ -76,10 +76,19 @@ fn visibility(shown Visibility) {
     }
 }
 
+fn is_offered(kind ItemKind) bool {
+    match kind {
+        ItemKind::Function(_) -> true,
+        _ -> false
+    }
+}
+
 fn show_item(tree ^const Tree, item Item) {
     print("(Item ")
     if item.is_test { print("test ") }
-    if item.is_foreign { print("ext ") }
+    if item.is_foreign {
+        print(if is_offered(item.kind) { "out " } else { "ext " })
+    }
     if item.is_hidden { print("hidden ") }
     position(item.position)
     visibility(item.visibility)

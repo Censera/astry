@@ -2094,10 +2094,10 @@ E [main.ay][4][14] `a` is already declared
 ===
 --- main.ay
 mod main
-fn f(_n i32) { for _ in 0..1 { } let n = 1 let n = n + 1 n }
+fn f(_ i32) { for _ in 0..1 { } let n = 1 let n = n + 1 n }
 fn main() { }
 --- answer
-E [main.ay][2][58] this value is not used, write `_ =` to ignore it
+E [main.ay][2][57] this value is not used, write `_ =` to ignore it
 ===
 --- main.ay
 fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(("ab".<n + 2>).to_str()) }
@@ -3442,7 +3442,7 @@ accepted
 ===
 --- main.ay
 mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
-ext fn g(n i32) require { n > 0 }
+out fn g(n i32) require { n > 0 }
 fn main() { }
 --- answer
 E [main.ay][3][1] expected `{`, found `fn`

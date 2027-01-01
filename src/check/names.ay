@@ -121,8 +121,10 @@ apply Resolver {
         let seen = Map::new()
         for parameter in signature.parameters {
             self.ty(parameter.ty)
-            insert_once(&seen, parameter.name, self^.unit, &self^.errors)
-            self.declare(parameter.name, LocalKind::Parameter)
+            if parameter.name.text != "_" {
+                insert_once(&seen, parameter.name, self^.unit, &self^.errors)
+            }
+            self.keep(parameter.name, LocalKind::Parameter)
         }
         self.maybe_type(signature.result)
     }

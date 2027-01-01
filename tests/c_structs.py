@@ -166,7 +166,7 @@ class Writer:
                  for path, kind, item in self.leaves(f"a{at}", ty, value)]
         lines += [f"let back {result} = {self.in_astry(result, back)}", "back"]
         self.astry.append(
-            f"ext fn {name}({written}) {result} {{\n    " + "\n    ".join(lines) + "\n}"
+            f"out fn {name}({written}) {result} {{\n    " + "\n    ".join(lines) + "\n}"
         )
         in_c = NUMBERS.get(result, result)
         types_in_c = ", ".join(NUMBERS.get(ty, ty) for ty in parameters) or "void"

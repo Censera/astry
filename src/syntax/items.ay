@@ -231,10 +231,15 @@ fn item(p ^Parser) Item {
                 let fields Field<> = if is_hidden { <> } else { fields(p) }
                 ItemKind::Structure { name, fields }
             } else {
-                let shared = external(p)
-                is_foreign = is_function(shared)
-                shared
+                external(p, start)
             }
+        },
+        "out" -> if p.begins_offer() {
+            p.advance()
+            is_foreign = true
+            ItemKind::Function(offered(p, start))
+        } else {
+            refuse_item(p)
         },
         "struct" -> {
             p.advance()
@@ -273,13 +278,10 @@ fn item(p ^Parser) Item {
         },
         "mod" -> refused(p, "`mod` must be the first thing in a file"),
         "use" -> refused(p, "`use` lines must come before everything else"),
-        _ -> {
-            p.fail_expected("a function, a type, `apply`, `let`, or `const`")
-            refused(p, "")
-        }
+        _ -> refuse_item(p)
     }
     if attributes.is_test {
-        if is_foreign and is_function(kind) { p.fail_at(start, "a test cannot be an `ext fn`") }
+        if is_foreign and is_function(kind) { p.fail_at(start, "a test cannot be an `out fn`") }
         check_test(p, kind, start)
     }
     let is_struct = match kind {
@@ -302,7 +304,7 @@ fn item(p ^Parser) Item {
     match attributes.c_name {
         MaybeName::Nothing -> { },
         _ -> if not is_external {
-            p.fail_at(start, "`name` can only be written above an `ext fn`")
+            p.fail_at(start, "`name` can only be written above an `ext fn` or an `out fn`")
         }
     }
     Item {
@@ -327,18 +329,42 @@ fn visibility(p ^Parser) Visibility {
     }
 }
 
-fn external(p ^Parser) ItemKind {
+fn refuse_item(p ^Parser) ItemKind {
+    p.fail_expected("a function, a type, `apply`, `let`, or `const`")
+    refused(p, "")
+}
+
+fn external(p ^Parser, start Position) ItemKind {
     if not p.is("fn") { p.fail_expected("`fn` or `struct`") }
+    p.refuse_c_name()
     let signature = signature(p, false)
-    match p.word() {
-        "{" | "require" | "ensure" | "promise" -> {
-            return ItemKind::Function(function_with(p, signature))
-        },
-        "in" -> p.fail("an `ext fn` has no `in`"),
-        _ -> { }
+    if begins_body(p) {
+        _ = function_with(p, signature.copy())
+        let problem = Problem::new(start, "an `ext fn` comes from outside, so it has no body")
+        p.fail_with(problem.with_help("to offer this function to the outside, write `out fn`"))
     }
+    if p.word() == "in" { p.fail("an `ext fn` has no `in`") }
     _ = p.eat(";")
     ItemKind::External(signature)
+}
+
+fn offered(p ^Parser, start Position) Function {
+    p.refuse_c_name()
+    let signature = signature(p, false)
+    if not begins_body(p) {
+        let problem = Problem::new(
+            start, "an `out fn` is offered to the outside, so it needs a body"
+        )
+        p.fail_with(problem.with_help("for a function that comes from outside, write `ext fn`"))
+    }
+    function_with(p, signature)
+}
+
+fn begins_body(p ^const Parser) bool {
+    match p.word() {
+        "{" | "require" | "ensure" | "promise" -> true,
+        _ -> false
+    }
 }
 
 fn is_function(kind ItemKind) bool {
@@ -428,7 +454,7 @@ fn signature(p ^Parser, in_apply bool) Signature {
             has_receiver = true
             p.keyword_name()
         } else {
-            p.name("a parameter name")
+            p.parameter_name()
         }
         let is_kept = p.eat("own")
         parameters.push(Parameter { name = name, is_kept = is_kept, ty = p.ty() })

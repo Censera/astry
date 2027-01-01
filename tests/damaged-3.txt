@@ -565,7 +565,9 @@ E [main.ay][6][63] expected a value, found `)`
 === 3 238
 accepted
 === 3 239
-E [main.ay][12][26] `Shape::rect` has no field `_1`
+E [main.ay][12][26] a name cannot begin with `_`, such names belong to the language
+  help: if it is not used, write `_`
+  help: choose another name
 === 3 240
 E [main.ay][5][1] expected `fn` or `}`, found `=`
 === 3 241
@@ -1122,6 +1124,9 @@ accepted
 === 3 471
 E [main.ay][21][5] expected a value, found `>`
 === 3 472
+E [main.ay][12][26] a name cannot begin with `_`, such names belong to the language
+  help: if it is not used, write `_`
+  help: choose another name
 E [main.ay][21][39] expected a value, found `,`
 === 3 473
 E [main.ay][3][56] expected `,` or `}`, found `>`
@@ -1611,7 +1616,7 @@ E [main.ay][9][32] expected `,` or `)`, found `i32`
 E [main.ay][16][14] expected a type, found `{`
 === 3 673
 E [main.ay][13][11] expected a pattern, found `->`
-E [main.ay][24][47] expected a value, found `)`
+E [main.ay][21][43] `_6` does not exist, names with `_` in front belong to the language
 === 3 674
 E [main.ay][18][21] expected `->`, found `)`
 E [main.ay][24][44] expected a field, a method, or `<` after `.`, found `not`

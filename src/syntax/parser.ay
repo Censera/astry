@@ -1,9 +1,13 @@
 use common/diagnostics { Around, Fix, Position, Problem }
 use common/map { Maybe }
+use common/text { part, starts_with }
 use syntax/ast
 use syntax/index { VisibleTypes, holds, spelling }
 use syntax/lexer { Kind, Token }
 
+const RESERVED = "a name cannot begin with `_`, such names belong to the language"
+const PARAMETER = "a parameter name"
+const C_FUNCTION = "the name of a C function"
 const MAX_DEPTH usize = 100
 const MAX_HEIGHT usize = 200
 const LOOSEST i32 = 1
@@ -238,6 +242,7 @@ apply Parser {
         let position = self.position()
         match self.kind() {
             Kind::Identifier(text) -> {
+                if starts_with(text, "_") { self.fail_reserved(position, text, what, false) }
                 self.advance()
                 Name { text, position }
             },
@@ -246,6 +251,34 @@ apply Parser {
                 Name { "", position }
             }
         }
+    }
+
+    fn refuse_c_name(self ^Parser) {
+        let next = self^.at + 1
+        match self.kind_after(1) {
+            Kind::Identifier(name) -> if starts_with(name, "_") {
+                self.advance()
+                self.fail_reserved(self^.tokens.<next>.position, name, C_FUNCTION, false)
+            },
+            _ -> { }
+        }
+    }
+
+    fn fail_reserved(self ^Parser, position Position, name str, what str, can_skip bool) {
+        let start usize = 0
+        while start < name.len() and name.<start> == '_' as u8 { start += 1 }
+        let better = part(name, start, name.len())
+        let is_name = better != "" and not (better.<0> >= '0' as u8 and better.<0> <= '9' as u8)
+        let problem = Problem::new(position, RESERVED)
+        if can_skip { problem = problem.with_help("if it is not used, write `_`") }
+        let help = if what == C_FUNCTION {
+            "choose another name, and write `![name(\"" .. name .. "\")]` above it for C"
+        } else if is_name {
+            "call it `" .. better .. "`"
+        } else {
+            "choose another name"
+        }
+        self.fail_with(problem.with_help(help))
     }
 
     fn variant_name(self ^Parser, what str) Name {
@@ -259,10 +292,27 @@ apply Parser {
     }
 
     fn name_or_underscore(self ^Parser, what str) Name {
-        if self.is("_") { self.keyword_name() } else { self.name(what) }
+        if self.is("_") { return self.keyword_name() }
+        match self.kind() {
+            Kind::Identifier(text) -> if starts_with(text, "_") {
+                self.fail_reserved(self.position(), text, what, true)
+            },
+            _ -> { }
+        }
+        self.name(what)
     }
 
+    fn parameter_name(self ^Parser) Name { self.name_or_underscore(PARAMETER) }
+
     fn path(self ^Parser, what str) Path {
+        match self.kind() {
+            Kind::Identifier(name) -> if starts_with(name, "_") {
+                let message = "`" .. name ..
+                    "` does not exist, names with `_` in front belong to the language"
+                self.fail(message)
+            },
+            _ -> { }
+        }
         let first = if self.is("self") { self.keyword_name() } else { self.name(what) }
         let segments = <first>
         while self.eat("::") { segments.push(self.variant_name("a name after `::`")) }
@@ -356,7 +406,7 @@ apply Parser {
         let parameters LambdaParameter<> = <>
         if self.eat("(") {
             while not self.is(")") {
-                let name = self.lambda_name()
+                let name = self.parameter_name()
                 let is_kept = self.eat("own")
                 let is_typed = is_kept or not self.is(",") and not self.is(")")
                 let ty = if is_typed { Maybe::Some(self.ty()) } else { Maybe::Nothing }
@@ -365,7 +415,7 @@ apply Parser {
             }
             self.end_list(")")
         } else {
-            parameters.push(LambdaParameter { self.lambda_name(), false, Maybe::Nothing })
+            parameters.push(LambdaParameter { self.parameter_name(), false, Maybe::Nothing })
         }
         self.expect("|->")
         let outer = self^.locals.len()
@@ -373,12 +423,6 @@ apply Parser {
         let body = self.expression()
         self.drop_locals(outer)
         self.add(position, ExprKind::Lambda { parameters, body })
-    }
-
-    pri fn lambda_name(self ^Parser) Name {
-        let position = self.position()
-        if self.eat("_") { return Name { "_", position } }
-        self.name("a parameter name")
     }
 
     fn expression_in(self ^Parser, context Context) usize {
@@ -1351,6 +1395,14 @@ apply Parser {
 
     pri fn variant_pattern(self ^Parser) Pattern {
         let position = self.position()
+        match self.kind() {
+            Kind::Identifier(name) -> if starts_with(name, "_") {
+                self.fail_with(
+                    Problem::new(position, RESERVED).with_help("to match anything, write `_`")
+                )
+            },
+            _ -> { }
+        }
         let path = self.path("a pattern")
         if path.segments.len() == 1 {
             self.fail_at(
@@ -1611,8 +1663,8 @@ apply Parser {
 
     fn begins_other_item(self ^const Parser) bool {
         let next = spelling(self.kind_after(1))
-        self.word() == "ext" and (next == "fn" or next == "struct") or
-            self.begins_apply() or self.begins_second_name()
+        (self.word() == "ext" and (next == "fn" or next == "struct")) or self.begins_offer() or
+        self.begins_apply() or self.begins_second_name()
     }
 
     fn begins_second_name(self ^const Parser) bool {
@@ -1621,6 +1673,10 @@ apply Parser {
 
     fn begins_foreign(self ^const Parser) bool {
         self.word() == "ext" and spelling(self.kind_after(1)) == "struct"
+    }
+
+    fn begins_offer(self ^const Parser) bool {
+        self.word() == "out" and spelling(self.kind_after(1)) == "fn"
     }
 
     fn begins_apply(self ^const Parser) bool {
@@ -1747,7 +1803,7 @@ apply Parser {
         let parameters Parameter<> = <>
         while not self.is(")") {
             let name = if self.names_parameter() {
-                self.name("a parameter name")
+                self.parameter_name()
             } else {
                 Name { "", self.position() }
             }

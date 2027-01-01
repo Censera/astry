@@ -425,7 +425,7 @@ E [main.ay][12][7] expected a pattern, found `{`
 === 2 178
 E [main.ay][26][35] expected a value, found `}`
 === 2 179
-E [main.ay][11][26] expected a value, found `->`
+E [main.ay][10][4] `_match` does not exist, names with `_` in front belong to the language
 E [main.ay][18][45] expected a value, found `=`
 === 2 180
 E [main.ay][13][12] expected `->`, found `>`
@@ -1144,7 +1144,8 @@ E [main.ay][6][12] `self` can only be the first parameter of a function in `appl
 E [main.ay][12][5] a pattern names a variant with its type, such as `Type::area`, and `_` matches anything
 === 2 478
 E [main.ay][9][57] expected `{`, found `]`
-E [main.ay][18][36] a pattern names a variant with its type, such as `Type::_later`, and `_` matches anything
+E [main.ay][18][36] a name cannot begin with `_`, such names belong to the language
+  help: to match anything, write `_`
 E [main.ay][24][66] expected a value, found `=`
 === 2 479
 E [main.ay][2][1] expected a function, a type, `apply`, `let`, or `const`, found `structPoint`
@@ -1264,7 +1265,8 @@ E [main.ay][5][22] there is no type `Point` here
   help: import it with `use`, or declare it
 === 2 522
 E [main.ay][9][5] expected a function name, found `(`
-E [main.ay][18][36] a pattern names a variant with its type, such as `Type::_area`, and `_` matches anything
+E [main.ay][18][36] a name cannot begin with `_`, such names belong to the language
+  help: to match anything, write `_`
 E [main.ay][24][27] expected a value, found `}`
 === 2 523
 E [main.ay][13][7] expected a pattern, found `{`
@@ -2089,6 +2091,7 @@ E [main.ay][4][12] expected `{`, found `=`
 E [main.ay][20][13] expected a type, found `>`
 === 2 868
 E [main.ay][6][58] expected a value, found `}`
+E [main.ay][16][14] `_str` does not exist, names with `_` in front belong to the language
 === 2 869
 E [main.ay][21][55] this text has no closing `"`
 E [main.ay][26][39] this text has no closing `"`
@@ -2110,6 +2113,9 @@ accepted
 === 2 877
 E [main.ay][9][21] `:` has no meaning here
 === 2 878
+E [main.ay][13][26] a name cannot begin with `_`, such names belong to the language
+  help: if it is not used, write `_`
+  help: call it `point`
 E [main.ay][27][74] expected a name after `::`, found `,`
 === 2 879
 accepted
