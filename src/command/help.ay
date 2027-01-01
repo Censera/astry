@@ -3,7 +3,7 @@ use command/report { stop }
 use common/display { CYAN, GREEN, painted }
 
 const VERSION = "0.1.4"
-const RELEASE_NAME = "Powdered Bread"
+const RELEASE_NAME = "Powdered Rocket"
 const LEFT_WIDTH usize = 18
 
 struct Entry {
