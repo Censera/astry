@@ -463,7 +463,7 @@ pub fn wide_index(w ^Writer, ty usize, value str) str {
     w.result(widen .. " " .. builtin_text(ty) .. " " .. value .. " to i64")
 }
 
-fn does_not_fit(ty usize) str { "this result does not fit in `" .. builtin_name(ty) .. "`" }
+pub fn does_not_fit(ty usize) str { "this result does not fit in `" .. builtin_name(ty) .. "`" }
 
 fn lowest_of(ty usize) Number {
     if ty == BOOL or ty == CHAR { whole(0) } else { smallest(ty) }

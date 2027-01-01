@@ -72,9 +72,19 @@ pub struct Code {
     reserved usize<>,
     owners str<>,
     first_owner usize,
+    gathering Gathering,
     items Map,
     delays bool,
     delayed Demand<>
+}
+
+pub struct Gathering {
+    function usize,
+    name str,
+    addition usize,
+    wide str,
+    next str,
+    exit str
 }
 
 pub struct Demand {
@@ -133,7 +143,7 @@ pub fn empty_code(unit usize) Code {
         unit = unit, storage = <>, body = <>, block = "start", next = 0, frame = 0,
         loops = <>, endings = <>, cleanups = <>, guards = 0,
         waiting = Line { values = <>, text = "" }, proven = <>, repeats = false, reserved = <>,
-        owners = <>, first_owner = 0, items = Map::new(), delays = false, delayed = <>
+        owners = <>, first_owner = 0, gathering = Gathering { NOTHING, "", NOTHING, "", "", "" }, items = Map::new(), delays = false, delayed = <>
     }
 }
 

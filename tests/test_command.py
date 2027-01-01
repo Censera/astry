@@ -415,6 +415,50 @@ fn main() {
 }
 """
 
+ITSELF = """fn number(text str) i32 {
+    let n = 0
+    for i in 0..text.len() { if text.<i> != 45 { n = n * 10 + (text.<i> - 48) as i32 } }
+    if text.len() > 0 and text.<0> == 45 { 0 - n } else { n }
+}
+
+fn fibonacci(n i32) i32 { if n < 2 { n } else { fibonacci(n - 1) + fibonacci(n - 2) } }
+
+fn early(n i32) i32 {
+    if n == 0 or n == 1 { return n }
+    let first = early(n - 1)
+    first + early(n - 2)
+}
+
+fn total(n i32) i32 { if n <= 0 { 0 } else { total(n - 1) + n } }
+
+fn choose(n i32, k i32) i32 {
+    if k == 0 or n == k { 1 } else if n < 1 { 0 } else { choose(n - 1, k - 1) + choose(n - 1, k) }
+}
+
+fn small(n u8) u8 { if n < 2 { n } else { small(n - 1) + small(n - 2) } }
+
+fn below(n i32) i32 { if n < 2 { n - 5 } else { below(n - 1) + below(n - 2) } }
+
+fn large(n i32) i32 { if n < 2 { 300000000 } else { large(n - 1) + large(n - 2) } }
+
+fn mixed(n i32) i32 { if n < 2 { 2147483647 } else { (1 - n) + mixed(n - 1) } }
+
+fn main(args str<>) i32 {
+    let n = number(args.<1>)
+    match number(args.<0>) {
+        1 -> println("{}", fibonacci(n)),
+        2 -> println("{}", early(n)),
+        3 -> println("{}", total(n)),
+        4 -> println("{}", choose(n, 3)),
+        5 -> println("{}", small(n as u8)),
+        6 -> println("{}", below(n)),
+        7 -> println("{}", large(n)),
+        _ -> println("{}", mixed(n))
+    }
+    0
+}
+"""
+
 CHOSEN = """fn number(text str) usize {
     let n usize = 0
     for i in 0..text.len() { n = n * 10 + (text.<i> - 48) as usize }
@@ -992,6 +1036,14 @@ def project_results(compiler):
             debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
             fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
             found.append((f"lambdas in a loop: {words}", debug, fast))
+        (hello / "src/main.ay").write_text(ITSELF)
+        for words in (
+            "1 -5", "1 0", "1 20", "2 1", "2 15", "3 -1", "3 1000", "3 65535", "3 65536", "4 -3",
+            "4 3", "4 12", "5 13", "5 14", "6 0", "6 9", "7 1", "7 5", "7 9", "8 1", "8 2", "8 9",
+        ):
+            debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
+            fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
+            found.append((f"a function that calls itself: {words}", debug, fast))
         found.append(("a stop inside a small function names its file", "src/rules.ay:" in str(other), True))
         variants = "enum Key { Escape, left_shift, none }\n\nfn main() { }\n"
         (hello / "src/main.ay").write_text(variants)

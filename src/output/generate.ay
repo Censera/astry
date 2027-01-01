@@ -7,15 +7,17 @@ use check/typed {
 use check/types { BOOL, CHAR, F32, I32, NEVER, NOTHING, STR, Type, U8, USIZE, is_float, is_signed }
 use common/diagnostics { Position }
 use common/map { Maybe }
+use common/numbers { largest }
 use common/text { joined }
 use output/ahead { Confirmed, Rounds, confirmed, is_countable, is_first_version, prepared }
-use output/arithmetic { Operand, binary, cast, narrow, rounded, same_text, unary, wide_index }
+use output/arithmetic { Operand, binary, cast, does_not_fit, narrow, rounded, same_text, unary, wide_index }
 use output/branchless { Change, Side, is_worth_both, side_of }
 use output/cleanup {
     close, drop_left, flag_of, free_down_to, free_later, free_root, free_unless, has_moved_part,
     renew, set_flag, start_root
 }
 use output/foreign { declare_foreign, foreign_call, offer_to_c }
+use output/gathered { Gathered, calls_itself, gathered }
 use output/inline { choices, find_crowded, has_calls, is_lent, opened_with }
 use output/manual {
     Access, allocate_raw, distance, filled_places, free_raw, is_function, is_raw, raw_place,
@@ -33,7 +35,7 @@ use output/values {
     captures_type, new_value, offer_values, part_address, pass_place, shape_name, write_start
 }
 use output/writer {
-    Choice, Copy, DYNAMIC_ARRAY_TYPE, Demand, Ending, LOCATION, Line, LoopBlocks, Profile,
+    Choice, Copy, DYNAMIC_ARRAY_TYPE, Demand, Ending, Gathering, LOCATION, Line, LoopBlocks, Profile,
     TEXT_TYPE, Writer, debug_call, empty_code, has_no_value, local_name, related_name, std_call
 }
 use syntax/ast { BinaryOperator, Compound, ConditionKind, ItemKind }
@@ -45,6 +47,7 @@ const PRINT = "@\"std/io::print\""
 const PRINT_LINE = "@\"std/io::println\""
 
 const RESULT = "%result"
+const SUM = "%sum"
 
 struct Place {
     root str,
@@ -190,7 +193,10 @@ fn function(w ^Writer, at usize, function Function, body usize, name str) {
         }
     }
     w^.code = empty_code(unit)
-    if before.len() + after.len() == 0 {
+    let found = gathered(w, at)
+    if found.is_found {
+        write_gathered(w, at, function, body, name, found)
+    } else if before.len() + after.len() == 0 {
         write_body(w, function, body, name)
     } else {
         let inner = related_name(name, "body")
@@ -204,6 +210,132 @@ fn function(w ^Writer, at usize, function Function, body usize, name str) {
         w.record_frame(name, w^.code.frame)
     }
     if w^.code.frame > w^.frames.<at> { w^.frames.<at> = w^.code.frame }
+}
+
+fn write_gathered(
+    w ^Writer, at usize, function Function, body usize, name str, found Gathered
+) {
+    let unit = w^.code.unit
+    if found.starts.len() == 0 {
+        write_sum(w, at, function, body, name, found)
+        return
+    }
+    let fast = related_name(name, "sum")
+    let usual = related_name(name, "body")
+    write_sum(w, at, function, body, fast, found)
+    w^.code = empty_code(unit)
+    write_body(w, function, body, usual)
+    w^.code = empty_code(unit)
+    let given = parameters(w, function)
+    let all = "true"
+    for i in found.starts {
+        let ty = w.type_text(function.signature.parameters.<i>)
+        let fits = w.result("icmp sge " .. ty .. " %p" .. i.to_str() .. ", 0")
+        all = w.result("and i1 " .. all .. ", " .. fits)
+    }
+    let yes = w.new_block()
+    let no = w.new_block()
+    w.branch(all, yes, no)
+    let result = w.type_text(function.signature.result)
+    let arguments = "(" .. joined(given, ", ") .. ")"
+    w.begin(yes)
+    w.end("ret " .. result .. " " .. w.result("call " .. result .. " " .. fast .. arguments))
+    w.begin(no)
+    w.end("ret " .. result .. " " .. w.result("call " .. result .. " " .. usual .. arguments))
+    finish(w, header(w, function, name, given))
+}
+
+fn write_sum(
+    w ^Writer, at usize, function Function, body usize, name str, found Gathered
+) {
+    let given = parameters(w, function)
+    let wide = found.wide.copy()
+    w^.code.storage.push("  " .. SUM .. " = alloca " .. wide .. "\n")
+    w.emit("store " .. wide .. " 0, ptr " .. SUM)
+    let next = w.new_block()
+    let exit = w.new_block()
+    w^.code.gathering = Gathering {
+        function = at, name = name.copy(), addition = found.addition, wide = wide.copy(),
+        next = next.copy(), exit = exit.copy()
+    }
+    w.jump(next)
+    w.begin(next)
+    gather(w, body)
+    w.begin(exit)
+    let result = function.signature.result
+    let sum = w.result("load " .. wide .. ", ptr " .. SUM)
+    let fits = w.result("icmp ule " .. wide .. " " .. sum .. ", " .. largest(result).text())
+    let place = w.location(position_of(w, found.addition))
+    w.stop_unless(fits, place, does_not_fit(result))
+    let text = w.type_text(result)
+    let value = if text == wide {
+        sum
+    } else {
+        w.result("trunc " .. wide .. " " .. sum .. " to " .. text)
+    }
+    w.end("ret " .. text .. " " .. value)
+    finish(w, header(w, function, name, given))
+}
+
+fn gather(w ^Writer, at usize) {
+    let gathering = w^.code.gathering.copy()
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Block { statements, value } -> {
+            for statement in statements { self::statement(w, statement) }
+            match value {
+                Maybe::Some(value) -> gather(w, value),
+                Maybe::Nothing -> { }
+            }
+        },
+        ExprKind::Condition { condition, then, otherwise } -> match otherwise {
+            Maybe::Some(otherwise) -> {
+                let condition = expr(w, condition)
+                let yes = w.new_block()
+                let no = w.new_block()
+                w.branch(condition, yes, no)
+                w.begin(yes)
+                gather(w, then)
+                w.begin(no)
+                gather(w, otherwise)
+            },
+            Maybe::Nothing -> add_part(w, at)
+        },
+        ExprKind::Call { _, arguments } -> {
+            let values str<> = <>
+            for argument in arguments { values.push(expr(w, argument)) }
+            for i in 0..values.len() {
+                let local = w^.program.functions.<gathering.function>.parameters.<i>
+                store(w, w^.program.locals.<local>, values.<i>, local_name(local))
+            }
+            w.jump(gathering.next)
+        },
+        ExprKind::Binary { _, _, left, right } -> if at == gathering.addition {
+            let is_right = calls_itself(w, right, gathering.function)
+            add_part(w, if is_right { left } else { right })
+            gather(w, if is_right { right } else { left })
+        } else {
+            add_part(w, at)
+            w.jump(gathering.exit)
+        },
+        _ -> {
+            add_part(w, at)
+            w.jump(gathering.exit)
+        }
+    }
+}
+
+fn add_part(w ^Writer, at usize) {
+    let wide = w^.code.gathering.wide.copy()
+    let text = w.type_text(ty_of(w, at))
+    let value = expr(w, at)
+    let part = if text == wide {
+        value
+    } else {
+        w.result("zext " .. text .. " " .. value .. " to " .. wide)
+    }
+    let before = w.result("load " .. wide .. ", ptr " .. SUM)
+    let sum = w.result("add " .. wide .. " " .. before .. ", " .. part)
+    w.emit("store " .. wide .. " " .. sum .. ", ptr " .. SUM)
 }
 
 fn write_copies(w ^Writer) {
@@ -373,6 +505,10 @@ fn answer(w ^Writer, value Maybe) {
 }
 
 fn return_value(w ^Writer, value usize) {
+    if w^.code.gathering.wide != "" {
+        gather(w, value)
+        return
+    }
     let ty = ty_of(w, value)
     if w.is_in_memory(ty) {
         expr_into(w, value, RESULT)
@@ -1292,6 +1428,8 @@ fn call(
     } else {
         w^.function_names.<function>.copy()
     }
+    let gathering = w^.code.gathering.copy()
+    if gathering.wide != "" and function == gathering.function { name = gathering.name }
     let is_external = match called_function.body {
         Maybe::Some(_) -> false,
         Maybe::Nothing -> true
