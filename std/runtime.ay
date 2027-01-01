@@ -54,7 +54,7 @@ fn number(value u32) {
 
 pub fn stop(file raw ^const u8, length usize, line u32, column u32,
     message raw ^const u8, size usize) {
-    _ = fflush(output)
+    _ = unsafe { fflush(output) }
     print("error: ")
     send(message, size)
     print("\n  ")
@@ -66,7 +66,7 @@ pub fn stop(file raw ^const u8, length usize, line u32, column u32,
 }
 
 pub fn oom() {
-    _ = fflush(output)
+    _ = unsafe { fflush(output) }
     print("error: out of memory\n")
     exit_now(101)
 }

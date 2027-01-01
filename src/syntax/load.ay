@@ -1,9 +1,9 @@
 use common/diagnostics { FileProblem, Position, Problem }
 use common/map { Map, Maybe }
 use common/text { contains, last_of, part, starts_with }
+use std { DEBUG, ENV, FMT, IO, MEM, RUNTIME, STACK, TEXT, UTF8 }
 use std/fs
 use std/utf8 { is_utf8 }
-use std { DEBUG, ENV, FMT, IO, MEM, RUNTIME, STACK, TEXT, UTF8 }
 use syntax/ast { ExprKind, Header, Item, ItemKind, Module, Tree }
 use syntax/index { TypeIndex, VisibleTypes, follow_names, scan_types }
 use syntax/items { parse_header, parse_items }
@@ -72,7 +72,9 @@ fn source_from(files Files, path str) Source {
     match files {
         Files::Disk -> read_source(path),
         Files::Memory(known) -> {
-            for file in known { if file.path == path { return Source::Text(file.source.copy()) } }
+            for file in known {
+                if file.path == path { return Source::Text(file.source.copy()) }
+            }
             Source::Failed("the file does not exist or cannot be read")
         }
     }
@@ -177,7 +179,9 @@ fn load_units(files Files, root str, entry own Waiting, library Library) Loaded 
             let wanted = line.module.module()
             let internal = wanted == "std/runtime" and not (checks and next - 1 == tracker)
             if wanted == "std/debug" or wanted == "std/stack" or internal {
-                let problem = Problem::new(line.module.position(), "`" .. wanted .. "` is reserved for the compiler")
+                let problem = Problem::new(
+                    line.module.position(), "`" .. wanted .. "` is reserved for the compiler"
+                )
                 problems.push(FileProblem { file.file.copy(), problem })
                 continue
             }

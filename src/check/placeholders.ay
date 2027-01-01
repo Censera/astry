@@ -245,7 +245,7 @@ fn is_align(c char) bool { c == '<' or c == '^' or c == '>' }
 fn is_digit(c char) bool { c >= '0' and c <= '9' }
 
 fn is_word(c char) bool {
-    is_digit(c) or c >= 'a' and c <= 'z' or c >= 'A' and c <= 'Z' or c == '_'
+    is_digit(c) or (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or c == '_'
 }
 
 fn is_number(text str) bool {
@@ -269,8 +269,8 @@ fn is_name(text str) bool {
     if text.<0> >= '0' as u8 and text.<0> <= '9' as u8 { return false }
     for i in 0..text.len() {
         let c = text.<i>
-        let is_part = c >= '0' as u8 and c <= '9' as u8 or c >= 'a' as u8 and c <= 'z' as u8 or
-            c >= 'A' as u8 and c <= 'Z' as u8 or c == '_' as u8
+        let is_part = (c >= '0' as u8 and c <= '9' as u8) or (c >= 'a' as u8 and c <= 'z' as u8) or
+            (c >= 'A' as u8 and c <= 'Z' as u8) or c == '_' as u8
         if not is_part { return false }
     }
     text == "self" or not is_keyword(text)

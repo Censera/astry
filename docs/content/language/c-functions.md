@@ -40,6 +40,14 @@ Programs are linked with the C standard library and the C math library. A projec
 
 Pointers can point to the numbers, the `bool`, and the structs of this table. Text, arrays, other structs, and enums cannot be passed directly. A C function can only return a `raw` pointer, because the compiler does not know what it points to.
 
+The compiler cannot look into C. This is what it checks:
+
+| Passed to C | Check |
+| --- | --- |
+| Numbers, `bool`, and structs | The types of the declaration |
+| `^T` | The pointer points to a value that exists. How much memory C uses is not checked |
+| `raw ^T` | Nothing about the memory, so the call stands inside `unsafe` |
+
 The compiler trusts the declaration. When it does not match the C function, the behavior is undefined.
 
 ## Structs
@@ -92,9 +100,11 @@ ext fn fclose(file File) i32
 fn main() {
     let file = tmpfile()
     let text = "hello".to_c()
-    _ = fputs(&text.<0>, file)
-    println("{} bytes", ftell(file))
-    _ = fclose(file)
+    unsafe {
+        _ = fputs(&text.<0>, file)
+        println("{} bytes", ftell(file))
+        _ = fclose(file)
+    }
 }
 ```
 
@@ -118,7 +128,7 @@ out fn compare(a raw ^const i32, b raw ^const i32) i32 {
 
 fn main() {
     let list = <5, 3, 9>
-    qsort((&list.<0>) as raw ^i32, list.len(), 4, compare)
+    unsafe { qsort((&list.<0>) as raw ^i32, list.len(), 4, compare) }
     println("{} {} {}", list.<0>, list.<1>, list.<2>)
 }
 ```

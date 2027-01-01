@@ -22,7 +22,9 @@ pub fn fire(args str<>) i32 {
         }
     }
     if words.len() == 0 { return help() }
-    for word in words { if word == "--help" or word == "-h" { return help() } }
+    for word in words {
+        if word == "--help" or word == "-h" { return help() }
+    }
     let command = words.<0>.copy()
     if is_split and command != "run" {
         return stop("only `run` accepts words after `--`")
@@ -106,7 +108,11 @@ fn with_options(command str, given Options, for_program str<>) i32 {
             Opened::Failed -> { return 1 }
         }
         options.main = project.main.copy()
-        options.building = if options.is_release { project.release.copy() } else { project.debug.copy() }
+        options.building = if options.is_release {
+            project.release.copy()
+        } else {
+            project.debug.copy()
+        }
         options.libraries = project.libraries.copy()
         options.settings = project.settings.copy()
         if command == "build" and options.output == "" {

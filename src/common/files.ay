@@ -53,7 +53,7 @@ pub fn is_folder(path str) bool {
     let bytes = c_path(path)
     let folder = opendir(&bytes[0])
     if folder == None { return false }
-    _ = closedir(folder)
+    _ = unsafe { closedir(folder) }
     true
 }
 
@@ -103,7 +103,7 @@ fn names_in(path str) str<> {
             entry = readdir(folder)
         }
     }
-    _ = closedir(folder)
+    _ = unsafe { closedir(folder) }
     names
 }
 

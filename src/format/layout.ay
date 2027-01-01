@@ -85,7 +85,9 @@ apply Layout {
             if self^.pieces.<i>.is_contract { contracts.push(i) }
             if not self^.pieces.<i>.is_body { continue }
             let is_split = contracts.len() > 1 or self^.pieces.<i>.has_line
-            for at in contracts { if self^.pieces.<at>.has_line { is_split = true } }
+            for at in contracts {
+                if self^.pieces.<at>.has_line { is_split = true }
+            }
             for at in contracts { self^.pieces.<at>.has_line = is_split }
             self^.pieces.<i>.has_line = is_split
             contracts = <>
@@ -186,7 +188,9 @@ apply Layout {
                 }
                 let is_split = starts.len() >= if is_block { 2 } else { MANY }
                 if self.holds_block(open, close) { is_split = true }
-                for i in open + 1..=close { if self^.pieces.<i>.has_line { is_split = true } }
+                for i in open + 1..=close {
+                    if self^.pieces.<i>.has_line { is_split = true }
+                }
                 for at in starts { self.keep_line(at, is_split) }
                 self.keep_line(close, is_split)
             }
@@ -195,7 +199,7 @@ apply Layout {
 
     pri fn keep_line(self ^Layout, at usize, wanted bool) {
         self^.pieces.<at>.has_line = wanted or
-            self^.pieces.<at>.comments.len() > 0 and self.needs_line(at)
+            (self^.pieces.<at>.comments.len() > 0 and self.needs_line(at))
     }
 
     pri fn is_method_list(self ^const Layout, open usize) bool {
@@ -208,7 +212,7 @@ apply Layout {
     pri fn is_split_list(self ^const Layout, open usize, close usize) bool {
         for i in open + 1..=close {
             let is_inside = i == close or
-                self^.pieces.<i>.parent == open and not self^.pieces.<i>.is_close
+                (self^.pieces.<i>.parent == open and not self^.pieces.<i>.is_close)
             if is_inside and self^.pieces.<i>.has_line and not self.follows_value(i) {
                 return true
             }
@@ -249,14 +253,16 @@ apply Layout {
         if piece^.is_close { return self.base_of(piece^.pair) }
         if piece^.is_body { return self^.pieces.<piece^.owner>.level }
         let inside = self.level_inside(piece^.parent)
-        if at == 0 or piece^.is_contract { return if at == 0 { 0 } else { inside + 1 } }
+        if at == 0 or piece^.is_contract {
+            return if at == 0 { 0 } else { inside + 1 }
+        }
         match piece^.start {
             Start::Nothing -> { },
             _ -> { return inside }
         }
         let before = &self^.pieces.<at - 1>
         let is_element = piece^.text == "" or before^.is_open or before^.word == ","
-        if is_element or before^.strength > 0 and self.is_plain_element(at) {
+        if is_element or (before^.strength > 0 and self.is_plain_element(at)) {
             inside
         } else {
             inside + 1
@@ -348,7 +354,7 @@ apply Layout {
         if at == NOWHERE { return }
         let limit = if self.has_row_beside(first, end) { ROW_WIDTH } else { WIDTH }
         let is_arm = self^.pieces.<at - 1>.word == "->"
-        if self.width(first, end) > limit or not is_arm and limit == WIDTH { return }
+        if self.width(first, end) > limit or (not is_arm and limit == WIDTH) { return }
         self^.pieces.<at>.has_line = false
         self.arrange()
     }
@@ -392,8 +398,8 @@ apply Layout {
     pri fn is_constant(self ^const Layout, at usize) bool {
         if at + 1 >= self^.pieces.len() or not self.is_start(at) { return false }
         let word = self^.pieces.<at>.word.copy()
-        word == "const" or (word == "pub" or word == "pri") and
-            self^.pieces.<at + 1>.word == "const"
+        word == "const" or ((word == "pub" or word == "pri") and
+            self^.pieces.<at + 1>.word == "const")
     }
 
     pri fn row_end(self ^const Layout, first usize) usize {
@@ -431,7 +437,7 @@ apply Layout {
         if parent == NOWHERE or self^.pieces.<at>.is_close { return false }
         if at != parent + 1 and self^.pieces.<at - 1>.word != "," { return false }
         let open = &self^.pieces.<parent>
-        self.is_arm(at) or not open^.is_postfix and (open^.word == "<" or open^.word == "[")
+        self.is_arm(at) or (not open^.is_postfix and (open^.word == "<" or open^.word == "["))
     }
 
     pri fn is_table_row(self ^const Layout, first usize, end usize) bool {
@@ -570,9 +576,9 @@ apply Layout {
                 _ -> false
             }
             if not is_list or not self.is_here(i, parent) { continue }
-            let is_index = piece^.word == "[" and piece^.is_postfix or
-                piece^.word == "<" and i > 0 and
-                (piece^.is_postfix or self^.pieces.<i - 1>.word == ".")
+            let is_index = (piece^.word == "[" and piece^.is_postfix) or
+                (piece^.word == "<" and i > 0 and
+                (piece^.is_postfix or self^.pieces.<i - 1>.word == "."))
             if is_index or self.width(first, i + 1) > WIDTH { continue }
             found = i
             if parent == NOWHERE - 1 { break }
@@ -661,8 +667,8 @@ apply Layout {
             let is_after_open = i == 0 or self^.pieces.<i - 1>.is_open
             for at in 0..piece^.comments.len() {
                 let comment = piece^.comments.<at>.copy()
-                let needs_line = comment.begins_line or at > 0 and
-                    piece^.comments.<at - 1>.ends_line
+                let needs_line = comment.begins_line or (at > 0 and
+                    piece^.comments.<at - 1>.ends_line)
                 if needs_line and not is_new {
                     let has_gap = comment.has_gap and not (is_after_open and at == 0)
                     text.push("{}", if has_gap { "\n\n" } else { "\n" })
@@ -678,9 +684,11 @@ apply Layout {
             }
             if piece^.text == "" { break }
             if piece^.has_line and not is_beside {
-                if not is_new { text.push("{}", if piece^.has_gap { "\n\n" } else { "\n" }) }
+                if not is_new {
+                    text.push("{}", if piece^.has_gap { "\n\n" } else { "\n" })
+                }
                 text.push("{}", filled(" ", piece^.level * INDENT))
-            } else if i > 0 and (is_beside or self.has_space(i)) or is_beside {
+            } else if (i > 0 and (is_beside or self.has_space(i))) or is_beside {
                 text.push(" ")
             }
             text.push("{}", piece^.text)
@@ -708,6 +716,8 @@ fn is_letter(byte u8) bool { byte >= 'a' as u8 and byte <= 'z' as u8 }
 
 fn characters(text str) usize {
     let count usize = 0
-    for byte in text.bytes() { if byte AND 0xC0 != 0x80 { count += 1 } }
+    for byte in text.bytes() {
+        if byte AND 0xC0 != 0x80 { count += 1 }
+    }
     count
 }

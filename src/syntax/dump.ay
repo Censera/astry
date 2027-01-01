@@ -18,8 +18,16 @@ pub fn show_unit(unit Unit) {
         path(line.module)
         match line.import {
             Import::All -> print("All "),
-            Import::Renamed(new) -> { print("(Renamed ") name(new) print(")") },
-            Import::Selected(selected) -> { print("(Selected ") names(selected) print(")") }
+            Import::Renamed(new) -> {
+                print("(Renamed ")
+                name(new)
+                print(")")
+            },
+            Import::Selected(selected) -> {
+                print("(Selected ")
+                names(selected)
+                print(")")
+            }
         }
         print(")\n")
     }
@@ -93,8 +101,14 @@ fn show_item(tree ^const Tree, item Item) {
     position(item.position)
     visibility(item.visibility)
     match item.kind {
-        ItemKind::Function(function) -> { print("(Function ") show_function(tree, function) },
-        ItemKind::External(signature) -> { print("(External ") show_signature(tree, signature) },
+        ItemKind::Function(function) -> {
+            print("(Function ")
+            show_function(tree, function)
+        },
+        ItemKind::External(signature) -> {
+            print("(External ")
+            show_signature(tree, signature)
+        },
         ItemKind::Structure { name, fields } -> {
             print("(Struct ")
             self::name(name)
@@ -125,7 +139,10 @@ fn show_item(tree ^const Tree, item Item) {
             }
             print("]")
         },
-        ItemKind::Binding(binding) -> { print("(Binding ") show_binding(tree, binding) }
+        ItemKind::Binding(binding) -> {
+            print("(Binding ")
+            show_binding(tree, binding)
+        }
     }
     print("))\n")
 }
@@ -222,13 +239,19 @@ fn ty(tree ^const Tree, at usize) {
     print("(Type ")
     position(shown.position)
     match shown.kind {
-        TypeKind::Named(named) -> { print("(Named ") path(named) },
+        TypeKind::Named(named) -> {
+            print("(Named ")
+            path(named)
+        },
         TypeKind::Pointer { read_only, is_raw, target } -> {
             print(if is_raw { "(Raw " } else { "(Pointer " })
             print("{read_only} ")
             ty(tree, target)
         },
-        TypeKind::Optional(target) -> { print("(Optional ") ty(tree, target) },
+        TypeKind::Optional(target) -> {
+            print("(Optional ")
+            ty(tree, target)
+        },
         TypeKind::Array { element, size, fill } -> {
             print("(Array ")
             sized(tree, element, size, fill)
@@ -272,9 +295,18 @@ fn statement(tree ^const Tree, shown Statement) {
     print("(Statement ")
     position(shown.position)
     match shown.kind {
-        StatementKind::Binding(binding) -> { print("(Binding ") show_binding(tree, binding) },
-        StatementKind::Discard(value) -> { print("(Discard ") expr(tree, value) },
-        StatementKind::Expr(value) -> { print("(Expr ") expr(tree, value) },
+        StatementKind::Binding(binding) -> {
+            print("(Binding ")
+            show_binding(tree, binding)
+        },
+        StatementKind::Discard(value) -> {
+            print("(Discard ")
+            expr(tree, value)
+        },
+        StatementKind::Expr(value) -> {
+            print("(Expr ")
+            expr(tree, value)
+        },
         StatementKind::Put { place, value } -> {
             print("(Put ")
             expr(tree, place)
@@ -304,9 +336,18 @@ fn statement(tree ^const Tree, shown Statement) {
             expr(tree, items)
             block(tree, body)
         },
-        StatementKind::Leave(value) -> { print("(Return ") maybe(tree, value) },
-        StatementKind::Stop(label) -> { print("(Break ") maybe_name(label) },
-        StatementKind::Next(label) -> { print("(Continue ") maybe_name(label) }
+        StatementKind::Leave(value) -> {
+            print("(Return ")
+            maybe(tree, value)
+        },
+        StatementKind::Stop(label) -> {
+            print("(Break ")
+            maybe_name(label)
+        },
+        StatementKind::Next(label) -> {
+            print("(Continue ")
+            maybe_name(label)
+        }
     }
     print("))")
 }
@@ -339,10 +380,19 @@ fn expr(tree ^const Tree, at usize) {
         ExprKind::Integer { negative, magnitude } -> print("(Integer {negative} {magnitude}"),
         ExprKind::Float(value) -> print("(Float {value}"),
         ExprKind::Character(value) -> print("(Char {}", value as i32),
-        ExprKind::Text(value) -> { print("(Str ") text(value) },
-        ExprKind::Embedded { path, _ } -> { print("(Embed ") text(path) },
+        ExprKind::Text(value) -> {
+            print("(Str ")
+            text(value)
+        },
+        ExprKind::Embedded { path, _ } -> {
+            print("(Embed ")
+            text(path)
+        },
         ExprKind::Boolean(value) -> print("(Bool {value}"),
-        ExprKind::Path(value) -> { print("(Path ") path(value) },
+        ExprKind::Path(value) -> {
+            print("(Path ")
+            path(value)
+        },
         ExprKind::Positional { path, values } -> {
             print("(Positional ")
             self::path(path)
@@ -360,9 +410,18 @@ fn expr(tree ^const Tree, at usize) {
             }
             print("]")
         },
-        ExprKind::Array(values) -> { print("(Array ") exprs(tree, values) },
-        ExprKind::DynamicArray(values) -> { print("(DynamicArray ") exprs(tree, values) },
-        ExprKind::Block(value) -> { print("(Block ") block(tree, value) },
+        ExprKind::Array(values) -> {
+            print("(Array ")
+            exprs(tree, values)
+        },
+        ExprKind::DynamicArray(values) -> {
+            print("(DynamicArray ")
+            exprs(tree, values)
+        },
+        ExprKind::Block(value) -> {
+            print("(Block ")
+            block(tree, value)
+        },
         ExprKind::Mode { mode, block } -> {
             match mode {
                 OverflowMode::Wrapping -> print("(Mode Wrap "),
@@ -373,7 +432,10 @@ fn expr(tree ^const Tree, at usize) {
             }
             self::block(tree, block)
         },
-        ExprKind::UnsafeBlock(value) -> { print("(Unsafe ") block(tree, value) },
+        ExprKind::UnsafeBlock(value) -> {
+            print("(Unsafe ")
+            block(tree, value)
+        },
         ExprKind::Nowhere -> print("(None"),
         ExprKind::Allocation { element, count } -> {
             print("(Alloc ")
@@ -385,8 +447,14 @@ fn expr(tree ^const Tree, at usize) {
             expr(tree, place)
             expr(tree, count)
         },
-        ExprKind::Release(value) -> { print("(Free ") expr(tree, value) },
-        ExprKind::Taking(value) -> { print("(Own ") expr(tree, value) },
+        ExprKind::Release(value) -> {
+            print("(Free ")
+            expr(tree, value)
+        },
+        ExprKind::Taking(value) -> {
+            print("(Own ")
+            expr(tree, value)
+        },
         ExprKind::Lambda { parameters, body } -> {
             print("(Lambda [")
             for parameter in parameters {
@@ -442,7 +510,10 @@ fn expr(tree ^const Tree, at usize) {
             expr(tree, start)
             expr(tree, end)
         },
-        ExprKind::Dereference(value) -> { print("(Dereference ") expr(tree, value) },
+        ExprKind::Dereference(value) -> {
+            print("(Dereference ")
+            expr(tree, value)
+        },
         ExprKind::Cast { value, target } -> {
             print("(Cast ")
             expr(tree, value)
@@ -484,15 +555,27 @@ fn pattern(shown Pattern) {
         PatternKind::Wildcard -> print("Wildcard)"),
         PatternKind::Integer { negative, magnitude } -> print("(Integer {negative} {magnitude}))"),
         PatternKind::Character(value) -> print("(Char {}))", value as i32),
-        PatternKind::Text(value) -> { print("(Str ") text(value) print("))") },
+        PatternKind::Text(value) -> {
+            print("(Str ")
+            text(value)
+            print("))")
+        },
         PatternKind::Boolean(value) -> print("(Bool {value}))"),
         PatternKind::Variant { path, fields } -> {
             print("(Variant ")
             self::path(path)
             match fields {
                 PatternFields::Nothing -> print("-))"),
-                PatternFields::Tuple(bound) -> { print("(Tuple ") names(bound) print(")))") },
-                PatternFields::Record(bound) -> { print("(Record ") names(bound) print(")))") }
+                PatternFields::Tuple(bound) -> {
+                    print("(Tuple ")
+                    names(bound)
+                    print(")))")
+                },
+                PatternFields::Record(bound) -> {
+                    print("(Record ")
+                    names(bound)
+                    print(")))")
+                }
             }
         }
     }

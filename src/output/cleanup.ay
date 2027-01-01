@@ -60,13 +60,15 @@ pub fn renew(w ^Writer, root usize, path str) {
 }
 
 pub fn has_moved_part(w ^const Writer, root usize, path str) bool {
-    for at in 0..w^.program.marks.len() { if is_moved_part(w, at, root, path) { return true } }
+    for at in 0..w^.program.marks.len() {
+        if is_moved_part(w, at, root, path) { return true }
+    }
     false
 }
 
 fn is_moved_part(w ^const Writer, at usize, root usize, path str) bool {
     w^.program.marks.<at>.is_moved and w^.program.marks.<at>.root == root and
-        starts_with(w^.program.marks.<at>.path, path)
+    starts_with(w^.program.marks.<at>.path, path)
 }
 
 pub fn drop_left(w ^Writer, root usize, path str, ty usize, address str) {
@@ -86,8 +88,7 @@ pub fn drop_left(w ^Writer, root usize, path str, ty usize, address str) {
 
 fn drop_parts(w ^Writer, root usize, path str, ty usize, address str) {
     match w^.program.types.kinds.<ty> {
-        Type::Structure(item) ->
-            drop_fields(w, root, path .. ".", w.type_name(item), w.part_of(item, 0), address),
+        Type::Structure(item) -> drop_fields(w, root, path .. ".", w.type_name(item), w.part_of(item, 0), address),
         Type::Enumeration(item) -> {
             let tag = w.result("load i64, ptr " .. address)
             let after = w.new_block()

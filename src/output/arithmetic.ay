@@ -1,7 +1,5 @@
-use check/typed { Overflow }
-use check/types {
-    BOOL, CHAR, F32, F64, STR, bits, builtin_name, is_float, is_integer, is_signed
-}
+use check/typed { ExprKind, Overflow }
+use check/types { BOOL, CHAR, F32, F64, STR, bits, builtin_name, is_float, is_integer, is_signed }
 use common/diagnostics { Position }
 use common/numbers {
     Number, float_bits, float_pattern, hex, largest, power_of_two, smallest, whole
@@ -38,8 +36,7 @@ pub fn unary(
     let value = operand.value.copy()
     match operator {
         UnaryOperator::LogicNot -> w.result("xor i1 " .. value .. ", true"),
-        UnaryOperator::BitNot ->
-            w.result("xor " .. w.type_text(operand.ty) .. " " .. value .. ", -1"),
+        UnaryOperator::BitNot -> w.result("xor " .. w.type_text(operand.ty) .. " " .. value .. ", -1"),
         _ -> if is_integer(operand.ty) {
             overflowing(w, position, overflow, operand.ty, "sub", "0", value)
         } else {
@@ -63,9 +60,11 @@ pub fn binary(
         BinaryOperator::Add | BinaryOperator::Subtract | BinaryOperator::Multiply |
         BinaryOperator::Divide | BinaryOperator::Remainder ->
             calculate(w, position, operator, overflow, ty, a, b),
-        BinaryOperator::ShiftLeft -> shift(w, "shl", ty, a, right),
-        BinaryOperator::ShiftRight ->
-            shift(w, if is_signed(ty) { "ashr" } else { "lshr" }, ty, a, right),
+        BinaryOperator::ShiftLeft -> shift(w, position, overflow, "shl", ty, a, right),
+        BinaryOperator::ShiftRight -> {
+            let operation = if is_signed(ty) { "ashr" } else { "lshr" }
+            shift(w, position, overflow, operation, ty, a, right)
+        },
         BinaryOperator::BitAnd -> w.result("and" .. start),
         BinaryOperator::BitOr -> w.result("or" .. start),
         _ -> w.result("xor" .. start)
@@ -312,9 +311,29 @@ fn divide(
     w.result(choose .. special .. ", " .. ty .. " " .. usual)
 }
 
-fn shift(w ^Writer, operation str, kind usize, a str, count Operand) str {
+fn stops_shift(w ^const Writer, overflow Overflow) bool {
+    stops(w, overflow) or is_saturating(overflow)
+}
+
+pub fn can_shift_too_far(w ^const Writer, overflow Overflow, count usize) bool {
+    match w^.program.exprs.<count>.kind {
+        ExprKind::Constant(_) -> false,
+        _ -> stops_shift(w, overflow)
+    }
+}
+
+fn shift(
+    w ^Writer, position Position, overflow Overflow, operation str, kind usize, a str,
+    count Operand
+) str {
     let ty = builtin_text(kind)
     let from = builtin_text(count.ty)
+    let size = bits(kind).to_str()
+    if stops_shift(w, overflow) and not is_constant(count.value) {
+        let fits = w.result("icmp ult " .. from .. " " .. count.value .. ", " .. size)
+        let message = "this shifts `" .. builtin_name(kind) .. "` by " .. size .. " bits or more"
+        w.demand(fits, position, message)
+    }
     let resized = if bits(count.ty) < bits(kind) {
         w.result("zext " .. from .. " " .. count.value .. " to " .. ty)
     } else if bits(count.ty) > bits(kind) {
@@ -322,10 +341,12 @@ fn shift(w ^Writer, operation str, kind usize, a str, count Operand) str {
     } else {
         count.value.copy()
     }
-    let kept = w.result(
-        "and " .. ty .. " " .. resized .. ", " .. (bits(kind) - 1).to_str()
-    )
-    w.result(operation .. " " .. ty .. " " .. a .. ", " .. kept)
+    let amount = if is_wrapping(overflow) {
+        w.result("and " .. ty .. " " .. resized .. ", " .. (bits(kind) - 1).to_str())
+    } else {
+        resized
+    }
+    w.result(operation .. " " .. ty .. " " .. a .. ", " .. amount)
 }
 
 fn float(
@@ -465,8 +486,10 @@ fn limited_to(w ^Writer, sign str, value str, from usize, to usize) str {
 fn nearer(w ^Writer, function str, ty str, value str, limit str) str {
     let name = "@llvm." .. function .. "." .. ty
     w.declare(name, ty .. " " .. name .. "(" .. ty .. ", " .. ty .. ")")
-    w.result("call " .. ty .. " " .. name .. "(" .. ty .. " " .. value .. ", " .. ty .. " " ..
-        limit .. ")")
+    w.result(
+        "call " .. ty .. " " .. name .. "(" .. ty .. " " .. value .. ", " .. ty .. " " ..
+        limit .. ")"
+    )
 }
 
 fn float_to_integer(

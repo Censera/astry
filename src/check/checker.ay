@@ -15,10 +15,8 @@ use syntax/ast { ItemKind, MaybeName, Name, OverflowMode, Path }
 const MAX_DEPTH usize = 400
 
 pub const NO_POINTER_TO_POINTER = "there are no pointers to pointers"
-pub const WHOLE_CHARACTER =
-    "a `u8` is one byte, `s.chars()` gives the whole characters of a text"
-pub const NO_STORED_POINTER =
-    "a pointer cannot be stored here, store the position of an item in a dynamic array"
+pub const WHOLE_CHARACTER = "a `u8` is one byte, `s.chars()` gives the whole characters of a text"
+pub const NO_STORED_POINTER = "a pointer cannot be stored here, store the position of an item in a dynamic array"
 
 const NO_DOUBT usize = usize::max
 
@@ -472,8 +470,7 @@ apply Checker {
                 (if read_only { "^const " } else { "^" }) .. self.describe(target, full),
             Type::Untracked { read_only, target } ->
                 (if read_only { "raw ^const " } else { "raw ^" }) .. self.describe(target, full),
-            Type::Array { element, length } ->
-                self.describe_array(element, "[" .. length.to_str() .. "]", full),
+            Type::Array { element, length } -> self.describe_array(element, "[" .. length.to_str() .. "]", full),
             Type::DynamicArray(element) -> self.describe_array(element, "<>", full),
             Type::Optional(target) -> "?" .. self.describe(target, full),
             Type::Function(_) -> self.describe_array(ty, "", full)

@@ -10,7 +10,10 @@ use common/map { Maybe }
 use common/numbers { largest, smallest }
 use common/text { joined }
 use output/ahead { Confirmed, Rounds, confirmed, is_countable, is_first_version, prepared, widened }
-use output/arithmetic { Operand, binary, cast, does_not_fit, narrow, rounded, same_text, size_name, stops, unary, wide_index }
+use output/arithmetic {
+    Operand, binary, cast, does_not_fit, narrow, rounded, same_text, size_name, stops, unary,
+    wide_index
+}
 use output/branchless { Change, Side, is_worth_both, side_of }
 use output/cleanup {
     close, drop_left, flag_of, free_down_to, free_later, free_root, free_unless, has_moved_part,
@@ -20,9 +23,6 @@ use output/foreign { declare_foreign, foreign_call, offer_to_c }
 use output/gathered { Gathered, calls_itself, gathered }
 use output/inline { choices, find_crowded, has_calls, is_lent, opened_with }
 use output/late { Late, Waits, late_check, never }
-use output/missed {
-    called_in_loops, note_group, note_rounds, note_while, reads_of
-}
 use output/manual {
     Access, allocate_raw, distance, filled_places, free_raw, is_function, is_raw, raw_place,
     raw_target, resize_raw
@@ -32,10 +32,11 @@ use output/memory {
     empty, field_address, fill, fill_bytes, item_address, load, new_dynamic_array, payload, push,
     set_length, store, text_buffer
 }
+use output/missed { called_in_loops, note_group, note_rounds, note_while, reads_of }
 use output/owners { find_steady, owner_of }
 use output/plain { has_answer }
-use output/reach { fits_at_once }
 use output/processor { DYNAMIC, newer_copies, write_processor_check }
+use output/reach { fits_at_once }
 use output/room { always_fits }
 use output/rounds { Group, ROUNDS, Small, grouped }
 use output/values {
@@ -43,8 +44,8 @@ use output/values {
 }
 use output/writer {
     Choice, Copy, DYNAMIC_ARRAY_TYPE, Demand, Ending, Gathering, LOCATION, Line, LoopBlocks, Missed,
-    Profile,
-    TEXT_TYPE, Writer, debug_call, empty_code, has_no_value, local_name, related_name, std_call, not_waiting
+    Profile, TEXT_TYPE, Writer, debug_call, empty_code, has_no_value, local_name, not_waiting,
+    related_name, std_call
 }
 use syntax/ast { BinaryOperator, Compound, ConditionKind, ItemKind }
 

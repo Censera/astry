@@ -188,8 +188,8 @@ fn is_c_name(text str) bool {
 }
 
 fn is_letter(byte u8) bool {
-    byte >= 'a' as u8 and byte <= 'z' as u8 or byte >= 'A' as u8 and byte <= 'Z' as u8 or
-        byte == '_' as u8
+    (byte >= 'a' as u8 and byte <= 'z' as u8) or (byte >= 'A' as u8 and byte <= 'Z' as u8) or
+    byte == '_' as u8
 }
 
 fn check_test(p ^Parser, kind ItemKind, position Position) {

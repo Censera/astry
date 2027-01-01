@@ -30,7 +30,9 @@ pub fn find_project() Found {
     let folder = ""
     let here = fs::cwd()
     let above usize = 0
-    for i in 0..here.len() { if here.<i> == '/' as u8 { above += 1 } }
+    for i in 0..here.len() {
+        if here.<i> == '/' as u8 { above += 1 }
+    }
     for _ in 0..=above {
         if fs::exists(folder .. SETTINGS_FILE) { return project_in(folder) }
         folder = "../" .. folder

@@ -149,14 +149,12 @@ fn size_of(c ^const Checker, ty usize, sizes ^const Sizes) u64 {
         },
         Type::Structure(item) -> sizes^.sizes.<item>,
         Type::Enumeration(item) -> sizes^.sizes.<item>,
-        Type::Pointer { _, target } ->
-            if size_of(c, target, sizes) > MAX_SIZE { too_much } else { 8 },
+        Type::Pointer { _, target } -> if size_of(c, target, sizes) > MAX_SIZE { too_much } else { 8 },
         Type::Untracked { _, _ } | Type::Function(_) | Type::Optional(_) -> 8,
-        Type::DynamicArray(element) ->
-            if size_of(c, element, sizes) > MAX_SIZE { too_much } else { 24 },
+        Type::DynamicArray(element) -> if size_of(c, element, sizes) > MAX_SIZE { too_much } else { 24 },
         Type::Array { element, length } -> {
             let size = size_of(c, element, sizes)
-            if size > MAX_SIZE or size > 0 and length > MAX_SIZE / size {
+            if size > MAX_SIZE or (size > 0 and length > MAX_SIZE / size) {
                 too_much
             } else {
                 size * length

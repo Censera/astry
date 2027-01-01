@@ -53,7 +53,9 @@ apply FunctionType {
         if not self.takes_same(wanted) { return false }
         for source in self^.sources {
             let is_allowed = false
-            for next in wanted.sources { if next == source { is_allowed = true } }
+            for next in wanted.sources {
+                if next == source { is_allowed = true }
+            }
             if not is_allowed { return false }
         }
         true

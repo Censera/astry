@@ -1738,13 +1738,13 @@ out fn work(p raw ^u8) raw ^u8 {
     None
 }
 out fn sink(p raw ^u8) raw ^u8 { println("{}", deep(1)) None }
-fn start(f Work) u64 { let t u64 = 0 _ = pthread_create(&t, None, f, None) t }
+fn start(f Work) u64 { let t u64 = 0 _ = unsafe { pthread_create(&t, None, f, None) } t }
 fn main() {
     let all = <start(work), start(work), start(work), start(work)>
     _ = work(None)
-    for t in all { _ = pthread_join(t, None) }
+    for t in all { _ = unsafe { pthread_join(t, None) } }
     println("fine")
-    _ = pthread_join(start(sink), None)
+    _ = unsafe { pthread_join(start(sink), None) }
 }
 """
     empty = """type Call = raw fn(n i32) i32
@@ -2210,6 +2210,115 @@ def text_overflow_results(compiler):
     return found
 
 
+def certain_results(compiler):
+    found = []
+
+    def checked(name, lines, expected):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "main.ay").write_text(lines)
+            _, _, error = run(compiler, folder, "check", "main.ay")
+        titles = [line[7:] for line in error.splitlines() if line.startswith("error: ")]
+        found.append((f"certain: {name}", expected, titles))
+
+    start = (
+        "fn safe(x i32) i32 require { x > 0 } { x }\nfn main() {\n    let items i32<> = <1, 2, 3>\n"
+        "    let fixed = [1, 2, 3]\n    let n = 0\n    let big = 2147483647\n"
+        "    let far u32 = 32\n    let at usize = 3\n    let total = 7\n"
+    )
+    zero, bits = "this divides by zero", "`i32` has only 32 bits"
+    for line, answer in [
+        ("print((5 / n).to_str())", zero),
+        ("print((5 % n).to_str())", zero),
+        ("total /= n", zero),
+        ("print((total SHL far).to_str())", bits),
+        ("total SHR= far", bits),
+        ("print((5 / n + 1).to_str())", zero),
+        ("let none = 0.0 print((5.0 / none).to_str())", zero),
+        ("let none = 0.0 print((5.0 / none + 1.0).to_str())", zero),
+        ("let none = 0.0 print((5.0 % none * 2.0).to_str())", zero),
+        ("let none = 0.0 print(wrap { 5.0 / none + 1.0 }.to_str())", zero),
+        ("let none f32 = 0.0 print((5.0 / none + 1.0).to_str())", zero),
+        ("print((big + 1).to_str())", "this result does not fit in `i32`"),
+        ("print((-(n - big - 1)).to_str())", "this result does not fit in `i32`"),
+        ("print((big as u8).to_str())", "`2147483647` does not fit in `u8`"),
+        ("print(fixed[at].to_str())", "`3` is outside this array of 3"),
+        ("print(items.<items.len()>.to_str())", "no item has the length as its index"),
+        ("print(safe(n).to_str())", "this call breaks the `require` at main.ay:1:20"),
+    ]:
+        checked(line, f"{start}    {line}\n    total = 1\n}}\n", [answer])
+    for line in [
+        "if n != 0 { print((5 / n).to_str()) }",
+        "if n != 0 and 5 / n > 1 { }",
+        "if n == 0 or 5 / n > 1 { }",
+        "if at < 3 { print(fixed[at].to_str()) }",
+        "while n > 0 { print((5 / n).to_str()) }",
+        "for i in 0..n { print((i / n).to_str()) }",
+        "match n { 0 -> { }, _ -> print((5 / n).to_str()) }",
+        "if n == 0 { return } print((5 / n).to_str())",
+        "if n > 0 { print(safe(n).to_str()) }",
+        "print(wrap { total SHL far }.to_str())",
+        "print(wrap { big + 1 }.to_str())",
+        "let p = &n p^ = 2 print((5 / n).to_str())",
+        "let m = 0 if items.len() == 3 { m = 5 } print((5 / m).to_str())",
+        "let huge = 1e308 print(wrap { huge * 10.0 }.to_str())",
+        "let huge = 1e308 print(saturate { huge * 10.0 }.to_str())",
+        "let m = 0 m += 1 print((5 / m).to_str())",
+        "let more = <1> print(items.<more.len()>.to_str())",
+    ]:
+        checked(line, f"{start}    {line}\n    total = 1\n}}\n", [])
+
+    program = (
+        "fn main(args str<>) i32 {\n    let n = args.len() as u32 + 31\n    let x i32 = -3\n"
+        '    print("{} ", wrap { x SHL n })\n    print("{} ", wrap { x SHR n })\n'
+        '    print("{}", SHIFT)\n    0\n}\n'
+    )
+    for shift in "x SHL n", "saturate { x SHL n }", "reorder { x SHL n }", "(NOT 0u32) SHR n":
+        for mode in [], ["--release"]:
+            kind = "u32" if "u32" in shift else "i32"
+            with tempfile.TemporaryDirectory() as folder:
+                (Path(folder) / "main.ay").write_text(program.replace("SHIFT", shift))
+                fine = run(compiler, folder, "run", "main.ay", *mode)
+                ended, output, error = run(compiler, folder, "run", "main.ay", *mode, "--", "a")
+            last = "1" if kind == "u32" else "-2147483648"
+            found.append((f"shift {shift} {mode}", (0, f"-2147483648 -1 {last}"), fine[:2]))
+            found.append((
+                f"shift too far {shift} {mode}",
+                (101, "-3 -3 ", f"error: this shifts `{kind}` by 32 bits or more"),
+                (ended, output, error.splitlines()[0]),
+            ))
+    return found
+
+
+def given_to_c_results(compiler):
+    found = []
+    start = (
+        "ext struct FILE\next fn abs(n i32) i32\next fn free(p raw ^u8)\n"
+        "ext fn puts(text ^const u8) i32\next fn tmpfile() raw ^FILE\n"
+        "ext fn fclose(file raw ^FILE) i32\nout fn show(p raw ^u8) { _ = p }\n"
+    )
+    refused = ["Astry cannot check what C does with a `raw` pointer"]
+    for line, answer in [
+        ("let x = 5 free((&x) as raw ^u8)", refused),
+        ("free(None)", refused),
+        ("_ = fclose(tmpfile())", refused),
+        ("let f = (p raw ^u8) |-> { free(p) } f(None)", refused),
+        ("_ = unsafe { 1 } free(None)", refused),
+        ("unsafe { _ = fclose(tmpfile()) }", []),
+        ("unsafe { free(None) }", []),
+        ("_ = abs(-1)", []),
+        ("let text = \"a\".to_c() _ = puts(&text.<0>)", []),
+        ("show(None)", []),
+        ("let f raw fn(raw ^u8) = free _ = f", []),
+    ]:
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "main.ay").write_text(f"{start}fn main() {{ {line} }}\n")
+            _, _, error = run(compiler, folder, "check", "main.ay")
+        titles = [shown[7:] for shown in error.splitlines() if shown.startswith("error: ")]
+        found.append((f"given to C: {line}", answer, titles))
+        found.append((f"no way around: {line}", False, "unsafe" in error.split("why")[-1]))
+    return found
+
+
 def main():
     compiler = str(Path(sys.argv[1]).resolve())
     results = results_of(compiler) + memory_results(compiler) + feedback_results(compiler)
@@ -2218,6 +2327,8 @@ def main():
     results += fs_results(compiler) + process_results(compiler) + argument_results(compiler)
     results += text_overflow_results(compiler) + heap_results(compiler) + storage_results(compiler)
     results += embed_results(compiler) + tracker_results(compiler)
+    results += certain_results(compiler)
+    results += given_to_c_results(compiler)
     wrong = [result for result in results if result[1] != result[2]]
     for name, wanted, found in wrong:
         print(f"--- {name}\nwanted: {wanted}\nfound:  {found}")

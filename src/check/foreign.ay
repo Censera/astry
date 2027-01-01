@@ -85,4 +85,6 @@ pub fn has_stated_sizes(c ^Checker) bool {
     is_fine
 }
 
-fn counted(size u64) str { size.to_str() .. if size == 1 { " byte" } else { " bytes" } }
+fn counted(size u64) str {
+    size.to_str() .. if size == 1 { " byte" } else { " bytes" }
+}

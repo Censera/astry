@@ -480,15 +480,15 @@ fn digit_value(b u8) u64 {
 
 fn is_space(c char) bool {
     let n = c as i32
-    n == 32 or n >= 9 and n <= 13 or n == 0x85 or n == 0xA0 or n == 0x1680 or
-    n >= 0x2000 and n <= 0x200A or n == 0x2028 or n == 0x2029 or n == 0x202F or
+    n == 32 or (n >= 9 and n <= 13) or n == 0x85 or n == 0xA0 or n == 0x1680 or
+    (n >= 0x2000 and n <= 0x200A) or n == 0x2028 or n == 0x2029 or n == 0x202F or
     n == 0x205F or n == 0x3000
 }
 
 fn is_invisible(c char) bool {
     let n = c as i32
-    n < 32 or n >= 0x7F and n < 0xA0 or n >= 0x200B and n <= 0x200F or
-    n >= 0x202A and n <= 0x202E or n >= 0x2060 and n <= 0x206F or n == 0xFEFF
+    n < 32 or (n >= 0x7F and n < 0xA0) or (n >= 0x200B and n <= 0x200F) or
+    (n >= 0x202A and n <= 0x202E) or (n >= 0x2060 and n <= 0x206F) or n == 0xFEFF
 }
 
 fn escaped(c char) str {

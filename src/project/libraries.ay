@@ -97,7 +97,9 @@ fn way(start str, end str) str {
         at += 1
     }
     let above usize = 0
-    for i in shared..from.len() { if from.<i> == '/' as u8 { above += 1 } }
+    for i in shared..from.len() {
+        if from.<i> == '/' as u8 { above += 1 }
+    }
     filled("/..", above) .. part(to, shared, to.len())
 }
 

@@ -6,14 +6,29 @@ use common/numbers { whole }
 use common/reasons
 use syntax/ast { Name }
 
-pub fn is_unsafe(c ^Checker, position Position, message str) bool {
+pub fn is_unsafe(c ^Checker, position Position, message str, help str) bool {
     if c^.context.in_unsafe { return true }
     c^.errors.add_problem(
         c^.context.unit,
         Problem::new(position, message.copy()).with_why(reasons::UNCHECKED)
-            .with_help("put this in an `unsafe { }` block")
+            .with_help(help.copy())
     )
     false
+}
+
+pub fn gives_raw_to_c(c ^Checker, parameters usize<>, arguments usize<>) bool {
+    if c^.context.in_unsafe { return true }
+    for i in 0..parameters.len() {
+        if c.raw_target(parameters.<i>) != parameters.<i> {
+            let message = "Astry cannot check what C does with a `raw` pointer"
+            c^.errors.add_problem(
+                c^.context.unit,
+                Problem::new(c.position_of(arguments.<i>), message).with_why(reasons::GIVEN_TO_C)
+            )
+            return false
+        }
+    }
+    true
 }
 
 pub fn manages(c ^Checker, position Position, word str) bool {
@@ -21,11 +36,17 @@ pub fn manages(c ^Checker, position Position, word str) bool {
         _ = c.fail(position, "a condition can only look, so it cannot use `" .. word .. "`")
         return false
     }
-    is_unsafe(c, position, "`" .. word .. "` works only inside `unsafe`")
+    is_unsafe(
+        c, position, "`" .. word .. "` is for memory that Astry does not check",
+        "a dynamic array, such as `i32<>`, grows and frees its memory by itself"
+    )
 }
 
 pub fn uses_raw(c ^Checker, position Position) bool {
-    is_unsafe(c, position, "a `raw` pointer is used only inside `unsafe`")
+    is_unsafe(
+        c, position, "Astry cannot check what a `raw` pointer points to",
+        "use a `^T`, which always points to a value that exists"
+    )
 }
 
 pub fn raw_place(c ^Checker, position Position, base usize, index usize) usize {
@@ -151,7 +172,7 @@ pub fn pointer_cast(c ^Checker, position Position, value usize, ty usize) usize 
         (c.is_raw(ty) or c.is_raw_function(ty)) and
         (c.is_raw_function(from) or c.is_raw_function(ty))
     if is_between { return c.add(ty, position, cast_of(value)) }
-    let is_possible = c.is_raw(from) or c.is_pointer(from) and c.is_raw(ty)
+    let is_possible = c.is_raw(from) or (c.is_pointer(from) and c.is_raw(ty))
     let has_target = c.is_raw(ty) or c.raw_target(from) == c.target_of(ty)
     if not is_possible or not has_target {
         return c.fail(

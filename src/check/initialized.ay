@@ -1,7 +1,9 @@
+use check/constants
 use check/declarations { Declarations, Errors }
 use check/names { Names }
-use check/typed { Constant, ExprKind, FieldValue, Program, StatementKind }
-use check/types { Type }
+use check/required { Call, Known, is_false, is_true, known, text_of }
+use check/typed { Builtin, Constant, ExprKind, FieldValue, Overflow, Program, StatementKind }
+use check/types { BOOL, CHAR, Type, bits, is_float, is_integer }
 use common/diagnostics { Position, Problem }
 use common/map { Maybe }
 use common/reasons
@@ -10,6 +12,7 @@ use syntax/ast { BinaryOperator, Compound, UnaryOperator }
 
 struct State {
     is_reached bool,
+    is_possible bool,
     missing Incomplete<>,
     present Spot<>
 }
@@ -52,16 +55,21 @@ struct Flow {
     exits Exit<>,
     is_present bool<>,
     is_demanded bool<>,
-    is_looked_at bool<>
+    is_looked_at bool<>,
+    is_changed bool<>,
+    values constants::Calculated<>,
+    skipped usize<>
 }
 
 pub fn check_values(
     program ^Program, declarations ^const Declarations, names ^Names, errors ^Errors
-) {
+) Known {
     let flow = Flow {
         unit = 0, program = program^, names = names^, errors = errors^,
-        state = start(), exits = <>, is_present = <>, is_demanded = <>, is_looked_at = <>
+        state = start(), exits = <>, is_present = <>, is_demanded = <>, is_looked_at = <>,
+        is_changed = <>, values = <>, skipped = <>
     }
+    flow.find_changed()
     if flow.program.demanded.len() > 0 { flow.prepare() }
     for at in 0..flow.program.functions.len() {
         let function = flow.program.functions.<at>.copy()
@@ -78,6 +86,7 @@ pub fn check_values(
     program^ = flow.program
     names^ = flow.names
     errors^ = flow.errors
+    Known { flow.values, flow.skipped }
 }
 
 apply Flow {
@@ -101,6 +110,180 @@ apply Flow {
         }
     }
 
+    pri fn find_changed(self ^Flow) {
+        for _ in self^.program.locals {
+            self^.is_changed.push(false)
+            self^.values.push(constants::Calculated::Unknown)
+        }
+        for expr in self^.program.exprs {
+            let place = match expr.kind {
+                ExprKind::Assign { _, _, place, _ } -> place,
+                ExprKind::Update { place, _ } -> place,
+                ExprKind::AddressOf(place) -> place,
+                _ -> { continue }
+            }
+            match self^.program.exprs.<place>.kind {
+                ExprKind::Local(local) -> { self^.is_changed.<local> = true },
+                _ -> { }
+            }
+        }
+    }
+
+    pri fn learn(self ^Flow, local usize, value usize) {
+        let ty = self^.program.locals.<local>
+        let is_plain = is_integer(ty) or is_float(ty) or ty == BOOL or ty == CHAR
+        if self^.is_changed.<local> or not is_plain { return }
+        self^.values.<local> = self.known_value(value)
+    }
+
+    pri fn known_value(self ^const Flow, at usize) constants::Calculated {
+        let nothing = Call { <>, <>, <> }
+        known(self^.program, self^.values, &nothing, at)
+    }
+
+    pri fn is_judged(self ^const Flow) bool { self^.state.is_reached and self^.state.is_possible }
+
+    pri fn judge(self ^Flow, at usize) {
+        if not self.is_judged() { return }
+        match self^.program.exprs.<at>.kind {
+            ExprKind::Binary { operator, overflow, left, right } ->
+                self.judge_operator(at, operator, overflow, left, right, true),
+            ExprKind::Assign { operator, overflow, place, value } -> match operator {
+                Compound::With(operator) -> self.judge_operator(at, operator, overflow, place, value, false),
+                Compound::Plain -> { }
+            },
+            ExprKind::Unary { operator, _, _ } -> match operator {
+                UnaryOperator::Negate -> self.judge_value(at),
+                _ -> { }
+            },
+            ExprKind::Cast { _, _ } -> self.judge_value(at),
+            ExprKind::ArrayIndex { base, index } -> self.judge_index(base, index),
+            ExprKind::DynamicArrayIndex { base, index } -> self.judge_last(base, index),
+            _ -> { }
+        }
+    }
+
+    pri fn judge_operator(
+        self ^Flow, at usize, operator BinaryOperator, overflow Overflow, left usize,
+        right usize, is_value bool
+    ) {
+        let ty = self^.program.exprs.<left>.ty
+        let can_stop = match operator {
+            BinaryOperator::Add | BinaryOperator::Subtract | BinaryOperator::Multiply |
+            BinaryOperator::Divide | BinaryOperator::Remainder | BinaryOperator::ShiftLeft |
+            BinaryOperator::ShiftRight -> is_integer(ty) or is_float(ty),
+            _ -> false
+        }
+        if not can_stop { return }
+        let second = match self.known_value(right) {
+            constants::Calculated::Value(value) -> value,
+            _ -> { return }
+        }
+        match operator {
+            BinaryOperator::Divide | BinaryOperator::Remainder -> if is_zero(second) {
+                self.report_certain(right, "this divides by zero")
+                return
+            },
+            BinaryOperator::ShiftLeft | BinaryOperator::ShiftRight -> {
+                if goes_too_far(second, ty, overflow) {
+                    match constants::shifts_too_far(ty) {
+                        constants::Calculated::Failed(message) -> self.report_certain(right, message),
+                        _ -> { }
+                    }
+                }
+                return
+            },
+            _ -> { }
+        }
+        if is_value and not (is_float(ty) and has_infinity(overflow)) { self.judge_value(at) }
+    }
+
+    pri fn judge_value(self ^Flow, at usize) {
+        match self.known_value(at) {
+            constants::Calculated::Failed(message) -> self.report_certain(at, message),
+            _ -> { }
+        }
+    }
+
+    pri fn judge_index(self ^Flow, base usize, index usize) {
+        let length = match self^.program.types.kinds.<self^.program.exprs.<base>.ty> {
+            Type::Array { _, length } -> length,
+            _ -> { return }
+        }
+        match self.known_value(index) {
+            constants::Calculated::Value(value) -> match value {
+                Constant::Integer(at) -> if at.negative or at.magnitude >= length {
+                    self.report_certain(
+                        index,
+                        "`" .. at.text() .. "` is outside this array of " .. length.to_str()
+                    )
+                },
+                _ -> { }
+            },
+            _ -> { }
+        }
+    }
+
+    pri fn judge_last(self ^Flow, base usize, index usize) {
+        let arguments = match self^.program.exprs.<index>.kind {
+            ExprKind::Builtin { function, arguments } -> match function {
+                Builtin::DynamicArrayLength -> arguments.copy(),
+                _ -> { return }
+            },
+            _ -> { return }
+        }
+        let place = self.spot(self.unviewed(base))
+        let measured = self.spot(self.unviewed(arguments.<0>))
+        if not place.is_known or not place.is_exact or not measured.is_exact { return }
+        if place.local != measured.local or place.path != measured.path { return }
+        let problem = Problem::new(
+            self^.program.exprs.<index>.position, "no item has the length as its index"
+        ).with_why(reasons::CERTAIN)
+        self^.errors.add_problem(
+            self^.unit, problem.with_help("the first item is at 0, the last one at the length - 1")
+        )
+    }
+
+    pri fn unviewed(self ^const Flow, at usize) usize {
+        match self^.program.exprs.<at>.kind {
+            ExprKind::Viewed(place) -> self.unviewed(place),
+            ExprKind::AddressOf(place) -> self.unviewed(place),
+            _ -> at
+        }
+    }
+
+    pri fn report_certain(self ^Flow, at usize, message own str) {
+        let values str<> = <>
+        self.name_values(at, &values)
+        let problem = Problem::new(self^.program.exprs.<at>.position, message)
+        self^.errors.add_problem(
+            self^.unit, problem.with_label(listed(values)).with_why(reasons::CERTAIN)
+        )
+    }
+
+    pri fn name_values(self ^const Flow, at usize, values ^str<>) {
+        match self^.program.exprs.<at>.kind {
+            ExprKind::Local(local) -> match self^.values.<local> {
+                constants::Calculated::Value(value) -> {
+                    let text = "`" .. self^.names.locals.<local>.name .. "` is " .. text_of(value)
+                    for known in values^ {
+                        if known == text { return }
+                    }
+                    values^.push(text)
+                },
+                _ -> { }
+            },
+            ExprKind::Viewed(value) -> self.name_values(value, values),
+            ExprKind::Cast { value, _ } -> self.name_values(value, values),
+            ExprKind::Unary { _, _, operand } -> self.name_values(operand, values),
+            ExprKind::Binary { _, _, left, right } -> {
+                self.name_values(left, values)
+                self.name_values(right, values)
+            },
+            _ -> { }
+        }
+    }
+
     pri fn tracks(self ^const Flow) bool { self^.is_present.len() > 0 }
 
     pri fn statement(self ^Flow, kind StatementKind) {
@@ -108,6 +291,7 @@ apply Flow {
             StatementKind::Declare { local, value } -> match value {
                 Maybe::Some(value) -> {
                     self.expr(value)
+                    self.learn(local, value)
                     self.complete(local)
                     self.set_present(whole_of(local), value)
                 },
@@ -131,7 +315,10 @@ apply Flow {
             StatementKind::Range { id, _, start, end, _, body } -> {
                 self.expr(start)
                 self.expr(end)
+                let is_possible = self^.state.is_possible
+                if self.is_empty(start, end) { self^.state.is_possible = false }
                 self.repeated(id, body)
+                self^.state.is_possible = is_possible
             },
             StatementKind::Each { id, _, items, body } -> {
                 self.expr(items)
@@ -259,8 +446,7 @@ apply Flow {
         match self^.program.exprs.<at>.kind {
             ExprKind::Assign { _, _, place, _ } -> self.spot(place),
             ExprKind::Update { place, _ } -> self.spot(place),
-            ExprKind::AddressOf(place) ->
-                if self.can_change_through(at) { self.spot(place) } else { no_spot() },
+            ExprKind::AddressOf(place) -> if self.can_change_through(at) { self.spot(place) } else { no_spot() },
             ExprKind::Local(local) ->
                 if self.can_change_through(at) and not self^.is_looked_at.<at> {
                     Spot { true, true, local, "^" }
@@ -311,7 +497,30 @@ apply Flow {
         }
     }
 
+    pri fn is_empty(self ^const Flow, start usize, end usize) bool {
+        match self.known_value(start) {
+            constants::Calculated::Value(first) -> match self.known_value(end) {
+                constants::Calculated::Value(last) -> is_true(
+                    constants::binary(
+                        BinaryOperator::GreaterEqual, self^.program.exprs.<start>.ty, first,
+                        last, Overflow::Nothing
+                    )
+                ),
+                _ -> false
+            },
+            _ -> false
+        }
+    }
+
     pri fn tested(self ^Flow, at usize) Branches {
+        let branches = self.branches(at)
+        let value = self.known_value(at)
+        if is_true(value) { branches.no.is_possible = false }
+        if is_false(value) { branches.yes.is_possible = false }
+        branches
+    }
+
+    pri fn branches(self ^Flow, at usize) Branches {
         match self^.program.exprs.<at>.kind.copy() {
             ExprKind::Unary { operator, _, operand } -> match operator {
                 UnaryOperator::LogicNot -> {
@@ -355,6 +564,11 @@ apply Flow {
     }
 
     pri fn walk(self ^Flow, at usize) {
+        self.look(at)
+        self.judge(at)
+    }
+
+    pri fn look(self ^Flow, at usize) {
         match self^.program.exprs.<at>.kind.copy() {
             ExprKind::Failed | ExprKind::Nowhere | ExprKind::Constant(_) |
             ExprKind::Global(_) | ExprKind::Function(_) -> { },
@@ -365,7 +579,11 @@ apply Flow {
             ExprKind::DynamicArray(values) -> self.exprs(values),
             ExprKind::Join(values) -> self.exprs(values),
             ExprKind::Lambda { _, values, _ } -> self.exprs(values),
-            ExprKind::Call { _, arguments } -> self.exprs(arguments),
+            ExprKind::Call { function, arguments } -> {
+                self.exprs(arguments)
+                let has_conditions = self^.program.functions.<function>.conditions.len() > 0
+                if has_conditions and not self.is_judged() { self^.skipped.push(at) }
+            },
             ExprKind::CallPointer { callee, arguments } -> {
                 self.expr(callee)
                 self.exprs(arguments)
@@ -391,8 +609,7 @@ apply Flow {
             ExprKind::DynamicArrayFill { length, value } -> self.both(length, value),
             ExprKind::CheckedLength { dynamic_array, length } -> self.both(length, dynamic_array),
             ExprKind::DynamicArrayIndex { base, index } -> self.both(base, index),
-            ExprKind::ArrayIndex { base, index } ->
-                if not self.has_element(at) { self.both(base, index) },
+            ExprKind::ArrayIndex { base, index } -> if not self.has_element(at) { self.both(base, index) },
             ExprKind::Block { statements, value } -> {
                 for statement in statements { self.statement(statement.kind) }
                 self.maybe(value)
@@ -408,6 +625,11 @@ apply Flow {
             },
             ExprKind::Choice { value, arms } -> {
                 self.expr(value)
+                let is_possible = self^.state.is_possible
+                match self.known_value(value) {
+                    constants::Calculated::Value(_) -> { self^.state.is_possible = false },
+                    _ -> { }
+                }
                 let before = self^.state
                 let after = nowhere()
                 for arm in arms {
@@ -415,6 +637,7 @@ apply Flow {
                     self.expr(arm.value)
                     after = joined(after, self^.state)
                 }
+                after.is_possible = is_possible and after.is_reached
                 self^.state = after
             },
             ExprKind::Binary { operator, _, left, right } -> match operator {
@@ -499,7 +722,9 @@ apply Flow {
 
     pri fn complete(self ^Flow, local usize) {
         let missing Incomplete<> = <>
-        for next in self^.state.missing { if next.local != local { missing.push(next.copy()) } }
+        for next in self^.state.missing {
+            if next.local != local { missing.push(next.copy()) }
+        }
         self^.state.missing = missing
     }
 
@@ -544,9 +769,43 @@ apply Flow {
     }
 }
 
-fn start() State { State { true, <>, <> } }
+fn start() State { State { true, true, <>, <> } }
 
-fn nowhere() State { State { false, <>, <> } }
+fn nowhere() State { State { false, false, <>, <> } }
+
+fn listed(values str<>) str {
+    let all = ""
+    for value in values {
+        all = if all == "" { value.copy() } else { all .. ", " .. value }
+    }
+    all
+}
+
+fn is_zero(value Constant) bool {
+    match value {
+        Constant::Integer(value) -> value.magnitude == 0,
+        Constant::Float(value) -> value == 0.0,
+        _ -> false
+    }
+}
+
+fn has_infinity(overflow Overflow) bool {
+    match overflow {
+        Overflow::Wrapping | Overflow::Saturating -> true,
+        _ -> false
+    }
+}
+
+fn goes_too_far(count Constant, ty usize, overflow Overflow) bool {
+    let is_wrapping = match overflow {
+        Overflow::Wrapping -> true,
+        _ -> false
+    }
+    match count {
+        Constant::Integer(count) -> not is_wrapping and count.magnitude >= bits(ty) as u64,
+        _ -> false
+    }
+}
 
 fn no_spot() Spot { Spot { false, false, 0, "" } }
 
@@ -561,7 +820,9 @@ fn has_spot(spots Spot<>, wanted Spot) bool {
 }
 
 fn has(elements u64<>, wanted u64) bool {
-    for element in elements { if element == wanted { return true } }
+    for element in elements {
+        if element == wanted { return true }
+    }
     false
 }
 
@@ -598,5 +859,5 @@ fn joined(first own State, second own State) State {
     for next in first.present {
         if has_spot(second.present, next) { present.push(next.copy()) }
     }
-    State { true, missing, present }
+    State { true, first.is_possible or second.is_possible, missing, present }
 }

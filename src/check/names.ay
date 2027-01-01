@@ -94,7 +94,9 @@ apply Resolver {
                 for variant in variants {
                     match variant.payload {
                         Payload::Nothing -> { },
-                        Payload::Tuple(types) -> { for next in types { self.ty(next) } },
+                        Payload::Tuple(types) -> {
+                            for next in types { self.ty(next) }
+                        },
                         Payload::Record(fields) -> self.fields(fields)
                     }
                 }
@@ -236,7 +238,9 @@ apply Resolver {
         match label {
             MaybeName::Nothing -> { },
             MaybeName::Some(name) -> {
-                for open in self^.loops { if is_named(open, name.text) { return } }
+                for open in self^.loops {
+                    if is_named(open, name.text) { return }
+                }
                 self.fail(name.position, "no loop around this is called `'" .. name.text .. "`")
             }
         }
@@ -515,7 +519,7 @@ apply Resolver {
 fn is_type(entity Entity) bool {
     match entity {
         Entity::Structure(_) | Entity::Enumeration(_) | Entity::Builtin(_) |
-            Entity::SecondName(_) -> true,
+        Entity::SecondName(_) -> true,
         _ -> false
     }
 }

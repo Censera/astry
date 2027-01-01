@@ -113,7 +113,9 @@ pub fn bytes_of(lines str<>) u8<> {
     let length usize = 0
     for line in lines { length += line.len() }
     let bytes u8<length>
-    for line in lines { for i in 0..line.len() { bytes.push(line.<i>) } }
+    for line in lines {
+        for i in 0..line.len() { bytes.push(line.<i>) }
+    }
     bytes
 }
 

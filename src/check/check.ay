@@ -1,13 +1,13 @@
 use check/checker {
-    Capture, Checker, Frame, NO_POINTER_TO_POINTER, NO_STORED_POINTER, OpenLoop,
-    WHOLE_CHARACTER, Walk
+    Capture, Checker, Frame, NO_POINTER_TO_POINTER, NO_STORED_POINTER, OpenLoop, WHOLE_CHARACTER,
+    Walk
 }
 use check/constants { Calculated, integer }
 use check/crossing { is_safe_for_c }
 use check/declarations { Entity, Lookup, inherited, is_open, similar }
 use check/manual {
-    allocation, distance, first_place, is_unsafe, is_whole_place, manages, nowhere, pointer_cast,
-    raw_place, release, resizing, takes_filling, taking, uses_raw
+    allocation, distance, first_place, gives_raw_to_c, is_unsafe, is_whole_place, manages, nowhere,
+    pointer_cast, raw_place, release, resizing, takes_filling, taking, uses_raw
 }
 use check/names { Local, LocalKind }
 use check/placeholders { Piece, Shape, Source, pieces }
@@ -16,8 +16,8 @@ use check/typed {
     Signature, StatementKind
 }
 use check/types {
-    BOOL, CHAR, F32, F64, FAILED, FunctionType, I32, ISIZE, NEVER, NOTHING, STR, STRING,
-    Type, U32, U8, USIZE, bits, builtin_name, is_builtin, is_float, is_integer, is_signed
+    BOOL, CHAR, F32, F64, FAILED, FunctionType, I32, ISIZE, NEVER, NOTHING, STR, STRING, Type, U32,
+    U8, USIZE, bits, builtin_name, is_builtin, is_float, is_integer, is_signed
 }
 use common/diagnostics { Place, Position, Problem }
 use common/map { Maybe }
@@ -25,8 +25,7 @@ use common/numbers { largest, number, smallest, whole }
 use common/reasons
 use common/text
 use syntax/ast {
-    BinaryOperator, Compound, Doubt, FieldValue, MaybeDoubt, Name, OverflowMode, Path,
-    UnaryOperator
+    BinaryOperator, Compound, Doubt, FieldValue, MaybeDoubt, Name, OverflowMode, Path, UnaryOperator
 }
 
 const DECLARATION_DEPTH usize = 4
@@ -132,8 +131,7 @@ fn infer_kind(c ^Checker, at usize, expected usize) usize {
         },
         ast::ExprKind::Character(value) -> c.constant(CHAR, position, Constant::Character(value)),
         ast::ExprKind::Text(value) -> c.constant(STR, position, Constant::Text(value)),
-        ast::ExprKind::Embedded { _, value } ->
-            c.constant(STR, position, Constant::Text(value)),
+        ast::ExprKind::Embedded { _, value } -> c.constant(STR, position, Constant::Text(value)),
         ast::ExprKind::Boolean(value) -> c.constant(BOOL, position, Constant::Boolean(value)),
         ast::ExprKind::Path(path) -> c.known_value(path_value(c, path)),
         ast::ExprKind::Positional { path, values } -> {
@@ -163,8 +161,7 @@ fn infer_kind(c ^Checker, at usize, expected usize) usize {
             c.add(ty, position, ExprKind::DynamicArray(done.found))
         },
         ast::ExprKind::Block(written) -> block(c, written, wants(expected)),
-        ast::ExprKind::Mode { mode, block } ->
-            mode_block(c, position, mode, block, wants(expected)),
+        ast::ExprKind::Mode { mode, block } -> mode_block(c, position, mode, block, wants(expected)),
         ast::ExprKind::UnsafeBlock(block) -> unsafe_block(c, block, wants(expected)),
         ast::ExprKind::Nowhere -> nowhere(c, position, expected),
         ast::ExprKind::Allocation { element, count } -> {
@@ -190,11 +187,9 @@ fn infer_kind(c ^Checker, at usize, expected usize) usize {
         ),
         ast::ExprKind::Condition { _, _, _ } -> if_expression(c, at, wants(expected)),
         ast::ExprKind::Choice { _, _ } -> match_expression(c, at, wants(expected)),
-        ast::ExprKind::Lambda { parameters, body } ->
-            lambda(c, position, parameters, body, expected, true),
+        ast::ExprKind::Lambda { parameters, body } -> lambda(c, position, parameters, body, expected, true),
         ast::ExprKind::Call { callee, arguments } -> call(c, position, callee, arguments),
-        ast::ExprKind::MethodCall { receiver, name, arguments } ->
-            method_call(c, position, receiver, name, arguments),
+        ast::ExprKind::MethodCall { receiver, name, arguments } -> method_call(c, position, receiver, name, arguments),
         ast::ExprKind::Member { _, _ } | ast::ExprKind::ArrayIndex { _, _ } |
         ast::ExprKind::DynamicArrayIndex { _, _ } | ast::ExprKind::Dereference(_) -> place(c, at),
         ast::ExprKind::Cast { value, target } -> cast(c, position, value, target),
@@ -202,10 +197,8 @@ fn infer_kind(c ^Checker, at usize, expected usize) usize {
             UnaryOperator::AddressOf -> c.address_of_place(position, place(c, operand)),
             _ -> unary(c, position, operator, operand, expected)
         },
-        ast::ExprKind::Binary { operator, left, right } ->
-            binary(c, position, operator, left, right, expected),
-        ast::ExprKind::Assign { operator, place, value } ->
-            assign(c, position, operator, place, value)
+        ast::ExprKind::Binary { operator, left, right } -> binary(c, position, operator, left, right, expected),
+        ast::ExprKind::Assign { operator, place, value } -> assign(c, position, operator, place, value)
     }
 }
 
@@ -224,8 +217,7 @@ fn has_value(c ^Checker, found usize) usize {
 fn calculated(c ^Checker, position Position, ty usize, result Calculated) usize {
     match result {
         Calculated::Value(value) -> c.constant(ty, position, value.copy()),
-        Calculated::Failed(message) ->
-            c.fail_because(position, message.copy(), reasons::for_calculation(message)),
+        Calculated::Failed(message) -> c.fail_because(position, message.copy(), reasons::for_calculation(message)),
         Calculated::Unknown -> FAILED
     }
 }
@@ -265,10 +257,9 @@ fn mode_block(
     if is_trusted and not c^.context.in_unsafe {
         c^.errors.add_problem(
             c^.context.unit,
-            Problem::new(position, "`trusted` works only inside `unsafe`")
+            Problem::new(position, "`trusted` leaves out the check for overflow")
                 .with_why(reasons::UNCHECKED)
                 .with_help("`wrap`, `saturate`, and `checked` are safe ways to handle overflow")
-                .with_help("for speed, when it never overflows, write `unsafe { trusted { } }`")
         )
     }
     let outer = c.overflow_in(mode)
@@ -566,7 +557,7 @@ fn hidden_local(c ^Checker, local usize, position Position, frame usize) usize {
     let hidden = c^.names.locals.len()
     let name = c^.names.locals.<local>.name.copy()
     c^.names.locals.push(Local { name, LocalKind::Parameter })
-    c.add_local(ty, is_pointer or not is_kept and c^.lent.<local>, true)
+    c.add_local(ty, is_pointer or (not is_kept and c^.lent.<local>), true)
     c^.homes.<hidden> = frame + 1
     c^.frames.<frame>.captures.push(Capture { local, hidden, position })
     hidden
@@ -626,8 +617,7 @@ fn note_changes(c ^Checker, first usize) {
     for _ in first..c^.exprs.len() { is_looked_at.push(false) }
     for at in first..c^.exprs.len() {
         match c^.exprs.<at>.kind {
-            ExprKind::Dereference(pointer) ->
-                if pointer >= first { is_looked_at.<pointer - first> = true },
+            ExprKind::Dereference(pointer) -> if pointer >= first { is_looked_at.<pointer - first> = true },
             _ -> { }
         }
     }
@@ -685,7 +675,9 @@ fn lambda_body(c ^Checker, written usize, result ^usize) usize {
     c^.context = outer
     if found == FAILED { return FAILED }
     let ty = c.ty_of(found)
-    if result^ == FAILED { result^ = if ty == NEVER { NOTHING } else { ty } }
+    if result^ == FAILED {
+        result^ = if ty == NEVER { NOTHING } else { ty }
+    }
     if result^ == NOTHING or ty == NEVER { found } else { c.coerce(found, result^) }
 }
 
@@ -693,7 +685,9 @@ fn in_order(sources usize<>) usize<> {
     let found usize<> = <>
     let next usize = 0
     while found.len() < sources.len() {
-        for source in sources { if source == next { found.push(source) } }
+        for source in sources {
+            if source == next { found.push(source) }
+        }
         next += 1
     }
     found
@@ -724,8 +718,7 @@ fn place_kind(c ^Checker, at usize) usize {
             field(c, position, base, name)
         },
         ast::ExprKind::ArrayIndex { base, index } -> array_index(c, position, base, index),
-        ast::ExprKind::DynamicArrayIndex { base, index } ->
-            dynamic_array_index(c, position, base, index),
+        ast::ExprKind::DynamicArrayIndex { base, index } -> dynamic_array_index(c, position, base, index),
         ast::ExprKind::Dereference(pointer) -> {
             let pointer = c.demand(value(c, pointer, FAILED))
             if pointer == FAILED { return FAILED }
@@ -789,8 +782,7 @@ fn dynamic_array_index(
         return builtin(c, position, Builtin::TextByte, U8, <text, index>)
     }
     match c.type_of(base) {
-        Type::DynamicArray(element) ->
-            c.add(element, position, ExprKind::DynamicArrayIndex { base, index }),
+        Type::DynamicArray(element) -> c.add(element, position, ExprKind::DynamicArrayIndex { base, index }),
         Type::Untracked { _, _ } -> raw_place(c, position, base, index),
         Type::Array { _, _ } -> c.fail(position, "an array is indexed with `[` and `]`"),
         _ -> c.fail(position, "`" .. c.name_of_type(base) .. "` cannot be indexed")
@@ -826,14 +818,15 @@ fn cast(c ^Checker, position Position, written usize, target usize) usize {
         _ -> { }
     }
     let firmness = firmness(c, written)
-    let takes_type = is_integer(ty) and firmness == WHOLE or is_float(ty) and firmness == FRACTION
+    let takes_type = (is_integer(ty) and firmness == WHOLE) or
+        (is_float(ty) and firmness == FRACTION)
     let hint = if takes_type { ty } else { FAILED }
     let found = value(c, written, hint)
     if found == FAILED { return FAILED }
     let from = c.ty_of(found)
     let is_valid = is_builtin(from) and
-        (from == ty or is_float(from) and is_float(ty) or
-        from != STR and ty != STR and (is_integer(from) or is_integer(ty)))
+        (from == ty or (is_float(from) and is_float(ty)) or
+        (from != STR and ty != STR and (is_integer(from) or is_integer(ty))))
     if not is_valid {
         return c.fail(
             position,
@@ -878,8 +871,7 @@ fn unary(
     }
     let overflow = c^.context.overflow
     match c^.exprs.<operand>.kind {
-        ExprKind::Constant(known) ->
-            calculated(c, position, ty, constants::unary(operator, ty, known, overflow)),
+        ExprKind::Constant(known) -> calculated(c, position, ty, constants::unary(operator, ty, known, overflow)),
         _ -> c.add(ty, position, ExprKind::Unary { operator, overflow, operand })
     }
 }
@@ -970,8 +962,8 @@ fn hint(c ^Checker, operator BinaryOperator, ty usize, is_left bool, other usize
         if signature.result == FAILED or signature.parameters.len() != 2 { continue }
         let wanted = signature.parameters.<1 - known>
         let is_possible = signature.parameters.<known> == ty and
-            (firmness == TYPED or firmness == WHOLE and is_integer(wanted) or
-            firmness == FRACTION and is_float(wanted))
+            (firmness == TYPED or (firmness == WHOLE and is_integer(wanted)) or
+            (firmness == FRACTION and is_float(wanted)))
         if not is_possible { continue }
         if found != FAILED and found != wanted { return FAILED }
         found = wanted
@@ -1013,7 +1005,7 @@ fn check_operator(c ^Checker, written ast::Signature, found Signature, owner usi
     let count = found.parameters.len()
     let takes_one = written.name.text == ast::operator_name("-")
     let has_owner = false
-    let problem = if count == 2 or count == 1 and takes_one {
+    let problem = if count == 2 or (count == 1 and takes_one) {
         ""
     } else if takes_one {
         name .. " takes one or two values"
@@ -1358,6 +1350,9 @@ fn call(c ^Checker, position Position, callee usize, written usize<>) usize {
     ) {
         return FAILED
     }
+    if c^.declarations.is_in_c(function) and not gives_raw_to_c(c, signature.parameters, all) {
+        return FAILED
+    }
     c.add_call(signature.result, position, function, all)
 }
 
@@ -1434,8 +1429,7 @@ apply Shown {
                 has_value(c, c.known_value(found))
             },
             Source::Place { at, position } -> self.placed(c, at, position),
-            Source::Fixed(count) ->
-                c.constant(USIZE, position, Constant::Integer(whole(count as u64))),
+            Source::Fixed(count) -> c.constant(USIZE, position, Constant::Integer(whole(count as u64))),
             Source::Nothing -> c.constant(USIZE, position, Constant::Integer(largest(USIZE))),
             Source::Next -> {
                 let at = self^.next
@@ -1625,7 +1619,10 @@ fn call_value(
         _ -> { return c.fail(c.position_of(function), message.copy()) }
     }
     let is_allowed = not shape.is_raw or
-        is_unsafe(c, position, "a `raw fn` is called only inside `unsafe`")
+        is_unsafe(
+            c, position, "Astry cannot check what a `raw fn` points to",
+            "use a `fn` type, which always holds a function that exists"
+        )
     if not is_allowed { return FAILED }
     let all usize<> = <>
     if not arguments(c, position, shape.parameters, shape.kept, 0, written, &all) {
@@ -1990,8 +1987,7 @@ fn built(
 ) usize {
     match variant {
         Maybe::Nothing -> c.add(c^.types.structure(owner), position, ExprKind::Structure(fields)),
-        Maybe::Some(variant) ->
-            c.add(c^.types.enumeration(owner), position, ExprKind::Variant { variant, fields })
+        Maybe::Some(variant) -> c.add(c^.types.enumeration(owner), position, ExprKind::Variant { variant, fields })
     }
 }
 
@@ -2170,7 +2166,7 @@ fn is_decided(
         Type::Failed -> false,
         Type::Function(_) -> doubt.symbol != "(" or is_stored(c, written, doubt.before),
         Type::Array { _, _ } -> doubt.symbol != "[" or is_stored(c, written, doubt.before),
-        _ -> not is_minus or not is_integer(ty) and not is_float(ty) and not is_own(c, ty)
+        _ -> not is_minus or (not is_integer(ty) and not is_float(ty) and not is_own(c, ty))
     }
 }
 
@@ -2259,8 +2255,7 @@ fn statement(c ^Checker, written ast::Statement) Checked {
             c^.context.loops.<at>.has_break = true
             ending(StatementKind::Stop(c^.context.loops.<at>.id))
         },
-        ast::StatementKind::Next(label) ->
-            ending(StatementKind::Next(c^.context.loops.<jump_target(c, label)>.id))
+        ast::StatementKind::Next(label) -> ending(StatementKind::Next(c^.context.loops.<jump_target(c, label)>.id))
     }
 }
 
@@ -2361,8 +2356,7 @@ fn local(c ^Checker, written ast::Binding) Checked {
     }
     match bound.value {
         Maybe::Some(value) -> match c^.exprs.<value>.kind {
-            ExprKind::Constant(_) ->
-                if not written.mutable { c^.constants.<local> = value },
+            ExprKind::Constant(_) -> if not written.mutable { c^.constants.<local> = value },
             _ -> { }
         },
         Maybe::Nothing -> { }
@@ -2406,8 +2400,7 @@ fn storage(c ^Checker, at usize) Bound {
             if element == FAILED { return failed }
             let length = match size {
                 Maybe::Some(size) -> check(c, size, USIZE),
-                Maybe::Nothing ->
-                    c.constant(USIZE, written.position, Constant::Integer(whole(0)))
+                Maybe::Nothing -> c.constant(USIZE, written.position, Constant::Integer(whole(0)))
             }
             if length == FAILED { return failed }
             let kind = match fill {
@@ -2734,7 +2727,9 @@ fn covers_all(c ^Checker, position Position, ty usize, covered Pattern<>) bool {
             for value in [true, false] {
                 let wanted = Pattern::Constant(Constant::Boolean(value))
                 let is_missing = true
-                for pattern in covered { if covers(pattern, wanted) { is_missing = false } }
+                for pattern in covered {
+                    if covers(pattern, wanted) { is_missing = false }
+                }
                 if is_missing { missing.push("`" .. value.to_str() .. "`") }
             }
         } else {
@@ -2942,11 +2937,11 @@ pub fn owns(c ^Checker, ty usize, open usize<>) bool {
         Type::DynamicArray(_) -> true,
         Type::Array { element, _ } -> owns(c, element, open),
         Type::Structure(owner) -> c^.declarations.has_drop(owner) or
-            not is_open_type(open, owner) and {
-            let inner = open.copy()
-            inner.push(owner)
-            part_owns(c, fields(c, owner, Maybe::Nothing), inner)
-        },
+            (not is_open_type(open, owner) and {
+                let inner = open.copy()
+                inner.push(owner)
+                part_owns(c, fields(c, owner, Maybe::Nothing), inner)
+            }),
         Type::Enumeration(owner) -> {
             if c^.declarations.has_drop(owner) { return true }
             if is_open_type(open, owner) { return false }
@@ -2964,12 +2959,16 @@ pub fn owns(c ^Checker, ty usize, open usize<>) bool {
 }
 
 fn is_open_type(open usize<>, owner usize) bool {
-    for next in open { if next == owner { return true } }
+    for next in open {
+        if next == owner { return true }
+    }
     false
 }
 
 fn part_owns(c ^Checker, part Part, open usize<>) bool {
-    for field in part.fields { if owns(c, field.ty, open) { return true } }
+    for field in part.fields {
+        if owns(c, field.ty, open) { return true }
+    }
     false
 }
 
@@ -3068,8 +3067,7 @@ fn resolve_part(c ^Checker, owner usize, variant Maybe) Part {
             let written = c^.declarations.variants(owner).<variant>
             let visibility = inherited(written.visibility, visibility)
             match written.payload {
-                ast::Payload::Nothing ->
-                    Part { is_known = true, is_failed = false, fields = <> },
+                ast::Payload::Nothing -> Part { is_known = true, is_failed = false, fields = <> },
                 ast::Payload::Record(fields) -> resolve_fields(c, fields, visibility),
                 ast::Payload::Tuple(types) -> {
                     let found FieldInfo<> = <>
@@ -3193,7 +3191,7 @@ fn function_type(
     let is_fine = true
     for parameter in parameters {
         let ty = resolve_type(c, parameter.ty)
-        if ty == FAILED or is_raw and not is_safe_for_c(c, parameter.ty, ty) { is_fine = false }
+        if ty == FAILED or (is_raw and not is_safe_for_c(c, parameter.ty, ty)) { is_fine = false }
         types.push(ty)
         kept.push(parameter.is_kept)
     }
@@ -3201,7 +3199,7 @@ fn function_type(
         Maybe::Nothing -> NOTHING,
         Maybe::Some(at) -> {
             let ty = resolve_type(c, at)
-            if ty == FAILED or is_raw and not is_safe_for_c(c, at, ty) { FAILED } else { ty }
+            if ty == FAILED or (is_raw and not is_safe_for_c(c, at, ty)) { FAILED } else { ty }
         }
     }
     if found == FAILED or not is_fine { return FAILED }

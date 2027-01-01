@@ -226,7 +226,9 @@ fn test_names(declarations Declarations) str<> {
 
 fn count_of(names str<>, wanted str) usize {
     let count usize = 0
-    for name in names { if name == wanted { count += 1 } }
+    for name in names {
+        if name == wanted { count += 1 }
+    }
     count
 }
 
@@ -284,7 +286,9 @@ fn run_tests(feedback ^const Feedback, folder str, tests str<>, jobs usize) i32 
     feedback.clear()
     let duration = format_duration(time::elapsed(start))
     for text in errors { _ = io::write_bytes(io::STDERR, text) }
-    for message in codes { if message != "" { _ = stop(message) } }
+    for message in codes {
+        if message != "" { _ = stop(message) }
+    }
     let passed = painted((tests.len() - failed).to_str() .. " passed", GREEN, has_color)
     let shown = painted(failed.to_str() .. " failed", RED, has_color and failed > 0)
     print("{passed}, {shown} in {duration}\n")

@@ -3234,8 +3234,8 @@ struct P { n i32, s str }
 fn change(p ^i32) { }
 fn main() { let p = alloc i32<2> }
 --- answer
-E [main.ay][5][21] `alloc` works only inside `unsafe`
-  help: put this in an `unsafe { }` block
+E [main.ay][5][21] `alloc` is for memory that Astry does not check
+  help: a dynamic array, such as `i32<>`, grows and frees its memory by itself
 ===
 --- main.ay
 struct D { n i32, s str }
@@ -3244,8 +3244,8 @@ struct P { n i32, s str }
 fn change(p ^i32) { }
 fn main() { let p raw ^i32 = None free p }
 --- answer
-E [main.ay][5][35] `free` works only inside `unsafe`
-  help: put this in an `unsafe { }` block
+E [main.ay][5][35] `free` is for memory that Astry does not check
+  help: a dynamic array, such as `i32<>`, grows and frees its memory by itself
 ===
 --- main.ay
 struct D { n i32, s str }
@@ -3254,8 +3254,8 @@ struct P { n i32, s str }
 fn change(p ^i32) { }
 fn main() { let p raw ^i32 = None resize p<3> }
 --- answer
-E [main.ay][5][35] `resize` works only inside `unsafe`
-  help: put this in an `unsafe { }` block
+E [main.ay][5][35] `resize` is for memory that Astry does not check
+  help: a dynamic array, such as `i32<>`, grows and frees its memory by itself
 ===
 --- main.ay
 struct D { n i32, s str }
@@ -3264,8 +3264,8 @@ struct P { n i32, s str }
 fn change(p ^i32) { }
 fn main() { let p raw ^i32 = None _ = p.<0> }
 --- answer
-E [main.ay][5][39] a `raw` pointer is used only inside `unsafe`
-  help: put this in an `unsafe { }` block
+E [main.ay][5][39] Astry cannot check what a `raw` pointer points to
+  help: use a `^T`, which always points to a value that exists
 ===
 --- main.ay
 struct D { n i32, s str }
@@ -3274,8 +3274,8 @@ struct P { n i32, s str }
 fn change(p ^i32) { }
 fn main() { let p raw ^i32 = None _ = p^ }
 --- answer
-E [main.ay][5][39] a `raw` pointer is used only inside `unsafe`
-  help: put this in an `unsafe { }` block
+E [main.ay][5][39] Astry cannot check what a `raw` pointer points to
+  help: use a `^T`, which always points to a value that exists
 ===
 --- main.ay
 struct D { n i32, s str }
@@ -3284,8 +3284,8 @@ struct P { n i32, s str }
 fn change(p ^i32) { }
 fn main() { let p raw ^i32 = None _ = own p.<0> }
 --- answer
-E [main.ay][5][39] `own` works only inside `unsafe`
-  help: put this in an `unsafe { }` block
+E [main.ay][5][39] `own` is for memory that Astry does not check
+  help: a dynamic array, such as `i32<>`, grows and frees its memory by itself
 ===
 --- main.ay
 struct D { n i32, s str }
@@ -3294,8 +3294,8 @@ struct P { n i32, s str }
 fn change(p ^i32) { }
 fn main() { let p raw ^i32 = None let p.<0> = 1 }
 --- answer
-E [main.ay][5][35] `let` works only inside `unsafe`
-  help: put this in an `unsafe { }` block
+E [main.ay][5][35] `let` is for memory that Astry does not check
+  help: a dynamic array, such as `i32<>`, grows and frees its memory by itself
 ===
 --- main.ay
 struct D { n i32, s str }
@@ -3304,8 +3304,8 @@ struct P { n i32, s str }
 fn change(p ^i32) { }
 fn main() { let p raw ^i32 = None p.<0..2> = 1 }
 --- answer
-E [main.ay][5][35] a `raw` pointer is used only inside `unsafe`
-  help: put this in an `unsafe { }` block
+E [main.ay][5][35] Astry cannot check what a `raw` pointer points to
+  help: use a `^T`, which always points to a value that exists
 ===
 --- main.ay
 struct D { n i32, s str }
@@ -3314,8 +3314,8 @@ struct P { n i32, s str }
 fn change(p ^i32) { }
 fn main() { let p raw ^i32 = None let q = &p.<1> }
 --- answer
-E [main.ay][5][44] a `raw` pointer is used only inside `unsafe`
-  help: put this in an `unsafe { }` block
+E [main.ay][5][44] Astry cannot check what a `raw` pointer points to
+  help: use a `^T`, which always points to a value that exists
 ===
 --- main.ay
 struct D { n i32, s str }
@@ -3324,8 +3324,8 @@ struct P { n i32, s str }
 fn change(p ^i32) { }
 fn main() { let p raw ^i32 = None _ = p.distance(p) }
 --- answer
-E [main.ay][5][39] a `raw` pointer is used only inside `unsafe`
-  help: put this in an `unsafe { }` block
+E [main.ay][5][39] Astry cannot check what a `raw` pointer points to
+  help: use a `^T`, which always points to a value that exists
 ===
 --- main.ay
 struct D { n i32, s str }

@@ -1,8 +1,8 @@
 use check/typed { Constant, Overflow }
-use check/types { BOOL, CHAR, F32, builtin_name, is_float, is_integer }
+use check/types { BOOL, CHAR, F32, bits, builtin_name, is_float, is_integer }
 use common/numbers {
-    Number, fits_float, from_pattern, is_exact_float, large_float_text, largest, nearest,
-    number, plain_fraction, smallest, to_float, whole
+    Number, fits_float, from_pattern, is_exact_float, large_float_text, largest, nearest, number,
+    plain_fraction, smallest, to_float, whole
 }
 use syntax/ast { BinaryOperator, UnaryOperator }
 
@@ -65,7 +65,7 @@ pub fn cast(value Constant, target usize, overflow Overflow) Calculated {
     }
     if target == CHAR {
         let n = number.magnitude
-        return if number.negative or n > 0x10FFFF or n >= 0xD800 and n < 0xE000 {
+        return if number.negative or n > 0x10FFFF or (n >= 0xD800 and n < 0xE000) {
             failed("`" .. number.text() .. "` is not the number of a character")
         } else {
             Calculated::Value(Constant::Character(n as char))
@@ -88,8 +88,7 @@ pub fn unary(
     match value {
         Constant::Integer(value) -> match operator {
             UnaryOperator::Negate -> fit(value.opposite(), ty, overflow),
-            UnaryOperator::BitNot ->
-                Calculated::Value(Constant::Integer(from_pattern(NOT value.pattern(), ty))),
+            UnaryOperator::BitNot -> Calculated::Value(Constant::Integer(from_pattern(NOT value.pattern(), ty))),
             _ -> Calculated::Unknown
         },
         Constant::Float(value) -> match operator {
@@ -170,6 +169,11 @@ fn booleans(operator BinaryOperator, a bool, b bool) Calculated {
 }
 
 fn floats(operator BinaryOperator, ty usize, a f64, b f64) Calculated {
+    let divides = match operator {
+        BinaryOperator::Divide | BinaryOperator::Remainder -> true,
+        _ -> false
+    }
+    if divides and b == 0.0 { return failed("this divides by zero") }
     let result = wrap {
         match operator {
             BinaryOperator::Add -> a + b,
@@ -197,6 +201,11 @@ fn integers(
     operator BinaryOperator, ty usize, a Number, b Number, overflow Overflow
 ) Calculated {
     let wraps = is_wrapping(overflow)
+    let is_shift = match operator {
+        BinaryOperator::ShiftLeft | BinaryOperator::ShiftRight -> true,
+        _ -> false
+    }
+    if is_shift and not wraps and b.magnitude >= bits(ty) as u64 { return shifts_too_far(ty) }
     let x = a.pattern()
     let y = b.pattern()
     let pattern = match operator {
@@ -236,12 +245,18 @@ fn integers(
         BinaryOperator::BitAnd -> x AND y,
         BinaryOperator::BitOr -> x OR y,
         BinaryOperator::BitXor -> x XOR y,
-        BinaryOperator::ShiftLeft -> x SHL b.magnitude,
-        BinaryOperator::ShiftRight ->
-            if a.negative { NOT (NOT x SHR b.magnitude) } else { x SHR b.magnitude },
+        BinaryOperator::ShiftLeft -> x SHL b.magnitude % bits(ty) as u64,
+        BinaryOperator::ShiftRight -> {
+            let count = b.magnitude % bits(ty) as u64
+            if a.negative { NOT (NOT x SHR count) } else { x SHR count }
+        },
         _ -> { return Calculated::Unknown }
     }
     Calculated::Value(Constant::Integer(from_pattern(pattern, ty)))
+}
+
+pub fn shifts_too_far(ty usize) Calculated {
+    failed("`" .. builtin_name(ty) .. "` has only " .. bits(ty).to_str() .. " bits")
 }
 
 fn added(a Number, b Number, ty usize, overflow Overflow) Calculated {

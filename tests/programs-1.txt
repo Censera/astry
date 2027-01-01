@@ -1901,7 +1901,8 @@ pub fn need(n i32)
 pub fn give(n i32) i32 ensure { result > 0 } { if n < 0 { return n } 1 }
 pub fn trust(n i32) require { n > 0 } { }
 --- answer
-accepted
+E [main.ay][4][5] this call breaks the `require` at lib.ay:3:5
+  [4][5] `n` is -1
 ===
 --- main.ay
 mod main struct Point { x i32 } fn f() { match a { _ -> b } - 1
@@ -1931,7 +1932,8 @@ pub fn need(n i32)
 pub fn give(n i32) i32 ensure { result > 0 } { if n < 0 { return n } 1 }
 pub fn trust(n i32) require { n > 0 } { }
 --- answer
-accepted
+E [main.ay][4][5] this call breaks the `require` at lib.ay:6:21
+  [4][5] `n` is -1
 ===
 --- main.ay
 mod main struct Point { x i32 } fn f() { match a { 1 -> 2 3 -> 4 }
@@ -1996,7 +1998,8 @@ fn main() {
     print((1 / a).to_str())
 }
 --- answer
-accepted
+E [main.ay][4][16] this divides by zero
+  [4][16] `a` is 0
 ===
 --- main.ay
 fn main() { let n usize = 3 let v i32<n> = <1, 2> print(v.len().to_str()) }

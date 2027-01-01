@@ -105,8 +105,8 @@ struct P { n i32, s str }
 fn change(p ^i32) { }
 fn main() { let p raw ^i32 = None change(p as ^i32) }
 --- answer
-E [main.ay][5][42] a `raw` pointer is used only inside `unsafe`
-  help: put this in an `unsafe { }` block
+E [main.ay][5][42] Astry cannot check what a `raw` pointer points to
+  help: use a `^T`, which always points to a value that exists
 ===
 --- main.ay
 struct D { n i32, s str }
@@ -1686,8 +1686,8 @@ ext fn a() raw ^u8
 fn f(p ^const u8) str { unsafe { str::from_c(p as raw ^const u8) } }
 fn main() { let x = str::from_c(a()) let z = unsafe { str::from_c(None) } }
 --- answer
-E [main.ay][3][21] a `raw` pointer is used only inside `unsafe`
-  help: put this in an `unsafe { }` block
+E [main.ay][3][21] Astry cannot check what a `raw` pointer points to
+  help: use a `^T`, which always points to a value that exists
 ===
 --- main.ay
 fn main() { let y = i32::from_c(1) let from_c = 1 let z = str::from_c }
@@ -2129,10 +2129,10 @@ ext fn get() raw fn(n i32) i32
 apply Table { fn use_it(self Table) i32 { unsafe { (self.call)(1) } } }
 fn main() { let t = Table { None, 1 } _ = t.call(1) _ = (t.call)(1) unsafe { _ = (t.call)(1) + get()(2) _ = (t.call)() _ = (t.x)(1) (t.call)(1) (t.call)(1.5) let f = get() _ = f(3) t.x() let n = 1 n(2) 3(4) } _ = t.use_it() }
 --- answer
-E [main.ay][4][43] a `raw fn` is called only inside `unsafe`
-  help: put this in an `unsafe { }` block
-E [main.ay][4][58] a `raw fn` is called only inside `unsafe`
-  help: put this in an `unsafe { }` block
+E [main.ay][4][43] Astry cannot check what a `raw fn` points to
+  help: use a `fn` type, which always holds a function that exists
+E [main.ay][4][58] Astry cannot check what a `raw fn` points to
+  help: use a `fn` type, which always holds a function that exists
 E [main.ay][4][110] expected 1 argument, found 0
 E [main.ay][4][125] only a function can be called
 E [main.ay][4][184] `Table` has no `x`
@@ -2694,15 +2694,12 @@ fn main() {
     unsafe { let f = (x i32) |-> trusted { x + sum(1, 2) }; println("{}", f(1)) }
 }
 --- answer
-E [main.ay][1][28] `trusted` works only inside `unsafe`
+E [main.ay][1][28] `trusted` leaves out the check for overflow
   help: `wrap`, `saturate`, and `checked` are safe ways to handle overflow
-  help: for speed, when it never overflows, write `unsafe { trusted { } }`
-E [main.ay][4][5] `trusted` works only inside `unsafe`
+E [main.ay][4][5] `trusted` leaves out the check for overflow
   help: `wrap`, `saturate`, and `checked` are safe ways to handle overflow
-  help: for speed, when it never overflows, write `unsafe { trusted { } }`
-E [main.ay][5][34] `trusted` works only inside `unsafe`
+E [main.ay][5][34] `trusted` leaves out the check for overflow
   help: `wrap`, `saturate`, and `checked` are safe ways to handle overflow
-  help: for speed, when it never overflows, write `unsafe { trusted { } }`
 ===
 --- main.ay
 fn f(a ?fn<>(i32) i32) { } type S = ?fn() fn main() { let a S<> = 5 let b fn<>[2](own str) i32<> = 5 let c raw fn[2]() = 5 }

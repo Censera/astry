@@ -167,7 +167,7 @@ fn read_gap(source str, start usize, end usize, piece ^Piece) {
     while at < end {
         let next u8 = if at + 1 < end { source.<at + 1> } else { 0 }
         if source.<at> == '\n' as u8 { lines += 1 }
-        if source.<at> != '/' as u8 or next != '/' as u8 and next != '*' as u8 {
+        if source.<at> != '/' as u8 or (next != '/' as u8 and next != '*' as u8) {
             at += 1
             continue
         }
@@ -180,11 +180,13 @@ fn read_gap(source str, start usize, end usize, piece ^Piece) {
         let after = at
         while after < end and is_blank(source.<after>) { after += 1 }
         let last = piece^.comments.len() - 1
-        piece^.comments.<last>.ends_line = after == end and end == source.len() or
-            after < end and source.<after> == '\n' as u8
+        piece^.comments.<last>.ends_line = (after == end and end == source.len()) or
+            (after < end and source.<after> == '\n' as u8)
     }
     piece^.has_line = lines > 0
-    for comment in piece^.comments { if comment.begins_line { piece^.has_line = true } }
+    for comment in piece^.comments {
+        if comment.begins_line { piece^.has_line = true }
+    }
     piece^.has_gap = lines > 1
 }
 
@@ -221,7 +223,7 @@ fn without_ends(pieces Piece<>, has_all_ends bool) Piece<> {
     let has_line = false
     for i in 0..pieces.len() {
         let piece = pieces.<i>.copy()
-        let is_dropped = drops_comma(pieces, i) or not has_all_ends and drops_end(pieces, i)
+        let is_dropped = drops_comma(pieces, i) or (not has_all_ends and drops_end(pieces, i))
         if comments.len() > 0 or has_line {
             for comment in piece.comments { comments.push(comment.copy()) }
             piece.comments = comments
@@ -288,6 +290,6 @@ fn drops_end(pieces Piece<>, at usize) bool {
 }
 
 fn is_word_start(byte u8) bool {
-    byte >= 'a' as u8 and byte <= 'z' as u8 or byte >= 'A' as u8 and byte <= 'Z' as u8 or
-        byte == '_' as u8 or byte == '!' as u8
+    (byte >= 'a' as u8 and byte <= 'z' as u8) or (byte >= 'A' as u8 and byte <= 'Z' as u8) or
+    byte == '_' as u8 or byte == '!' as u8
 }

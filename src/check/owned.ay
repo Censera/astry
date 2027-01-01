@@ -1,20 +1,20 @@
 use check/declarations { Declarations, Errors }
 use check/loans {
-    Broken, Loan, break_loans, can_move, end_loans, extended, inside_of, is_broken,
-    joined_loans, overlaps, without_holder, without_pointer
+    Broken, Loan, break_loans, can_move, end_loans, extended, inside_of, is_broken, joined_loans,
+    overlaps, without_holder, without_pointer
 }
 use check/names { LocalKind, Names }
 use check/typed {
-    Arm, BoundField, Builtin, ExprKind, FieldValue, Function, Mark, Pattern, Program,
-    Statement, StatementKind, ValueUse
+    Arm, BoundField, Builtin, ExprKind, FieldValue, Function, Mark, Pattern, Program, Statement,
+    StatementKind, ValueUse
 }
 use check/types { NOTHING, STR, STRING, Type }
 use common/diagnostics { Fix, Position, Problem }
 use common/map { Maybe }
 use common/reasons
 use common/text { starts_with }
-use syntax/load { IO_UNIT }
 use syntax/ast { BinaryOperator, Compound, ConditionKind }
+use syntax/load { IO_UNIT }
 
 enum Reach {
     Held,
@@ -159,7 +159,9 @@ apply Owners {
     }
 
     pri fn has_changing_global(self ^const Owners) bool {
-        for global in self^.program.globals { if global.mutable { return true } }
+        for global in self^.program.globals {
+            if global.mutable { return true }
+        }
         false
     }
 
@@ -244,7 +246,7 @@ apply Owners {
     pri fn is_captured(self ^const Owners, root usize) bool {
         if root < self.first_global() { return self^.program.captured.<root> }
         root >= self.first_origin() and root < self.first_expr() and
-            self^.program.captured.<root - self.first_origin()>
+        self^.program.captured.<root - self.first_origin()>
     }
 
     pri fn loans_at(self ^const Owners, place Place) Loan<> {
@@ -360,7 +362,7 @@ apply Owners {
     }
 
     pri fn hold_value(self ^Owners, at usize) {
-        let is_held = self.is_pointer(at) or self.is_place(at) and self.owns(self.ty_of(at))
+        let is_held = self.is_pointer(at) or (self.is_place(at) and self.owns(self.ty_of(at)))
         if not is_held { return }
         if self.is_pointer(at) {
             self.hold_place(at)
@@ -423,7 +425,9 @@ apply Owners {
 
     pri fn held_by(self ^const Owners, holder usize) Loan<> {
         let held Loan<> = <>
-        for loan in self^.state.loans { if loan.holder == holder { held.push(loan.copy()) } }
+        for loan in self^.state.loans {
+            if loan.holder == holder { held.push(loan.copy()) }
+        }
         held
     }
 
@@ -628,7 +632,9 @@ apply Owners {
 
     pri fn find_drops(self ^const Owners, ty usize, seen ^usize<>, found ^usize<>) {
         if not self.drops(ty) and not (self^.has_kept_drops and self.owns(ty)) { return }
-        for known in seen^ { if known == ty { return } }
+        for known in seen^ {
+            if known == ty { return }
+        }
         seen^.push(ty)
         let item = match self^.program.types.kinds.<ty> {
             Type::DynamicArray(element) -> {
@@ -941,7 +947,9 @@ apply Owners {
     }
 
     pri fn is_name(self ^const Owners, name str) bool {
-        for local in self^.names.locals { if local.name == name { return true } }
+        for local in self^.names.locals {
+            if local.name == name { return true }
+        }
         false
     }
 
@@ -1019,7 +1027,9 @@ apply Owners {
                 self.look(start)
                 self.look(end)
                 let depth = self^.declared.len()
-                self.rounds_of(id, self^.program.exprs.<body>.position, Maybe::Nothing, variable, body)
+                self.rounds_of(
+                    id, self^.program.exprs.<body>.position, Maybe::Nothing, variable, body
+                )
                 self^.state = joined(self^.state, self^.rounds.pop().exit)
                 self.close(depth)
             },
@@ -1077,7 +1087,9 @@ apply Owners {
     }
 
     pri fn round(self ^const Owners, id usize) usize {
-        for i in 0..self^.rounds.len() { if self^.rounds.<i>.id == id { return i } }
+        for i in 0..self^.rounds.len() {
+            if self^.rounds.<i>.id == id { return i }
+        }
         0
     }
 
@@ -1224,8 +1236,7 @@ apply Owners {
             } else {
                 "`" .. name .. "^` can only be read through this pointer"
             },
-            Reach::Unsure ->
-                "only a pointer that is a parameter can hand on what it points to",
+            Reach::Unsure -> "only a pointer that is a parameter can hand on what it points to",
             Reach::Looped -> "the loop only lends `" .. name .. "`",
             Reach::Item -> "this belongs to the array it is in",
             Reach::Manual -> {
@@ -1328,8 +1339,7 @@ apply Owners {
     pri fn inside(self ^const Owners, base usize) Place {
         let place = self.place(base)
         match place.reach {
-            Reach::Held | Reach::Pointed ->
-                Place { place.root, place.path .. "[", Reach::Item },
+            Reach::Held | Reach::Pointed -> Place { place.root, place.path .. "[", Reach::Item },
             _ -> Place { place.root, place.path .. "[", place.reach }
         }
     }
@@ -1375,7 +1385,8 @@ apply Owners {
         match place.reach {
             Reach::Ended -> {
                 let name = self.name_of(place.root)
-                self.report(position,
+                self.report(
+                    position,
                     "`" .. name .. "` belongs to the function, so it can be gone when " ..
                     "`ensure` is checked"
                 )
@@ -1524,8 +1535,7 @@ apply Owners {
                 self.look(count)
                 self.change(place)
             },
-            ExprKind::Filling { base, start, end, value } ->
-                self.look_all(<base, start, end, value>),
+            ExprKind::Filling { base, start, end, value } -> self.look_all(<base, start, end, value>),
             ExprKind::Unary { _, _, operand } -> self.look(operand),
             ExprKind::DynamicArrayFill { length, value } -> {
                 self.look(length)
@@ -1710,7 +1720,8 @@ apply Owners {
     pri fn fill(self ^Owners, value usize) {
         self.look(value)
         if self.can_repeat(value) { return }
-        self.report(self^.program.exprs.<value>.position,
+        self.report(
+            self^.program.exprs.<value>.position,
             "all items would share this value, give each one its own in a loop"
         )
     }
@@ -1726,7 +1737,9 @@ apply Owners {
             ExprKind::DynamicArray(values) -> values.len() == 0,
             ExprKind::ArrayFill(value) -> self.can_repeat(value),
             ExprKind::Array(values) -> {
-                for value in values { if not self.can_repeat(value) { return false } }
+                for value in values {
+                    if not self.can_repeat(value) { return false }
+                }
                 true
             },
             ExprKind::Structure(fields) -> self.can_repeat_fields(fields),
@@ -1736,7 +1749,9 @@ apply Owners {
     }
 
     pri fn can_repeat_fields(self ^const Owners, fields FieldValue<>) bool {
-        for field in fields { if not self.can_repeat(field.value) { return false } }
+        for field in fields {
+            if not self.can_repeat(field.value) { return false }
+        }
         true
     }
 
@@ -1869,6 +1884,8 @@ fn joined(first own State, second own State) State {
 
 fn size_of(state State) usize {
     let size = state.gone.len() + state.loans.len()
-    for loan in state.loans { if is_broken(loan.broken) { size += 1 } }
+    for loan in state.loans {
+        if is_broken(loan.broken) { size += 1 }
+    }
     size
 }

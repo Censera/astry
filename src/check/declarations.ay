@@ -5,8 +5,7 @@ use common/map { Map, Maybe }
 use common/reasons
 use common/text { comes_before, joined, starts_with }
 use syntax/ast {
-    Field, Import, ItemKind, MaybeName, Name, Path, Payload, StatedSize, TypeKind, Use,
-    Visibility
+    Field, Import, ItemKind, MaybeName, Name, Path, Payload, StatedSize, TypeKind, Use, Visibility
 }
 use syntax/load { IO_UNIT, Unit }
 
@@ -320,6 +319,14 @@ apply Declarations {
         self^.units.<place.unit>.items.<place.item>.is_foreign
     }
 
+    fn is_in_c(self ^const Declarations, function usize) bool {
+        if self.is_lambda(function) { return false }
+        match self.kind(self^.functions.<function>.item) {
+            ItemKind::External(_) -> true,
+            _ -> false
+        }
+    }
+
     fn is_offered(self ^const Declarations, function usize) bool {
         if self.is_lambda(function) { return false }
         let item = self^.functions.<function>.item
@@ -349,7 +356,9 @@ apply Declarations {
 
     fn tests(self ^const Declarations) usize<> {
         let tests usize<> = <>
-        for at in 0..self^.functions.len() { if self.is_test(at) { tests.push(at) } }
+        for at in 0..self^.functions.len() {
+            if self.is_test(at) { tests.push(at) }
+        }
         tests
     }
 
@@ -375,7 +384,7 @@ apply Declarations {
         if self.unit_of(place.item) != IO_UNIT { return false }
         let name = self.signature(function).name.text
         name == "print" or name == "println" or name == "eprint" or name == "eprintln" or
-            name == "format"
+        name == "format"
     }
 
     pri fn own_names(self ^const Declarations, unit usize, first usize, errors ^Errors) Scope {
@@ -383,8 +392,7 @@ apply Declarations {
         for i in 0..self^.units.<unit>.items.len() {
             let at = first + i
             let entity = match self.kind(at) {
-                ItemKind::Function(_) | ItemKind::External(_) ->
-                    Entity::Function(self^.items.<at>.first_function),
+                ItemKind::Function(_) | ItemKind::External(_) -> Entity::Function(self^.items.<at>.first_function),
                 ItemKind::Structure { _, _ } -> Entity::Structure(at),
                 ItemKind::Enumeration { _, _ } -> Entity::Enumeration(at),
                 ItemKind::SecondName { _, _ } -> Entity::SecondName(at),
@@ -409,8 +417,7 @@ apply Declarations {
         let unit = self.unit_of(at)
         let item = self.item(at)
         match item.kind {
-            ItemKind::Structure { _, fields } ->
-                check_fields(fields, item.visibility, unit, errors),
+            ItemKind::Structure { _, fields } -> check_fields(fields, item.visibility, unit, errors),
             ItemKind::Enumeration { _, variants } -> {
                 for i in 0..variants.len() {
                     let variant = variants.<i>.copy()
@@ -538,8 +545,7 @@ apply Declarations {
             }
             for name in selected_names(imported.line.import) {
                 match self.exported(unit, imported.target, name) {
-                    Lookup::Failed(problem) ->
-                        errors.add(unit, problem.position, problem.message),
+                    Lookup::Failed(problem) -> errors.add(unit, problem.position, problem.message),
                     Lookup::Found(entity) -> if scope.declared.names.has(name.text) {
                         errors.add(unit, name.position, declared_twice(name))
                     } else {
@@ -548,7 +554,8 @@ apply Declarations {
                 }
             }
         }
-        if unit != IO_UNIT and not scope.qualifiers.has("io") and not scope.declared.names.has("io") {
+        if unit != IO_UNIT and not scope.qualifiers.has("io") and
+            not scope.declared.names.has("io") {
             scope.qualifiers.set("io", IO_UNIT)
         }
         self^.scopes.<unit> = scope
@@ -598,7 +605,7 @@ apply Declarations {
 
     fn is_usable(self ^const Declarations, function usize, unit usize) bool {
         self.unit_of(self^.functions.<function>.item) == unit or
-            self.is_public(Entity::Function(function))
+        self.is_public(Entity::Function(function))
     }
 
     fn module_of(self ^const Declarations, function usize) str {
@@ -688,13 +695,15 @@ apply Declarations {
     pri fn exported(self ^const Declarations, from usize, target usize, name Name) Lookup {
         let module = self^.units.<target>.module.copy()
         let tracker = self^.units.<from>.is_tracker and module == "std/mem" and
-            (name.text == "reserve" or name.text == "enable" or name.text == "pages" or name.text == "PAGE")
+            (name.text == "reserve" or name.text == "enable" or name.text == "pages" or
+            name.text == "PAGE")
         match self^.scopes.<target>.declared.find(name.text) {
             Known::Nothing -> failed_with(
                 name, "`" .. module .. "` has no `" .. name.text .. "`",
                 similar(name.text, self.public_names(target))
             ),
-            Known::Entity(entity) -> if from != target and not tracker and not self.is_public(entity) {
+            Known::Entity(entity) -> if from != target and not tracker and
+                not self.is_public(entity) {
                 hidden(name, "`" .. name.text .. "` is private in `" .. module .. "`")
             } else {
                 Lookup::Found(entity)

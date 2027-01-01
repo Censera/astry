@@ -89,6 +89,7 @@ class Expression:
     def __init__(self, r, types):
         self.r = r
         self.types = types
+        self.runs_all = False
 
     def make(self, ty, depth, mode):
         r = self.r
@@ -151,13 +152,18 @@ class Expression:
         if not same:
             return a, value
         name = self.r.choice(same)
+        size = WHOLE[ty][1]
+        is_reduced = self.r.random() < 0.6
 
         def work(values):
-            count = values[name] % WHOLE[ty][1]
             left = value(values)
+            count = values[name]
+            if count >= size and not is_reduced and mode != "wrap":
+                raise Overflows
+            count %= size
             return wrapped(left << count, ty) if operator == "SHL" else left >> count
 
-        return f"({a} {operator} {name})", work
+        return f"({a} {operator} {f'({name} % {size})' if is_reduced else name})", work
 
     def cast(self, ty, depth, mode):
         if ty in FLOATS:
@@ -187,6 +193,8 @@ class Expression:
                 "<": left < right, "<=": left <= right, ">": left > right,
                 ">=": left >= right, "==": left == right, "!=": left != right,
             }
+            if self.runs_all:
+                then(values), otherwise(values)
             return (then if done[operator] else otherwise)(values)
 
         return f"(if {a} {operator} {b} {{ {yes} }} else {{ {no} }})", work
@@ -214,12 +222,25 @@ def written(value, ty):
     return str(value)
 
 
+def never_stops(expression, work, values):
+    """A mistake with known values is an error, also where the program never gets."""
+    expression.runs_all = True
+    try:
+        work(values)
+        return True
+    except (Overflows, Stops):
+        return False
+    finally:
+        expression.runs_all = False
+
+
 def arithmetic(r, release):
     functions, calls, answers, last = [], [], [], None
     for at in range(40):
         types = {name: r.choice([*WHOLE, *FLOATS]) for name in "abcd"}
         result = r.choice(list(types.values()))
-        text, work = Expression(r, types).make(result, r.randint(2, 5), "")
+        expression = Expression(r, types)
+        text, work = expression.make(result, r.randint(2, 5), "")
         parameters = ", ".join(f"{name} {ty}" for name, ty in types.items())
         functions.append(f"fn work{at}({parameters}) {result} {{ {text} }}")
         for _ in range(12):
@@ -228,6 +249,13 @@ def arithmetic(r, release):
             call = f'print("{{}}\\n", work{at}({given}))'
             try:
                 answers.append((result, work(values)))
+                if r.random() < 0.4 and never_stops(expression, work, values):
+                    given = " ".join(
+                        f"let {name} {ty} = {written(values[name], ty)}"
+                        for name, ty in types.items()
+                    )
+                    call = f"known{len(functions)}()"
+                    functions.append(f'fn {call} {{ {given} print("{{}}\\n", {text}) }}')
                 calls.append(call)
             except Overflows:
                 if not (release and "trusted" in text):

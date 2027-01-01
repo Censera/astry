@@ -50,10 +50,10 @@ out fn work(p raw ^u8) raw ^u8 {
     }
     None
 }
-fn start(f Work) u64 { let t u64 = 0 _ = pthread_create(&t, None, f, None) t }
+fn start(f Work) u64 { let t u64 = 0 _ = unsafe { pthread_create(&t, None, f, None) } t }
 fn main() {
     let all = <start(work), start(work), start(work)>
-    for t in all { _ = pthread_join(t, None) }
+    for t in all { _ = unsafe { pthread_join(t, None) } }
     println("fine {}", total)
 }
 """

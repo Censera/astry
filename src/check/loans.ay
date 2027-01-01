@@ -58,7 +58,9 @@ pub fn inside_of(loans own Loan<>) Loan<> {
 
 pub fn without_holder(loans Loan<>, holder usize) Loan<> {
     let left Loan<> = <>
-    for loan in loans { if loan.holder != holder { left.push(loan.copy()) } }
+    for loan in loans {
+        if loan.holder != holder { left.push(loan.copy()) }
+    }
     left
 }
 

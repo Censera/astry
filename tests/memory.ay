@@ -290,7 +290,7 @@ fn c_can_hide_a_struct() {
     let file = temporary_file()
     let files = <file>
     let text = "hello".to_c()
-    expect(put_text(&text.<0>, files.<0>) >= 0 and ftell(file) == 5 and fclose(file) == 0)
+    expect(unsafe { put_text(&text.<0>, files.<0>) } >= 0 and unsafe { ftell(file) } == 5 and unsafe { fclose(file) } == 0)
 }
 
 ext struct Pair { small u8, large i64 }

@@ -92,7 +92,9 @@ pub fn format_files(given str<>, only_checks bool) i32 {
 
 fn add_wanted(wanted ^Wanted<>, file str, root str) {
     let place = real_path(file)
-    for known in wanted^ { if known.place == place { return } }
+    for known in wanted^ {
+        if known.place == place { return }
+    }
     wanted^.push(Wanted { file.copy(), place, root.copy(), false })
 }
 
@@ -133,7 +135,9 @@ fn is_wrong(found Program) bool {
 }
 
 fn has(files str<>, wanted str) bool {
-    for file in files { if file == wanted { return true } }
+    for file in files {
+        if file == wanted { return true }
+    }
     false
 }
 

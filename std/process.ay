@@ -58,7 +58,7 @@ pub fn spawn(args str<>) i32 {
 
 fn start(words CString<>) i32 {
     let name = "environ".to_c()
-    let environment = dlsym(None, &name.<0>) as raw ^const Strings
+    let environment = unsafe { dlsym(None, &name.<0>) } as raw ^const Strings
     if environment == None {
         return -1
     }

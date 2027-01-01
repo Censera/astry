@@ -25,9 +25,11 @@ pub struct Context {
 }
 
 const PLAIN Context = Context { false, false, false, false }
+
 pub const ENCLOSED Context = Context {
     header = false, angle = false, enclosed = true, range = false
 }
+
 const HEADER Context = Context { header = true, angle = false, enclosed = true, range = false }
 const FOR_HEADER Context = Context { header = true, angle = false, enclosed = true, range = true }
 const ANGLE Context = Context { header = false, angle = true, enclosed = true, range = false }
@@ -117,7 +119,9 @@ struct Ending {
 
 fn is_type_name(name str) bool {
     if name.<0> < 'A' as u8 or name.<0> > 'Z' as u8 { return false }
-    for byte in name.bytes() { if byte >= 'a' as u8 and byte <= 'z' as u8 { return true } }
+    for byte in name.bytes() {
+        if byte >= 'a' as u8 and byte <= 'z' as u8 { return true }
+    }
     false
 }
 
@@ -409,7 +413,7 @@ apply Parser {
             while not self.is(")") {
                 let name = self.parameter_name()
                 let is_kept = self.eat("own")
-                let is_typed = is_kept or not self.is(",") and not self.is(")")
+                let is_typed = is_kept or (not self.is(",") and not self.is(")"))
                 let ty = if is_typed { Maybe::Some(self.ty()) } else { Maybe::Nothing }
                 parameters.push(LambdaParameter { name, is_kept, ty })
                 if not self.eat(",") { break }
@@ -496,7 +500,7 @@ apply Parser {
     pri fn action(self ^Parser) usize {
         let word = self.word()
         if self.begins_outside() { self.fail_expected("a value") }
-        if word != "free" and word != "resize" or not self.begins_value_after(1) {
+        if (word != "free" and word != "resize") or not self.begins_value_after(1) {
             return self.expression()
         }
         let position = self.position()
@@ -507,7 +511,9 @@ apply Parser {
         } else {
             if self.is("<") and not self^.context.enclosed and self.starts_line() {
                 let problem = Problem::new(self.position(), "this belongs to the `resize` above")
-                self.fail_with(problem.with_fix("write it on one line", self.one_line("<", Around::Nothing)))
+                self.fail_with(
+                    problem.with_fix("write it on one line", self.one_line("<", Around::Nothing))
+                )
             }
             self.mark(Role::Postfix)
             self.mark(Role::OpenAngle)
@@ -704,7 +710,9 @@ apply Parser {
     }
 
     pri fn next_line(self ^Parser) NextLine {
-        for next in self^.next_lines { if next.at == self^.at { return next } }
+        for next in self^.next_lines {
+            if next.at == self^.at { return next }
+        }
         let point = self.begin_guess()
         let begins = self^.begins
         let first = self^.first
@@ -720,7 +728,7 @@ apply Parser {
         let next = NextLine {
             at = point.at, end = self^.at, is_right = is_right,
             is_useful = is_right and not self.is_only_value(value),
-            is_end = is_split or is_right and self.is("}"), is_split = is_split,
+            is_end = is_split or (is_right and self.is("}")), is_split = is_split,
             has_minus_line = self^.has_minus_line
         }
         self.end_guess(point)
@@ -733,7 +741,7 @@ apply Parser {
     }
 
     pri fn is_last(self ^const Parser, next NextLine) bool {
-        next.is_split or next.is_end and self.needs_value(next.end)
+        next.is_split or (next.is_end and self.needs_value(next.end))
     }
 
     pri fn needs_value(self ^const Parser, end usize) bool {
@@ -826,7 +834,9 @@ apply Parser {
     }
 
     pri fn begins_list(self ^Parser) bool {
-        for guess in self^.guesses { if guess.at == self^.at { return guess.is_list } }
+        for guess in self^.guesses {
+            if guess.at == self^.at { return guess.is_list }
+        }
         let point = self.begin_guess()
         self.advance()
         self^.context = ANGLE
@@ -1647,7 +1657,7 @@ apply Parser {
 
     fn begins_type(self ^const Parser) bool {
         self.is_name_after(0) or self.is("^") or self.is("?") or self.is("self") or
-            self.begins_function_type()
+        self.begins_function_type()
     }
 
     fn begins_result(self ^const Parser) bool {
@@ -1686,7 +1696,7 @@ apply Parser {
     }
 
     fn begins_pointer(self ^const Parser) bool {
-        self.is("^") or self.word() == "raw" and spelling(self.kind_after(1)) == "^"
+        self.is("^") or (self.word() == "raw" and spelling(self.kind_after(1)) == "^")
     }
 
     fn ty(self ^Parser) usize {
@@ -1777,8 +1787,8 @@ apply Parser {
 
     pri fn begins_function_type(self ^const Parser) bool {
         let next = spelling(self.kind_after(1))
-        self.word() == "raw" and next == "fn" or self.is("fn") and
-            (next == "(" or next == "<" or next == "[")
+        (self.word() == "raw" and next == "fn") or (self.is("fn") and
+            (next == "(" or next == "<" or next == "["))
     }
 
     pri fn names_parameter(self ^const Parser) bool {
@@ -1923,7 +1933,9 @@ apply Parser {
 }
 
 fn has_parameter(parameters Parameter<>, name str) bool {
-    for parameter in parameters { if parameter.name.text == name { return true } }
+    for parameter in parameters {
+        if parameter.name.text == name { return true }
+    }
     false
 }
 

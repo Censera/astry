@@ -90,7 +90,7 @@ fn watch(memory raw ^u8, size usize, handler raw ^u8) {
         return
     }
     let other = Alternate { memory, 0, size }
-    if sigaltstack(&other, None) != 0 {
+    if unsafe { sigaltstack(&other, None) } != 0 {
         return
     }
     bottom = base

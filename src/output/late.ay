@@ -1,7 +1,7 @@
 use check/typed { Builtin, Constant, ExprKind, Overflow, Statement, StatementKind }
 use check/types { NOTHING, bits, is_float, is_integer, is_signed }
 use common/map { Maybe }
-use output/arithmetic { does_not_fit, stops, stops_floats }
+use output/arithmetic { can_shift_too_far, does_not_fit, stops, stops_floats }
 use output/plain { parts_of }
 use output/room { always_fits, most_bits }
 use output/writer { Writer }
@@ -195,6 +195,8 @@ apply Search {
             },
             BinaryOperator::Divide | BinaryOperator::Remainder ->
                 if is_float(ty) or not is_positive(w, right) { self^.fails = true },
+            BinaryOperator::ShiftLeft | BinaryOperator::ShiftRight ->
+                if can_shift_too_far(w, overflow, right) { self^.fails = true },
             _ -> { }
         }
     }

@@ -1,7 +1,7 @@
 use check/typed { Constant, ExprKind, Overflow, StatementKind }
 use check/types { is_integer, is_signed }
 use common/map { Maybe }
-use output/arithmetic { stops }
+use output/arithmetic { can_shift_too_far, stops }
 use output/writer { Writer }
 use syntax/ast { BinaryOperator, Compound }
 
@@ -132,8 +132,8 @@ fn operation(
             } else {
                 too_many()
             },
-        BinaryOperator::BitAnd | BinaryOperator::BitOr | BinaryOperator::BitXor |
-        BinaryOperator::ShiftLeft | BinaryOperator::ShiftRight -> Steps { 1, false },
+        BinaryOperator::BitAnd | BinaryOperator::BitOr | BinaryOperator::BitXor -> Steps { 1, false },
+        BinaryOperator::ShiftLeft | BinaryOperator::ShiftRight -> Steps { 1, can_shift_too_far(w, overflow, right) },
         _ -> too_many()
     }
 }

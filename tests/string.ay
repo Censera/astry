@@ -200,7 +200,7 @@ fn text_goes_to_c() {
     for i in 1..5 { built.push("{i}") }
     let number = built.to_c()
     number.push(0)
-    expect(strtol((&number.<0>) as raw ^const u8, None, 10) == 1234)
+    expect(unsafe { strtol((&number.<0>) as raw ^const u8, None, 10) } == 1234)
 }
 
 ext fn strchr(text raw ^const u8, byte i32) raw ^u8

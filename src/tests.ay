@@ -62,7 +62,9 @@ fn answer_to(files SourceFile<>) str {
             shown(problems, files)
         },
         Analysis::Fine { program, declarations } -> {
-            expect(generate(program, declarations, Profile { true, true, false, false, "" }).len() > 0)
+            expect(
+                generate(program, declarations, Profile { true, true, false, false, "" }).len() > 0
+            )
             "accepted"
         }
     }
@@ -352,8 +354,8 @@ fn pieces_of(source str) str<> {
 }
 
 fn is_word(c u8) bool {
-    c >= 'a' as u8 and c <= 'z' as u8 or c >= 'A' as u8 and c <= 'Z' as u8 or
-        c >= '0' as u8 and c <= '9' as u8 or c == '_' as u8
+    (c >= 'a' as u8 and c <= 'z' as u8) or (c >= 'A' as u8 and c <= 'Z' as u8) or
+    (c >= '0' as u8 and c <= '9' as u8) or c == '_' as u8
 }
 
 fn damaged(original str<>, random ^u64) str {
@@ -505,8 +507,10 @@ fn changed_characters_stand_out() {
         Analysis::Failed(found) -> error_of(found.<0>, source, true),
         _ -> ""
     }
-    let added = "  " .. green .. "  2 +" .. end .. " " .. green .. "let m = n m = " .. end .. changed ..
+    let added = "  " .. green .. "  2 +" .. end .. " " .. green .. "let m = n m = " .. end ..
+        changed ..
         "(" .. end .. green .. "5" .. end .. changed .. " - 1)" .. end .. "\n"
-    let removed = "  " .. escape .. "[1;31m  3 -" .. end .. " " .. escape .. "[7;31m-1" .. end .. "\n"
+    let removed = "  " .. escape .. "[1;31m  3 -" .. end .. " " .. escape .. "[7;31m-1" .. end ..
+        "\n"
     expect(ends_with(shown, removed .. added))
 }

@@ -50,9 +50,9 @@ pub fn analyze(units own Unit<>, needs_main bool) Analysis {
     }
     program.types.drop_optional()
     program.find_given()
-    check_values(&program, &declarations, &names, &errors)
+    let found = check_values(&program, &declarations, &names, &errors)
     check_owners(&program, &declarations, &names, &errors)
-    check_required(program, declarations, &errors)
+    check_required(program, declarations, found, &errors)
     if errors.found.len() > 0 { return Analysis::Failed(errors.problems(declarations.units)) }
     Analysis::Fine { program, declarations }
 }
@@ -87,7 +87,9 @@ fn check_program(c ^Checker, functions ^Function<>) bool {
     if not check_main(c) { is_fine = false }
     if not compare_externals(c) { is_fine = false }
     if not is_fine or not check_sizes(c) { return false }
-    for ty in c^.locals { if ty == FAILED { return false } }
+    for ty in c^.locals {
+        if ty == FAILED { return false }
+    }
     has_stated_sizes(c)
 }
 
@@ -281,7 +283,7 @@ fn check_main(c ^Checker) bool {
             found.result == NOTHING or found.result == I32
         } else {
             count == 1 and found.parameters.<0> == c^.types.dynamic_array(STR) and
-                found.result == I32
+            found.result == I32
         }
         if not is_valid {
             _ = c.fail(

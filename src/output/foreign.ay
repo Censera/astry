@@ -83,7 +83,8 @@ pub fn foreign_call(
 ) str {
     let result = signature.result
     let parameters = signature.parameters.copy()
-    let allocator = w^.modules.<w^.code.unit> == "std/mem" and (name == "@realloc" or name == "@free")
+    let allocator = w^.modules.<w^.code.unit> == "std/mem" and
+        (name == "@realloc" or name == "@free")
     if w.tracks_memory() and not allocator {
         for i in 0..values.len() {
             if is_written(w, parameters.<i>) {

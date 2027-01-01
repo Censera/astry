@@ -46,11 +46,18 @@ pub const UNUSED =
     "call that reports a failure which nobody sees."
 
 pub const UNCHECKED =
-    "The compiler cannot check what happens here, and a mistake can damage memory. " ..
-    "`unsafe` marks these places, so they are easy to find when something goes wrong."
+    "The compiler cannot check what happens here, and a mistake can damage memory."
+
+pub const GIVEN_TO_C =
+    "C can read, change, free, or keep what the pointer points to. Nothing tells the " ..
+    "compiler whether the memory still exists, or how much of it C may use."
 
 pub const CONSTANT =
     "A `const` keeps its first value, so everyone who reads the code can rely on it."
+
+pub const CERTAIN =
+    "Each time the program gets here, it would stop. The compiler already knows all " ..
+    "values that are needed to see this, so it says it now."
 
 pub const READS_ONLY =
     "`^const` promises that nothing changes through this pointer. Because of this, " ..

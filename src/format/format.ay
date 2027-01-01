@@ -55,7 +55,9 @@ enum Known {
 }
 
 fn unit_of(units Unit<>, file str) Known {
-    for unit in units { if unit.file == file { return Known::Unit(unit.copy()) } }
+    for unit in units {
+        if unit.file == file { return Known::Unit(unit.copy()) }
+    }
     Known::Nothing
 }
 
@@ -104,7 +106,9 @@ fn is_binary(expr Expr) bool {
 
 fn is_same_unit(before SourceFile, loaded Loaded, after SourceFile, again Loaded) bool {
     if again.problems.len() > 0 {
-        for found in again.problems { if found.file == after.path { return false } }
+        for found in again.problems {
+            if found.file == after.path { return false }
+        }
         return true
     }
     let first = match unit_of(loaded.units, before.path) {

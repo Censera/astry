@@ -60,13 +60,13 @@ fn put_parts(parts str<>) {
 }
 
 fn put_line(line ^const u8[LINE], size usize) {
-    if fwrite((&line^[0]) as raw ^const u8, 1, size, output) != size {
+    if unsafe { fwrite((&line^[0]) as raw ^const u8, 1, size, output) } != size {
         stop()
     }
 }
 
 fn send() bool {
-    if fflush(output) != 0 {
+    if unsafe { fflush(output) } != 0 {
         is_lost = true
     }
     not is_lost
