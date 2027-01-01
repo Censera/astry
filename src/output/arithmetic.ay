@@ -168,6 +168,17 @@ struct Plain {
 fn plainly(w ^Writer, kind usize, operation str, a str, b str) Plain {
     let ty = builtin_text(kind)
     let pair = ty .. " " .. a .. ", " .. b
+    if operation == "mul" {
+        let wide = "i" .. (bits(kind) * 2).to_str()
+        let extend = if is_signed(kind) { "sext " } else { "zext " }
+        let first = w.result(extend .. ty .. " " .. a .. " to " .. wide)
+        let second = w.result(extend .. ty .. " " .. b .. " to " .. wide)
+        let product = w.result("mul " .. wide .. " " .. first .. ", " .. second)
+        let value = w.result("trunc " .. wide .. " " .. product .. " to " .. ty)
+        let back = w.result(extend .. ty .. " " .. value .. " to " .. wide)
+        let fits = w.result("icmp eq " .. wide .. " " .. back .. ", " .. product)
+        return Plain { value, fits }
+    }
     let value = w.result(operation .. " " .. pair)
     if not is_signed(kind) {
         let fits = if operation == "add" {

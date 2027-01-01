@@ -1,0 +1,89 @@
+use common/text { joined }
+use output/writer { Writer }
+
+const ASK = "call { i32, i32, i32, i32 } asm sideeffect \"cpuid\", " ..
+    "\"={ax},={bx},={cx},={dx},{ax},{cx},~{dirflag},~{fpsr},~{flags}\""
+const ENABLED = "call { i32, i32 } asm sideeffect \"xgetbv\", " ..
+    "\"={ax},={dx},{cx},~{dirflag},~{fpsr},~{flags}\"(i32 0)"
+
+struct Needs {
+    first u32,
+    extended u32,
+    later u32,
+    enabled u32
+}
+
+pub fn write_processor_check(w ^Writer, name str) {
+    let needs = needs_of(name)
+    let message = "error: this program needs a newer processor (" .. name .. ")"
+    let size = (message.len() + 1).to_str()
+    w.head_line(
+        "@astry_old_processor = internal constant [" .. size .. " x i8] c\"" .. message .. "\\0A\""
+    )
+    let last = needs.later == 0
+    let lines str<> = <
+        "define i32 @main(i32 %argc, ptr %argv) \"target-cpu\"=\"x86-64\" {",
+        "  %a = " .. ASK .. "(i32 0, i32 0)",
+        "  %most = extractvalue { i32, i32, i32, i32 } %a, 0",
+        "  %b = " .. ASK .. "(i32 1, i32 0)",
+        "  %first = extractvalue { i32, i32, i32, i32 } %b, 2",
+        "  %c = " .. ASK .. "(i32 -2147483647, i32 0)",
+        "  %extended = extractvalue { i32, i32, i32, i32 } %c, 2"
+    >
+    add_test(&lines, "first", needs.first)
+    add_test(&lines, "extended", needs.extended)
+    lines.push("  %long = icmp uge i32 %most, " .. if last { "1" } else { "7" })
+    lines.push("  %both = and i1 %first.fits, %extended.fits")
+    lines.push("  %all = and i1 %both, %long")
+    lines.push("  br i1 %all, label %" .. if last { "new" } else { "more" } .. ", label %old")
+    if not last {
+        lines.push("more:")
+        lines.push("  %d = " .. ASK .. "(i32 7, i32 0)")
+        lines.push("  %later = extractvalue { i32, i32, i32, i32 } %d, 1")
+        lines.push("  %e = " .. ENABLED)
+        lines.push("  %enabled = extractvalue { i32, i32 } %e, 0")
+        add_test(&lines, "later", needs.later)
+        add_test(&lines, "enabled", needs.enabled)
+        lines.push("  %rest = and i1 %later.fits, %enabled.fits")
+        lines.push("  br i1 %rest, label %new, label %old")
+    }
+    lines.push("new:")
+    lines.push("  %code = call i32 @astry_start(i32 %argc, ptr %argv)")
+    lines.push("  ret i32 %code")
+    lines.push("old:")
+    lines.push("  call i64 @write(i32 2, ptr @astry_old_processor, i64 " .. size .. ")")
+    lines.push("  call void @_Exit(i32 101)")
+    lines.push("  unreachable")
+    lines.push("}")
+    w.head_line(joined(lines, "\n"))
+}
+
+fn add_test(lines ^str<>, name str, needed u32) {
+    let bits = needed.to_str()
+    lines^.push("  %" .. name .. ".has = and i32 %" .. name .. ", " .. bits)
+    lines^.push("  %" .. name .. ".fits = icmp eq i32 %" .. name .. ".has, " .. bits)
+}
+
+fn needs_of(name str) Needs {
+    let first u32<> = <0, 9, 13, 19, 20, 23>
+    let extended u32<> = <0>
+    let later u32<> = <>
+    let enabled u32<> = <>
+    if name != "x86-64-v2" {
+        for bit in <12 as u32, 22, 27, 28, 29> { first.push(bit) }
+        extended.push(5)
+        for bit in <3 as u32, 5, 8> { later.push(bit) }
+        for bit in <1 as u32, 2> { enabled.push(bit) }
+    }
+    if name == "x86-64-v4" {
+        for bit in <16 as u32, 17, 28, 30, 31> { later.push(bit) }
+        for bit in <5 as u32, 6, 7> { enabled.push(bit) }
+    }
+    Needs { together(first), together(extended), together(later), together(enabled) }
+}
+
+fn together(bits u32<>) u32 {
+    let all u32 = 0
+    for bit in bits { all = all OR (1 SHL bit) }
+    all
+}

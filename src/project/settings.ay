@@ -13,7 +13,8 @@ pub enum Optimize {
 pub struct Building {
     optimize Optimize,
     has_checks bool,
-    checks_stack bool
+    checks_stack bool,
+    cpu str
 }
 
 pub struct Settings {
@@ -53,9 +54,9 @@ struct Value {
 
 pub fn usual_building(is_release bool) Building {
     if is_release {
-        Building { Optimize::Speed, false, false }
+        Building { Optimize::Speed, false, false, "" }
     } else {
-        Building { Optimize::Nothing, true, true }
+        Building { Optimize::Nothing, true, true, "" }
     }
 }
 
@@ -244,7 +245,7 @@ apply Reader {
 
     fn belongs_here(self ^Reader, key str, position Position) bool {
         let is_first = key == "name" or key == "main"
-        let is_later = key == "optimize" or key == "checks" or key == "stack-check"
+        let is_later = key == "optimize" or key == "checks" or key == "stack-check" or key == "cpu"
         let is_top = self^.section == ""
         if self^.section == "?" { return false }
         if is_top and is_first or not is_top and is_later { return true }
@@ -258,7 +259,7 @@ apply Reader {
         } else if is_top {
             "the settings here are `name` and `main`"
         } else {
-            "the settings here are `optimize`, `checks`, and `stack-check`"
+            "the settings here are `optimize`, `checks`, `stack-check`, and `cpu`"
         }
         self.fail(position, message, help)
         false
@@ -277,7 +278,11 @@ apply Reader {
             return
         }
         let is_debug = self^.section == "debug"
-        let building = if is_debug { self^.settings.debug } else { self^.settings.release }
+        let building = if is_debug {
+            self^.settings.debug.copy()
+        } else {
+            self^.settings.release.copy()
+        }
         match key {
             "checks" -> {
                 building.has_checks = value == "true"
@@ -289,6 +294,14 @@ apply Reader {
                 }
             },
             "stack-check" -> { building.checks_stack = value == "true" },
+            "cpu" -> match value {
+                "x86-64" -> { building.cpu = "" },
+                "x86-64-v2" | "x86-64-v3" | "x86-64-v4" -> { building.cpu = value.copy() },
+                _ -> self.fail(
+                    place, "this processor is not known",
+                    "`cpu` is `\"x86-64\"`, `\"x86-64-v2\"`, `\"x86-64-v3\"`, or `\"x86-64-v4\"`"
+                )
+            },
             _ -> match value {
                 "none" -> { building.optimize = Optimize::Nothing },
                 "speed" -> { building.optimize = Optimize::Speed },
@@ -433,6 +446,11 @@ fn builds_are_set() {
     expect(is_built(settings.release, "size", true, true))
     let settings = read_settings(name .. "[release]\nstack-check = false\nchecks = true")
     expect(is_built(settings.release, "speed", true, false))
+    let settings = read_settings(
+        name .. "[debug]\ncpu = \"x86-64\"\n[release]\ncpu = \"x86-64-v3\""
+    )
+    expect(settings.problems.len() == 0)
+    expect(settings.debug.cpu == "" and settings.release.cpu == "x86-64-v3")
 }
 
 ![test]
@@ -495,6 +513,7 @@ fn wrong_settings_are_explained() {
         name .. "[debug]\noptimize = \"fast\"", 3, 12,
         "`optimize` is `\"none\"`, `\"speed\"`, or `\"size\"`"
     )
+    expect_problem(name .. "[release]\ncpu = \"v3\"", 3, 7, "this processor is not known")
     expect_problem(name .. "= 1", 2, 1, "expected a setting, as in `name = \"hello\"`")
     expect_problem(name .. "main \"a.ay\"", 2, 6, "expected `=` after `main`")
     expect_problem(name .. "main = a.ay", 2, 8, "expected text in `\"`")

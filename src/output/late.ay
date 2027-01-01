@@ -101,7 +101,11 @@ apply Search {
                 }
                 if self.is_proven(at) or not stops(w, overflow) { return }
                 match operator {
-                    BinaryOperator::Multiply -> self^.fails = true,
+                    BinaryOperator::Multiply -> if bits(ty) > 16 or not multiplies_rows(w) {
+                        self^.fails = true
+                    } else {
+                        self.add(ty, is_kept)
+                    },
                     _ -> self.add(ty, is_kept)
                 }
             },
@@ -138,6 +142,10 @@ apply Search {
         }
         false
     }
+}
+
+fn multiplies_rows(w ^const Writer) bool {
+    w^.profile.cpu == "x86-64-v3" or w^.profile.cpu == "x86-64-v4"
 }
 
 fn widens(from usize, to usize) bool {

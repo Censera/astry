@@ -32,6 +32,7 @@ use output/memory {
 use output/owners { find_steady, owner_of }
 use output/plain { has_answer }
 use output/reach { fits_at_once }
+use output/processor { write_processor_check }
 use output/values {
     captures_type, new_value, offer_values, part_address, pass_place, shape_name, write_start
 }
@@ -656,7 +657,13 @@ fn startup(w ^Writer) {
         _ = std_call(w, position, "debug::leaks", "void", "")
     }
     w.end("ret i32 " .. code)
-    finish(w, "define i32 @main(i32 %argc, ptr %argv)")
+    let cpu = w^.profile.cpu.copy()
+    if cpu == "" {
+        finish(w, "define i32 @main(i32 %argc, ptr %argv)")
+        return
+    }
+    finish(w, "define internal i32 @astry_start(i32 %argc, ptr %argv)")
+    write_processor_check(w, cpu)
 }
 
 fn entry(w ^Writer) {

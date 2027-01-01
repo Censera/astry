@@ -26,7 +26,8 @@ pub struct Profile {
     is_debug bool,
     checks_stack bool,
     is_testing bool,
-    keeps_small bool
+    keeps_small bool,
+    cpu str
 }
 
 pub struct Layout {
@@ -157,7 +158,7 @@ pub fn empty_code(unit usize) Code {
 apply Writer {
     fn new(program own Program, declarations own Declarations, profile Profile) Writer {
         let w = Writer {
-            program = program, declarations = declarations, profile = profile, head = <>,
+            program = program, declarations = declarations, profile = profile.copy(), head = <>,
             functions = <>, helpers = <>, texts = Map::new(), declared = Map::new(),
             copiers = <>, droppers = <>, type_texts = <>, layouts = <>, modules = <>,
             function_names = <>, trusts_raw = false, frames = <>, crowded = <>, known = <>,
@@ -461,7 +462,7 @@ apply Writer {
     fn finish(self ^Writer, header str) str<> {
         self.define_owners()
         let stays_apart = self^.profile.checks_stack and self^.code.frame > LARGE_FRAME
-        let rules = if stays_apart { " noinline" } else { "" } .. PROBES
+        let rules = if stays_apart { " noinline" } else { "" } .. PROBES .. self.processor()
         let lines = <header .. rules .. " {\nstart:\n">
         for line in self^.code.storage {
             lines.push(line.copy())
@@ -471,6 +472,11 @@ apply Writer {
         }
         lines.push("}\n\n")
         lines
+    }
+
+    pri fn processor(self ^const Writer) str {
+        let cpu = self^.profile.cpu.copy()
+        if cpu == "" { "" } else { " \"target-cpu\"=\"" .. cpu .. "\"" }
     }
 
     fn demand(self ^Writer, condition str, position Position, message str) {

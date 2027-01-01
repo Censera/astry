@@ -62,7 +62,7 @@ fn answer_to(files SourceFile<>) str {
             shown(problems, files)
         },
         Analysis::Fine { program, declarations } -> {
-            expect(generate(program, declarations, Profile { true, true, false, false }).len() > 0)
+            expect(generate(program, declarations, Profile { true, true, false, false, "" }).len() > 0)
             "accepted"
         }
     }

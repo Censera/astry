@@ -415,6 +415,13 @@ fn main() {
 }
 """
 
+PROCESSORS = [
+    ("x86-64", set()),
+    ("x86-64-v2", {"sse4_2", "popcnt", "ssse3", "cx16"}),
+    ("x86-64-v3", {"avx2", "bmi1", "bmi2", "fma", "f16c", "movbe", "abm"}),
+    ("x86-64-v4", {"avx2", "bmi2", "avx512f", "avx512bw", "avx512cd", "avx512dq", "avx512vl"}),
+]
+
 ROWS = """fn add(a ^i32<>, b i32<>) { for i in 0..a^.len() { a^.<i> = a^.<i> + b.<i> } }
 
 fn lower(a ^u8<>, by u8) { for i in 0..a^.len() { if a^.<i> > 9 { a^.<i> -= by } } }
@@ -671,6 +678,13 @@ def run(compiler, folder, *words):
     command = [compiler, *words]
     result = subprocess.run(command, cwd=folder, capture_output=True, text=True, timeout=60)
     return result.returncode, without_time(result.stdout), without_time(result.stderr)
+
+
+def processor_flags():
+    for line in Path("/proc/cpuinfo").read_text().splitlines():
+        if line.startswith("flags"):
+            return set(line.split(":")[1].split())
+    return set()
 
 
 def without_time(text):
@@ -985,6 +999,21 @@ def project_results(compiler):
             "  help: for a fast program without them, build with `--release`\n\n1 error\n"
         )
         check("debug without checks", (1, "", unchecked), hello, "run")
+
+        (hello / "src/main.ay").write_text('fn main() { println("new") }\n')
+        for level, needed in PROCESSORS:
+            settings.write_text(f'name = "hello"\n\n[release]\ncpu = "{level}"\n')
+            old = f"error: this program needs a newer processor ({level})\n"
+            expected = (0, "new\n", "") if needed <= processor_flags() else (101, "", old)
+            check(f"built for {level}", expected, hello, "run", "--release")
+            check(f"debug is not built for {level}", (0, "new\n", ""), hello, "run")
+        settings.write_text('name = "hello"\n\n[release]\ncpu = "haswell"\n')
+        unknown = (
+            "error: this processor is not known\n  astry.toml:4:7\n"
+            '  4 | cpu = "haswell"\n    |       ^^^^^^^^^\n'
+            '  help: `cpu` is `"x86-64"`, `"x86-64-v2"`, `"x86-64-v3"`, or `"x86-64-v4"`\n\n1 error\n'
+        )
+        check("unknown processor", (1, "", unknown), hello, "run", "--release")
 
         settings.write_text('name = "hello"\n')
         (hello / "src/parts").mkdir()

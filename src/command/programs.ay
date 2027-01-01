@@ -192,10 +192,11 @@ fn compile(feedback ^const Feedback, options Options, is_testing bool) Compiled 
         },
         Analysis::Fine { program, declarations } -> {
             feedback.tick("Checking", options.main, feedback^.start)
-            let building = options.building
+            let building = options.building.copy()
             let checks_stack = building.checks_stack and options.checks_stack
             let profile = Profile {
-                building.has_checks, checks_stack, is_testing, is_small(building.optimize)
+                building.has_checks, checks_stack, is_testing, is_small(building.optimize),
+                building.cpu.copy()
             }
             let tests = if is_testing { test_names(declarations) } else { <> }
             let externals = self::externals(declarations, options.libraries)

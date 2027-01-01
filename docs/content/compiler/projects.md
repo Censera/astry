@@ -51,10 +51,16 @@ checks = true
 | `optimize` | `"none"` `"speed"` `"size"` | `"none"` | `"speed"` |
 | `checks` | `true` `false` | `true` | `false` |
 | `stack-check` | `true` `false` | `true` | The same as `checks` |
+| `cpu` | `"x86-64"` `"x86-64-v2"` `"x86-64-v3"` `"x86-64-v4"` | `"x86-64"` | `"x86-64"` |
 
 - `checks` controls the checks that a release program leaves out, see [Debug and release](@/compiler/debug-and-release.md). They cannot be turned off in `[debug]`.
 - `stack-check` stops a program when its calls go too deep.
 - `optimize = "speed"` in `[debug]` gives a faster program that keeps its checks. Building it takes longer.
+- `cpu` is the oldest kind of processor that the program runs on. Newer kinds have instructions that process more values at a time, so loops over arrays can run faster. `"x86-64"` runs on every 64-bit Intel and AMD processor, `"x86-64-v3"` needs AVX2, and `"x86-64-v4"` needs AVX-512. On an older processor, the program stops at its start with exit code 101:
+
+```text
+error: this program needs a newer processor (x86-64-v3)
+```
 
 ## Libraries
 
