@@ -34,39 +34,39 @@ fn main() {
 
 ```terminal
 $ astry format --check main.ay
-advice: the name of a constant is written in capital letters with `_` between words
+[1;33madvice[0m[1m: the name of a constant is written in capital letters with `_` between words[0m
 
   main.ay:1:7
-  1 | const limit = 3
-    |       ^^^^^
+[1;34m  1 |[0m const limit = 3
+[1;34m    |[0m       [1;33m^^^^^[0m
 
-  why
+  [1;34mwhy[0m
     The form of a name shows what it is: `move_player` is a function,
     `MAX_SPEED` is a constant, and `PlayerState` is a type. `astry format`
     does not change names, because other programs can use them.
 
-  fix
+  [1;32mfix[0m
     Call it `LIMIT`:
 
-    1 - const limit = 3
-    1 + const LIMIT = 3
+  [1;31m  1 -[0m [1;31mconst [0m[7;31mlimit[0m[1;31m = 3[0m
+  [1;32m  1 +[0m [1;32mconst [0m[7;32mLIMIT[0m[1;32m = 3[0m
 
 
-advice: the spaces here do not follow the style
+[1;33madvice[0m[1m: the spaces here do not follow the style[0m
 
   main.ay:4:10
-  4 |     let a=1
-    |          ^
+[1;34m  4 |[0m     let a=1
+[1;34m    |[0m          [1;33m^[0m
 
-  why
+  [1;34mwhy[0m
     All Astry code has one style, so code from others is as easy to read as
     your own. `astry format` makes this change for you.
 
-  fix
+  [1;32mfix[0m
     Write it this way:
 
-    4 - ····let·a=1
-    4 + ····let·a·=·1
+  [1;31m  4 -[0m [1;31m····let·a[0m[7;31m=[0m[1;31m1[0m
+  [1;32m  4 +[0m [1;32m····let·a[0m[7;32m·=·[0m[1;32m1[0m
 
 
 error: 2 places in 1 file to change
@@ -106,17 +106,17 @@ fn main() {
 
 ```terminal
 $ astry format --check main.ay
-advice: this index holds another index and a calculation
+[1;33madvice[0m[1m: this index holds another index and a calculation[0m
 
   main.ay:3:21
-  3 |     println("{}", v.<v.<0> as usize - 1>)
-    |                     ^
+[1;34m  3 |[0m     println("{}", v.<v.<0> as usize - 1>)
+[1;34m    |[0m                     [1;33m^[0m
 
-  why
+  [1;34mwhy[0m
     The reader has to follow two indexes and a calculation at the same time.
     A name for the inner value says what it is.
 
-  fix
+  [1;32mfix[0m
     Give the inner value a name with `let`.
 
 

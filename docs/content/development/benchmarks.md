@@ -1,7 +1,7 @@
 +++
 title = "Benchmarks"
 description = "Comparing speed and memory with other languages."
-weight = 4
+weight = 8
 
 [extra]
 charts = true
@@ -37,7 +37,7 @@ The best language is 1.00×. A language at 1.50× needs 50% more time or memory.
 
 The overflow check is the main cost in `count` and `calls`. With `wrap { }` around `n * 3 + 1` in `count`, and around the sum in `calls`, both take about as long as in C. See [Overflow](@/language/operators.md#overflow).
 
-In `lambda`, the compiler puts the bodies of the lambdas into the loop. See [LLVM code](@/development/compiler.md#llvm-code).
+In `lambda`, the compiler puts the bodies of the lambdas into the loop. See [Lambdas in loops](@/development/optimization.md#lambdas-in-loops).
 
 ### Memory
 

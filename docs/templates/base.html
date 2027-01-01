@@ -13,6 +13,7 @@
   {% endfor -%}
   <link rel="stylesheet" href="{{ get_url(path='giallo.css') }}">
   <script>document.documentElement.classList.add("js")</script>
+  <script src="{{ get_url(path='js/terminal.js', cachebust=true) }}" defer></script>
   <script src="{{ get_url(path='js/site.js', cachebust=true) }}" defer></script>
   <script src="{{ get_url(path='js/search.js', cachebust=true) }}" defer></script>
   {% block head %}{% endblock head %}
@@ -29,8 +30,8 @@
     <span class="version">development</span>
     {% endif -%}
     <div class="search" role="search" data-index="{{ get_url(path='search_index.en.js') }}" data-library="{{ get_url(path='elasticlunr.min.js') }}">
-      <input id="search" type="search" placeholder="Search" aria-label="Search the documentation" aria-controls="results" aria-expanded="false" role="combobox" aria-autocomplete="list" autocomplete="off" spellcheck="false">
-      <ul id="results" class="results" role="listbox" aria-label="Search results" hidden></ul>
+      <input id="search" type="search" placeholder="Search" aria-label="Search the documentation" aria-controls="search-results" aria-expanded="false" role="combobox" aria-autocomplete="list" autocomplete="off" spellcheck="false">
+      <ul id="search-results" class="results" role="listbox" aria-label="Search results" hidden></ul>
       <p id="search-state" class="visually-hidden" role="status"></p>
     </div>
     <a class="source" href="{{ config.extra.repository }}">GitHub</a>

@@ -35,7 +35,9 @@ html:not(.js) .search { visibility: hidden; }
 .navigation li a { display: block; padding: 0.2em 0 0.2em 1em; color: var(--muted); text-decoration: none; }
 .navigation li a:hover { color: var(--accent); }
 .navigation li a[aria-current] { color: var(--heading); font-weight: 600; }
+.navigation .headings { scroll-target-group: auto; }
 .navigation .headings a { padding-left: 2em; }
+.navigation .headings a:target-current { color: var(--accent); }
 
 .anchor { margin-left: 0.4em; color: var(--muted); font-weight: 400; text-decoration: none; opacity: 0; }
 :is(h2, h3, h4, h5, h6):hover > .anchor, .anchor:focus-visible { opacity: 1; }

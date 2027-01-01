@@ -1,8 +1,10 @@
 +++
 title = "Tests"
-description = "What the tests cover and how to run them."
-weight = 3
+description = "The behavior checks and how to run them."
+weight = 7
 +++
+
+The tests are behavior checks. Each one shows that Astry behaves as expected in the cases that it runs. Passing tests do not show that the language or a program is safe, because a mistake can be in a case that no test contains.
 
 ```sh
 tests/all.sh <compiler>
@@ -20,14 +22,14 @@ The debug run of `programs` takes most of the time. `programs-release` runs the 
 
 More checks run on their own:
 
-| Command | Checks |
+| Command | Expected behavior in the cases that it runs |
 | --- | --- |
 | `tests/bootstrap.sh <compiler> <folder>` | The compiler builds itself with the same result every time |
 | `python3 -I tests/results.py <compiler>` | Random programs print what Python calculates |
-| `python3 -I tests/memory_safety.py <compiler>` | Accepted programs have no memory mistakes |
+| `python3 -I tests/memory_safety.py <compiler>` | AddressSanitizer and MemorySanitizer find no memory mistake in random programs that the compiler accepts |
 | `python3 -I tests/manual_memory.py <compiler>` | Debug programs stop at each mistake in `unsafe`, and only there |
-| `python3 -I tests/compiler_memory.py <compiler>` | The compiler has no memory mistakes, also with damaged source files |
-| `python3 -I tests/weakened.py <compiler>` | The safety check notices when a rule of the compiler is missing |
+| `python3 -I tests/compiler_memory.py <compiler>` | The same tools find none in the compiler itself, also with damaged source files |
+| `python3 -I tests/weakened.py <compiler>` | `tests/memory_safety.py` notices when a rule of the compiler is missing |
 | `python3 -I tests/c_structs.py <compiler>` | Random structs keep their values on the way to C and back |
 | `python3 -I tests/docs.py <compiler>` | The examples on these pages work as shown |
 
