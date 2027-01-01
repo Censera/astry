@@ -347,6 +347,85 @@ fn main(args str<>) i32 {
     0
 }
 """
+CHOSEN = """fn number(text str) usize {
+    let n usize = 0
+    for i in 0..text.len() { n = n * 10 + (text.<i> - 48) as usize }
+    n
+}
+
+fn change(items ^i32<>, step fn(i32) i32) {
+    for i in 0..items^.len() { items^.<i> = step(items^.<i>) }
+}
+
+fn visit(items i32<>, each_one fn(i32)) {
+    for x in items {
+        if x == 6 { break }
+        each_one(x)
+    }
+}
+
+fn merge(items i32<>, join fn(i32, i32) i32) i32 {
+    let sum = 0
+    for x in items { sum = join(sum, x) }
+    sum
+}
+
+fn adder(n i32) fn(i32) i32 { x |-> x + n }
+
+fn chosen(list own i32<>) fn(i32) i32 { x |-> list.<x as usize % 3> + list.len() as i32 }
+
+fn small(x i32) i32
+require { x < 7 }
+{ x * 2 }
+
+fn show(items i32<>) { for x in items { println("{x}") } }
+
+fn main(args str<>) i32 {
+    let items i32<> = <>
+    for i in 0..8 { items.push(i) }
+    let n = number(args.<1>) as i32
+    match number(args.<0>) {
+        1 -> change(&items, x |-> x + n),
+        2 -> {
+            let sum = n
+            visit(items, x |-> { sum += x * 10 })
+            println("{sum}")
+        },
+        3 -> {
+            let run = chosen(<n, 5, 9>)
+            let same = run.copy()
+            change(&items, run)
+            change(&items, same)
+            println("{}", run(n))
+        },
+        4 -> {
+            let steps fn<>(i32) i32 = <adder(n), small, adder(1)>
+            for i in 0..4 { change(&items, steps.<i % 3>) }
+        },
+        5 -> println("{}", merge(items, (sum, x) |-> if sum > n { sum - n } else { sum + x })),
+        6 -> {
+            change(&items, x |-> x XOR n)
+            change(&items, x |-> x SHR 1)
+            change(&items, x |-> if x < n { x + 1 } else { 0 })
+            change(&items, x |-> x * 2)
+        },
+        7 -> {
+            let most = n
+            for i in 0..items.len() {
+                let x = items.<i>
+                if x > most { continue }
+                items.<i> = most - x + n
+            }
+        },
+        _ -> change(&items, x |-> {
+            if x % 2 == 0 { return x }
+            x / n
+        })
+    }
+    show(items)
+    0
+}
+"""
 READABLE = [
     (
         "three branches",
@@ -833,6 +912,14 @@ def project_results(compiler):
             fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
             found.append((f"small functions in a loop: {words}", debug, fast))
         other = run(compiler, hello, "run", "src/main.ay", "--release", "--", "6", "0")
+        (hello / "src/main.ay").write_text(CHOSEN)
+        for words in (
+            "1 5", "1 0", "1 2147483640", "1 2147483647", "2 3", "2 2147483600", "3 4", "4 2",
+            "4 2147483647", "5 3", "5 9", "6 1", "6 2147483647", "7 5", "7 2147483640", "8 4", "8 0",
+        ):
+            debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
+            fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
+            found.append((f"lambdas in a loop: {words}", debug, fast))
         found.append(("a stop inside a small function names its file", "src/rules.ay:" in str(other), True))
         variants = "enum Key { Escape, left_shift, none }\n\nfn main() { }\n"
         (hello / "src/main.ay").write_text(variants)

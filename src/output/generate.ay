@@ -8,7 +8,7 @@ use check/types { BOOL, CHAR, F32, I32, NEVER, NOTHING, STR, Type, U8, USIZE, is
 use common/diagnostics { Position }
 use common/map { Maybe }
 use common/text { joined }
-use output/ahead { Confirmed, Rounds, confirmed, is_countable, prepared }
+use output/ahead { Confirmed, Rounds, confirmed, is_countable, is_first_version, prepared }
 use output/arithmetic { Operand, binary, cast, narrow, rounded, same_text, unary, wide_index }
 use output/branchless { Change, Side, is_worth_both, side_of }
 use output/cleanup {
@@ -16,7 +16,7 @@ use output/cleanup {
     renew, set_flag, start_root
 }
 use output/foreign { declare_foreign, foreign_call, offer_to_c }
-use output/inline { is_lent }
+use output/inline { choices, find_crowded, has_calls, is_lent, opened_with }
 use output/manual {
     Access, allocate_raw, distance, filled_places, free_raw, is_function, is_raw, raw_place,
     raw_target, resize_raw
@@ -32,8 +32,8 @@ use output/values {
     captures_type, new_value, offer_values, part_address, pass_place, shape_name, write_start
 }
 use output/writer {
-    DYNAMIC_ARRAY_TYPE, Demand, Ending, LOCATION, Line, LoopBlocks, Profile, TEXT_TYPE, Writer,
-    debug_call, empty_code, has_no_value, local_name, related_name, std_call
+    Choice, Copy, DYNAMIC_ARRAY_TYPE, Demand, Ending, LOCATION, Line, LoopBlocks, Profile,
+    TEXT_TYPE, Writer, debug_call, empty_code, has_no_value, local_name, related_name, std_call
 }
 use syntax/ast { BinaryOperator, Compound, ConditionKind, ItemKind }
 
@@ -84,6 +84,25 @@ struct Each {
     body usize
 }
 
+struct Counted {
+    counting Counting,
+    counter str,
+    kind usize,
+    first str,
+    last str
+}
+
+struct Listed {
+    rounds Each,
+    place Place,
+    at str
+}
+
+enum Turning {
+    Count(Counted),
+    Each(Listed)
+}
+
 pub fn generate(program own Program, declarations own Declarations, profile Profile) str<> {
     let w = Writer::new(program, declarations, profile)
     w.define_types()
@@ -93,6 +112,7 @@ pub fn generate(program own Program, declarations own Declarations, profile Prof
             _ -> { }
         }
     }
+    if not profile.is_debug and not profile.keeps_small { find_crowded(&w) }
     for at in 0..w.program.functions.len() {
         if w.declarations.is_test(at) and not profile.is_testing {
             continue
@@ -101,7 +121,7 @@ pub fn generate(program own Program, declarations own Declarations, profile Prof
             Maybe::Some(body) -> {
                 let written = w.program.functions.<at>.copy()
                 let takes_location = written.takes_place()
-                function(&w, at, written, body)
+                function(&w, at, written, body, w.function_names.<at>.copy())
                 if w.declarations.is_offered(at) {
                     offer_to_c(&w, at, takes_location)
                 }
@@ -109,6 +129,7 @@ pub fn generate(program own Program, declarations own Declarations, profile Prof
             Maybe::Nothing -> { }
         }
     }
+    write_copies(&w)
     for at in given_functions(w) {
         declare_foreign(&w, at)
     }
@@ -148,8 +169,7 @@ fn given_functions(w Writer) usize<> {
     found
 }
 
-fn function(w ^Writer, at usize, function Function, body usize) {
-    let name = w^.function_names.<at>.copy()
+fn function(w ^Writer, at usize, function Function, body usize, name str) {
     let unit = w^.declarations.unit_of(w^.declarations.functions.<at>.item)
     let before Condition<> = <>
     let after Condition<> = <>
@@ -173,7 +193,57 @@ fn function(w ^Writer, at usize, function Function, body usize) {
     if w^.profile.checks_stack {
         w.record_frame(name, w^.code.frame)
     }
-    w^.frames.<at> = w^.code.frame
+    if w^.code.frame > w^.frames.<at> { w^.frames.<at> = w^.code.frame }
+}
+
+fn write_copies(w ^Writer) {
+    let at usize = 0
+    while at < w^.copies.len() {
+        let next = w^.copies.<at>.copy()
+        let written = w^.program.functions.<next.function>.copy()
+        match written.body {
+            Maybe::Some(body) -> {
+                w^.known = next.known
+                function(w, next.function, written, body, next.name)
+            },
+            Maybe::Nothing -> { }
+        }
+        at += 1
+    }
+    w^.known.clear()
+}
+
+fn name_to_call(w ^Writer, function usize, arguments usize<>) str {
+    let name = w^.function_names.<function>.copy()
+    let known Choice<> = <>
+    for i in 0..arguments.len() {
+        let given = match w^.program.exprs.<arguments.<i>>.kind {
+            ExprKind::Function(given) -> given,
+            ExprKind::Lambda { function, _, _ } -> function,
+            _ -> { continue }
+        }
+        let local = w^.program.functions.<function>.parameters.<i>
+        let choice = match choice_for(w, local, given) {
+            Maybe::Some(at) -> w^.crowded.<at>.copy(),
+            Maybe::Nothing -> { continue }
+        }
+        known.push(choice)
+        name = related_name(name, "with#" .. i.to_str() .. "#" .. given.to_str())
+    }
+    if known.len() == 0 { return name }
+    for next in w^.copies {
+        if next.name == name { return name }
+    }
+    w^.copies.push(Copy { function = function, name = name.copy(), known = known })
+    name
+}
+
+fn choice_for(w ^const Writer, local usize, given usize) Maybe {
+    for at in 0..w^.crowded.len() {
+        let next = w^.crowded.<at>.copy()
+        if next.local == local and next.function == given { return Maybe::Some(at) }
+    }
+    Maybe::Nothing
 }
 
 fn finish(w ^Writer, header str) {
@@ -1200,7 +1270,11 @@ fn call(
 ) str {
     let called_function = w^.program.functions.<function>.copy()
     let signature = called_function.signature.copy()
-    let name = w^.function_names.<function>.copy()
+    let name = if first == "" {
+        name_to_call(w, function, arguments)
+    } else {
+        w^.function_names.<function>.copy()
+    }
     let is_external = match called_function.body {
         Maybe::Some(_) -> false,
         Maybe::Nothing -> true
@@ -2031,23 +2105,131 @@ fn count(w ^Writer, counting Counting) {
     }
     w.branch(is_empty, exit, ready)
     w.begin(ready)
-    let opened = counting.copy()
-    opened.body = prepared(w, counting.body)
-    let rounds = Rounds {
-        counting.variable.copy(), Maybe::Nothing, kind, first, last.copy(), counting.inclusive,
-        opened.body
-    }
-    let found = confirmed(w, rounds)
-    if found.proven.len() > 0 {
-        let slow = begin_fast(w, found)
-        count_rounds(w, opened, counter, last, exit)
-        begin_slow(w, slow)
-        count_rounds(w, counting, counter, last, exit)
-        w^.code.repeats = false
-    } else {
-        count_rounds(w, counting, counter, last, exit)
-    }
+    let count = Counted { counting, counter, kind, first, last }
+    versions(w, Turning::Count(count), counting.variable, counting.body, exit)
     w.begin(exit)
+}
+
+fn versions(w ^Writer, turning Turning, variable Maybe, body usize, exit str) {
+    let found = if is_first_version(w) { choices(w, body, variable) } else { <> }
+    if found.len() == 0 {
+        let opened = prepared(w, body)
+        let found = confirmed_rounds(w, turning, opened)
+        if found.proven.len() == 0 {
+            turn(w, turning, body, exit)
+            return
+        }
+        let slow = begin_fast(w, found)
+        turn(w, turning, opened, exit)
+        begin_slow(w, slow)
+        turn(w, turning, body, exit)
+        w^.code.repeats = false
+        return
+    }
+    let slow = w.new_block()
+    let start = w.new_block()
+    let value = w.result("load ptr, ptr " .. local_name(found.<0>.local))
+    w.branch(w.result("icmp ne ptr " .. value .. ", null"), start, slow)
+    w.begin(start)
+    let code = w.result("load ptr, ptr " .. value)
+    for choice in found {
+        let name = related_name(w^.function_names.<choice.function>, "call")
+        let same = w.new_block()
+        let other = w.new_block()
+        w.branch(w.result("icmp eq ptr " .. code .. ", " .. name), same, other)
+        w.begin(same)
+        chosen_version(w, turning, body, choice, value, slow, exit)
+        w.begin(other)
+    }
+    w.jump(slow)
+    begin_slow(w, slow)
+    turn(w, turning, body, exit)
+    w^.code.repeats = false
+}
+
+fn chosen_version(
+    w ^Writer, turning Turning, body usize, choice Choice, value str, slow str, exit str
+) {
+    let version = opened_with(w, body, choice)
+    let is_written = false
+    for next in version.captured {
+        if next.is_written { is_written = true }
+    }
+    if is_written and has_calls(w, version.body) {
+        w.jump(slow)
+        return
+    }
+    let addresses str<> = <>
+    let ty = captures_type(w, choice.function, choice.captures, choice.is_kept)
+    for i in 0..version.captured.len() {
+        let next = version.captured.<i>
+        let part = part_address(w, ty, value, i + 3)
+        let address = if choice.is_kept { part } else { w.result("load ptr, ptr " .. part) }
+        w.reserve_local(next.local)
+        if next.is_value {
+            copy_from(w, w^.program.locals.<next.local>, address, local_name(next.local))
+        } else {
+            w.emit("store ptr " .. address .. ", ptr " .. local_name(next.local))
+        }
+        addresses.push(address)
+    }
+    let found = confirmed_rounds(w, turning, version.body)
+    if found.proven.len() > 0 {
+        let fast = w.new_block()
+        w.branch(found.fits, fast, slow)
+        w.begin(fast)
+        w^.code.proven = found.proven
+    }
+    let after = w.new_block()
+    w^.code.repeats = true
+    turn(w, turning, version.body, after)
+    w^.code.repeats = false
+    w^.code.proven.clear()
+    w.begin(after)
+    for i in 0..version.captured.len() {
+        let next = version.captured.<i>
+        if next.is_written {
+            let ty = w^.program.locals.<next.local>
+            copy_from(w, ty, local_name(next.local), addresses.<i>)
+        }
+    }
+    w.jump(exit)
+}
+
+fn confirmed_rounds(w ^Writer, turning Turning, body usize) Confirmed {
+    if not is_countable(w, body) { return Confirmed { "", <> } }
+    let rounds = match turning {
+        Turning::Count(count) -> Rounds {
+            count.counting.variable.copy(), Maybe::Nothing, count.kind, count.first.copy(),
+            count.last.copy(),
+            count.counting.inclusive, body
+        },
+        Turning::Each(each) -> {
+            let first = address(w, each.place)
+            let length = match w^.program.types.kinds.<each.rounds.ty> {
+                Type::DynamicArray(_) -> dynamic_array_at(w, first).length,
+                _ -> array_length(w, each.rounds.ty).to_str()
+            }
+            let item = each.rounds.variable.copy()
+            Rounds { Maybe::Nothing, item, USIZE, "0", length, false, body }
+        }
+    }
+    confirmed(w, rounds)
+}
+
+fn turn(w ^Writer, turning Turning, body usize, exit str) {
+    match turning {
+        Turning::Count(count) -> {
+            let counting = count.counting.copy()
+            counting.body = body
+            count_rounds(w, counting, count.counter, count.last, exit)
+        },
+        Turning::Each(each) -> {
+            let rounds = each.rounds.copy()
+            rounds.body = body
+            each_round(w, rounds, each.place, each.at, exit)
+        }
+    }
 }
 
 fn begin_fast(w ^Writer, found own Confirmed) str {
@@ -2091,30 +2273,9 @@ fn each(w ^Writer, rounds Each, items usize) {
     let at = w.reserve(USIZE)
     w.emit("store i64 0, ptr " .. at)
     let exit = w.new_block()
-    let opened = rounds.copy()
-    opened.body = prepared(w, rounds.body)
-    let found = confirmed_each(w, opened, place)
-    if found.proven.len() > 0 {
-        let slow = begin_fast(w, found)
-        each_round(w, opened, place, at, exit)
-        begin_slow(w, slow)
-        each_round(w, rounds, place, at, exit)
-        w^.code.repeats = false
-    } else {
-        each_round(w, rounds, place, at, exit)
-    }
+    let all = Listed { rounds, place, at }
+    versions(w, Turning::Each(all), rounds.variable, rounds.body, exit)
     w.begin(exit)
-}
-
-fn confirmed_each(w ^Writer, rounds Each, place Place) Confirmed {
-    if not is_countable(w, rounds.body) { return Confirmed { "", <> } }
-    let first = address(w, place)
-    let length = match w^.program.types.kinds.<rounds.ty> {
-        Type::DynamicArray(_) -> dynamic_array_at(w, first).length,
-        _ -> array_length(w, rounds.ty).to_str()
-    }
-    let item = rounds.variable.copy()
-    confirmed(w, Rounds { Maybe::Nothing, item, USIZE, "0", length, false, rounds.body })
 }
 
 fn each_round(w ^Writer, rounds Each, place Place, at str, exit str) {

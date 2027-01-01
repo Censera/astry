@@ -66,6 +66,7 @@ pub struct Code {
     waiting Line,
     proven usize<>,
     repeats bool,
+    reserved usize<>,
     delays bool,
     delayed Demand<>
 }
@@ -81,6 +82,19 @@ pub struct Line { values str<>, text str }
 struct KnownValue {
     ty str,
     value str
+}
+
+pub struct Choice {
+    local usize,
+    function usize,
+    captures usize,
+    is_kept bool
+}
+
+pub struct Copy {
+    function usize,
+    name str,
+    known Choice<>
 }
 
 pub struct Writer {
@@ -100,6 +114,9 @@ pub struct Writer {
     function_names str<>,
     trusts_raw bool,
     frames u64<>,
+    crowded Choice<>,
+    known Choice<>,
+    copies Copy<>,
     code Code
 }
 
@@ -107,7 +124,8 @@ pub fn empty_code(unit usize) Code {
     Code {
         unit = unit, storage = <>, body = <>, block = "start", next = 0, frame = 0,
         loops = <>, endings = <>, cleanups = <>, guards = 0,
-        waiting = Line { values = <>, text = "" }, proven = <>, repeats = false, delays = false,
+        waiting = Line { values = <>, text = "" }, proven = <>, repeats = false, reserved = <>,
+        delays = false,
         delayed = <>
     }
 }
@@ -118,7 +136,8 @@ apply Writer {
             program = program, declarations = declarations, profile = profile, head = <>,
             functions = <>, helpers = <>, texts = Map::new(), declared = Map::new(),
             copiers = <>, droppers = <>, type_texts = <>, layouts = <>, modules = <>,
-            function_names = <>, trusts_raw = false, frames = <>,
+            function_names = <>, trusts_raw = false, frames = <>, crowded = <>, known = <>,
+            copies = <>,
             code = empty_code(0)
         }
         w.trusts_raw = w.has_trusted_pointer()
@@ -333,7 +352,12 @@ apply Writer {
     }
 
     fn reserve_local(self ^Writer, local usize) {
-        if self^.code.repeats { return }
+        if self^.code.repeats {
+            for next in self^.code.reserved {
+                if next == local { return }
+            }
+        }
+        self^.code.reserved.push(local)
         self.reserve_as(local_name(local), self^.program.locals.<local>)
     }
 
