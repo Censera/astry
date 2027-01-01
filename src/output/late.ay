@@ -3,31 +3,79 @@ use check/types { NOTHING, bits, is_float, is_integer, is_signed }
 use common/map { Maybe }
 use output/arithmetic { does_not_fit, stops, stops_floats }
 use output/plain { parts_of }
+use output/room { always_fits, most_bits }
 use output/writer { Writer }
 use syntax/ast { BinaryOperator, Compound, UnaryOperator }
 
+const MOST_CHECKS usize = 8
+
+pub enum Waits {
+    Never,
+    Once,
+    Ranked,
+    Again
+}
+
+const ROUNDS_IN_BITS usize = 20
+
+pub struct Sum {
+    at usize,
+    local usize,
+    subtracts bool,
+    size usize,
+    is_small bool
+}
+
 pub struct Late {
-    is_found bool,
-    message str
+    waits Waits,
+    message str,
+    sums Sum<>,
+    changed usize<>
 }
 
 struct Search {
     proven usize<>,
+    variable Maybe,
     declared usize<>,
-    found Maybe,
+    found usize<>,
+    sums Sum<>,
+    changed usize<>,
+    read usize<>,
+    updated usize<>,
+    writes bool,
+    loads_rarely bool,
     fails bool
 }
 
-pub fn late_check(w ^const Writer, body usize, proven usize<>) Late {
+pub fn never() Late { Late { Waits::Never, "", <>, <> } }
+
+pub fn late_check(w ^const Writer, body usize, variable Maybe, proven usize<>) Late {
     let search = Search {
-        proven = proven.copy(), declared = <>, found = Maybe::Nothing, fails = false
+        proven = proven.copy(), variable = variable.copy(), declared = <>, found = <>, sums = <>,
+        changed = <>, read = <>, updated = <>, writes = false,
+        loads_rarely = false, fails = false
     }
     search.walk(w, body, false)
-    if search.fails { return Late { false, "" } }
-    match search.found {
-        Maybe::Some(ty) -> Late { true, does_not_fit(ty) },
-        Maybe::Nothing -> Late { false, "" }
+    if search.fails or search.found.len() > MOST_CHECKS { return never() }
+    for sum in search.sums {
+        if times(search.read, sum.local) != times(search.updated, sum.local) { return never() }
     }
+    let count = search.found.len()
+    if search.sums.len() > 0 or (count > 1 and not search.writes) {
+        if search.writes or search.loads_rarely { return never() }
+        return Late { Waits::Again, "", search.sums.copy(), search.changed.copy() }
+    }
+    if count == 0 { return never() }
+    let message = does_not_fit(search.found.<0>)
+    Late { if count == 1 { Waits::Once } else { Waits::Ranked }, message, <>, <> }
+}
+
+fn times(all usize<>, wanted usize) usize {
+    let count usize = 0
+    for next in all {
+        if next == wanted { count += 1 }
+    }
+    count
 }
 
 apply Search {
@@ -36,9 +84,18 @@ apply Search {
         let expr = w^.program.exprs.<at>.copy()
         let is_inside = is_kept
         match expr.kind {
-            ExprKind::Constant(_) | ExprKind::Local(_) | ExprKind::Global(_) |
-            ExprKind::Viewed(_) | ExprKind::Dereference(_) | ExprKind::Structure(_) |
-            ExprKind::Condition { _, _, _ } -> { },
+            ExprKind::Local(local) -> self^.read.push(local),
+            ExprKind::Constant(_) | ExprKind::Global(_) |
+            ExprKind::Viewed(_) | ExprKind::Dereference(_) | ExprKind::Structure(_) -> { },
+            ExprKind::Condition { _, then, otherwise } -> {
+                if has_items(w, then) { self^.loads_rarely = true }
+                match otherwise {
+                    Maybe::Some(otherwise) -> if has_items(w, otherwise) {
+                        self^.loads_rarely = true
+                    },
+                    Maybe::Nothing -> { }
+                }
+            },
             ExprKind::Field { _, _ } -> { },
             ExprKind::ArrayIndex { _, _ } | ExprKind::DynamicArrayIndex { _, _ } ->
                 if not self.is_proven(at) { self^.fails = true },
@@ -62,14 +119,28 @@ apply Search {
             },
             ExprKind::Binary { operator, overflow, left, right } -> {
                 let ty = w^.program.exprs.<left>.ty
-                self.calculate(w, at, operator, overflow, ty, right, is_kept)
+                if not self.is_sum(at) {
+                    self.calculate(w, at, operator, overflow, ty, right, is_kept)
+                }
             },
             ExprKind::Assign { operator, overflow, place, value } -> {
                 let ty = w^.program.exprs.<place>.ty
                 is_inside = self.stays(w, place)
                 match operator {
-                    Compound::With(operator) -> self.calculate(w, at, operator, overflow, ty, value, is_inside),
-                    Compound::Plain -> { }
+                    Compound::With(operator) ->
+                        if self.adds(w, at, operator, overflow, place, value, false) {
+                            is_inside = false
+                        } else {
+                            self.calculate(w, at, operator, overflow, ty, value, is_inside)
+                        },
+                    Compound::Plain -> match w^.program.exprs.<value>.kind {
+                        ExprKind::Binary { operator, overflow, left, right } ->
+                            if same_local(w, place, left) and
+                            self.adds(w, value, operator, overflow, place, right, true) {
+                                is_inside = false
+                            },
+                        _ -> { }
+                    }
                 }
             },
             ExprKind::Block { statements, _ } -> self.enter(statements),
@@ -99,7 +170,7 @@ apply Search {
                     if stops_floats(w, overflow) { self^.fails = true }
                     return
                 }
-                if self.is_proven(at) or not stops(w, overflow) { return }
+                if self.is_proven(at) or not stops(w, overflow) or always_fits(w, at) { return }
                 match operator {
                     BinaryOperator::Multiply -> if bits(ty) > 16 or not multiplies_rows(w) {
                         self^.fails = true
@@ -116,23 +187,65 @@ apply Search {
     }
 
     pri fn add(self ^Search, ty usize, is_kept bool) {
-        match self^.found {
-            Maybe::Some(_) -> self^.fails = true,
-            Maybe::Nothing -> self^.found = Maybe::Some(ty)
-        }
+        self^.found.push(ty)
         if is_kept { self^.fails = true }
     }
 
-    pri fn stays(self ^const Search, w ^const Writer, place usize) bool {
+    pri fn adds(
+        self ^Search, w ^const Writer, at usize, operator BinaryOperator, overflow Overflow,
+        place usize, amount usize, is_plain bool
+    ) bool {
+        let local = match w^.program.exprs.<place>.kind {
+            ExprKind::Local(local) -> local,
+            _ -> { return false }
+        }
+        if not self.is_outside(local) or self.is_proven(at) or not stops(w, overflow) {
+            return false
+        }
+        if not is_integer(w^.program.exprs.<place>.ty) { return false }
+        let subtracts = match operator {
+            BinaryOperator::Add -> false,
+            BinaryOperator::Subtract -> true,
+            _ -> { return false }
+        }
+        let size = most_bits(w, amount)
+        let is_small = size + ROUNDS_IN_BITS < bits(w^.program.exprs.<place>.ty) as usize
+        self^.sums.push(Sum { at, local, subtracts, size, is_small })
+        self^.updated.push(local)
+        if is_plain { self^.updated.push(local) }
+        true
+    }
+
+    pri fn is_sum(self ^const Search, at usize) bool {
+        for sum in self^.sums {
+            if sum.at == at { return true }
+        }
+        false
+    }
+
+    pri fn is_outside(self ^const Search, local usize) bool {
+        for next in self^.declared {
+            if next == local { return false }
+        }
+        true
+    }
+
+    pri fn stays(self ^Search, w ^const Writer, place usize) bool {
         match w^.program.exprs.<place>.kind {
             ExprKind::Local(local) -> {
-                for next in self^.declared {
-                    if next == local { return false }
+                if not self.is_outside(local) { return false }
+                match self^.variable {
+                    Maybe::Some(variable) -> if variable == local { self^.fails = true },
+                    Maybe::Nothing -> { }
                 }
+                self^.changed.push(local)
                 true
             },
             ExprKind::Field { base, _ } -> self.stays(w, base),
-            _ -> false
+            _ -> {
+                self^.writes = true
+                false
+            }
         }
     }
 
@@ -147,6 +260,27 @@ apply Search {
 fn multiplies_rows(w ^const Writer) bool {
     let cpu = w^.profile.cpu.copy()
     cpu == "x86-64-v3" or cpu == "x86-64-v4" or cpu == "x86-64-dynamic"
+}
+
+fn has_items(w ^const Writer, at usize) bool {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::ArrayIndex { _, _ } | ExprKind::DynamicArrayIndex { _, _ } -> { return true },
+        _ -> { }
+    }
+    for part in parts_of(w, at).all {
+        if has_items(w, part.at) { return true }
+    }
+    false
+}
+
+fn same_local(w ^const Writer, first usize, second usize) bool {
+    match w^.program.exprs.<first>.kind {
+        ExprKind::Local(first) -> match w^.program.exprs.<second>.kind {
+            ExprKind::Local(second) -> first == second,
+            _ -> false
+        },
+        _ -> false
+    }
 }
 
 fn widens(from usize, to usize) bool {

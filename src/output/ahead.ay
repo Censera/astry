@@ -824,7 +824,7 @@ fn within(w ^Writer, ty usize, value str, fits ^str<>) {
     fits^.push(w.result("icmp sle i128 " .. value .. ", " .. largest(ty).text()))
 }
 
-fn widened(w ^Writer, ty usize, value str) str {
+pub fn widened(w ^Writer, ty usize, value str) str {
     let widen = if is_signed(ty) { "sext " } else { "zext " }
     w.result(widen .. w.type_text(ty) .. " " .. value .. " to i128")
 }

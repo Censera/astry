@@ -18,7 +18,7 @@ pub struct Operand {
 
 pub fn stops(w ^const Writer, overflow Overflow) bool {
     match overflow {
-        Overflow::Checking -> true,
+        Overflow::Checking | Overflow::Collecting -> true,
         Overflow::Wrapping | Overflow::Saturating -> false,
         Overflow::Nothing | Overflow::Reordering -> true,
         Overflow::Trusting -> w^.profile.is_debug
@@ -121,6 +121,10 @@ fn overflowing(
     let ty = builtin_text(kind)
     let sign = if is_signed(kind) { "s" } else { "u" }
     let saturates = is_saturating(overflow)
+    if is_collecting(overflow) {
+        remember_size(w, kind, b)
+        return w.result(operation .. " " .. ty .. " " .. a .. ", " .. b)
+    }
     if saturates and operation != "mul" { return limited(w, kind, operation, a, b) }
     if not saturates and not stops(w, overflow) {
         let trust = if is_trusting(overflow) { " n" .. sign .. "w " } else { " " }
@@ -159,6 +163,29 @@ fn overflowing(
     w.demand(fits, position, does_not_fit(kind))
     value
 }
+
+fn is_collecting(overflow Overflow) bool {
+    match overflow {
+        Overflow::Collecting -> true,
+        _ -> false
+    }
+}
+
+fn remember_size(w ^Writer, kind usize, value str) {
+    let ty = builtin_text(kind)
+    let size = value.copy()
+    if is_signed(kind) {
+        let last = (bits(kind) - 1).to_str()
+        let sign = w.result("ashr " .. ty .. " " .. value .. ", " .. last)
+        size = w.result("xor " .. ty .. " " .. value .. ", " .. sign)
+    }
+    let place = size_name(w^.code.late.flag, kind)
+    let before = w.result("load " .. ty .. ", ptr " .. place)
+    let all = w.result("or " .. ty .. " " .. before .. ", " .. size)
+    w.emit("store " .. ty .. " " .. all .. ", ptr " .. place)
+}
+
+pub fn size_name(flag str, kind usize) str { flag .. ".size" .. kind.to_str() }
 
 struct Plain {
     value str,

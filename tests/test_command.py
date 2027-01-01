@@ -415,6 +415,77 @@ fn main() {
 }
 """
 
+SUMS = """fn total(a i32<>, from i32) i32 {
+    let sum = from
+    for x in a { sum += x }
+    sum
+}
+
+fn both(a i32<>, b i32<>, from i32) i32 {
+    let sum = from
+    let most = 0
+    for i in 0..a.len() {
+        sum -= a.<i>
+        let next = a.<i> + b.<i>
+        if next > most { most = next }
+    }
+    sum + most
+}
+
+fn wide(a i32<>, b i32<>) i64 {
+    let sum i64 = 0
+    for i in 0..a.len() { sum += a.<i> as i64 * b.<i> as i64 }
+    sum
+}
+
+fn several(a ^i32<>, b i32<>, by i32) {
+    for i in 0..a^.len() {
+        a^.<i> = a^.<i> + b.<i> - by
+        a^.<i> = a^.<i> + 1
+    }
+}
+
+fn steps(start u32, most i32) i32 {
+    let n = start
+    let count = 0
+    while n != 1 and count < most {
+        n = if n % 2 == 0 { n / 2 } else { n * 3 + 1 }
+        count += 1
+    }
+    count
+}
+
+fn number(text str) u64 {
+    let n u64 = 0
+    for i in 0..text.len() { n = n * 10 + (text.<i> - 48) as u64 }
+    n
+}
+
+fn main(args str<>) i32 {
+    let a i32<> = <>
+    let b i32<> = <>
+    for i in 0..41 {
+        a.push(i - 20)
+        b.push(i * 3)
+    }
+    let n = number(args.<1>)
+    let from = (n % 2147483648) as i32
+    match args.<0> {
+        "1" -> println("{}", total(a, from)),
+        "2" -> println("{}", both(a, b, from)),
+        "3" -> println("{}", wide(a, b)),
+        "4" -> {
+            b.<30> = from
+            a.<9> = if from % 2 == 0 { -2147483648 } else { 5 }
+            several(&a, b, 4)
+            for x in a { println("{x}") }
+        },
+        _ -> println("{}", steps(n as u32, 1000))
+    }
+    0
+}
+"""
+
 PROCESSORS = [
     ("x86-64-dynamic", set()),
     ("x86-64", set()),
@@ -1147,6 +1218,15 @@ def project_results(compiler):
             debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
             fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
             found.append((f"one check after a loop: {words}", debug, fast))
+        (hello / "src/main.ay").write_text(SUMS)
+        for words in (
+            "1 0", "1 2147483647", "1 2147483437", "1 2147483438", "2 0", "2 2147483647",
+            "2 2147483400", "3 0", "4 1", "4 2", "4 2147483647", "4 2147483646", "5 1", "5 27",
+            "5 97", "5 159487", "5 4294967295", "5 1431655765", "5 0",
+        ):
+            debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
+            fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
+            found.append((f"sums and several checks: {words}", debug, fast))
         found.append(("a stop inside a small function names its file", "src/rules.ay:" in str(other), True))
         variants = "enum Key { Escape, left_shift, none }\n\nfn main() { }\n"
         (hello / "src/main.ay").write_text(variants)

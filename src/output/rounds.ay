@@ -1,0 +1,312 @@
+use check/typed { Constant, ExprKind, Overflow, StatementKind }
+use check/types { bits, is_integer, is_signed }
+use common/map { Maybe }
+use common/numbers { Number, largest, number, smallest, whole }
+use output/arithmetic { stops }
+use output/plain { parts_of }
+use output/writer { Writer }
+use syntax/ast { BinaryOperator, Compound, UnaryOperator }
+
+pub const ROUNDS usize = 4
+const MOST_PARTS usize = 40
+const SHIFTS = [1, 4, 8, 12]
+
+pub struct Small {
+    local usize,
+    most u64
+}
+
+pub struct Group {
+    small Small<>,
+    proven usize<>
+}
+
+struct Range {
+    is_known bool,
+    low Number,
+    high Number
+}
+
+struct Span {
+    local usize,
+    range Range
+}
+
+struct Walk {
+    spans Span<>,
+    given Small<>,
+    proven usize<>,
+    parts usize,
+    grows bool,
+    fails bool
+}
+
+pub fn grouped(w ^const Writer, condition usize, body usize) Group {
+    let none = Group { <>, <> }
+    for shift in SHIFTS {
+        let first = walked(w, condition, body, <>, shift)
+        if first.fails {
+            if first.parts > MOST_PARTS { return none }
+            continue
+        }
+        if not first.grows or first.proven.len() == 0 { return none }
+        let small = first.given.copy()
+        for i in 0..small.len() {
+            let larger = small.copy()
+            larger.<i>.most = limit_of(w, small.<i>.local, 1)
+            if not walked(w, condition, body, larger, shift).fails { small = larger }
+        }
+        return Group { small, first.proven }
+    }
+    none
+}
+
+fn walked(
+    w ^const Writer, condition usize, body usize, given Small<>, shift i32
+) Walk {
+    let walk = Walk {
+        spans = <>, given = given.copy(), proven = <>, parts = 0, grows = false, fails = false
+    }
+    for _ in 0..ROUNDS {
+        walk.parts = 0
+        _ = walk.look(w, condition, shift)
+        _ = walk.look(w, body, shift)
+        if walk.fails { break }
+    }
+    walk
+}
+
+fn limit_of(w ^const Writer, local usize, shift i32) u64 {
+    let ty = w^.program.locals.<local>
+    let size = if is_signed(ty) { bits(ty) as i32 - 1 } else { bits(ty) as i32 }
+    if size <= shift { 1 } else { 1 SHL (size - shift) as u64 }
+}
+
+apply Walk {
+    pri fn look(self ^Walk, w ^const Writer, at usize, shift i32) Range {
+        self^.parts += 1
+        let parts = parts_of(w, at)
+        if self^.parts > MOST_PARTS or not parts.is_known { self^.fails = true }
+        if self^.fails { return unknown() }
+        let expr = w^.program.exprs.<at>.copy()
+        let found = match expr.kind {
+            ExprKind::Constant(constant) -> match constant {
+                Constant::Integer(value) -> Range { true, value, value },
+                _ -> unknown()
+            },
+            ExprKind::Local(local) -> if is_integer(expr.ty) {
+                self.range_of(w, local, shift)
+            } else {
+                unknown()
+            },
+            ExprKind::Block { statements, value } -> {
+                for statement in statements {
+                    match statement.kind {
+                        StatementKind::Declare { local, value } -> match value {
+                            Maybe::Some(value) -> {
+                                let range = self.look(w, value, shift)
+                                self.set(w, local, range)
+                            },
+                            Maybe::Nothing -> self.set(w, local, unknown())
+                        },
+                        StatementKind::Expr(value) -> {
+                            _ = self.look(w, value, shift)
+                        },
+                        StatementKind::Stop(_) | StatementKind::Next(_) -> { },
+                        _ -> self^.fails = true
+                    }
+                }
+                match value {
+                    Maybe::Some(value) -> self.look(w, value, shift),
+                    Maybe::Nothing -> unknown()
+                }
+            },
+            ExprKind::Condition { condition, then, otherwise } -> {
+                _ = self.look(w, condition, shift)
+                let first = self.look(w, then, shift)
+                match otherwise {
+                    Maybe::Some(otherwise) -> both(first, self.look(w, otherwise, shift)),
+                    Maybe::Nothing -> unknown()
+                }
+            },
+            ExprKind::Binary { operator, overflow, left, right } -> {
+                let first = self.look(w, left, shift)
+                let second = self.look(w, right, shift)
+                self.calculate(w, at, expr.ty, operator, overflow, first, second)
+            },
+            ExprKind::Assign { operator, overflow, place, value } -> {
+                let second = self.look(w, value, shift)
+                let old = self.look(w, place, shift)
+                let ty = w^.program.exprs.<place>.ty
+                let result = match operator {
+                    Compound::With(operator) -> self.calculate(w, at, ty, operator, overflow, old, second),
+                    Compound::Plain -> second
+                }
+                match w^.program.exprs.<place>.kind {
+                    ExprKind::Local(local) -> self.set(w, local, result),
+                    _ -> { }
+                }
+                unknown()
+            },
+            ExprKind::Cast { value, overflow } -> {
+                let range = self.look(w, value, shift)
+                let is_kept = is_integer(w^.program.exprs.<value>.ty) and stops(w, overflow)
+                if is_kept { range } else { unknown() }
+            },
+            ExprKind::Unary { operator, overflow, operand } -> {
+                _ = self.look(w, operand, shift)
+                match operator {
+                    UnaryOperator::Negate -> if is_integer(expr.ty) and stops(w, overflow) {
+                        self^.fails = true
+                    },
+                    UnaryOperator::AddressOf -> self^.fails = true,
+                    _ -> { }
+                }
+                unknown()
+            },
+            ExprKind::AddressOf(_) | ExprKind::Inlined { _, _, _, _, _ } -> {
+                self^.fails = true
+                unknown()
+            },
+            _ -> {
+                for part in parts.all { _ = self.look(w, part.at, shift) }
+                unknown()
+            }
+        }
+        clipped(found, expr.ty)
+    }
+
+    pri fn range_of(self ^Walk, w ^const Writer, local usize, shift i32) Range {
+        for span in self^.spans {
+            if span.local == local { return span.range.copy() }
+        }
+        let ty = w^.program.locals.<local>
+        let most = limit_of(w, local, shift)
+        let is_given = false
+        for next in self^.given {
+            if next.local == local {
+                most = next.most
+                is_given = true
+            }
+        }
+        if not is_given { self^.given.push(Small { local, most }) }
+        let low = if is_signed(ty) { number(true, most) } else { whole(0) }
+        let range = Range { true, low, whole(most) }
+        self^.spans.push(Span { local, range.copy() })
+        range
+    }
+
+    pri fn set(self ^Walk, w ^const Writer, local usize, range Range) {
+        let ty = w^.program.locals.<local>
+        if not is_integer(ty) { return }
+        let wanted = clipped(range, ty)
+        for i in 0..self^.spans.len() {
+            if self^.spans.<i>.local == local {
+                self^.spans.<i>.range = both(self^.spans.<i>.range, wanted)
+                return
+            }
+        }
+        self^.spans.push(Span { local, wanted })
+    }
+
+    pri fn calculate(
+        self ^Walk, w ^const Writer, at usize, ty usize, operator BinaryOperator,
+        overflow Overflow, first Range, second Range
+    ) Range {
+        if not is_integer(ty) or not first.is_known or not second.is_known { return unknown() }
+        let is_checked = stops(w, overflow)
+        let found = match operator {
+            BinaryOperator::Add -> added(first, second),
+            BinaryOperator::Subtract -> added(first, Range { true, second.high.opposite(), second.low.opposite() }),
+            BinaryOperator::Multiply -> multiplied(first, second),
+            BinaryOperator::Divide -> { return divided(first, second) },
+            BinaryOperator::Remainder -> { return rest(first, second) },
+            _ -> { return unknown() }
+        }
+        if not is_checked { return unknown() }
+        let fits = found.is_known and found.low.fits(ty) and found.high.fits(ty)
+        if not fits {
+            self^.fails = true
+            return unknown()
+        }
+        let is_step = match operator {
+            BinaryOperator::Multiply -> false,
+            _ -> second.low.is(second.high) or first.low.is(first.high)
+        }
+        if not is_step { self^.grows = true }
+        for next in self^.proven {
+            if next == at { return found }
+        }
+        self^.proven.push(at)
+        found
+    }
+}
+
+fn unknown() Range { Range { false, whole(0), whole(0) } }
+
+fn clipped(range Range, ty usize) Range {
+    if not is_integer(ty) { return unknown() }
+    let low = smallest(ty)
+    let high = largest(ty)
+    if not range.is_known { return Range { true, low, high } }
+    if low.is_less(range.low) { low = range.low }
+    if range.high.is_less(high) { high = range.high }
+    Range { true, low, high }
+}
+
+fn both(first Range, second Range) Range {
+    if not first.is_known or not second.is_known { return unknown() }
+    Range {
+        true, if first.low.is_less(second.low) { first.low } else { second.low },
+        if first.high.is_less(second.high) { second.high } else { first.high }
+    }
+}
+
+fn added(first Range, second Range) Range {
+    let low = sum(first.low, second.low)
+    let high = sum(first.high, second.high)
+    Range { low.is_known and high.is_known, low.low, high.high }
+}
+
+fn sum(a Number, b Number) Range {
+    if a.negative == b.negative {
+        if a.magnitude > 18446744073709551615 - b.magnitude { return unknown() }
+        return exactly(number(a.negative, a.magnitude + b.magnitude))
+    }
+    if a.magnitude >= b.magnitude {
+        exactly(number(a.negative, a.magnitude - b.magnitude))
+    } else {
+        exactly(number(b.negative, b.magnitude - a.magnitude))
+    }
+}
+
+fn exactly(value Number) Range { Range { true, value, value } }
+
+fn multiplied(first Range, second Range) Range {
+    let all = unknown()
+    for a in [first.low, first.high] {
+        for b in [second.low, second.high] {
+            if a.magnitude > 0 and b.magnitude > 18446744073709551615 / a.magnitude {
+                return unknown()
+            }
+            let next = exactly(number(a.negative != b.negative, a.magnitude * b.magnitude))
+            all = if all.is_known { both(all, next) } else { next }
+        }
+    }
+    all
+}
+
+fn divided(first Range, second Range) Range {
+    if second.low.negative or second.low.magnitude == 0 { return unknown() }
+    let by = second.low.magnitude
+    let low = if first.low.negative { number(true, first.low.magnitude / by) } else { whole(0) }
+    let high = if first.high.negative { whole(0) } else { whole(first.high.magnitude / by) }
+    Range { true, low, high }
+}
+
+fn rest(first Range, second Range) Range {
+    if second.low.negative or second.low.magnitude == 0 { return unknown() }
+    let most = second.high.magnitude - 1
+    let low = if first.low.negative { number(true, most) } else { whole(0) }
+    Range { true, low, whole(most) }
+}

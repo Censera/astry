@@ -83,7 +83,24 @@ pub struct Code {
 pub struct Waiting {
     flag str,
     message str,
-    location str
+    location str,
+    left str,
+    first str,
+    kind usize,
+    rounds str,
+    runs_again bool,
+    sums usize<>,
+    small usize<>,
+    seen Seen<>
+}
+
+pub struct Seen {
+    location str,
+    message str
+}
+
+pub fn not_waiting() Waiting {
+    Waiting { "", "", "", "", "", NOTHING, "", false, <>, <>, <> }
 }
 
 pub struct Gathering {
@@ -151,7 +168,7 @@ pub fn empty_code(unit usize) Code {
         unit = unit, storage = <>, body = <>, block = "start", next = 0, frame = 0,
         loops = <>, endings = <>, cleanups = <>, guards = 0,
         waiting = Line { values = <>, text = "" }, proven = <>, repeats = false, reserved = <>,
-        owners = <>, first_owner = 0, gathering = Gathering { NOTHING, "", NOTHING, "", "", "" }, late = Waiting { "", "", "" }, items = Map::new(), delays = false, delayed = <>
+        owners = <>, first_owner = 0, gathering = Gathering { NOTHING, "", NOTHING, "", "", "" }, late = not_waiting(), items = Map::new(), delays = false, delayed = <>
     }
 }
 
@@ -484,7 +501,12 @@ apply Writer {
             self^.code.delayed.push(Demand { condition.copy(), position, message.copy() })
             return
         }
-        if self^.code.late.flag != "" and message == self^.code.late.message {
+        if self^.code.late.left != "" {
+            self.rank(condition, self.location(position), message)
+            return
+        }
+        let is_late = self^.code.late.runs_again or message == self^.code.late.message
+        if self^.code.late.flag != "" and is_late {
             let flag = self^.code.late.flag.copy()
             self^.code.late.location = self.location(position)
             let before = self.result("load i1, ptr " .. flag)
@@ -494,6 +516,31 @@ apply Writer {
             return
         }
         self.stop_unless(condition, self.location(position), message)
+    }
+
+    pri fn rank(self ^Writer, condition str, location str, message str) {
+        let late = self^.code.late.copy()
+        let rank = late.seen.len()
+        self^.code.late.seen.push(Seen { location.copy(), message.copy() })
+        let ty = self.type_text(late.kind)
+        let now = self.result("load " .. ty .. ", ptr " .. late.left)
+        let done = self.result("sub " .. ty .. " " .. now .. ", " .. late.first)
+        let short = if bits(late.kind) == 32 {
+            done
+        } else {
+            let change = if bits(late.kind) > 32 { "trunc " } else { "zext " }
+            self.result(change .. ty .. " " .. done .. " to i32")
+        }
+        let left = self.result("sub i32 " .. late.rounds .. ", " .. short)
+        let high = self.result("shl i32 " .. left .. ", 4")
+        let score = self.result("or i32 " .. high .. ", " .. (15 - rank).to_str())
+        let mine = self.result("select i1 " .. condition .. ", i32 0, i32 " .. score)
+        let before = self.result("load i32, ptr " .. late.flag)
+        let is_first = self.result("icmp sgt i32 " .. mine .. ", " .. before)
+        let all = self.result(
+            "select i1 " .. is_first .. ", i32 " .. mine .. ", i32 " .. before
+        )
+        self.emit("store i32 " .. all .. ", ptr " .. late.flag)
     }
 
     fn stop_unless(self ^Writer, condition str, location str, message str) {

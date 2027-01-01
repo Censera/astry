@@ -7,10 +7,10 @@ use check/typed {
 use check/types { BOOL, CHAR, F32, I32, NEVER, NOTHING, STR, Type, U8, USIZE, is_float, is_signed }
 use common/diagnostics { Position }
 use common/map { Maybe }
-use common/numbers { largest }
+use common/numbers { largest, smallest }
 use common/text { joined }
-use output/ahead { Confirmed, Rounds, confirmed, is_countable, is_first_version, prepared }
-use output/arithmetic { Operand, binary, cast, does_not_fit, narrow, rounded, same_text, unary, wide_index }
+use output/ahead { Confirmed, Rounds, confirmed, is_countable, is_first_version, prepared, widened }
+use output/arithmetic { Operand, binary, cast, does_not_fit, narrow, rounded, same_text, size_name, stops, unary, wide_index }
 use output/branchless { Change, Side, is_worth_both, side_of }
 use output/cleanup {
     close, drop_left, flag_of, free_down_to, free_later, free_root, free_unless, has_moved_part,
@@ -19,7 +19,7 @@ use output/cleanup {
 use output/foreign { declare_foreign, foreign_call, offer_to_c }
 use output/gathered { Gathered, calls_itself, gathered }
 use output/inline { choices, find_crowded, has_calls, is_lent, opened_with }
-use output/late { Late, late_check }
+use output/late { Late, Waits, late_check, never }
 use output/manual {
     Access, allocate_raw, distance, filled_places, free_raw, is_function, is_raw, raw_place,
     raw_target, resize_raw
@@ -33,12 +33,14 @@ use output/owners { find_steady, owner_of }
 use output/plain { has_answer }
 use output/reach { fits_at_once }
 use output/processor { DYNAMIC, newer_copies, write_processor_check }
+use output/room { always_fits }
+use output/rounds { Group, ROUNDS, Small, grouped }
 use output/values {
     captures_type, new_value, offer_values, part_address, pass_place, shape_name, write_start
 }
 use output/writer {
     Choice, Copy, DYNAMIC_ARRAY_TYPE, Demand, Ending, Gathering, LOCATION, Line, LoopBlocks, Profile,
-    TEXT_TYPE, Waiting, Writer, debug_call, empty_code, has_no_value, local_name, related_name, std_call
+    TEXT_TYPE, Writer, debug_call, empty_code, has_no_value, local_name, related_name, std_call, not_waiting
 }
 use syntax/ast { BinaryOperator, Compound, ConditionKind, ItemKind }
 
@@ -1118,7 +1120,17 @@ fn operand(w ^Writer, at usize) Operand {
 }
 
 fn rule_at(w ^const Writer, at usize, overflow Overflow) Overflow {
-    if w.is_proven(at) { Overflow::Trusting } else { overflow }
+    for sum in w^.code.late.sums {
+        if sum == at { return Overflow::Collecting }
+    }
+    for sum in w^.code.late.small {
+        if sum == at { return Overflow::Wrapping }
+    }
+    if w.is_proven(at) { return Overflow::Trusting }
+    if not w^.profile.is_debug and stops(w, overflow) and always_fits(w, at) {
+        return Overflow::Trusting
+    }
+    overflow
 }
 
 fn two_sided(
@@ -2183,20 +2195,7 @@ fn run_statement(w ^Writer, statement Statement) {
             loop_body(w, id, next, exit, body)
             w.begin(exit)
         },
-        StatementKind::Repeat { id, condition, body } -> {
-            let next = w.new_block()
-            let inside = w.new_block()
-            let exit = w.new_block()
-            w.jump(next)
-            w.begin(next)
-            let depth = w^.code.cleanups.len()
-            let condition = expr(w, condition)
-            close(w, depth)
-            w.branch(condition, inside, exit)
-            w.begin(inside)
-            loop_body(w, id, next, exit, body)
-            w.begin(exit)
-        },
+        StatementKind::Repeat { id, condition, body } -> repeat(w, id, condition, body),
         StatementKind::Range { id, variable, start, end, inclusive, body } ->
             count(w, Counting { id, variable, start, end, inclusive, body }),
         StatementKind::Each { id, variable, items, body } ->
@@ -2236,6 +2235,82 @@ fn blocks_of(w ^const Writer, id usize) LoopBlocks {
         at -= 1
     }
     w^.code.loops.<at>.copy()
+}
+
+fn repeat(w ^Writer, id usize, condition usize, body usize) {
+    if is_first_version(w) and not w^.profile.checks_stack {
+        let opened = prepared(w, body)
+        let group = grouped(w, condition, opened)
+        if group.proven.len() > 0 {
+            repeat_grouped(w, id, condition, body, opened, group)
+            return
+        }
+    }
+    let next = w.new_block()
+    let inside = w.new_block()
+    let exit = w.new_block()
+    w.jump(next)
+    w.begin(next)
+    let depth = w^.code.cleanups.len()
+    let condition = expr(w, condition)
+    close(w, depth)
+    w.branch(condition, inside, exit)
+    w.begin(inside)
+    loop_body(w, id, next, exit, body)
+    w.begin(exit)
+}
+
+fn repeat_grouped(
+    w ^Writer, id usize, condition usize, body usize, opened usize, group Group
+) {
+    let start = w.new_block()
+    let fast = w.new_block()
+    let slow = w.new_block()
+    let exit = w.new_block()
+    w.jump(start)
+    w.begin(start)
+    let all = "true"
+    for next in group.small {
+        let fits = is_small(w, next)
+        all = w.result("and i1 " .. all .. ", " .. fits)
+    }
+    w.branch(all, fast, slow)
+    w.begin(fast)
+    w^.code.proven = group.proven.copy()
+    w^.code.repeats = true
+    for _ in 0..ROUNDS {
+        let after = w.new_block()
+        one_round(w, id, condition, opened, after, exit)
+        w.begin(after)
+    }
+    w.jump(start)
+    w^.code.proven.clear()
+    w.begin(slow)
+    one_round(w, id, condition, body, start, exit)
+    w^.code.repeats = false
+    w.begin(exit)
+}
+
+fn one_round(
+    w ^Writer, id usize, condition usize, body usize, next str, exit str
+) {
+    let inside = w.new_block()
+    let value = expr(w, condition)
+    w.branch(value, inside, exit)
+    w.begin(inside)
+    loop_body(w, id, next, exit, body)
+}
+
+fn is_small(w ^Writer, small Small) str {
+    let ty = w^.program.locals.<small.local>
+    let text = w.type_text(ty)
+    let value = load(w, ty, local_name(small.local))
+    if not is_signed(ty) {
+        return w.result("icmp ule " .. text .. " " .. value .. ", " .. small.most.to_str())
+    }
+    let moved = w.result("add " .. text .. " " .. value .. ", " .. small.most.to_str())
+    let high = (small.most * 2).to_str()
+    w.result("icmp ule " .. text .. " " .. moved .. ", " .. high)
 }
 
 fn loop_body(w ^Writer, id usize, next str, exit str, body usize) {
@@ -2284,13 +2359,15 @@ fn versions(w ^Writer, turning Turning, variable Maybe, body usize, exit str) {
     if found.len() == 0 {
         let opened = prepared(w, body)
         let found = confirmed_rounds(w, turning, opened)
-        let late = late_rounds(w, opened, found.proven)
-        if found.proven.len() == 0 {
-            turn_late(w, turning, if late.is_found { opened } else { body }, late, exit)
+        let late = late_rounds(w, turning, opened, found.proven)
+        if found.proven.len() == 0 and never_reruns(late) {
+            let is_late = waits(late)
+            turn_late(w, turning, if is_late { opened } else { body }, late, "", exit)
             return
         }
+        found.fits = allowed(w, turning, found.fits, late)
         let slow = begin_fast(w, found)
-        turn_late(w, turning, opened, late, exit)
+        turn_late(w, turning, opened, late, slow, exit)
         begin_slow(w, slow)
         turn(w, turning, body, exit)
         w^.code.repeats = false
@@ -2344,16 +2421,16 @@ fn chosen_version(
         addresses.push(address)
     }
     let found = confirmed_rounds(w, turning, version.body)
-    let late = late_rounds(w, version.body, found.proven)
-    if found.proven.len() > 0 {
+    let late = late_rounds(w, turning, version.body, found.proven)
+    if found.proven.len() > 0 or not never_reruns(late) {
         let fast = w.new_block()
-        w.branch(found.fits, fast, slow)
+        w.branch(allowed(w, turning, found.fits, late), fast, slow)
         w.begin(fast)
         w^.code.proven = found.proven
     }
     let after = w.new_block()
     w^.code.repeats = true
-    turn_late(w, turning, version.body, late, after)
+    turn_late(w, turning, version.body, late, slow, after)
     w^.code.repeats = false
     w^.code.proven.clear()
     w.begin(after)
@@ -2367,29 +2444,229 @@ fn chosen_version(
     w.jump(exit)
 }
 
-fn late_rounds(w ^const Writer, body usize, proven usize<>) Late {
-    if not is_countable(w, body) { return Late { false, "" } }
-    late_check(w, body, proven)
+fn late_rounds(w ^const Writer, turning Turning, body usize, proven usize<>) Late {
+    if not is_countable(w, body) { return never() }
+    let variable = match turning {
+        Turning::Count(count) -> count.counting.variable.copy(),
+        Turning::Each(each) -> each.rounds.variable.copy()
+    }
+    late_check(w, body, variable, proven)
 }
 
-fn turn_late(w ^Writer, turning Turning, body usize, late Late, exit str) {
-    if not late.is_found {
-        turn(w, turning, body, exit)
-        return
+fn waits(late Late) bool {
+    match late.waits {
+        Waits::Never -> false,
+        _ -> true
     }
-    let flag = w.reserve(BOOL)
-    w.emit("store i1 false, ptr " .. flag)
-    w^.code.late = Waiting { flag = flag.copy(), message = late.message.copy(), location = "" }
+}
+
+fn never_reruns(late Late) bool {
+    match late.waits {
+        Waits::Never | Waits::Once -> true,
+        _ -> false
+    }
+}
+
+fn round_count(w ^Writer, turning Turning) str {
+    match turning {
+        Turning::Count(count) -> {
+            let first = widened(w, count.kind, count.first)
+            let last = widened(w, count.kind, count.last)
+            let span = w.result("sub i128 " .. last .. ", " .. first)
+            if not count.counting.inclusive { return span }
+            w.result("add i128 " .. span .. ", 1")
+        },
+        Turning::Each(each) -> {
+            let length = match w^.program.types.kinds.<each.rounds.ty> {
+                Type::DynamicArray(_) -> dynamic_array_at(w, address(w, each.place)).length,
+                _ -> array_length(w, each.rounds.ty).to_str()
+            }
+            widened(w, USIZE, length)
+        }
+    }
+}
+
+fn allowed(w ^Writer, turning Turning, fits str, late Late) str {
+    let most = match late.waits {
+        Waits::Ranked -> "134217727",
+        Waits::Again -> "1099511627776",
+        _ -> { return fits.copy() }
+    }
+    let count = round_count(w, turning)
+    let is_short = w.result("icmp ule i128 " .. count .. ", " .. most)
+    if fits == "" { is_short } else { w.result("and i1 " .. fits .. ", " .. is_short) }
+}
+
+fn turn_late(
+    w ^Writer, turning Turning, body usize, late Late, slow str, exit str
+) {
+    match late.waits {
+        Waits::Never -> turn(w, turning, body, exit),
+        Waits::Once -> turn_once(w, turning, body, late, exit),
+        Waits::Ranked -> turn_ranked(w, turning, body, exit),
+        Waits::Again -> turn_again(w, turning, body, late, slow, exit)
+    }
+}
+
+fn turn_once(w ^Writer, turning Turning, body usize, late Late, exit str) {
+    let flag = start_waiting(w, late.message)
     let after = w.new_block()
     turn(w, turning, body, after)
     let location = w^.code.late.location.copy()
-    w^.code.late = Waiting { "", "", "" }
+    w^.code.late = not_waiting()
     w.begin(after)
     if location != "" {
         let failed = w.result("load i1, ptr " .. flag)
         w.stop_unless(w.result("xor i1 " .. failed .. ", true"), location, late.message)
     }
     w.jump(exit)
+}
+
+fn start_waiting(w ^Writer, message str) str {
+    let flag = w.reserve(BOOL)
+    w.emit("store i1 false, ptr " .. flag)
+    w^.code.late = not_waiting()
+    w^.code.late.flag = flag.copy()
+    w^.code.late.message = message.copy()
+    flag
+}
+
+fn turn_ranked(w ^Writer, turning Turning, body usize, exit str) {
+    let first = w.reserve(I32)
+    w.emit("store i32 0, ptr " .. first)
+    let count = round_count(w, turning)
+    let late = not_waiting()
+    late.flag = first.copy()
+    late.rounds = w.result("trunc i128 " .. count .. " to i32")
+    match turning {
+        Turning::Count(count) -> {
+            late.left = count.counter.copy()
+            late.first = count.first.copy()
+            late.kind = count.kind
+        },
+        Turning::Each(each) -> {
+            late.left = each.at.copy()
+            late.first = "0"
+            late.kind = USIZE
+        }
+    }
+    w^.code.late = late
+    let after = w.new_block()
+    turn(w, turning, body, after)
+    let seen = w^.code.late.seen.copy()
+    w^.code.late = not_waiting()
+    w.begin(after)
+    let found = w.result("load i32, ptr " .. first)
+    let stops = w.new_block()
+    w.branch(w.result("icmp eq i32 " .. found .. ", 0"), exit, stops)
+    w.begin(stops)
+    let rank = w.result("and i32 " .. found .. ", 15")
+    for i in 0..seen.len() {
+        let next = seen.<i>.copy()
+        let other = w.result("icmp ne i32 " .. rank .. ", " .. (15 - i).to_str())
+        w.stop_unless(other, next.location, next.message)
+    }
+    w.end("unreachable")
+}
+
+fn turn_again(
+    w ^Writer, turning Turning, body usize, late Late, slow str, exit str
+) {
+    let kept str<> = <>
+    for local in late.changed {
+        let ty = w^.program.locals.<local>
+        let copy = w.reserve(ty)
+        copy_from(w, ty, local_name(local), copy)
+        kept.push(copy)
+    }
+    let flag = start_waiting(w, "")
+    w^.code.late.runs_again = true
+    for sum in late.sums {
+        if sum.is_small {
+            w^.code.late.small.push(sum.at)
+            continue
+        }
+        w^.code.late.sums.push(sum.at)
+        let kind = w^.program.locals.<sum.local>
+        let name = size_name(flag, kind)
+        let is_new = true
+        for other in late.sums {
+            if other.at == sum.at { break }
+            if not other.is_small and w^.program.locals.<other.local> == kind { is_new = false }
+        }
+        if is_new { w.reserve_as(name, kind) }
+        w.emit("store " .. w.type_text(kind) .. " 0, ptr " .. name)
+    }
+    let count = round_count(w, turning)
+    let after = w.new_block()
+    turn(w, turning, body, after)
+    w^.code.late = not_waiting()
+    w.begin(after)
+    let failed = w.result("load i1, ptr " .. flag)
+    let all = w.result("xor i1 " .. failed .. ", true")
+    for i in 0..late.sums.len() {
+        for at in 0..late.changed.len() {
+            if late.changed.<at> != late.sums.<i>.local { continue }
+            all = w.result("and i1 " .. all .. ", " .. sum_fits(w, late, i, kept.<at>, flag, count))
+            break
+        }
+    }
+    let again = w.new_block()
+    w.branch(all, exit, again)
+    w.begin(again)
+    for i in 0..kept.len() {
+        let local = late.changed.<i>
+        copy_from(w, w^.program.locals.<local>, kept.<i>, local_name(local))
+    }
+    match turning {
+        Turning::Count(count) -> w.emit(
+            "store " .. w.type_text(count.kind) .. " " .. count.first .. ", ptr " .. count.counter
+        ),
+        Turning::Each(each) -> w.emit("store i64 0, ptr " .. each.at)
+    }
+    w.jump(slow)
+}
+
+fn sum_fits(w ^Writer, late Late, at usize, start str, flag str, count str) str {
+    let local = late.sums.<at>.local
+    let kind = w^.program.locals.<local>
+    let text = w.type_text(kind)
+    let adds = false
+    let subtracts = false
+    let times usize = 0
+    let small usize = 0
+    let has_large = false
+    for sum in late.sums {
+        if sum.local != local { continue }
+        times += 1
+        if sum.subtracts { subtracts = true } else { adds = true }
+        if not sum.is_small {
+            has_large = true
+        } else if sum.size > small {
+            small = sum.size
+        }
+    }
+    let largest_item = (1 as u64 SHL small as u64).to_str()
+    if has_large {
+        let size = w.result("load " .. text .. ", ptr " .. size_name(flag, kind))
+        let wide = w.result("zext " .. text .. " " .. size .. " to i128")
+        largest_item = w.result("add i128 " .. wide .. ", " .. largest_item)
+    }
+    let rounds = w.result("mul i128 " .. count .. ", " .. times.to_str())
+    let most = w.result("mul i128 " .. largest_item .. ", " .. rounds)
+    let before = widened(w, kind, w.result("load " .. text .. ", ptr " .. start))
+    let all = "true"
+    if adds or is_signed(kind) {
+        let high = w.result("add i128 " .. before .. ", " .. most)
+        let fits = w.result("icmp sle i128 " .. high .. ", " .. largest(kind).text())
+        all = w.result("and i1 " .. all .. ", " .. fits)
+    }
+    if subtracts or is_signed(kind) {
+        let low = w.result("sub i128 " .. before .. ", " .. most)
+        let fits = w.result("icmp sge i128 " .. low .. ", " .. smallest(kind).text())
+        all = w.result("and i1 " .. all .. ", " .. fits)
+    }
+    all
 }
 
 fn confirmed_rounds(w ^Writer, turning Turning, body usize) Confirmed {
@@ -2682,6 +2959,10 @@ fn unless(w ^Writer, is_skipped str, needed Demand<>) Demand<> {
 
 fn demand_all(w ^Writer, fits str<>, needed Demand<>) {
     if needed.len() == 0 { return }
+    if w^.code.late.flag != "" and needed.len() > 1 {
+        for next in needed { w.demand(next.condition, next.position, next.message) }
+        return
+    }
     let all = fits.<0>.copy()
     for at in 1..fits.len() { all = w.result("and i1 " .. all .. ", " .. fits.<at>) }
     if w^.code.late.flag != "" {

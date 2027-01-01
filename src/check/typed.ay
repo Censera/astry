@@ -10,7 +10,8 @@ pub enum Overflow {
     Saturating,
     Trusting,
     Checking,
-    Reordering
+    Reordering,
+    Collecting
 }
 
 pub enum Constant {
