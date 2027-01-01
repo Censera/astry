@@ -1,0 +1,189 @@
+use check/typed { Expr, ExprKind, Statement, StatementKind }
+use check/types { NOTHING, Type }
+use common/map { Maybe }
+use output/plain { is_instruction, is_scalar, parts_inside }
+use output/writer { Writer }
+
+const MOST_PARTS usize = 100
+const MOST_DEPTH usize = 3
+
+struct Size {
+    parts usize,
+    calls usize
+}
+
+struct Renamed {
+    from usize,
+    to usize
+}
+
+struct Renames {
+    is_called bool,
+    all Renamed<>
+}
+
+pub fn opened(w ^Writer, body usize) Maybe {
+    let size = Size { 0, 0 }
+    if not can_open(w, body, 0, &size) or size.calls == 0 { return Maybe::Nothing }
+    Maybe::Some(copied(w, body, Renames { false, <> }))
+}
+
+fn can_open(w ^const Writer, at usize, depth usize, size ^Size) bool {
+    size^.parts += 1
+    if size^.parts > MOST_PARTS { return false }
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Call { function, arguments } -> if not is_instruction(w, function) {
+            if depth == MOST_DEPTH or not is_small(w, function, arguments) { return false }
+            size^.calls += 1
+            for argument in arguments {
+                if not can_open(w, argument, depth, size) { return false }
+            }
+            return match w^.program.functions.<function>.body {
+                Maybe::Some(body) -> can_open(w, body, depth + 1, size),
+                Maybe::Nothing -> false
+            }
+        },
+        _ -> { }
+    }
+    let parts = parts_inside(w, at, depth > 0)
+    if not parts.is_known { return false }
+    for part in parts.all {
+        if not can_open(w, part.at, depth, size) { return false }
+    }
+    true
+}
+
+fn is_small(w ^const Writer, at usize, arguments usize<>) bool {
+    let function = w^.program.functions.<at>.copy()
+    let signature = function.signature
+    if function.conditions.len() > 0 { return false }
+    if signature.result != NOTHING and not is_scalar(signature.result) { return false }
+    for i in 0..arguments.len() {
+        let ty = signature.parameters.<i>
+        if is_scalar(ty) or w.is_tracked(ty) { continue }
+        let usage = w^.program.uses.<arguments.<i>>
+        if signature.kept.<i> or usage.is_moved or usage.is_temporary { return false }
+        if not is_lent(w, ty) { return false }
+    }
+    true
+}
+
+pub fn is_lent(w ^const Writer, ty usize) bool {
+    match w^.program.types.kinds.<ty> {
+        Type::DynamicArray(_) -> true,
+        _ -> w.is_in_memory(ty)
+    }
+}
+
+fn copied(w ^Writer, at usize, renamed Renames) usize {
+    let expr = w^.program.exprs.<at>.copy()
+    let kind = match expr.kind {
+        ExprKind::Local(local) -> ExprKind::Local(name_of(local, renamed)),
+        ExprKind::Field { base, field } -> ExprKind::Field { base = copied(w, base, renamed), field = field },
+        ExprKind::Viewed(base) -> ExprKind::Viewed(copied(w, base, renamed)),
+        ExprKind::AddressOf(target) -> ExprKind::AddressOf(copied(w, target, renamed)),
+        ExprKind::Dereference(pointer) -> ExprKind::Dereference(copied(w, pointer, renamed)),
+        ExprKind::ArrayIndex { base, index } -> ExprKind::ArrayIndex {
+            base = copied(w, base, renamed), index = copied(w, index, renamed)
+        },
+        ExprKind::DynamicArrayIndex { base, index } -> ExprKind::DynamicArrayIndex {
+            base = copied(w, base, renamed), index = copied(w, index, renamed)
+        },
+        ExprKind::Cast { value, overflow } -> ExprKind::Cast {
+            value = copied(w, value, renamed), overflow = overflow
+        },
+        ExprKind::Unary { operator, overflow, operand } -> ExprKind::Unary {
+            operator = operator, overflow = overflow, operand = copied(w, operand, renamed)
+        },
+        ExprKind::Binary { operator, overflow, left, right } -> ExprKind::Binary {
+            operator = operator, overflow = overflow, left = copied(w, left, renamed),
+            right = copied(w, right, renamed)
+        },
+        ExprKind::Assign { operator, overflow, place, value } -> ExprKind::Assign {
+            operator = operator, overflow = overflow, place = copied(w, place, renamed),
+            value = copied(w, value, renamed)
+        },
+        ExprKind::Builtin { function, arguments } -> ExprKind::Builtin {
+            function = function, arguments = all_copied(w, arguments, renamed)
+        },
+        ExprKind::Condition { condition, then, otherwise } -> ExprKind::Condition {
+            condition = copied(w, condition, renamed), then = copied(w, then, renamed),
+            otherwise = maybe_copied(w, otherwise, renamed)
+        },
+        ExprKind::Block { statements, value } -> block_copied(w, statements, value, renamed),
+        ExprKind::Call { function, arguments } -> {
+            let values = all_copied(w, arguments, renamed)
+            match w^.program.functions.<function>.body {
+                Maybe::Some(body) -> inlined(w, function, values, body),
+                Maybe::Nothing -> ExprKind::Call { function = function, arguments = values }
+            }
+        },
+        _ -> expr.kind.copy()
+    }
+    w^.program.exprs.push(Expr { expr.ty, expr.position, kind })
+    w^.program.uses.push(w^.program.uses.<at>.copy())
+    w^.program.exprs.len() - 1
+}
+
+fn inlined(w ^Writer, at usize, values own usize<>, body usize) ExprKind {
+    let parameters = w^.program.functions.<at>.parameters.copy()
+    let renamed = Renames { true, <> }
+    let locals usize<> = <>
+    for from in parameters {
+        let to = fresh(w, from)
+        renamed.all.push(Renamed { from, to })
+        locals.push(to)
+    }
+    let body = copied(w, body, renamed)
+    let unit = w^.declarations.unit_of(w^.declarations.functions.<at>.item)
+    ExprKind::Inlined { unit = unit, locals = locals, values = values, body = body }
+}
+
+fn block_copied(
+    w ^Writer, statements Statement<>, value Maybe, renamed Renames
+) ExprKind {
+    let renamed = renamed.copy()
+    let all Statement<> = <>
+    for statement in statements {
+        let kind = match statement.kind {
+            StatementKind::Declare { local, value } -> {
+                let value = maybe_copied(w, value, renamed)
+                let to = if renamed.is_called { fresh(w, local) } else { local }
+                if renamed.is_called { renamed.all.push(Renamed { local, to }) }
+                StatementKind::Declare { local = to, value = value }
+            },
+            StatementKind::Expr(at) -> StatementKind::Expr(copied(w, at, renamed)),
+            StatementKind::Leave(value) -> StatementKind::Answer(maybe_copied(w, value, renamed)),
+            _ -> statement.kind.copy()
+        }
+        all.push(Statement { statement.position, kind })
+    }
+    let value = maybe_copied(w, value, renamed)
+    ExprKind::Block { statements = all, value = value }
+}
+
+fn all_copied(w ^Writer, values usize<>, renamed Renames) usize<> {
+    let all usize<> = <>
+    for value in values { all.push(copied(w, value, renamed)) }
+    all
+}
+
+fn maybe_copied(w ^Writer, value Maybe, renamed Renames) Maybe {
+    match value {
+        Maybe::Some(value) -> Maybe::Some(copied(w, value, renamed)),
+        Maybe::Nothing -> Maybe::Nothing
+    }
+}
+
+fn fresh(w ^Writer, local usize) usize {
+    w^.program.locals.push(w^.program.locals.<local>)
+    w^.program.captured.push(false)
+    w^.program.locals.len() - 1
+}
+
+fn name_of(local usize, renamed Renames) usize {
+    for next in renamed.all {
+        if next.from == local { return next.to }
+    }
+    local
+}

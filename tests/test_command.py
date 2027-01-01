@@ -208,6 +208,99 @@ fn main(args str<>) i32 {
     0
 }
 """
+RULES = """pub struct Player {
+    pub health i32,
+    pub place i32
+}
+
+apply Player {
+    pub fn move(self ^Player, by i32) { self^.place += by }
+}
+
+pub fn is_strong(player Player) bool { player.health > 3 }
+
+pub fn share(whole i32, parts i32) i32 { whole / parts }
+
+pub fn item(items i32<>, at usize) i32 { items.<at> }
+
+pub fn raise(sum ^i32, by i32) { sum^ += by }
+
+pub fn harm(player Player, parts i32) i32 {
+    if player.health < 2 { return -1 }
+    if player.health > 5 { return player.place % 4 }
+    player.place / parts % 9
+}
+
+pub fn after(items i32<>, at usize) i32 {
+    if at + 1 >= items.len() { return 50 }
+    items.<at + 1>
+}
+"""
+INSIDE = """use rules { Player, after, harm, is_strong, item, raise, share }
+
+fn number(text str) usize {
+    let n usize = 0
+    for i in 0..text.len() { n = n * 10 + (text.<i> - 48) as usize }
+    n
+}
+
+fn strong(players Player<>, start i32) i32 {
+    let count = start
+    for i in 0..players.len() { if is_strong(players.<i>) { count += 1 } }
+    count
+}
+
+fn total(items i32<>, count usize) i32 {
+    let sum = 0
+    for i in 0..count { sum += item(items, i) % 100 }
+    sum
+}
+
+fn raised(items i32<>, start i32) i32 {
+    let sum = start
+    for i in 0..items.len() { raise(&sum, items.<i>) }
+    sum
+}
+
+fn main(args str<>) i32 {
+    let items i32<> = <>
+    let players Player<> = <>
+    for i in 0..8 {
+        items.push(i)
+        players.push(Player { health = i, place = i })
+    }
+    let n = number(args.<1>)
+    match number(args.<0>) {
+        1 -> println("{}", strong(players, n as i32)),
+        2 -> println("{}", total(items, n)),
+        3 -> println("{}", raised(items, n as i32)),
+        4 -> {
+            for i in 0..players.len() { players.<i>.move(n as i32) }
+            for player in players { println("{}", player.place) }
+        },
+        5 -> {
+            for i in 0..players.len() { players.<i + n>.move(1) }
+            println("{}", players.<7>.place)
+        },
+        7 -> {
+            let sum = n as i32
+            for i in 0..players.len() { sum += harm(players.<i>, n as i32 % 7) }
+            println("{sum}")
+        },
+        8 -> {
+            let sum = 0
+            for i in 0..n { sum += after(items, i) % 100 }
+            println("{sum}")
+        },
+        _ -> {
+            let sum = 0
+            for i in 0..8 { sum += share(items.<i>, n as i32) % 10 }
+            println("{sum}")
+        }
+    }
+    0
+}
+"""
 READABLE = [
     (
         "three branches",
@@ -681,6 +774,18 @@ def project_results(compiler):
             debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
             fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
             found.append((f"checks before a loop: {words}", debug, fast))
+        (hello / "src/main.ay").write_text(INSIDE)
+        (hello / "src/rules.ay").write_text(RULES)
+        for words in (
+            "1 5", "1 0", "1 2147483600", "1 2147483647", "2 8", "2 9", "3 0", "3 2147483640",
+            "4 0", "4 2147483647", "5 0", "5 1", "6 1", "6 0", "7 1",
+            "7 0", "7 2147483640", "7 2147483647", "8 7", "8 8", "8 9",
+        ):
+            debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
+            fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
+            found.append((f"small functions in a loop: {words}", debug, fast))
+        other = run(compiler, hello, "run", "src/main.ay", "--release", "--", "6", "0")
+        found.append(("a stop inside a small function names its file", "src/rules.ay:" in str(other), True))
         variants = "enum Key { Escape, left_shift, none }\n\nfn main() { }\n"
         (hello / "src/main.ay").write_text(variants)
         code, _, shown = run(compiler, hello, "format", "src/main.ay", "--check")

@@ -1,9 +1,11 @@
 use check/typed { Builtin, Constant, ExprKind, Overflow, StatementKind }
-use check/types { BOOL, CHAR, Type, USIZE, bits, is_float, is_integer, is_signed }
+use check/types { BOOL, CHAR, NEVER, Type, USIZE, bits, is_float, is_integer, is_signed }
 use common/map { Maybe }
 use common/numbers { Number, largest, number, smallest, whole }
 use output/arithmetic { stops }
+use output/inline { opened }
 use output/memory { dynamic_array_at, field_address }
+use output/plain { is_scalar, parts_of }
 use output/writer { Writer, local_name }
 use syntax/ast { BinaryOperator, Compound }
 
@@ -25,24 +27,21 @@ pub struct Confirmed {
     proven usize<>
 }
 
-struct Part {
-    at usize,
-    is_sure bool
-}
-
-struct Parts {
-    is_known bool,
-    all Part<>
-}
-
 struct Survey {
     variable Maybe,
     parts usize,
     declared usize<>,
+    given Given<>,
+    exposed usize<>,
     changes Change<>,
     writes_fields bool,
     items usize<>,
     lines usize<>
+}
+
+struct Given {
+    local usize,
+    value usize
 }
 
 struct Change {
@@ -63,15 +62,28 @@ enum Line {
 }
 
 pub fn is_countable(w ^const Writer, body usize) bool {
+    may_repeat(w) and parts_of(w, body).is_known
+}
+
+pub fn prepared(w ^Writer, body usize) usize {
+    if not may_repeat(w) { return body }
+    match opened(w, body) {
+        Maybe::Some(opened) -> opened,
+        Maybe::Nothing -> body
+    }
+}
+
+fn may_repeat(w ^const Writer) bool {
     not w^.profile.is_debug and not w^.profile.keeps_small and w^.code.proven.len() == 0 and
-    not w^.code.repeats and parts_of(w, body).is_known
+    not w^.code.repeats
 }
 
 pub fn confirmed(w ^Writer, rounds Rounds) Confirmed {
     let none = Confirmed { "", <> }
     if not is_countable(w, rounds.body) { return none }
     let survey = Survey {
-        variable = rounds.counter.copy(), parts = 0, declared = <>, changes = <>,
+        variable = rounds.counter.copy(), parts = 0, declared = <>, given = <>, exposed = <>,
+        changes = <>,
         writes_fields = false, items = <>, lines = <>
     }
     match rounds.item {
@@ -97,7 +109,7 @@ pub fn confirmed(w ^Writer, rounds Rounds) Confirmed {
     }
     for at in survey.items {
         let found = item_parts(w, at)
-        let length = length_of(w, found.base)
+        let length = survey.length_of(w, found.base)
         for value in [first.copy(), last.copy()] {
             let index = survey.reading(w, found.index, value, &fits)
             fits.push(w.result("icmp sge i128 " .. index .. ", 0"))
@@ -119,10 +131,26 @@ apply Survey {
         let parts = parts_of(w, at)
         if not parts.is_known { return false }
         match expr.kind {
+            ExprKind::Inlined { _, locals, values, _ } -> {
+                for i in 0..locals.len() {
+                    self^.declared.push(locals.<i>)
+                    self^.given.push(Given { locals.<i>, values.<i> })
+                }
+            },
+            ExprKind::AddressOf(target) -> match w^.program.exprs.<target>.kind {
+                ExprKind::Local(local) -> self^.exposed.push(local),
+                _ -> { }
+            },
             ExprKind::Block { statements, _ } -> {
                 for statement in statements {
                     match statement.kind {
-                        StatementKind::Declare { local, _ } -> self^.declared.push(local),
+                        StatementKind::Declare { local, value } -> {
+                            self^.declared.push(local)
+                            match value {
+                                Maybe::Some(value) -> self^.given.push(Given { local, value }),
+                                Maybe::Nothing -> { }
+                            }
+                        },
                         _ -> { }
                     }
                 }
@@ -150,15 +178,42 @@ apply Survey {
                 self^.lines.push(at)
                 return
             },
+            ExprKind::Block { _, _ } -> {
+                let is_reached = is_sure
+                for part in parts_of(w, at).all {
+                    self.collect(w, part.at, is_reached and part.is_sure)
+                    if self.may_skip(w, part.at) { is_reached = false }
+                }
+                return
+            },
             _ -> { }
         }
         for part in parts_of(w, at).all { self.collect(w, part.at, is_sure and part.is_sure) }
     }
 
+    pri fn may_skip(self ^const Survey, w ^const Writer, at usize) bool {
+        match w^.program.exprs.<at>.kind {
+            ExprKind::Condition { condition, _, _ } -> leaves(w, at) and self.follows(w, condition),
+            _ -> false
+        }
+    }
+
+    pri fn follows(self ^const Survey, w ^const Writer, at usize) bool {
+        if self.moves(w, at) { return true }
+        match w^.program.exprs.<at>.kind {
+            ExprKind::Binary { _, _, left, right } -> self.follows(w, left) or self.follows(w, right),
+            ExprKind::Unary { _, _, operand } -> self.follows(w, operand),
+            ExprKind::Cast { value, _ } -> self.follows(w, value),
+            _ -> false
+        }
+    }
+
     pri fn adds_item(
         self ^Survey, w ^const Writer, at usize, base usize, index usize, is_sure bool
     ) bool {
-        if not is_sure or not is_simple(w, base) or not self.moves(w, index) { return false }
+        if not is_sure or not self.is_steady_place(w, base) or not self.moves(w, index) {
+            return false
+        }
         self^.items.push(at)
         true
     }
@@ -174,10 +229,85 @@ apply Survey {
         for next in self^.declared {
             if next == local { return true }
         }
+        self.is_written(local)
+    }
+
+    pri fn is_written(self ^const Survey, local usize) bool {
+        for next in self^.exposed {
+            if next == local { return true }
+        }
         for next in self^.changes {
             if next.local == local { return true }
         }
         false
+    }
+
+    pri fn given_to(self ^const Survey, local usize) Maybe {
+        if self.is_written(local) { return Maybe::Nothing }
+        for next in self^.given {
+            if next.local == local { return Maybe::Some(next.value) }
+        }
+        Maybe::Nothing
+    }
+
+    pri fn origin(self ^const Survey, w ^const Writer, at usize) usize {
+        match w^.program.exprs.<at>.kind {
+            ExprKind::Local(local) -> match self.given_to(local) {
+                Maybe::Some(value) -> self.origin(w, value),
+                Maybe::Nothing -> at
+            },
+            ExprKind::Viewed(base) -> self.origin(w, base),
+            _ -> at
+        }
+    }
+
+    pri fn is_steady_place(self ^const Survey, w ^const Writer, at usize) bool {
+        let origin = self.origin(w, at)
+        match w^.program.exprs.<origin>.kind {
+            ExprKind::Local(local) -> not self.is_changed(local),
+            ExprKind::Field { base, _ } -> self.is_steady_place(w, base),
+            ExprKind::Dereference(pointer) -> {
+                let pointer = self.origin(w, pointer)
+                match w^.program.exprs.<pointer>.kind {
+                    ExprKind::AddressOf(target) -> self.is_steady_place(w, target),
+                    ExprKind::Local(local) -> not self.is_changed(local) and w.is_tracked(w^.program.locals.<local>),
+                    _ -> false
+                }
+            },
+            _ -> false
+        }
+    }
+
+    pri fn steady_address(self ^const Survey, w ^Writer, at usize) str {
+        let origin = self.origin(w, at)
+        match w^.program.exprs.<origin>.kind {
+            ExprKind::Local(local) -> local_name(local),
+            ExprKind::Field { base, field } -> {
+                let address = self.steady_address(w, base)
+                let owner = w.type_text(w^.program.exprs.<base>.ty)
+                field_address(w, owner, address, field)
+            },
+            ExprKind::Dereference(pointer) -> {
+                let pointer = self.origin(w, pointer)
+                match w^.program.exprs.<pointer>.kind {
+                    ExprKind::AddressOf(target) -> self.steady_address(w, target),
+                    ExprKind::Local(local) -> w.result("load ptr, ptr " .. local_name(local)),
+                    _ -> "null"
+                }
+            },
+            _ -> "null"
+        }
+    }
+
+    pri fn length_of(self ^const Survey, w ^Writer, at usize) str {
+        match w^.program.types.kinds.<w^.program.exprs.<at>.ty> {
+            Type::Array { _, length } -> length.to_str(),
+            _ -> {
+                let address = self.steady_address(w, at)
+                let parts = dynamic_array_at(w, address)
+                widened(w, USIZE, parts.length)
+            }
+        }
     }
 
     pri fn is_variable(self ^const Survey, local usize) bool {
@@ -192,14 +322,17 @@ apply Survey {
         if not is_integer(expr.ty) { return Line::Unknown }
         match expr.kind {
             ExprKind::Constant(_) -> Line::Steady,
-            ExprKind::Local(local) -> if self.is_changed(local) {
-                Line::Unknown
-            } else if self.is_variable(local) {
-                Line::Moving
-            } else {
-                Line::Steady
+            ExprKind::Local(local) -> match self.given_to(local) {
+                Maybe::Some(value) -> self.line(w, value),
+                Maybe::Nothing -> if self.is_changed(local) {
+                    Line::Unknown
+                } else if self.is_variable(local) {
+                    Line::Moving
+                } else {
+                    Line::Steady
+                }
             },
-            ExprKind::Field { _, _ } -> if is_simple(w, at) and not self^.writes_fields {
+            ExprKind::Field { _, _ } -> if self.is_steady_place(w, at) and not self^.writes_fields {
                 Line::Steady
             } else {
                 Line::Unknown
@@ -218,7 +351,7 @@ apply Survey {
                 Line::Unknown
             },
             ExprKind::Builtin { function, arguments } -> match function {
-                Builtin::DynamicArrayLength -> if is_simple(w, arguments.<0>) {
+                Builtin::DynamicArrayLength -> if self.is_steady_place(w, arguments.<0>) {
                     Line::Steady
                 } else {
                     Line::Unknown
@@ -255,20 +388,23 @@ apply Survey {
                 Constant::Integer(value) -> value.text(),
                 _ -> "0"
             },
-            ExprKind::Local(local) -> if self.is_variable(local) {
-                moving.copy()
-            } else {
-                loaded(w, expr.ty, local_name(local))
+            ExprKind::Local(local) -> match self.given_to(local) {
+                Maybe::Some(value) -> self.reading(w, value, moving, fits),
+                Maybe::Nothing -> if self.is_variable(local) {
+                    moving.copy()
+                } else {
+                    loaded(w, expr.ty, local_name(local))
+                }
             },
             ExprKind::Field { _, _ } -> {
-                let address = simple_address(w, at)
+                let address = self.steady_address(w, at)
                 loaded(w, expr.ty, address)
             },
             ExprKind::Block { _, value } -> match value {
                 Maybe::Some(value) -> self.reading(w, value, moving, fits),
                 Maybe::Nothing -> "0"
             },
-            ExprKind::Builtin { _, arguments } -> length_of(w, arguments.<0>),
+            ExprKind::Builtin { _, arguments } -> self.length_of(w, arguments.<0>),
             ExprKind::Cast { value, _ } -> {
                 let inner = self.reading(w, value, moving, fits)
                 within(w, expr.ty, inner, fits)
@@ -303,6 +439,9 @@ apply Survey {
                 if local == change.local { is_new = false }
             }
             for local in self^.declared {
+                if local == change.local { is_new = false }
+            }
+            for local in self^.exposed {
                 if local == change.local { is_new = false }
             }
             if not is_new { continue }
@@ -344,6 +483,56 @@ apply Survey {
     }
 }
 
+fn leaves(w ^const Writer, at usize) bool {
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Inlined { _, _, _, _ } -> { return false },
+        ExprKind::Block { statements, _ } -> {
+            for statement in statements {
+                match statement.kind {
+                    StatementKind::Answer(_) | StatementKind::Stop(_) | StatementKind::Next(_) -> {
+                        return true
+                    },
+                    _ -> { }
+                }
+            }
+        },
+        _ -> { }
+    }
+    for part in parts_of(w, at).all {
+        if leaves(w, part.at) { return true }
+    }
+    false
+}
+
+fn answers(w ^const Writer, at usize, found ^usize<>) {
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Inlined { _, _, _, _ } -> { return },
+        ExprKind::Block { statements, _ } -> {
+            for statement in statements {
+                match statement.kind {
+                    StatementKind::Answer(value) -> match value {
+                        Maybe::Some(value) -> found^.push(value),
+                        Maybe::Nothing -> { }
+                    },
+                    _ -> { }
+                }
+            }
+        },
+        _ -> { }
+    }
+    for part in parts_of(w, at).all { answers(w, part.at, found) }
+}
+
+fn reach_of_call(w ^const Writer, body usize) Amount {
+    let all usize<> = <>
+    answers(w, body, &all)
+    if w^.program.exprs.<body>.ty != NEVER { all.push(body) }
+    if all.len() == 0 { return no_amount() }
+    let amount = reach(w, all.<0>)
+    for at in all { amount = either(amount, reach(w, at)) }
+    amount
+}
+
 struct Item {
     base usize,
     index usize
@@ -381,51 +570,6 @@ fn widened(w ^Writer, ty usize, value str) str {
 fn loaded(w ^Writer, ty usize, address str) str {
     let value = w.result("load " .. w.type_text(ty) .. ", ptr " .. address)
     widened(w, ty, value)
-}
-
-fn is_simple(w ^const Writer, at usize) bool {
-    match w^.program.exprs.<at>.kind {
-        ExprKind::Local(_) -> true,
-        ExprKind::Viewed(base) -> is_simple(w, base),
-        ExprKind::Field { base, _ } -> is_simple(w, base),
-        ExprKind::Dereference(pointer) -> match w^.program.exprs.<pointer>.kind {
-            ExprKind::Local(local) -> w.is_tracked(w^.program.locals.<local>),
-            _ -> false
-        },
-        _ -> false
-    }
-}
-
-fn simple_address(w ^Writer, at usize) str {
-    match w^.program.exprs.<at>.kind {
-        ExprKind::Local(local) -> local_name(local),
-        ExprKind::Viewed(base) -> simple_address(w, base),
-        ExprKind::Field { base, field } -> {
-            let address = simple_address(w, base)
-            let owner = w.type_text(w^.program.exprs.<base>.ty)
-            field_address(w, owner, address, field)
-        },
-        ExprKind::Dereference(pointer) -> {
-            let address = simple_address(w, pointer)
-            w.result("load ptr, ptr " .. address)
-        },
-        _ -> "null"
-    }
-}
-
-fn length_of(w ^Writer, at usize) str {
-    match w^.program.types.kinds.<w^.program.exprs.<at>.ty> {
-        Type::Array { _, length } -> length.to_str(),
-        _ -> {
-            let address = simple_address(w, at)
-            let parts = dynamic_array_at(w, address)
-            widened(w, USIZE, parts.length)
-        }
-    }
-}
-
-fn is_scalar(ty usize) bool {
-    is_integer(ty) or is_float(ty) or ty == BOOL or ty == CHAR
 }
 
 fn added_at(w ^const Writer, change Change) usize {
@@ -473,12 +617,17 @@ fn added(w ^const Writer, operator BinaryOperator, overflow Overflow, value usiz
 fn reach(w ^const Writer, at usize) Amount {
     let expr = w^.program.exprs.<at>.copy()
     match expr.kind {
+        ExprKind::Inlined { _, _, _, body } -> reach_of_call(w, body),
+        ExprKind::Condition { _, then, otherwise } -> match otherwise {
+            Maybe::Some(otherwise) -> either(reach(w, then), reach(w, otherwise)),
+            Maybe::Nothing -> no_amount()
+        },
         ExprKind::Constant(constant) -> match constant {
             Constant::Integer(value) -> Amount { value.magnitude <= MOST_AMOUNT, value, value },
             _ -> no_amount()
         },
         ExprKind::Block { statements, value } -> match value {
-            Maybe::Some(value) -> if statements.len() == 0 { reach(w, value) } else { no_amount() },
+            Maybe::Some(value) -> reach(w, value),
             Maybe::Nothing -> no_amount()
         },
         ExprKind::Cast { value, overflow } -> {
@@ -510,92 +659,15 @@ fn reach(w ^const Writer, at usize) Amount {
     }
 }
 
-fn no_amount() Amount { Amount { false, whole(0), whole(0) } }
-
-fn sure(at usize) Part { Part { at, true } }
-
-fn unsure(at usize) Part { Part { at, false } }
-
-fn none_known() Parts { Parts { false, <> } }
-
-fn parts_of(w ^const Writer, at usize) Parts {
-    let expr = w^.program.exprs.<at>.copy()
-    let all Part<> = <>
-    match expr.kind {
-        ExprKind::Constant(_) | ExprKind::Local(_) | ExprKind::Global(_) -> { },
-        ExprKind::Field { base, _ } -> all.push(sure(base)),
-        ExprKind::Viewed(base) -> all.push(sure(base)),
-        ExprKind::Dereference(pointer) -> {
-            match w^.program.types.kinds.<w^.program.exprs.<pointer>.ty> {
-                Type::Pointer { _, _ } -> { },
-                _ -> { return none_known() }
-            }
-            all.push(sure(pointer))
-        },
-        ExprKind::ArrayIndex { base, index } -> {
-            all.push(sure(base))
-            all.push(sure(index))
-        },
-        ExprKind::DynamicArrayIndex { base, index } -> {
-            all.push(sure(base))
-            all.push(sure(index))
-        },
-        ExprKind::Cast { value, _ } -> {
-            if not is_scalar(expr.ty) or not is_scalar(w^.program.exprs.<value>.ty) {
-                return none_known()
-            }
-            all.push(sure(value))
-        },
-        ExprKind::Unary { _, _, operand } -> all.push(sure(operand)),
-        ExprKind::Binary { operator, _, left, right } -> {
-            if not is_scalar(w^.program.exprs.<left>.ty) { return none_known() }
-            all.push(sure(left))
-            match operator {
-                BinaryOperator::LogicAnd | BinaryOperator::LogicOr -> all.push(unsure(right)),
-                _ -> all.push(sure(right))
-            }
-        },
-        ExprKind::Builtin { function, arguments } -> match function {
-            Builtin::DynamicArrayLength -> {
-                if not is_simple(w, arguments.<0>) { return none_known() }
-                all.push(sure(arguments.<0>))
-            },
-            _ -> { return none_known() }
-        },
-        ExprKind::Condition { condition, then, otherwise } -> {
-            all.push(sure(condition))
-            all.push(unsure(then))
-            match otherwise {
-                Maybe::Some(otherwise) -> all.push(unsure(otherwise)),
-                Maybe::Nothing -> { }
-            }
-        },
-        ExprKind::Assign { _, _, place, value } -> {
-            if not is_scalar(w^.program.exprs.<place>.ty) { return none_known() }
-            all.push(sure(place))
-            all.push(sure(value))
-        },
-        ExprKind::Block { statements, value } -> {
-            for statement in statements {
-                match statement.kind {
-                    StatementKind::Declare { local, value } -> {
-                        if not is_scalar(w^.program.locals.<local>) { return none_known() }
-                        match value {
-                            Maybe::Some(value) -> all.push(sure(value)),
-                            Maybe::Nothing -> { }
-                        }
-                    },
-                    StatementKind::Expr(value) -> all.push(sure(value)),
-                    StatementKind::Stop(_) | StatementKind::Next(_) -> { },
-                    _ -> { return none_known() }
-                }
-            }
-            match value {
-                Maybe::Some(value) -> all.push(sure(value)),
-                Maybe::Nothing -> { }
-            }
-        },
-        _ -> { return none_known() }
-    }
-    Parts { true, all }
+fn either(a Amount, b Amount) Amount {
+    let low = if is_below(a.low, b.low) { a.low } else { b.low }
+    let high = if is_below(a.high, b.high) { b.high } else { a.high }
+    Amount { a.is_known and b.is_known, low, high }
 }
+
+fn is_below(a Number, b Number) bool {
+    if a.negative != b.negative { return a.negative }
+    if a.negative { a.magnitude > b.magnitude } else { a.magnitude < b.magnitude }
+}
+
+fn no_amount() Amount { Amount { false, whole(0), whole(0) } }

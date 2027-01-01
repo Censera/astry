@@ -1,0 +1,171 @@
+use check/typed { Builtin, ExprKind, StatementKind }
+use check/types { BOOL, CHAR, Type, is_float, is_integer }
+use common/map { Maybe }
+use common/text { starts_with }
+use output/writer { Writer }
+use syntax/ast { BinaryOperator }
+
+pub struct Part {
+    at usize,
+    is_sure bool
+}
+
+pub struct Parts {
+    is_known bool,
+    all Part<>
+}
+
+pub fn is_scalar(ty usize) bool {
+    is_integer(ty) or is_float(ty) or ty == BOOL or ty == CHAR
+}
+
+pub fn is_instruction(w ^const Writer, function usize) bool {
+    match w^.program.functions.<function>.body {
+        Maybe::Some(_) -> false,
+        Maybe::Nothing -> starts_with(w^.function_names.<function>, "@llvm.")
+    }
+}
+
+fn has_plain_place(w ^const Writer, at usize) bool {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::Local(_) -> true,
+        ExprKind::Viewed(base) -> has_plain_place(w, base),
+        ExprKind::Field { base, _ } -> has_plain_place(w, base),
+        ExprKind::Dereference(pointer) -> has_plain_place(w, pointer),
+        _ -> false
+    }
+}
+
+fn sure(at usize) Part { Part { at, true } }
+
+fn unsure(at usize) Part { Part { at, false } }
+
+fn none_known() Parts { Parts { false, <> } }
+
+pub fn has_answer(w ^const Writer, at usize) bool {
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Inlined { _, _, values, _ } -> {
+            for value in values {
+                if has_answer(w, value) { return true }
+            }
+            return false
+        },
+        ExprKind::Block { statements, _ } -> {
+            for statement in statements {
+                match statement.kind {
+                    StatementKind::Answer(_) -> { return true },
+                    _ -> { }
+                }
+            }
+        },
+        _ -> { }
+    }
+    for part in parts_of(w, at).all {
+        if has_answer(w, part.at) { return true }
+    }
+    false
+}
+
+pub fn parts_of(w ^const Writer, at usize) Parts { parts_inside(w, at, false) }
+
+pub fn parts_inside(w ^const Writer, at usize, is_called bool) Parts {
+    let expr = w^.program.exprs.<at>.copy()
+    let all Part<> = <>
+    match expr.kind {
+        ExprKind::Constant(_) | ExprKind::Local(_) | ExprKind::Global(_) -> { },
+        ExprKind::Field { base, _ } -> all.push(sure(base)),
+        ExprKind::Viewed(base) -> all.push(sure(base)),
+        ExprKind::AddressOf(target) -> all.push(sure(target)),
+        ExprKind::Inlined { _, _, values, body } -> {
+            for value in values { all.push(sure(value)) }
+            all.push(sure(body))
+        },
+        ExprKind::Call { function, arguments } -> {
+            if not is_instruction(w, function) { return none_known() }
+            for argument in arguments { all.push(sure(argument)) }
+        },
+        ExprKind::Dereference(pointer) -> {
+            match w^.program.types.kinds.<w^.program.exprs.<pointer>.ty> {
+                Type::Pointer { _, _ } -> { },
+                _ -> { return none_known() }
+            }
+            all.push(sure(pointer))
+        },
+        ExprKind::ArrayIndex { base, index } -> {
+            all.push(sure(base))
+            all.push(sure(index))
+        },
+        ExprKind::DynamicArrayIndex { base, index } -> {
+            all.push(sure(base))
+            all.push(sure(index))
+        },
+        ExprKind::Cast { value, _ } -> {
+            if not is_scalar(expr.ty) or not is_scalar(w^.program.exprs.<value>.ty) {
+                return none_known()
+            }
+            all.push(sure(value))
+        },
+        ExprKind::Unary { _, _, operand } -> all.push(sure(operand)),
+        ExprKind::Binary { operator, _, left, right } -> {
+            if not is_scalar(w^.program.exprs.<left>.ty) { return none_known() }
+            all.push(sure(left))
+            match operator {
+                BinaryOperator::LogicAnd | BinaryOperator::LogicOr -> all.push(unsure(right)),
+                _ -> all.push(sure(right))
+            }
+        },
+        ExprKind::Builtin { function, arguments } -> match function {
+            Builtin::DynamicArrayLength -> {
+                if not has_plain_place(w, arguments.<0>) { return none_known() }
+                all.push(sure(arguments.<0>))
+            },
+            _ -> { return none_known() }
+        },
+        ExprKind::Condition { condition, then, otherwise } -> {
+            all.push(sure(condition))
+            all.push(unsure(then))
+            match otherwise {
+                Maybe::Some(otherwise) -> all.push(unsure(otherwise)),
+                Maybe::Nothing -> { }
+            }
+        },
+        ExprKind::Assign { _, _, place, value } -> {
+            if not is_scalar(w^.program.exprs.<place>.ty) { return none_known() }
+            all.push(sure(place))
+            all.push(sure(value))
+        },
+        ExprKind::Block { statements, value } -> {
+            for statement in statements {
+                match statement.kind {
+                    StatementKind::Declare { local, value } -> {
+                        if not is_scalar(w^.program.locals.<local>) { return none_known() }
+                        match value {
+                            Maybe::Some(value) -> all.push(sure(value)),
+                            Maybe::Nothing -> { }
+                        }
+                    },
+                    StatementKind::Expr(value) -> all.push(sure(value)),
+                    StatementKind::Stop(_) | StatementKind::Next(_) -> { },
+                    StatementKind::Answer(value) -> match value {
+                        Maybe::Some(value) -> all.push(sure(value)),
+                        Maybe::Nothing -> { }
+                    },
+                    StatementKind::Leave(value) -> {
+                        if not is_called { return none_known() }
+                        match value {
+                            Maybe::Some(value) -> all.push(sure(value)),
+                            Maybe::Nothing -> { }
+                        }
+                    },
+                    _ -> { return none_known() }
+                }
+            }
+            match value {
+                Maybe::Some(value) -> all.push(sure(value)),
+                Maybe::Nothing -> { }
+            }
+        },
+        _ -> { return none_known() }
+    }
+    Parts { true, all }
+}

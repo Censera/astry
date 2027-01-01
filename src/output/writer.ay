@@ -47,6 +47,11 @@ pub struct LoopBlocks {
     exit str
 }
 
+pub struct Ending {
+    memory str,
+    after str
+}
+
 pub struct Code {
     unit usize,
     storage str<>,
@@ -55,6 +60,7 @@ pub struct Code {
     next usize,
     frame u64,
     loops LoopBlocks<>,
+    endings Ending<>,
     cleanups Cleanup<>,
     guards usize,
     waiting Line,
@@ -100,8 +106,9 @@ pub struct Writer {
 pub fn empty_code(unit usize) Code {
     Code {
         unit = unit, storage = <>, body = <>, block = "start", next = 0, frame = 0,
-        loops = <>, cleanups = <>, guards = 0,
-        waiting = Line { values = <>, text = "" }, proven = <>, repeats = false, delays = false, delayed = <>
+        loops = <>, endings = <>, cleanups = <>, guards = 0,
+        waiting = Line { values = <>, text = "" }, proven = <>, repeats = false, delays = false,
+        delayed = <>
     }
 }
 
@@ -140,8 +147,7 @@ apply Writer {
                         w.modules.<w.declarations.unit_of(item)> == "std/math"
                     if is_square_root { "@llvm.sqrt.f64" } else { "@" .. name }
                 },
-                ItemKind::Methods { target, _ } ->
-                    "@" .. w.item_name(item, target.text .. "." .. name),
+                ItemKind::Methods { target, _ } -> "@" .. w.item_name(item, target.text .. "." .. name),
                 _ -> "@" .. w.item_name(item, name)
             })
         }
@@ -156,7 +162,7 @@ apply Writer {
     fn tracks_memory(self ^const Writer) bool {
         let unit = self^.code.unit
         self^.profile.is_debug and not self.in_runtime() and
-            not self^.declarations.units.<unit>.is_tracker
+        not self^.declarations.units.<unit>.is_tracker
     }
 
     pri fn has_trusted_pointer(self ^const Writer) bool {
@@ -262,8 +268,7 @@ apply Writer {
             Constant::Float(value) -> "0x" .. hex(float_pattern(value), 16),
             Constant::Character(value) -> (value as u32).to_str(),
             Constant::Boolean(value) -> value.to_str(),
-            Constant::Text(value) ->
-                "{ ptr " .. self.text(value) .. ", i64 " .. value.len().to_str() .. " }"
+            Constant::Text(value) -> "{ ptr " .. self.text(value) .. ", i64 " .. value.len().to_str() .. " }"
         }
     }
 
@@ -321,7 +326,9 @@ apply Writer {
     }
 
     fn is_proven(self ^const Writer, at usize) bool {
-        for next in self^.code.proven { if next == at { return true } }
+        for next in self^.code.proven {
+            if next == at { return true }
+        }
         false
     }
 
@@ -436,8 +443,7 @@ apply Writer {
                 Type::Pointer { _, _ } | Type::Untracked { _, _ } | Type::Function(_) -> "ptr",
                 Type::Structure(item) -> self.type_name(item),
                 Type::Enumeration(item) -> self.type_name(item),
-                Type::Array { element, length } ->
-                    "[" .. length.to_str() .. " x " .. self.type_text(element) .. "]",
+                Type::Array { element, length } -> "[" .. length.to_str() .. " x " .. self.type_text(element) .. "]",
                 Type::DynamicArray(_) -> DYNAMIC_ARRAY_TYPE,
                 _ -> "void"
             }
@@ -465,8 +471,7 @@ apply Writer {
     fn define_types(self ^Writer) {
         for item in 0..self^.declarations.items.len() {
             match self^.declarations.kind(item) {
-                ItemKind::Structure { _, _ } ->
-                    self.define_fields(self.type_name(item), self.part_of(item, 0)),
+                ItemKind::Structure { _, _ } -> self.define_fields(self.type_name(item), self.part_of(item, 0)),
                 ItemKind::Enumeration { _, variants } -> {
                     for variant in 0..variants.len() {
                         let name = self.variant_name(item, variant)
@@ -529,8 +534,7 @@ apply Writer {
                 let size = (bits(ty) / 8) as u64
                 known_layout(size, size)
             },
-            Type::Pointer { _, _ } | Type::Untracked { _, _ } | Type::Function(_) ->
-                known_layout(8, 8),
+            Type::Pointer { _, _ } | Type::Untracked { _, _ } | Type::Function(_) -> known_layout(8, 8),
             Type::DynamicArray(_) -> known_layout(24, 8),
             Type::Array { element, length } -> {
                 let inner = self.layout(element)
@@ -623,13 +627,10 @@ apply Writer {
     pri fn known_value(self ^Writer, at usize) KnownValue {
         let ty = self^.program.exprs.<at>.ty
         match self^.program.exprs.<at>.kind.copy() {
-            typed::ExprKind::Constant(value) ->
-                KnownValue { self.type_text(ty), self.constant(value) },
+            typed::ExprKind::Constant(value) -> KnownValue { self.type_text(ty), self.constant(value) },
             typed::ExprKind::Nowhere -> KnownValue { "ptr", "null" },
-            typed::ExprKind::Function(function) ->
-                KnownValue { "ptr", self.value_name(function, ty) },
-            typed::ExprKind::Global(item) ->
-                self.known_value(self^.program.globals.<item>.value),
+            typed::ExprKind::Function(function) -> KnownValue { "ptr", self.value_name(function, ty) },
+            typed::ExprKind::Global(item) -> self.known_value(self^.program.globals.<item>.value),
             typed::ExprKind::Structure(fields) -> known_struct(self.known_fields(fields)),
             typed::ExprKind::Variant { variant, fields } -> {
                 let unused = self.layout(ty).size - 8 - self.variant_size(ty, variant)

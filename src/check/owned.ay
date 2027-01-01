@@ -1037,6 +1037,7 @@ apply Owners {
                 self^.state = joined(self^.state, self^.rounds.pop().exit)
                 self^.state.loans = without_holder(self^.state.loans, holder)
             },
+            StatementKind::Answer(_) -> { },
             StatementKind::Leave(value) -> {
                 self^.exits += 1
                 match value {

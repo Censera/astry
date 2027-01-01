@@ -229,7 +229,8 @@ pub enum ExprKind {
     Unary { operator UnaryOperator, overflow Overflow, operand usize },
     Binary { operator BinaryOperator, overflow Overflow, left usize, right usize },
     Assign { operator Compound, overflow Overflow, place usize, value usize },
-    Update { place usize, value usize }
+    Update { place usize, value usize },
+    Inlined { unit usize, locals usize<>, values usize<>, body usize }
 }
 
 pub enum Builtin {
@@ -288,6 +289,7 @@ pub enum StatementKind {
     Range { id usize, variable Maybe, start usize, end usize, inclusive bool, body usize },
     Each { id usize, variable Maybe, items usize, body usize },
     Leave(Maybe),
+    Answer(Maybe),
     Stop(usize),
     Next(usize)
 }
