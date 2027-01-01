@@ -28,7 +28,12 @@ step astry0 15f8bef
 step ownership 15f8bef ownership.patch
 for commit in 6f0a28c e68bcc2 0f311ac 66d3a52; do step "$commit" "$commit"; done
 step none 20d0c1f none.patch
-for commit in 20d0c1f 8d795b4 15887c4 04e8119 6663f8d d9183cb a5cbe72 bc8463b; do
+for commit in 20d0c1f 8d795b4 15887c4 04e8119 6663f8d d9183cb a5cbe72 bc8463b 8e1991e; do
     step "$commit" "$commit"
 done
-"$root/tests/bootstrap.sh" "$compiler" "$out/result"
+
+bridge=$out/48d1b5f
+mkdir -p "$bridge" || exit 1
+git archive 48d1b5f src std tests astry.toml | tar x -C "$bridge" || exit 1
+"$bridge/tests/bootstrap.sh" "$compiler" "$out/embedded" || exit 1
+"$root/tests/bootstrap.sh" "$out/embedded/three" "$out/result"

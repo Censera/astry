@@ -1,5 +1,7 @@
 mod std/stack
 
+use std/thread
+
 const RLIMIT_STACK i32 = 3
 const SIGSEGV i32 = 11
 const SA_SIGINFO i32 = 4
@@ -23,10 +25,6 @@ ext struct Action {
     restorer raw ^u8
 }
 
-ext fn pthread_self() usize
-ext fn pthread_getattr_np(thread usize, attributes ^u64) i32
-ext fn pthread_attr_getstack(attributes ^const u64, base ^usize, size ^usize) i32
-ext fn pthread_attr_destroy(attributes ^u64) i32
 ext fn getrlimit(resource i32, limits ^u64) i32
 ext fn sigaltstack(stack ^const Alternate, previous raw ^Alternate) i32
 ext fn sigaction(number i32, action raw ^const Action, previous raw ^Action) i32
@@ -35,23 +33,13 @@ ext fn _Exit(code i32)
 
 let bottom usize = 0
 
-fn bounds(base ^usize, size ^usize) bool {
-    let attributes u64[7, 0]
-    if pthread_getattr_np(pthread_self(), &attributes[0]) != 0 {
-        return false
-    }
-    let status = pthread_attr_getstack(&attributes[0], base, size)
-    _ = pthread_attr_destroy(&attributes[0])
-    status == 0
-}
-
 fn enter(limit raw ^usize) {
     if unsafe { limit^ != 0 } {
         return
     }
     let base usize = 0
     let size usize = 0
-    if not bounds(&base, &size) {
+    if not thread::bounds(&base, &size) {
         return
     }
     let end = base + size
@@ -85,7 +73,7 @@ fn watch(memory raw ^u8, size usize, handler raw ^u8) {
     }
     let base usize = 0
     let length usize = 0
-    if not bounds(&base, &length) {
+    if not thread::bounds(&base, &length) {
         return
     }
     let other = Alternate { memory, 0, size }

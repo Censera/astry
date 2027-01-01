@@ -258,17 +258,12 @@ fn helper(w ^Writer, work Work, ty usize) str {
             w.branch(w.result("icmp eq ptr " .. action .. ", null"), after, has_work)
             w.begin(has_work)
             let place = w.result("getelementptr inbounds i64, ptr " .. value .. ", i64 2")
-            let count = w.result("load i64, ptr " .. place)
-            let change = if is_copy {
-                ", 1"
+            if is_copy {
+                _ = w.result("atomicrmw add ptr " .. place .. ", i64 1 monotonic")
             } else {
-                ", -1"
-            }
-            let left = w.result("add i64 " .. count .. change)
-            w.emit("store i64 " .. left .. ", ptr " .. place)
-            if not is_copy {
+                let count = w.result("atomicrmw sub ptr " .. place .. ", i64 1 acq_rel")
                 let last = w.new_block()
-                w.branch(w.result("icmp eq i64 " .. left .. ", 0"), last, after)
+                w.branch(w.result("icmp eq i64 " .. count .. ", 1"), last, after)
                 w.begin(last)
                 w.emit("call void " .. action .. "(ptr " .. value .. ")")
             }

@@ -1,7 +1,7 @@
 {
   "Import standard module": {
     "prefix": "std",
-    "body": "use std/${1|env,fmt,fs,io,math,mem,process,text,time,utf8|}$0",
+    "body": "use std/${1|env,fmt,fs,io,math,mem,process,random,text,thread,time,utf8|}$0",
     "description": "Choose a public Astry standard library module"
   },
   "Import module": {

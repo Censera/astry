@@ -33,7 +33,7 @@ ext fn pthread_join(thread u64, result raw ^raw ^u8) i32
 type Work = raw fn(p raw ^u8) raw ^u8
 let total = 0
 fn text(n i32) str { "text" .. n.to_str() }
-ext fn work(p raw ^u8) raw ^u8 {
+fn exercise_memory() {
     let all str<> = <>
     for i in 0..300 {
         all.push(text(i))
@@ -46,8 +46,10 @@ ext fn work(p raw ^u8) raw ^u8 {
             _ = q.distance(m)
             free m
         }
-        CHANGE
     }
+}
+ext fn work(p raw ^u8) raw ^u8 {
+    CHANGE
     None
 }
 fn start(f Work) u64 { let t u64 = 0 _ = pthread_create(&t, None, f, None) t }
@@ -111,14 +113,14 @@ def wrong_in(job):
 
 
 def threads_are_safe(safety, compiler, base):
-    for change, wanted in (("", 0), ("total += 1", 99)):
+    for change, wanted in (("exercise_memory()", 0), ("total += 1", 99)):
         for options in ([], ["--release"]):
             (base / "main.ay").write_text(THREADS.replace("CHANGE", change))
             code = llvm_of(compiler, "main.ay", base, *options)
             program = build(code, "thread", ["-fsanitize=thread"], base)
             result = safety.run([program], base, 60, **SETTINGS)
             if result.returncode != wanted:
-                return f"threads: exit {result.returncode}, wanted {wanted}\n{result.stderr[:2000]}"
+                return f"threads {options} {change!r}: exit {result.returncode}, wanted {wanted}\n{result.stderr[:2000]}"
     return ""
 
 

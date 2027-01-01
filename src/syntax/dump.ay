@@ -9,13 +9,13 @@ pub fn show_unit(unit Unit) {
     text(unit.file)
     text(unit.module)
     match unit.header.module {
-        Module::named(module) -> path(module),
+        Module::named(module) -> path(tree, module),
         Module::unnamed -> print("- ")
     }
     print("[")
     for line in unit.header.uses {
         print("(Use ")
-        path(line.module)
+        path(tree, line.module)
         match line.import {
             Import::all -> print("All "),
             Import::renamed(new) -> { print("(Renamed ") name(new) print(")") },
@@ -62,10 +62,25 @@ fn names(shown Name<>) {
     print("]")
 }
 
-fn path(shown Path) {
+fn path(tree ^const Tree, shown Path) {
     print("(Path ")
     names(shown.segments)
+    for args in shown.arguments {
+        print("(TypeArguments {} [", args.segment)
+        for at in args.types {
+            ty(tree, at)
+        }
+        print("])")
+    }
     print(")")
+}
+
+fn type_parameters(parameters Name<>) {
+    if parameters.len() > 0 {
+        print("(TypeParameters ")
+        names(parameters)
+        print(")")
+    }
 }
 
 fn visibility(shown Visibility) {
@@ -89,11 +104,13 @@ fn show_item(tree ^const Tree, item Item) {
         ItemKind::structure { name, fields } -> {
             print("(Struct ")
             self::name(name)
+            type_parameters(item.type_parameters)
             show_fields(tree, fields)
         },
         ItemKind::enumeration { name, variants } -> {
             print("(Enum ")
             self::name(name)
+            type_parameters(item.type_parameters)
             print("[")
             for variant in variants { show_variant(tree, variant) }
             print("]")
@@ -106,6 +123,7 @@ fn show_item(tree ^const Tree, item Item) {
         ItemKind::methods { target, functions } -> {
             print("(Apply ")
             name(target)
+            type_parameters(item.type_parameters)
             print("[")
             for method in functions {
                 print("(Method ")
@@ -143,6 +161,7 @@ fn show_function(tree ^const Tree, function Function) {
 fn show_signature(tree ^const Tree, signature Signature) {
     print("(Signature ")
     name(signature.name)
+    type_parameters(signature.type_parameters)
     print("[")
     for parameter in signature.parameters {
         print("(Parameter ")
@@ -213,7 +232,7 @@ fn ty(tree ^const Tree, at usize) {
     print("(Type ")
     position(shown.position)
     match shown.kind {
-        TypeKind::named(named) -> { print("(Named ") path(named) },
+        TypeKind::named(named) -> { print("(Named ") path(tree, named) },
         TypeKind::pointer { read_only, is_raw, target } -> {
             print(if is_raw { "(Raw " } else { "(Pointer " })
             print("{read_only} ")
@@ -333,15 +352,15 @@ fn expr(tree ^const Tree, at usize) {
         ExprKind::text(value) -> { print("(Str ") text(value) },
         ExprKind::embedded { path, _ } -> { print("(Embed ") text(path) },
         ExprKind::boolean(value) -> print("(Bool {value}"),
-        ExprKind::path(value) -> { print("(Path ") path(value) },
+        ExprKind::path(value) -> { print("(Path ") path(tree, value) },
         ExprKind::positional { path, values } -> {
             print("(Positional ")
-            self::path(path)
+            self::path(tree, path)
             exprs(tree, values)
         },
         ExprKind::record { path, fields } -> {
             print("(Record ")
-            self::path(path)
+            self::path(tree, path)
             print("[")
             for field in fields {
                 print("(")
@@ -461,13 +480,13 @@ fn expr(tree ^const Tree, at usize) {
 
 fn show_arm(tree ^const Tree, arm Arm) {
     print("(Arm [")
-    for next in arm.patterns { pattern(next) }
+    for next in arm.patterns { pattern(tree, next) }
     print("]")
     expr(tree, arm.value)
     print(")")
 }
 
-fn pattern(shown Pattern) {
+fn pattern(tree ^const Tree, shown Pattern) {
     print("(Pattern ")
     position(shown.position)
     match shown.kind {
@@ -478,7 +497,7 @@ fn pattern(shown Pattern) {
         PatternKind::boolean(value) -> print("(Bool {value}))"),
         PatternKind::variant { path, fields } -> {
             print("(Variant ")
-            self::path(path)
+            self::path(tree, path)
             match fields {
                 PatternFields::none -> print("-))"),
                 PatternFields::tuple(bound) -> { print("(Tuple ") names(bound) print(")))") },

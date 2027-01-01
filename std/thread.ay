@@ -1,0 +1,110 @@
+mod std/thread
+
+type Start = raw fn(data raw ^u8) raw ^u8
+type Work = fn()
+
+ext fn pthread_self() usize
+ext fn pthread_getattr_np(thread usize, attributes ^u64) i32
+ext fn pthread_attr_getstack(attributes ^const u64, base ^usize, size ^usize) i32
+ext fn pthread_attr_destroy(attributes ^u64) i32
+
+ext fn pthread_create(handle ^u64, attributes raw ^u8, start Start, data raw ^u8) i32
+ext fn pthread_join(handle u64, result raw ^raw ^u8) i32
+ext fn pthread_detach(handle u64) i32
+
+ext fn pthread_mutex_lock(mutex ^Mutex) i32
+ext fn pthread_mutex_unlock(mutex ^Mutex) i32
+
+pub struct Thread {
+    pri handle u64,
+    pri active bool
+}
+
+![size(40)]
+pub ext struct Mutex {
+    pri storage u64[5]
+}
+
+pub const MUTEX = Mutex { [0, 0, 0, 0, 0] }
+
+apply Thread {
+    fn started(self ^const Thread) bool {
+        self^.active
+    }
+
+    fn drop(self ^Thread) {
+        if self^.active {
+            _ = pthread_detach(self^.handle)
+        }
+    }
+}
+
+pub fn current() usize {
+    pthread_self()
+}
+
+pub fn bounds(base ^usize, size ^usize) bool {
+    let attributes u64[7, 0]
+    if pthread_getattr_np(current(), &attributes[0]) != 0 {
+        return false
+    }
+    let status = pthread_attr_getstack(&attributes[0], base, size)
+    _ = pthread_attr_destroy(&attributes[0])
+    status == 0
+}
+
+fn take(data raw ^u8) Work {
+    unsafe {
+        let slot = data as raw ^Work
+        let work = own slot^
+        free slot
+        work
+    }
+}
+
+ext fn start(data raw ^u8) raw ^u8 {
+    let work = take(data)
+    work()
+    None
+}
+
+pub fn spawn(work own fn()) Thread {
+    let data = unsafe {
+        let slot = alloc Work<1>
+        let slot^ = work
+        slot as raw ^u8
+    }
+    let handle u64 = 0
+    if pthread_create(&handle, None, start, data) != 0 {
+        _ = take(data)
+        return Thread { 0, false }
+    }
+    Thread { handle, true }
+}
+
+pub fn join(worker own Thread) bool {
+    if not worker.active {
+        return false
+    }
+    if pthread_join(worker.handle, None) != 0 {
+        return false
+    }
+    worker.active = false
+    true
+}
+
+pub fn detach(worker own Thread) bool {
+    if not worker.active {
+        return false
+    }
+    worker.active = false
+    pthread_detach(worker.handle) == 0
+}
+
+pub fn lock(mutex ^Mutex) bool {
+    pthread_mutex_lock(mutex) == 0
+}
+
+pub fn unlock(mutex ^Mutex) bool {
+    pthread_mutex_unlock(mutex) == 0
+}

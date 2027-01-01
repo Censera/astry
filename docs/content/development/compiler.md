@@ -48,15 +48,15 @@ The registry in `src/std.ay` uses [`embed()`](@/language/variables.md#embedding-
 - `std/utf8.ay` validates UTF-8, encodes characters and implements `.chars()` and `String.pop()`. An explicit `use std/utf8` makes `utf8::is_utf8` available.
 - `std/fmt.ay` formats integers and floating-point numbers for `.to_str()`, interpolation, printing and `String.push()`.
 
-The compiler embeds `std/stack.ay` in every program. On Linux x86-64 with glibc, it reads the current thread’s stack bounds and reserves up to 256 KiB for handling failures. The compiler emits the thread-local limit and a 64 KiB alternate signal stack. Startup installs the overflow handler only when the stack limit is finite and the process still has the default segmentation fault handler. The handler writes the overflow diagnostic and exits with status 101 for faults near the bottom of the stack. Other faults restore the default handler.
+The compiler embeds `std/stack.ay` in every program. On Linux x86-64 with glibc, it calls `thread::bounds` from `std/thread` to read the current thread’s stack bounds and reserves up to 256 KiB for handling failures. The compiler emits the thread-local limit and a 64 KiB alternate signal stack. Startup installs the overflow handler only when the stack limit is finite and the process still has the default segmentation fault handler. The handler writes the overflow diagnostic and exits with status 101 for faults near the bottom of the stack. Other faults restore the default handler.
 
-The compiler skips stack and memory instrumentation inside the embedded stack module so initialization and signal handling cannot recursively call the checks they support. Checked callbacks from C initialize the current thread’s limit before entering user code.
+The compiler skips stack and memory instrumentation inside `std/stack` and `std/thread` so initialization and signal handling cannot recursively call the checks they support. Checked callbacks from C initialize the current thread’s limit before entering user code.
 
 When memory checks are enabled, the loader adds the embedded `std/debug.ay` for the tracker. This unit also skips memory-tracking calls. A local `debug.ay` still gets normal checks. The tracker keeps stack, arithmetic and ordinary array bounds checks. The two allocator calls inside `std/mem` skip the C write hook so the tracker can allocate and release its own storage.
 
 The exemption is local to the code being compiled. Other functions retain their own checks, so helpers called while holding the tracking lock must also avoid calling the tracker.
 
-The compiler calls the tracking entry points directly. These are private Astry functions in `std/debug`. Each operation takes the tracker lock before accessing shared records. On Linux x86-64 with glibc, `std/debug` stores the default mutex in five zero-initialized `u64` words. This matches the 40-byte size, 8-byte alignment and initial state of `PTHREAD_MUTEX_INITIALIZER`. Only locking and unlocking call pthreads. The compiler generates shutdown code that flushes output and then calls `std/debug::leaks` directly in checked programs and tests.
+The compiler calls the tracking entry points directly. These are private Astry functions in `std/debug`. Each operation takes the tracker lock before accessing shared records. On Linux x86-64 with glibc, `std/thread` stores the default mutex in five zero-initialized `u64` words. This matches the 40-byte size, 8-byte alignment and initial state of `PTHREAD_MUTEX_INITIALIZER`. Only locking and unlocking call pthreads. The compiler generates shutdown code that flushes output and then calls `std/debug::leaks` directly in checked programs and tests.
 
 Only the embedded tracker can access the private virtual memory helpers in `std/mem` from another module. On Linux x86-64, `reserve` uses `mmap` to reserve an inaccessible region, starting at 16 TiB and halving the request down to 1 GiB. The tracker starts allocations one quarter of the way into that region. The `enable` helper uses `mprotect` to make memory readable and writable in 1 MiB steps. The `pages` helper uses `madvise` to discard only complete 16 KiB ranges, preserving adjacent live data. The native declarations use pointer-sized integer addresses so the tracker can work with addresses without triggering pointer checks while holding its lock.
 
@@ -70,12 +70,8 @@ Each tracked byte has one initialization bit and one ownership bit. The ownershi
 
 The loader maps `use std/math` to the embedded copy of `std/math.ay`. Imports outside `std/` resolve relative to the main file.
 
-The compiler reads `TMPDIR`, `TERM` and `NO_COLOR` through `std/env`. During bootstrap, Astry 0.1.2 uses the read-only adapter in `src/std/env.ay` because its runtime predates the argument handoff.
+The compiler reads `TMPDIR`, `TERM` and `NO_COLOR` through `std/env`.
 
 For `main(args str<>)`, the compiler includes `std/env` and calls `env::args()` before entering main. This does not introduce names into user scope. At startup, `std/env` stores the argument count and a read-only pointer to the original vector. The private `word` function returns a pointer to one argument or null past the end. Only requested strings are copied and checked for UTF-8. Test builds call `std/env::chosen` to parse the decimal test index directly from the first argument. A missing index or an overflow returns `u64::max`, which takes the unknown-test branch.
 
-The compiler uses `std/time` for build and test timings. Astry 0.1.2 resolves that import through the symbolic link at `src/std/time.ay`. Keep the link pointing to `std/time.ay` so the bootstrap compiler and the embedded module use the same source.
-
-Astry 0.1.2 loads `src/std/fs.ay` during the first bootstrap build. This adapter uses the file functions supplied by that release. Later builds use the embedded `std/fs.ay` module.
-
-During that first build, Astry 0.1.2 also loads `src/std/process.ay` for `process::id()` and supplies its own `run`. Subsequent builds resolve `run` through the explicit `use std/process` import.
+The compiler uses `std/time` for build and test timings. It uses `std/fs` for files and `std/process` to start and wait for child processes.

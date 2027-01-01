@@ -57,6 +57,24 @@ $ astry run main.ay
 
 Numbers are copied into a parameter. Text and dynamic arrays are lent to the function, see [Ownership](@/language/ownership.md).
 
+## Generic functions
+
+Write type parameters in brackets after the function name. Supply the types in the same order when calling the function or taking it as a value.
+
+```astry
+fn identity[T](value own T) T { value }
+
+fn main() {
+    let number = identity[i32](42)
+    let echo = identity[str]
+    println("{} {}", number, echo("hello"))
+}
+```
+
+Astry checks the body for each combination of types you use. Repeated calls with the same types share one compiled function. Here `own T` transfers ownership of a string and copies an integer. A plain `T` follows the usual lending rules.
+
+Only ordinary functions support type parameters. Type arguments are required, even when the argument values make the types clear.
+
 ## Functions as values
 
 The name of a function without `( )` is a value. It can be passed to another function, stored, and called later:

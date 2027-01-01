@@ -2,19 +2,9 @@ mod std/debug
 
 use std/mem
 use std/runtime
+use std/thread
 
-ext fn pthread_mutex_lock(memory ^u64) i32
-ext fn pthread_mutex_unlock(memory ^u64) i32
-
-let mutex u64[5] = [0, 0, 0, 0, 0]
-
-fn lock() {
-    _ = pthread_mutex_lock(&mutex[0])
-}
-
-fn unlock() {
-    _ = pthread_mutex_unlock(&mutex[0])
-}
+let mutex = thread::MUTEX
 
 fn address(memory raw ^const u8) usize {
     unsafe {
@@ -720,7 +710,7 @@ fn grow(region ^Region, memory raw ^u8, amount usize, size usize, here ^const Lo
 }
 
 fn begin() Failure {
-    lock()
+    _ = thread::lock(&mutex)
     Failure { Location { None, 0, 0, 0 }, 0 }
 }
 
@@ -728,7 +718,7 @@ fn finish(here Location, failure Failure) {
     if failure.reason != 0 {
         report(&here, &failure)
     }
-    unlock()
+    _ = thread::unlock(&mutex)
 }
 
 fn change(memory raw ^u8, amount usize, size usize, here Location) raw ^u8 {
@@ -822,5 +812,5 @@ fn leaks() {
         }
         report(&here, &failure)
     }
-    unlock()
+    _ = thread::unlock(&mutex)
 }

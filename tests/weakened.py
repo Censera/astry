@@ -76,7 +76,7 @@ RULES = {
         OWNED, "            if size_of(self^.state) <= size { break }\n",
         "            if size_of(self^.state) >= size or size == 0 { break }\n"),
     "calls to C change nothing": (
-        OWNED, "if may_call_back { offered.copy() }", "if may_call_back and false { offered.copy() }"),
+        OWNED, "calls = offered.copy()", "calls = <>"),
     "calls change nothing outside functions": (
         OWNED, "                self.touch(loans, holder, next.writes, broken)\n",
         "                if at_drop(changed) { self.touch(loans, holder, next.writes, broken) }\n"),
@@ -158,6 +158,11 @@ EXTRA = {
         "        Broken::dropped(_) -> true,\n        _ -> false\n    }\n}\n",
 }
 EXAMPLES = {
+    "calls to C change nothing":
+        "fn display(s str) { poke() show(s) }\n"
+        "fn main() { H = \"a\" .. G[0] display(H) }\n",
+    "a change of a part reaches the whole":
+        "fn main() { let x = make(1) let p = part(&x) x.parts = <> show(p^) }\n",
     "returned pointer to a variable":
         "fn f(x ^Item) ^str { let y = make(2) part(&y) }\n"
         "fn main() { let x = make(1) let p = f(&x) show(p^) }\n",

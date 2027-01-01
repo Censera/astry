@@ -1,0 +1,103 @@
+use std/thread
+use std/time
+
+fn expect(ok bool)
+require { ok }
+{ }
+
+![test]
+fn current_thread_is_stable() {
+    let current = thread::current()
+    expect(thread::current() == current)
+}
+
+![test]
+fn current_stack_has_a_valid_range() {
+    let base usize = 0
+    let size usize = 0
+    expect(thread::bounds(&base, &size))
+    expect(base != 0)
+    expect(size > 0)
+    expect(base <= usize::max - size)
+}
+
+let result = 0
+let mutex = thread::MUTEX
+let finished = false
+
+fn work() {
+    result = 42
+}
+
+![test]
+fn join_waits_for_work() {
+    let worker = thread::spawn(work)
+    expect(worker.started())
+    expect(thread::join(worker))
+    expect(result == 42)
+}
+
+![test]
+fn captured_values_reach_the_worker() {
+    let text = "hello".copy()
+    let worker = thread::spawn(() |-> expect(text == "hello"))
+    expect(thread::join(worker))
+}
+
+![test]
+fn workers_share_a_kept_lambda() {
+    let text = "shared".copy()
+    let task fn() = () |-> expect(text == "shared")
+    let first = thread::spawn(task.copy())
+    let second = thread::spawn(task)
+    expect(thread::join(first))
+    expect(thread::join(second))
+}
+
+fn signal() {
+    let locked = thread::lock(&mutex)
+    expect(locked)
+    finished = true
+    let unlocked = thread::unlock(&mutex)
+    expect(unlocked)
+}
+
+fn done() bool {
+    let locked = thread::lock(&mutex)
+    expect(locked)
+    let ready = finished
+    let unlocked = thread::unlock(&mutex)
+    expect(unlocked)
+    ready
+}
+
+![test]
+fn detached_work_can_finish() {
+    let worker = thread::spawn(signal)
+    expect(thread::detach(worker))
+    let start = time::now()
+    while not done() {
+        expect(time::elapsed(start) < time::seconds(5))
+        _ = time::sleep(time::millis(1))
+    }
+}
+
+![test]
+fn mutex_can_be_reused() {
+    for i in 0..3 {
+        let locked = thread::lock(&mutex)
+        expect(locked)
+        let unlocked = thread::unlock(&mutex)
+        expect(unlocked)
+    }
+}
+
+![test]
+fn mutexes_are_independent() {
+    let first = thread::MUTEX
+    let second = thread::MUTEX
+    expect(thread::lock(&first))
+    expect(thread::lock(&second))
+    expect(thread::unlock(&second))
+    expect(thread::unlock(&first))
+}

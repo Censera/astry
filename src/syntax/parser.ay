@@ -189,11 +189,42 @@ apply Parser {
         if self.is("_") { self.keyword_name() } else { self.name(what) }
     }
 
-    fn path(self ^Parser, what str) Path {
+    fn path(self ^Parser, what str, in_type bool) Path {
         let first = if self.is("self") { self.keyword_name() } else { self.name(what) }
         let segments = <first>
-        while self.eat("::") { segments.push(self.name("a name after `::`")) }
-        Path { segments }
+        let arguments TypeArguments<> = <>
+        loop {
+            if self.is("[") and self^.types.takes_types(segments) {
+                let local = not in_type and segments.len() == 1 and holds(self^.locals, segments.<0>.text)
+                if not local {
+                    let types = self.type_arguments()
+                    arguments.push(TypeArguments { segments.len() - 1, types })
+                }
+            }
+            if not self.eat("::") {
+                break
+            }
+            segments.push(self.name("a name after `::`"))
+        }
+        Path { segments, arguments }
+    }
+
+    pri fn type_arguments(self ^Parser) usize<> {
+        let beside = self.enter()
+        self.expect("[")
+        let types usize<> = <>
+        if self.is("]") {
+            self.fail_expected("a type argument")
+        }
+        while not self^.failed {
+            types.push(self.ty())
+            if not self.eat(",") or self.is("]") {
+                break
+            }
+        }
+        self.end_list("]")
+        self.leave(beside)
+        types
     }
 
     fn end_list(self ^Parser, close str) {
@@ -653,7 +684,7 @@ apply Parser {
 
     pri fn path_or_literal(self ^Parser) usize {
         let position = self.position()
-        let path = self.path("a value")
+        let path = self.path("a value", false)
         if not self.is("{") or not self.takes_fields(path) {
             let is_old = path.segments.len() == 1 and path.segments.<0>.text == "unchecked"
             if is_old and self.is("{") and not self^.context.header {
@@ -917,7 +948,7 @@ apply Parser {
 
     pri fn variant_pattern(self ^Parser) Pattern {
         let position = self.position()
-        let path = self.path("a pattern")
+        let path = self.path("a pattern", false)
         if path.segments.len() == 1 {
             self.fail_at(
                 position,
@@ -1147,7 +1178,11 @@ apply Parser {
     }
 
     fn begins_apply(self ^const Parser) bool {
-        self.word() == "apply" and self.is_name_after(1) and spelling(self.kind_after(2)) == "{"
+        if self.word() != "apply" or not self.is_name_after(1) {
+            return false
+        }
+        let next = spelling(self.kind_after(2))
+        next == "{" or next == "["
     }
 
     fn begins_pointer(self ^const Parser) bool {
@@ -1332,7 +1367,7 @@ apply Parser {
     }
 
     pri fn named_type(self ^Parser) usize {
-        let path = self.path("a type")
+        let path = self.path("a type", true)
         self.add_type(path.position(), TypeKind::named(path))
     }
 

@@ -5,6 +5,7 @@ use check/checker {
 use check/constants { Calculated, integer }
 use check/crossing { is_safe_for_c }
 use check/declarations { Entity, Lookup, inherited, is_open }
+use check/generics { specialize }
 use check/manual {
     allocation, distance, first_place, is_unsafe, is_whole_place, manages, nowhere, pointer_cast,
     raw_place, release, resizing, takes_filling, taking, uses_raw
@@ -377,7 +378,38 @@ fn path_value(c ^Checker, path Path) usize {
     }
 }
 
-fn function_value(c ^Checker, position Position, path Path, function usize) usize {
+fn explicit_function(c ^Checker, path Path, function usize) Maybe {
+    let count = c^.declarations.type_parameter_count(function)
+    if count == 0 and path.arguments.len() == 0 {
+        return Maybe::some(function)
+    }
+    if path.arguments.len() == 0 {
+        _ = c.fail(path.position(), "write explicit type arguments for `" .. path.text() .. "`")
+        return Maybe::none
+    }
+    let written = path.arguments.<0>.types.copy()
+    if written.len() != count {
+        let noun = if count == 1 { "type argument" } else { "type arguments" }
+        _ = c.fail(path.position(), "expected " .. count.to_str() .. " " .. noun ..
+            " for `" .. path.text() .. "`, found " .. written.len().to_str())
+        return Maybe::none
+    }
+    let types usize<> = <>
+    for at in written {
+        let ty = resolve_type(c, at)
+        if ty == FAILED {
+            return Maybe::none
+        }
+        types.push(ty)
+    }
+    specialize(c, function, types, path.position())
+}
+
+fn function_value(c ^Checker, position Position, path Path, original usize) usize {
+    let function = match explicit_function(c, path, original) {
+        Maybe::some(at) -> at,
+        Maybe::none -> { return FAILED }
+    }
     let item = c^.declarations.functions.<function>.item
     let is_in_c = match c^.declarations.kind(item) {
         ast::ItemKind::external(_) -> true,
@@ -502,11 +534,11 @@ fn lambda(
         parameters.push(ast::Parameter { name = next.name.copy(), is_kept = next.is_kept, ty = 0 })
     }
     let function = c^.declarations.add_lambda(c^.context.unit, ast::Signature {
-        name = Name { "lambda", position }, has_receiver = false, is_operator = false,
+        name = Name { "lambda", position }, type_parameters = <>, has_receiver = false, is_operator = false,
         parameters = parameters, result = Maybe::none, sources = <>
     })
     c^.signatures.push(signature.copy())
-    c^.lambdas.push(typed::Function {
+    c^.functions.push(typed::Function {
         is_checked = true, signature = signature, parameters = all, conditions = <>,
         body = Maybe::some(body)
     })
@@ -652,6 +684,7 @@ fn read_only(c ^Checker, ty usize) usize {
 fn lambda_body(c ^Checker, written usize, result ^usize) usize {
     let outer = c^.context
     c^.context = checker::empty_context(outer.unit)
+    c^.context.namespace = outer.namespace
     c^.context.overflow = outer.overflow
     c^.context.result = result^
     c^.context.is_open = result^ == FAILED
@@ -1280,7 +1313,10 @@ fn call(c ^Checker, position Position, callee usize, written usize<>) usize {
     }
     let all usize<> = <>
     let function = match c.entity(path) {
-        Entity::function(function) -> function,
+        Entity::function(function) -> match explicit_function(c, path, function) {
+            Maybe::some(at) -> at,
+            Maybe::none -> { return FAILED }
+        },
         Entity::variant { owner, variant } -> {
             if not has_form(c, path, owner, variant, TUPLE) { return FAILED }
             return build(c, position, owner, Maybe::some(variant), written)
@@ -1356,7 +1392,7 @@ fn pieces_of(c ^Checker, written usize<>, user str) Parts {
         let part = match piece {
             Piece::text(plain) -> c.constant(STR, first.position, Constant::text(plain.copy())),
             Piece::name(name) ->
-                shown(c, has_value(c, c.known_value(path_value(c, Path { <name.copy()> }))), user),
+                shown(c, has_value(c, c.known_value(path_value(c, Path { <name.copy()>, <> }))), user),
             Piece::next(position) -> {
                 if next == written.len() {
                     _ = c.fail(position, "this `{}` has no value after the text")
@@ -2484,6 +2520,9 @@ pub fn signature(c ^Checker, function usize) Signature {
     let outer = c^.context
     c^.context = checker::empty_context(c^.declarations.unit_of(item))
     let found = Signature { true, <>, <>, FAILED, <> }
+    if written.type_parameters.len() > 0 {
+        c^.context.namespace = c^.declarations.units.len() + function
+    }
     if open(c, function * 3, written.name.position) {
         found = resolve_signature(c, written)
         if found.result != FAILED and written.has_receiver {
@@ -2522,14 +2561,31 @@ fn owner_type(c ^Checker, item usize) usize {
     }
 }
 
+fn type_parameter(c ^const Checker, names Name<>, at usize) bool {
+    match c.written_type(at).kind {
+        ast::TypeKind::named(path) -> {
+            if path.segments.len() != 1 { return false }
+            for name in names {
+                if name.text == path.segments.<0>.text { return true }
+            }
+            false
+        },
+        _ -> false
+    }
+}
+
 fn resolve_signature(c ^Checker, written ast::Signature) Signature {
     let failed = Signature { true, <>, <>, FAILED, <> }
     let parameters usize<> = <>
     let kept bool<> = <>
     let is_fine = true
     for parameter in written.parameters {
-        kept.push(parameter.is_kept)
         let ty = resolve_type(c, parameter.ty)
+        let keep = parameter.is_kept
+        if keep and ty != FAILED and type_parameter(c, written.type_parameters, parameter.ty) {
+            keep = owns(c, ty, <>)
+        }
+        kept.push(keep)
         if ty == FAILED { is_fine = false }
         parameters.push(ty)
     }
@@ -3024,6 +3080,7 @@ pub fn condition(c ^Checker, written ast::Condition, result usize) typed::Condit
     }
     let outer = c^.context
     c^.context = checker::empty_context(outer.unit)
+    c^.context.namespace = outer.namespace
     c^.context.in_condition = true
     let value = c.coerce(block(c, written.block, wants(BOOL)), BOOL)
     c^.context = outer
@@ -3044,6 +3101,7 @@ pub fn condition(c ^Checker, written ast::Condition, result usize) typed::Condit
 pub fn body(c ^Checker, written ast::Block, result usize) usize {
     let outer = c^.context
     c^.context = checker::empty_context(outer.unit)
+    c^.context.namespace = outer.namespace
     c^.context.result = result
     let usage = if result == NOTHING { IGNORED } else { wants(result) }
     let found = block(c, written, usage)

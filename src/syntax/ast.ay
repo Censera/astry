@@ -16,8 +16,14 @@ pub enum MaybeName {
     none
 }
 
+pub struct TypeArguments {
+    segment usize,
+    types usize<>
+}
+
 pub struct Path {
-    segments Name<>
+    segments Name<>,
+    arguments TypeArguments<>
 }
 
 apply Path {
@@ -86,6 +92,7 @@ pub struct Item {
     size StatedSize,
     c_name MaybeName,
     visibility Visibility,
+    type_parameters Name<>,
     kind ItemKind
 }
 
@@ -106,6 +113,7 @@ pub enum ItemKind {
 
 pub struct Signature {
     name Name,
+    type_parameters Name<>,
     parameters Parameter<>,
     result Maybe,
     sources Name<>,

@@ -1,5 +1,5 @@
 use common/diagnostics { Position, Problem }
-use common/map { Maybe }
+use common/map { Map, Maybe }
 use syntax/ast
 use syntax/index { VisibleTypes }
 use syntax/lexer { Kind, Token }
@@ -53,7 +53,7 @@ fn module_path(p ^Parser) Path {
     let segments = <p.name("a module name")>
     while p.eat("/") { segments.push(p.name("a name after `/`")) }
     if p.is("::") { p.fail("the path of a module is written with `/`, not `::`") }
-    Path { segments }
+    Path { segments, <> }
 }
 
 fn use_line(p ^Parser, uses ^Use<>) {
@@ -201,6 +201,7 @@ fn item(p ^Parser) Item {
     let visibility = visibility(p)
     let is_foreign = false
     let is_hidden = false
+    let type_parameters Name<> = <>
     let kind = match p.word() {
         "fn" -> ItemKind::function(function(p, false)),
         "ext" -> {
@@ -221,6 +222,7 @@ fn item(p ^Parser) Item {
         "struct" -> {
             p.advance()
             let name = p.name("a struct name")
+            type_parameters = type_parameters_of(p)
             p.expect("{")
             ItemKind::structure { name = name, fields = fields(p) }
         },
@@ -235,6 +237,7 @@ fn item(p ^Parser) Item {
         "enum" -> {
             p.advance()
             let name = p.name("an enum name")
+            type_parameters = type_parameters_of(p)
             p.expect("{")
             ItemKind::enumeration { name = name, variants = variants(p) }
         },
@@ -243,7 +246,10 @@ fn item(p ^Parser) Item {
                 Visibility::unwritten -> { },
                 _ -> p.fail("`pub` and `pri` go on the functions inside `apply`")
             }
-            methods(p)
+            p.advance()
+            let target = p.name("a type name")
+            type_parameters = type_parameters_of(p)
+            methods(p, target)
         },
         "let" | "const" -> {
             let binding = p.binding()
@@ -287,7 +293,7 @@ fn item(p ^Parser) Item {
     Item {
         position = position, is_test = attributes.is_test, is_foreign = is_foreign,
         is_hidden = is_hidden, size = attributes.size, c_name = attributes.c_name,
-        visibility = visibility, kind = kind
+        visibility = visibility, type_parameters = type_parameters, kind = kind
     }
 }
 
@@ -327,9 +333,29 @@ fn is_function(kind ItemKind) bool {
     }
 }
 
-fn methods(p ^Parser) ItemKind {
-    p.advance()
-    let target = p.name("a type name")
+fn type_parameters_of(p ^Parser) Name<> {
+    let names Name<> = <>
+    if not p.eat("[") {
+        return names
+    }
+    let seen = Map::new()
+    loop {
+        let name = p.name("a type parameter")
+        if seen.has(name.text) {
+            p.fail_at(name.position, "duplicate type parameter `" .. name.text .. "`")
+            return names
+        }
+        seen.set(name.text.copy(), names.len())
+        names.push(name)
+        if not p.eat(",") or p.is("]") {
+            break
+        }
+    }
+    p.end_list("]")
+    names
+}
+
+fn methods(p ^Parser, target own Name) ItemKind {
     p.expect("{")
     let functions Method<> = <>
     while not p.eat("}") and not p^.failed {
@@ -382,6 +408,7 @@ fn signature(p ^Parser, in_apply bool) Signature {
     let is_operator = in_apply and p.eat_word("operator")
     if not is_operator { p.expect("fn") }
     let name = if is_operator { operator_name(p) } else { p.name("a function name") }
+    let type_parameters = type_parameters_of(p)
     p.expect("(")
     let has_receiver = false
     let parameters Parameter<> = <>
@@ -405,7 +432,7 @@ fn signature(p ^Parser, in_apply bool) Signature {
     p.end_list(")")
     let result = if p.begins_result() { Maybe::some(p.ty()) } else { Maybe::none }
     let sources = p.sources(result, false, parameters)
-    Signature { name, parameters, result, sources, has_receiver, is_operator }
+    Signature { name, type_parameters, parameters, result, sources, has_receiver, is_operator }
 }
 
 fn operator_name(p ^Parser) Name {

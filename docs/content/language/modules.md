@@ -8,6 +8,35 @@ Each file is a module. Astry looks for `use shapes/circle` in `shapes/circle.ay`
 
 The `std/` prefix is reserved for modules bundled with the compiler. For example, [`use std/math`](@/language/math.md) imports the standard math module, while `use math` imports a local `math.ay`. [`use std/time`](@/language/time.md) provides clocks and sleep. A missing standard module is an error even if a project has a file with that path.
 
+Import `std/thread` to run a function or a kept lambda on a new thread.
+
+```astry
+use std/thread
+
+fn work() {
+    println("Hello from a worker")
+}
+
+fn main() {
+    let worker = thread::spawn(work)
+    if not worker.started() {
+        println("Could not start the worker")
+        return
+    }
+    if not thread::join(worker) {
+        println("Could not join the worker")
+    }
+}
+```
+
+- `thread::spawn` takes ownership of a function with type `fn()`. The worker can start before `spawn` returns.
+- `thread::join(worker)` waits for completion. `thread::detach(worker)` lets the worker continue independently. Both consume the handle and return `true` on success.
+- Dropping an active handle detaches it. Process exit can stop detached workers before they finish. Join workers whose results or cleanup matter.
+- `thread::current()` returns an opaque pthread handle as a `usize`. It can be reused after the thread exits.
+- `thread::bounds(&base, &size)` returns `true` when it obtains the current stack’s base address and size in bytes. Both output variables must be `usize`. Read them only on success.
+
+Use `std/thread` for a non-recursive mutex. Initialize each mutex with `let mutex = thread::MUTEX`. Keep it at a stable address and pass `&mutex` to `thread::lock` and `thread::unlock`. Both return `true` on success. Only the thread that acquired the lock may release it. Never copy a mutex once it has been used.
+
 Every module gets the public names of [`std/io`](@/language/functions.md#standard-io) automatically. Both `println("Hello")` and `io::println("Hello")` work without a `use` line. Local declarations and explicit imports take priority over implicit names. If you import a local `io.ay`, use `use std/io as console` to refer to the standard module as `console::`.
 
 ```astry

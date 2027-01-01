@@ -238,6 +238,14 @@ apply Declarations {
 
     fn unit_of(self ^const Declarations, at usize) usize { self^.items.<at>.unit }
 
+    fn type_parameter_count(self ^const Declarations, function usize) usize {
+        let item = self^.items.<self^.functions.<function>.item>
+        match self^.units.<item.unit>.items.<item.item>.kind {
+            ItemKind::function(f) -> f.signature.type_parameters.len(),
+            _ -> 0
+        }
+    }
+
     fn signature(self ^const Declarations, function usize) ast::Signature {
         let place = self^.functions.<function>
         match place.lambda {
@@ -435,7 +443,7 @@ apply Declarations {
         }
         let unit = self.unit_of(item)
         let name = "`" .. target.text .. "`"
-        let found = match self.find(unit, Path { <target.copy()> }) {
+        let found = match self.find(unit, Path { <target.copy()>, <> }) {
             Lookup::failed(problem) -> {
                 errors.add(unit, problem.position, problem.message)
                 return Maybe::none
@@ -632,7 +640,7 @@ apply Declarations {
         let segments = self.path_behind(at)
         if segments.len() == 0 { return found }
         followed^.push(at)
-        match self.find_within(self.unit_of(at), Path { segments }, followed) {
+        match self.find_within(self.unit_of(at), Path { segments, <> }, followed) {
             Lookup::found(entity) -> entity,
             Lookup::failed(_) -> found
         }

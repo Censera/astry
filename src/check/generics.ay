@@ -1,0 +1,36 @@
+use check/checker { Checker }
+use check/names { resolve_instance }
+use check/types { FAILED }
+use common/diagnostics { Position }
+use common/map { Maybe }
+
+const MAX_INSTANCES usize = 4096
+
+pub fn specialize(c ^Checker, function usize, types usize<>, position Position) Maybe {
+    let key = function.to_str()
+    for ty in types {
+        key = key .. ":" .. ty.to_str()
+    }
+    match c^.instances.find(key) {
+        Maybe::some(at) -> { return Maybe::some(at) },
+        Maybe::none -> { }
+    }
+    if c^.instances.keys.len() >= MAX_INSTANCES {
+        _ = c.fail(position, "too many generic function specializations")
+        return Maybe::none
+    }
+
+    let at = c^.declarations.functions.len()
+    let before = c^.errors.found.len()
+    resolve_instance(&c^.declarations, &c^.errors, &c^.names, function, types)
+    while c^.locals.len() < c^.names.locals.len() {
+        c.add_local(FAILED, false, false)
+    }
+    if c^.errors.found.len() > before { return Maybe::none }
+
+    let place = c^.declarations.functions.<function>
+    c^.declarations.functions.push(place)
+    c.reserve_function()
+    c^.instances.set(key, at)
+    Maybe::some(at)
+}

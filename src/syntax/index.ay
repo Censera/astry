@@ -6,6 +6,8 @@ pub struct TypeEntry {
     name str,
     public bool,
     is_enum bool,
+    is_generic bool,
+    is_function bool,
     records str<>,
     behind Name<>
 }
@@ -55,6 +57,7 @@ pub fn scan_types(tokens Token<>) TypeIndex {
             match tokens.<at + 1>.kind {
                 Kind::identifier(name) -> index.add(TypeEntry {
                     name = name.copy(), is_enum = true, records = <>,
+                    is_generic = false, is_function = false,
                     public = at > 0 and spelling(tokens.<at - 1>.kind) == "pub",
                     behind = path_at(tokens, at + 3)
                 }),
@@ -62,14 +65,24 @@ pub fn scan_types(tokens Token<>) TypeIndex {
             }
             continue
         }
-        if word != "struct" and word != "enum" { continue }
+        if word != "struct" and word != "enum" and word != "fn" {
+            continue
+        }
+        let generic = at + 2 < tokens.len() and spelling(tokens.<at + 2>.kind) == "["
+        if word == "fn" and not generic {
+            continue
+        }
         match tokens.<at + 1>.kind {
             Kind::identifier(name) -> {
                 let first = if at > 0 and is_ext(tokens.<at - 1>.kind) { at - 1 } else { at }
                 let public = first > 0 and spelling(tokens.<first - 1>.kind) == "pub"
                 let is_enum = word == "enum"
                 let records = if is_enum { record_variants(tokens, at + 2) } else { <> }
-                index.add(TypeEntry { name.copy(), public, is_enum, records, <> })
+                index.add(TypeEntry {
+                    name = name.copy(), public = public, is_enum = is_enum,
+                    is_generic = generic, is_function = word == "fn",
+                    records = records, behind = <>
+                })
             },
             _ -> { }
         }
@@ -149,6 +162,12 @@ fn record_variants(tokens Token<>, start usize) str<> {
     let variants str<> = <>
     let depth usize = 0
     let at = start
+    if at < tokens.len() and spelling(tokens.<at>.kind) == "[" {
+        while at < tokens.len() and spelling(tokens.<at>.kind) != "]" {
+            at += 1
+        }
+        at += 1
+    }
     while at + 1 < tokens.len() {
         depth = depth_after(depth, tokens.<at>.kind)
         if depth == 0 { break }
@@ -231,9 +250,18 @@ apply VisibleTypes {
         visible
     }
 
+    fn takes_types(self ^const VisibleTypes, path Name<>) bool {
+        match self.find(path) {
+            Found::entry { entry, at } -> entry.is_generic and path.len() == at + 1,
+            Found::nothing -> false
+        }
+    }
+
     fn takes_fields(self ^const VisibleTypes, path Name<>) bool {
         match self.find(path) {
-            Found::entry { entry, at } -> if entry.is_enum {
+            Found::entry { entry, at } -> if entry.is_function {
+                false
+            } else if entry.is_enum {
                 path.len() == at + 2 and holds(entry.records, path.<at + 1>.text)
             } else {
                 path.len() == at + 1

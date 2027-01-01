@@ -28,7 +28,12 @@ pub fn check_sizes(c ^Checker) bool {
     for i in 0..c^.names.declared.keys.len() {
         let place = c^.names.declared.keys.<i>
         let ty = c^.locals.<c^.names.declared.values.<i>>
-        if not has_size(c, place.unit, place.position, ty, &sizes) { is_fine = false }
+        let unit = place.unit
+        if unit >= c^.declarations.units.len() {
+            let function = unit - c^.declarations.units.len()
+            unit = c^.declarations.unit_of(c^.declarations.functions.<function>.item)
+        }
+        if not has_size(c, unit, place.position, ty, &sizes) { is_fine = false }
     }
     for at in 0..c^.globals.len() {
         match c^.declarations.kind(at) {
@@ -41,6 +46,9 @@ pub fn check_sizes(c ^Checker) bool {
         }
     }
     for function in 0..c^.signatures.len() {
+        if not c^.signatures.<function>.is_known {
+            continue
+        }
         let unit = c^.declarations.unit_of(c^.declarations.functions.<function>.item)
         let position = c^.declarations.signature(function).name.position
         let ty = c^.signatures.<function>.result

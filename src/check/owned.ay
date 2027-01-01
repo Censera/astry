@@ -12,7 +12,7 @@ use check/types { NOTHING, STR, STRING, Type }
 use common/diagnostics { Fix, Position, Problem }
 use common/map { Maybe }
 use common/text { starts_with }
-use syntax/load { IO_UNIT }
+use syntax/load { IO_UNIT, THREAD_UNIT }
 use syntax/ast { BinaryOperator, Compound, ConditionKind }
 
 enum Reach {
@@ -164,24 +164,34 @@ apply Owners {
 
     pri fn start_effects(self ^Owners) {
         let offered usize<> = <>
+        let workers usize<> = <>
         for at in 0..self^.program.functions.len() {
-            if self^.declarations.is_offered(at) { offered.push(at) }
+            if not self^.declarations.is_offered(at) {
+                continue
+            }
+            let item = self^.declarations.functions.<at>.item
+            if self^.declarations.unit_of(item) == THREAD_UNIT {
+                workers.push(at)
+            } else {
+                offered.push(at)
+            }
         }
         for at in 0..self^.program.functions.len() {
-            let may_call_back = match self^.program.functions.<at>.body {
+            let calls usize<> = <>
+            match self^.program.functions.<at>.body {
                 Maybe::none -> {
                     let item = self^.declarations.functions.<at>.item
                     let unit = self^.declarations.unit_of(item)
-                    // Only io's private POSIX read and write are known not to call user code.
-                    let direct_io = unit == IO_UNIT and match self^.declarations.c_name(item) {
-                        "read" | "write" -> true,
-                        _ -> false
+                    let name = self^.declarations.c_name(item)
+                    if unit == THREAD_UNIT and name == "pthread_create" {
+                        calls = workers.copy()
+                    } else if unit != IO_UNIT or (name != "read" and name != "write") {
+                        calls = offered.copy()
                     }
-                    not direct_io
                 },
-                Maybe::some(_) -> false
+                Maybe::some(_) -> { }
             }
-            self^.effects.push(Effects { <>, if may_call_back { offered.copy() } else { <> } })
+            self^.effects.push(Effects { <>, calls })
         }
         self^.effects.push(Effects { <>, offered })
         for shape in self^.program.types.functions.copy() {

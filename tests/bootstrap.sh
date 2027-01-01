@@ -25,15 +25,7 @@ build() {
     "$compiler" build src/main.ay --emit-llvm -o "$output" "$@" || exit 1
 }
 
-printf '%s\n' 'const TEXT = embed("probe.ay")' 'fn main() { print(TEXT) }' >"$out/probe.ay"
-if "$first" check "$out/probe.ay" >/dev/null 2>&1; then
-    build "$first" "$out/one" --release
-else
-    seed=$(mktemp -d "$out/seed.XXXXXX") || exit 1
-    cp -r src std "$seed/" || exit 1
-    LC_ALL=C awk -f tests/seed.awk src/std.ay >"$seed/src/std.ay" || exit 1
-    "$first" build "$seed/src/main.ay" --emit-llvm --release -o "$out/one" || exit 1
-fi
+build "$first" "$out/one" --release
 build "$out/one" "$out/two" --release
 build "$out/two" "$out/three" --release &
 build "$out/two" "$out/again" --release &

@@ -8,7 +8,7 @@ The Astry compiler is written in Astry. Building it therefore needs an existing 
 
 ## Steps
 
-1. The last released compiler builds compiler 1. For releases that predate `embed()`, the script substitutes string literals in a temporary source copy for this first build.
+1. An existing compiler with `embed()` and embedded standard modules builds compiler 1.
 2. Compiler 1 builds the original source. The result is compiler 2.
 3. Compiler 2 builds the same source. The result is compiler 3.
 
@@ -79,6 +79,8 @@ The checks also show that they can find mistakes:
 ### Second origin
 
 The first Astry compiler, Astry 0, is written in Rust. `tests/origin.sh` starts from it and builds each later version of the compiler with the version before it. The final compiler is identical to the one that starts from the last release.
+
+The historical build uses the bootstrap script from commit `48d1b5f` to reach a compiler that supports `embed()`. The current bootstrap script builds directly from source.
 
 This shows that the released compilers did not add anything that is missing from the source. Two steps apply a small patch from `tests/origin/`. All steps use the same `clang`, so the check does not cover mistakes in `clang`.
 

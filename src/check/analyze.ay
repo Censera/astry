@@ -9,10 +9,10 @@ use check/owned { check_owners }
 use check/sizes { check_sizes }
 use check/typed { Function, Program, Signature }
 use check/types { FAILED, I32, NOTHING, STR, Type }
-use common/diagnostics { FileProblem, Position }
+use common/diagnostics { FileProblem, Position, Problem }
 use common/map { Map, Maybe }
 use common/text { starts_with }
-use syntax/ast { ItemKind, Module }
+use syntax/ast { Item, ItemKind, Module }
 use syntax/load { Unit, include_arguments, include_env }
 
 pub enum Analysis {
@@ -20,7 +20,35 @@ pub enum Analysis {
     failed(FileProblem<>)
 }
 
+fn unsupported_generic(item Item) bool {
+    if item.type_parameters.len() > 0 {
+        return true
+    }
+    match item.kind {
+        ItemKind::function(f) -> f.signature.type_parameters.len() > 0 and
+            (item.is_foreign or item.is_test or f.signature.name.text == "main"),
+        ItemKind::external(signature) -> signature.type_parameters.len() > 0,
+        ItemKind::methods { _, functions } -> {
+            for method in functions {
+                if method.function.signature.type_parameters.len() > 0 {
+                    return true
+                }
+            }
+            false
+        },
+        _ -> false
+    }
+}
+
 pub fn analyze(units own Unit<>, needs_main bool) Analysis {
+    for unit in units {
+        for item in unit.items {
+            if unsupported_generic(item) {
+                let problem = Problem::new(item.position, "only ordinary functions support type parameters for now")
+                return Analysis::failed(<FileProblem { unit.file.copy(), problem }>)
+            }
+        }
+    }
     let problems = if needs_main { include_arguments(&units) } else { include_env(&units) }
     if problems.len() > 0 { return Analysis::failed(problems) }
     let errors = Errors { <> }
@@ -30,16 +58,14 @@ pub fn analyze(units own Unit<>, needs_main bool) Analysis {
     if errors.found.len() > 0 { return Analysis::failed(errors.problems(declarations.units)) }
 
     let c = Checker::new(declarations, names, errors)
-    let functions Function<> = <>
-    if not check_program(&c, &functions) {
+    if not check_program(&c) {
         return Analysis::failed(c.errors.problems(c.declarations.units))
     }
     errors = c.errors
     declarations = c.declarations
     names = c.names
-    for lambda in c.lambdas { functions.push(lambda.copy()) }
     let program = Program {
-        types = c.types, exprs = c.exprs, functions = functions, given = <>,
+        types = c.types, exprs = c.exprs, functions = c.functions, given = <>,
         present = c.present, demanded = c.demanded, loops = c.loops, globals = c.globals,
         parts = c.parts, first_parts = c.first_parts, locals = c.locals,
         captured = c.captured,
@@ -67,19 +93,14 @@ fn require_main(unit Unit, errors ^Errors) {
     errors.add(0, position, "a program needs `fn main` in its main file")
 }
 
-fn check_program(c ^Checker, functions ^Function<>) bool {
+fn check_program(c ^Checker) bool {
     let is_fine = true
-    for _ in 0..c^.declarations.functions.len() {
-        functions^.push(Function {
-            is_checked = false, signature = Signature { false, <>, <>, FAILED, <> },
-            parameters = <>,
-            conditions = <>, body = Maybe::none
-        })
-    }
+    let first = c^.functions.len()
     for at in 0..c^.declarations.items.len() {
         c^.context = empty_context(c^.declarations.unit_of(at))
-        if not check_item(c, at, functions) { is_fine = false }
+        if not check_item(c, at) { is_fine = false }
     }
+    if not check_instances(c, first) { return false }
     if not check_main(c) { is_fine = false }
     if not compare_externals(c) { is_fine = false }
     if not is_fine or not check_sizes(c) { return false }
@@ -87,15 +108,51 @@ fn check_program(c ^Checker, functions ^Function<>) bool {
     has_stated_sizes(c)
 }
 
-fn check_item(c ^Checker, at usize, functions ^Function<>) bool {
+fn check_instances(c ^Checker, first usize) bool {
+    let next = first
+    let depth = 0
+    while next < c^.functions.len() {
+        let end = c^.functions.len()
+        for at in next..end {
+            if c^.declarations.is_lambda(at) {
+                continue
+            }
+            if c^.errors.found.len() > 0 { return false }
+            let item = c^.declarations.functions.<at>.item
+            let unit = c^.declarations.unit_of(item)
+            c^.context = empty_context(unit)
+            c^.context.namespace = c^.declarations.units.len() + at
+            if depth >= 64 {
+                _ = c.fail(c^.declarations.position(item), "generic functions are nested too deeply")
+                return false
+            }
+            match c^.declarations.kind(item) {
+                ItemKind::function(written) -> {
+                    if not check_function(c, at, written) {
+                        return false
+                    }
+                },
+                _ -> { }
+            }
+        }
+        next = end
+        depth += 1
+    }
+    true
+}
+
+fn check_item(c ^Checker, at usize) bool {
     let first = c^.declarations.items.<at>.first_function
     match c^.declarations.kind(at) {
         ItemKind::function(function) -> {
+            if function.signature.type_parameters.len() > 0 {
+                return true
+            }
             let is_fine = not c^.declarations.is_foreign(at) or
                 can_be_offered(c, first, function.signature)
-            is_fine and check_function(c, first, function, functions)
+            is_fine and check_function(c, first, function)
         },
-        ItemKind::external(written) -> check_external(c, first, written, functions),
+        ItemKind::external(written) -> check_external(c, first, written),
         ItemKind::structure { _, _ } -> if c^.declarations.is_foreign(at) {
             has_c_fields(c, at)
         } else {
@@ -110,19 +167,19 @@ fn check_item(c ^Checker, at usize, functions ^Function<>) bool {
             }
             is_fine
         },
-        ItemKind::methods { _, _ } -> check_methods(c, at, functions),
+        ItemKind::methods { _, _ } -> check_methods(c, at),
         ItemKind::binding(binding) -> global(c, at, binding.name.position) != FAILED,
         ItemKind::second_name { name, _ } -> global(c, at, name.position) != FAILED
     }
 }
 
-fn check_methods(c ^Checker, item usize, functions ^Function<>) bool {
+fn check_methods(c ^Checker, item usize) bool {
     let is_fine = true
-    for at in c^.declarations.items.<item>.first_function..functions^.len() {
+    for at in c^.declarations.items.<item>.first_function..c^.functions.len() {
         if c^.declarations.functions.<at>.item != item { break }
         let written = c^.declarations.method(at).function
         let is_valid = has_drop_form(c, at, written) and is_first_operator(c, at)
-        if not is_valid or not check_function(c, at, written, functions) { is_fine = false }
+        if not is_valid or not check_function(c, at, written) { is_fine = false }
     }
     is_fine
 }
@@ -151,7 +208,7 @@ fn has_drop_form(c ^Checker, at usize, written ast::Function) bool {
 }
 
 fn check_function(
-    c ^Checker, at usize, written ast::Function, functions ^Function<>
+    c ^Checker, at usize, written ast::Function
 ) bool {
     let signature = signature(c, at)
     if signature.result == FAILED { return false }
@@ -166,7 +223,7 @@ fn check_function(
     }
     let body = body(c, written.body, signature.result)
     if body == FAILED or not is_fine { return false }
-    functions^.<at> = Function {
+    c^.functions.<at> = Function {
         is_checked = true, signature = signature, parameters = parameters,
         conditions = conditions, body = Maybe::some(body)
     }
@@ -189,7 +246,7 @@ fn can_be_offered(c ^Checker, at usize, written ast::Signature) bool {
 }
 
 fn check_external(
-    c ^Checker, at usize, written ast::Signature, functions ^Function<>
+    c ^Checker, at usize, written ast::Signature
 ) bool {
     let signature = signature(c, at)
     if signature.result == FAILED or not keeps_owners(c, written, signature) { return false }
@@ -206,7 +263,7 @@ fn check_external(
         Maybe::some(ty) -> if not crosses_to_c(c, ty, signature.result) { return false },
         Maybe::none -> { }
     }
-    functions^.<at> = Function {
+    c^.functions.<at> = Function {
         is_checked = true, signature = signature.copy(),
         parameters = declare_parameters(c, written, signature), conditions = <>,
         body = Maybe::none

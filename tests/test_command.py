@@ -299,7 +299,7 @@ def project_results(compiler):
             "error: there is no `astry.toml` in this folder or above it\n"
             "write the file, as in `astry run main.ay`, or make a project with `astry init`\n"
         )
-        check("version", (0, "astry 0.1.3\n", ""), top, "--version")
+        check("version", (0, "astry 0.1.5\n", ""), top, "--version")
         code, shown, errors = run(compiler, top)
         found.append(("help", (0, True, ""), (code, "\nCommands:\n" in shown, errors)))
         found.append(("help has no color", False, "\x1b" in shown))
@@ -607,6 +607,80 @@ fn main() { let f = plus unsafe { _ = f(0) } }
     return found
 
 
+def generic_results(compiler):
+    found = []
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        source = root / "main.ay"
+        (root / "values.ay").write_text("pub fn first[A, B](a A, b B) A { a }\n")
+        source.write_text("""use values
+fn identity[T](value T) T { value }
+fn shadow(identity i32[2]) i32 { identity[0] }
+struct Box[T] { value T }
+enum Result[T, E] { ok(T), error(E), other { value T } }
+apply Box[T] {
+    fn new(value own T) Box[T] { Box[T] { value } }
+}
+fn main() {
+    let a i32[2] = [1, 2]
+    let b = identity[i64](a[1])
+    let c = Box[Box[i32]]::new(Box[i32] { 1 })
+    let d = Result[i32, str]::other { value = 1 }
+    let x = values::first[str, i32]("text", 1)
+    let items Box[i32][4] = []
+}
+""")
+        code, tree, error = run(compiler, folder, "parse", "main.ay")
+        found.append(("parse generics", (0, ""), (code, error)))
+        for node, count in (("TypeParameters", 5), ("TypeArguments 0", 8),
+                            ("TypeArguments 1", 1), ("ArrayIndex", 2)):
+            found.append((f"generic AST {node}", count, tree.count("(" + node + " ")))
+        code, _, error = run(compiler, folder, "check", "main.ay")
+        found.append(("generic types deferred", (1, True),
+                      (code, "only ordinary functions support type parameters" in error)))
+        for text, message in (
+            ("fn f[]() {}", "expected a type parameter"),
+            ("enum Choice[A B] {}", "expected `,` or `]`"),
+            ("apply Box[123] {}", "expected a type parameter"),
+            ("struct Pair[A, A] {}", "duplicate type parameter"),
+            ("fn f[T]() {} fn main() { f[]() }", "expected a type argument"),
+            ("struct Box[T] {} fn f(a Box[i32) {}", "expected `,` or `]`"),
+        ):
+            source.write_text(text)
+            code, _, error = run(compiler, folder, "parse", "main.ay")
+            found.append((text, (1, True), (code, message in error)))
+        source.write_text("""use values
+fn id[T](value own T) T { value }
+fn relay[U](x own U) U { id[U](x) }
+fn count[T](value T, n i32) T {
+    if n == 0 { return value }
+    count[T](value, n - 1)
+}
+fn main() {
+    let f = id[i64]
+    let x = values::first[i32, str](id[i32](7), "unused")
+    println("{} {} {}", count[i32](relay[i32](x), 2), f(9), relay[str]("hello"))
+}
+""")
+        for mode in ([], ["--release"]):
+            result = run(compiler, folder, "run", "main.ay", *mode)
+            found.append((f"explicit generic calls {mode}", (0, "7 9 hello\n", ""), result))
+
+        for call, message in (
+            ("id(1)", "write explicit type arguments"),
+            ("id[i32, str](1)", "expected 1 type argument"),
+            ('id[i32]("hello")', "expected `i32`, found `str`"),
+            ('id[str]("hello")', "is only lent to this function"),
+            ("id[Missing](1)", "`Missing` does not exist"),
+            ("broken[i32](1)", "`unknown` does not exist"),
+        ):
+            source.write_text("fn id[T](v T) T { v }\nfn broken[T](v T) T { unknown }\n"
+                              f"fn main() {{ _ = {call} }}\n")
+            code, _, error = run(compiler, folder, "check", "main.ay")
+            found.append((call, (1, True), (code, message in error)))
+    return found
+
+
 def apply_results(compiler):
     files = {
         "point.ay": "pub struct Point { x i32, names str<> }\n"
@@ -852,6 +926,10 @@ fn main() {
             found.append((f"legacy tracker symbols {mode}", False, "@astry_rt_" in ir))
             found.append((f"tracker shutdown {mode}", not mode, 'call void @"std/debug::leaks"()' in ir))
             if not mode:
+                for operation in ("lock", "unlock"):
+                    body = bodies["std/thread::" + operation]
+                    found.append((f"native mutex {operation}", True, f"@pthread_mutex_{operation}(" in body))
+                    found.append((f"mutex {operation} avoids tracking", False, '@"std/debug::' in body))
                 for helper in ("report", "message", "write", "number"):
                     body = bodies["std/debug::" + helper]
                     found.append((f"diagnostic {helper} avoids string cleanup", False, "#drop" in body))
@@ -995,6 +1073,7 @@ def main():
     compiler = str(Path(sys.argv[1]).resolve())
     results = results_of(compiler) + memory_results(compiler) + feedback_results(compiler)
     results += project_results(compiler) + library_results(compiler) + fix_results(compiler)
+    results += generic_results(compiler)
     results += apply_results(compiler) + callback_results(compiler) + io_results(compiler)
     results += fs_results(compiler) + process_results(compiler) + argument_results(compiler)
     results += text_overflow_results(compiler) + heap_results(compiler) + storage_results(compiler)

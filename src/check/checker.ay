@@ -7,7 +7,7 @@ use check/types {
     CHAR, FAILED, NEVER, NOTHING, STR, STRING, Type, Types, U8, builtin_name
 }
 use common/diagnostics { Place, Position, Problem }
-use common/map { Maybe }
+use common/map { Map, Maybe }
 use common/text { joined }
 use syntax/ast { ItemKind, MaybeName, Name, OverflowMode, Path }
 
@@ -21,6 +21,7 @@ pub const NO_STORED_POINTER =
 
 pub struct Context {
     unit usize,
+    namespace usize,
     overflow Overflow,
     result usize,
     in_condition bool,
@@ -71,7 +72,8 @@ pub struct Checker {
     constants usize<>,
     globals Global<>,
     signatures Signature<>,
-    lambdas Function<>,
+    functions Function<>,
+    instances Map,
     parts Part<>,
     measures Measure<>,
     first_parts usize<>,
@@ -82,7 +84,7 @@ pub struct Checker {
 
 pub fn empty_context(unit usize) Context {
     Context {
-        unit = unit, overflow = Overflow::none, result = FAILED, in_condition = false,
+        unit = unit, namespace = unit, overflow = Overflow::none, result = FAILED, in_condition = false,
         is_open = false, in_unsafe = false, loops = <>, loop_count = 0
     }
 }
@@ -98,18 +100,14 @@ apply Checker {
             demanded = <>, loops = <>, locals = <>, lent = <>, constants = <>,
             captured = <>, changed = <>, homes = <>, frames = <>,
             globals = <>, signatures = <>,
-            lambdas = <>, parts = <>, measures = <>, first_parts = <>, open = <>,
+            functions = <>, instances = Map::new(), parts = <>, measures = <>, first_parts = <>, open = <>,
             depth = 0, context = empty_context(0)
         }
         for _ in 0..c.names.locals.len() {
             c.add_local(FAILED, false, false)
         }
         for _ in 0..c.declarations.functions.len() {
-            c.signatures.push(
-                Signature {
-                    is_known = false, parameters = <>, kept = <>, result = FAILED, sources = <>
-                }
-            )
+            c.reserve_function()
         }
         for at in 0..c.declarations.items.len() {
             c.globals.push(
@@ -126,6 +124,15 @@ apply Checker {
             }
         }
         c
+    }
+
+    fn reserve_function(self ^Checker) {
+        let signature = Signature { false, <>, <>, FAILED, <> }
+        self^.signatures.push(signature.copy())
+        self^.functions.push(Function {
+            is_checked = false, signature = signature, parameters = <>,
+            conditions = <>, body = Maybe::none
+        })
     }
 
     fn add_local(self ^Checker, ty usize, is_lent bool, is_captured bool) {
@@ -298,11 +305,11 @@ apply Checker {
     }
 
     fn entity(self ^const Checker, path Path) Entity {
-        self^.names.entity(self^.context.unit, path.position())
+        self^.names.entity(self^.context.namespace, path.position())
     }
 
     fn declare(self ^Checker, name Name, ty usize) Maybe {
-        let found = self^.names.declared.find(Place { self^.context.unit, name.position })
+        let found = self^.names.declared.find(Place { self^.context.namespace, name.position })
         match found {
             Maybe::some(local) -> {
                 self^.locals.<local> = ty

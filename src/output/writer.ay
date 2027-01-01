@@ -9,7 +9,7 @@ use common/map { Map, Maybe }
 use common/numbers { float_pattern, hex }
 use common/text
 use syntax/ast { ItemKind }
-use syntax/load { RUNTIME_UNIT, STACK_UNIT }
+use syntax/load { RUNTIME_UNIT, STACK_UNIT, THREAD_UNIT }
 
 const SLOT u64 = 32
 const LARGE_FRAME u64 = 4096
@@ -113,6 +113,9 @@ apply Writer {
             if signature.is_operator {
                 name = name .. at.to_str()
             }
+            if signature.type_parameters.len() > 0 {
+                name = name .. "#" .. at.to_str()
+            }
             let item = w.declarations.functions.<at>.item
             if w.declarations.is_lambda(at) {
                 w.function_names.push("@" .. w.item_name(item, name .. "#" .. at.to_str()))
@@ -130,7 +133,7 @@ apply Writer {
 
     pri fn in_runtime(self ^const Writer) bool {
         let unit = self^.code.unit
-        unit == STACK_UNIT or unit == RUNTIME_UNIT
+        unit == STACK_UNIT or unit == RUNTIME_UNIT or unit == THREAD_UNIT
     }
 
     fn tracks_memory(self ^const Writer) bool {

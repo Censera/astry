@@ -1,0 +1,154 @@
+mod std/random
+
+use std/math
+use std/process
+use std/thread
+use std/time
+
+const HALF u64 = 1 SHL 63
+const SCALE f64 = 9007199254740992.0
+
+fn offset(value i64) u64 {
+    if value < 0 {
+        return (value - i64::min) as u64
+    }
+    HALF + value as u64
+}
+
+fn integer(value u64) i64 {
+    if value < HALF {
+        return i64::min + value as i64
+    }
+    return (value - HALF) as i64
+}
+
+pub struct Generator {
+    pri state u64
+}
+
+apply Generator {
+    fn new(seed u64) Generator {
+        Generator { seed }
+    }
+
+    fn seed(self ^Generator, value u64) {
+        self^.state = value
+    }
+
+    fn next(self ^Generator) u64 {
+        wrap {
+            self^.state += 0x9E3779B97F4A7C15
+            let z = self^.state
+            z = (z XOR (z SHR 30)) * 0xBF58476D1CE4E5B9
+            z = (z XOR (z SHR 27)) * 0x94D049BB133111EB
+            z XOR (z SHR 31)
+        }
+    }
+
+    fn int(self ^Generator, min i64, max i64) i64
+    require { min <= max }
+    {
+        let start = offset(min)
+        let width = wrap { offset(max) - start + 1 }
+        let value = self.next()
+        if width == 0 {
+            return integer(value)
+        }
+        let threshold = wrap { 0 - width } % width
+        while value < threshold {
+            value = self.next()
+        }
+        integer(start + value % width)
+    }
+
+    pri fn unit(self ^Generator) f64 {
+        (self.next() SHR 11) as f64 / SCALE
+    }
+
+    fn float(self ^Generator, min f64, max f64) f64
+    require { min < max and math::is_finite(min) and math::is_finite(max) }
+    {
+        loop {
+            let value = math::lerp(min, max, self.unit())
+            if value >= min and value < max {
+                return value
+            }
+        }
+    }
+
+    fn coin(self ^Generator) bool {
+        (self.next() AND 1) != 0
+    }
+
+    fn chance(self ^Generator, probability f64) bool
+    require { probability >= 0.0 and probability <= 1.0 }
+    {
+        self.unit() < probability
+    }
+}
+
+let mutex = thread::MUTEX
+let generator = Generator { 0 }
+let ready = false
+
+fn lock() {
+    if not thread::lock(&mutex) {
+        process::exit(101)
+    }
+}
+
+fn unlock() {
+    if not thread::unlock(&mutex) {
+        process::exit(101)
+    }
+}
+
+fn begin() {
+    lock()
+    if not ready {
+        generator.seed(time::now() XOR (process::id() as u64 SHL 32))
+        ready = true
+    }
+}
+
+pub fn seed(value u64) {
+    lock()
+    generator.seed(value)
+    ready = true
+    unlock()
+}
+
+pub fn next() u64 {
+    begin()
+    let value = generator.next()
+    unlock()
+    value
+}
+
+pub fn int(min i64, max i64) i64 {
+    begin()
+    let value = generator.int(min, max)
+    unlock()
+    value
+}
+
+pub fn float(min f64, max f64) f64 {
+    begin()
+    let value = generator.float(min, max)
+    unlock()
+    value
+}
+
+pub fn coin() bool {
+    begin()
+    let value = generator.coin()
+    unlock()
+    value
+}
+
+pub fn chance(probability f64) bool {
+    begin()
+    let value = generator.chance(probability)
+    unlock()
+    value
+}
