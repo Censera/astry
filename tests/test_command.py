@@ -1020,8 +1020,8 @@ def results_of(compiler):
             result = run(compiler, folder, "test", "main.ay", *mode)
             found.append((f"test {mode}", (1, printed, reported), result))
         shown = (
-            "error: a program needs `fn main` in its main file\n  main.ay:1:1\n"
-            "  1 | use other\n    | ^^^\n\n1 error\n"
+            "error: a program needs `fn main` in its main file\n\n  main.ay:1:1\n"
+            "  1 | use other\n    | ^^^\n\n\n1 error\n"
         )
         no_main = (1, "", shown)
         found.append(("no main", no_main, run(compiler, folder, "check", "main.ay")))
@@ -1032,9 +1032,9 @@ def results_of(compiler):
         found.append(("left out", False, "main::first" in text or "other::inner" in text))
         main.write_text("ext fn no_such(x i32) i32\nfn main() { _ = no_such(1) }")
         missing = (
-            "error: there is no C function `no_such`\n  main.ay:1:8\n"
+            "error: there is no C function `no_such`\n\n  main.ay:1:8\n"
             "  1 | ext fn no_such(x i32) i32\n    |        ^^^^^^^\n"
-            "  help: check the name, or add the library that has it to `[libraries]` in `astry.toml`\n\n"
+            "\n  fix\n    Check the name, or add the library that has it to `[libraries]` in\n    `astry.toml`.\n\n\n"
             "1 error, nothing was built\n"
         )
         found.append(("no C function", (1, "", missing), run(compiler, folder, "run", "main.ay")))
@@ -1275,8 +1275,8 @@ def project_results(compiler):
         check("written file", (0, "Hello, world!\n", ""), hello, "run", "src/main.ay")
         (hello / "astry.toml").write_text('name = "hello"\nmain = "src/no.ay"\n')
         missing = (
-            "error: there is no file `src/no.ay`\n  astry.toml:2:8\n"
-            '  2 | main = "src/no.ay"\n    |        ^^^^^^^^^^^\n\n1 error\n'
+            "error: there is no file `src/no.ay`\n\n  astry.toml:2:8\n"
+            '  2 | main = "src/no.ay"\n    |        ^^^^^^^^^^^\n\n\n1 error\n'
         )
         check("missing main", (1, "", missing), hello, "run")
 
@@ -1293,9 +1293,9 @@ def project_results(compiler):
         check("file without settings", (101, "", stopped), hello, "run", "src/main.ay", "--release")
         settings.write_text('name = "hello"\n\n[debug]\nchecks = false\n')
         unchecked = (
-            "error: a debug program always has its checks\n  astry.toml:4:10\n"
+            "error: a debug program always has its checks\n\n  astry.toml:4:10\n"
             "  4 | checks = false\n    |          ^^^^^\n"
-            "  help: for a fast program without them, build with `--release`\n\n1 error\n"
+            "\n  fix\n    For a fast program without them, build with `--release`.\n\n\n1 error\n"
         )
         check("debug without checks", (1, "", unchecked), hello, "run")
 
@@ -1308,10 +1308,10 @@ def project_results(compiler):
             check(f"debug is not built for {level}", (0, "new\n", ""), hello, "run")
         settings.write_text('name = "hello"\n\n[release]\ncpu = "haswell"\n')
         unknown = (
-            "error: this processor is not known\n  astry.toml:4:7\n"
+            "error: this processor is not known\n\n  astry.toml:4:7\n"
             '  4 | cpu = "haswell"\n    |       ^^^^^^^^^\n'
-            '  help: `cpu` is `"x86-64"`, `"x86-64-v2"`, `"x86-64-v3"`, `"x86-64-v4"`, '
-            'or `"x86-64-dynamic"`\n\n1 error\n'
+            '\n  fix\n    `cpu` is `"x86-64"`, `"x86-64-v2"`, `"x86-64-v3"`, `"x86-64-v4"`, or\n'
+            '    `"x86-64-dynamic"`.\n\n\n1 error\n'
         )
         check("unknown processor", (1, "", unknown), hello, "run", "--release")
 
@@ -1637,24 +1637,24 @@ def library_results(compiler):
         moved.rename(top)
 
         missing = (
-            "error: there is no C function `first`\n  src/main.ay:1:8\n"
+            "error: there is no C function `first`\n\n  src/main.ay:1:8\n"
             "  1 | ext fn first(x i32) i32\n    |        ^^^^^\n"
-            "  help: check the name, it is not in the C library or in `twice`, `m`\n\n"
+            "\n  fix\n    Check the name, it is not in the C library or in `twice`, `m`.\n\n\n"
             "1 error, nothing was built\n"
         )
         settings.write_text(f'name = "app"\n[libraries]\n{shared}')
         check("not in the libraries", (1, "", missing), top, "build")
         no_file = (
-            "error: there is no file `../libs/no.a`\n  ../astry.toml:4:6\n"
-            '  4 | no = "libs/no.a"\n    |      ^^^^^^^^^^^\n\n1 error, nothing was built\n'
+            "error: there is no file `../libs/no.a`\n\n  ../astry.toml:4:6\n"
+            '  4 | no = "libs/no.a"\n    |      ^^^^^^^^^^^\n\n\n1 error, nothing was built\n'
         )
         settings.write_text(f'name = "app"\n[libraries]\n{both}no = "libs/no.a"\n'.replace(both, "\n"))
         check("no library file", (1, "", no_file), top / "src", "run")
         check("check needs no library", (0, "", "Checked 1 file in TIME\n"), top, "check")
         not_installed = (
-            "error: the library `astry-no` is not installed\n  astry.toml:3:12\n"
+            "error: the library `astry-no` is not installed\n\n  astry.toml:3:12\n"
             '  3 | astry-no = "system"\n    |            ^^^^^^^^\n'
-            "  help: install it with its files for development, or write the path of a file\n\n"
+            "\n  fix\n    Install it with its files for development, or write the path of a file.\n\n\n"
             "1 error, nothing was built\n"
         )
         settings.write_text('name = "app"\n[libraries]\nastry-no = "system"\n')
@@ -1671,7 +1671,7 @@ def fixes_in(shown):
     fixes = []
     for line in shown.splitlines():
         row = re.match(r" +(\d+) ([-+]) (.*)", line)
-        if line.startswith("  help"):
+        if line in ("  fix", "  or"):
             fixes.append(({}, {}))
         elif row and fixes:
             fixes[-1][row[2] == "+"][int(row[1])] = row[3]

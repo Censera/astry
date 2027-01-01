@@ -1,7 +1,7 @@
 use build { bytes_of }
 use check/analyze { Analysis, analyze }
 use common/diagnostics { FileProblem, Position, Problem }
-use common/display { drawn }
+use common/display { Importance, drawn }
 use common/text { character_end, ends_with, joined, part, starts_with }
 use format/format { Formatted, formatted }
 use output/generate { generate }
@@ -89,11 +89,15 @@ fn drawing_of(files SourceFile<>) str {
     drawn_all(problems, files)
 }
 
+fn error_of(problem FileProblem, source str, has_color bool) str {
+    drawn(problem, source, Importance::Error, true, has_color)
+}
+
 fn drawn_all(problems FileProblem<>, files SourceFile<>) str {
     let all str<> = <>
     for problem in problems {
         for file in files {
-            if file.path == problem.file { all.push(drawn(problem, file.source, false)) }
+            if file.path == problem.file { all.push(error_of(problem, file.source, false)) }
         }
     }
     joined(all, "")
@@ -451,8 +455,8 @@ fn color_only_where_it_is_wanted() {
     let red = escape .. "[1;31m"
     let end = escape .. "[0m"
     let start = red .. "error" .. end .. escape .. "[1m: no" .. end
-    expect(starts_with(drawn(found, "x", true), start))
-    expect(starts_with(drawn(found, "x", false), "error: no\n  a.ay:1:1\n  1 | x\n    | ^\n"))
+    expect(starts_with(error_of(found, "x", true), start))
+    expect(starts_with(error_of(found, "x", false), "error: no\n\n  a.ay:1:1\n  1 | x\n    | ^\n"))
 }
 
 ![test]
@@ -498,11 +502,11 @@ fn changed_characters_stand_out() {
     let source = "fn f(n i32) i32 {\nlet m = n m = 5\n-1\n}"
     let files = <SourceFile { "main.ay", source.copy() }>
     let shown = match analyze(load_from(Files::Memory(files), "main.ay").units, false) {
-        Analysis::Failed(found) -> drawn(found.<0>, source, true),
+        Analysis::Failed(found) -> error_of(found.<0>, source, true),
         _ -> ""
     }
-    let added = green .. "  2 +" .. end .. " " .. green .. "let m = n m = " .. end .. changed ..
+    let added = "  " .. green .. "  2 +" .. end .. " " .. green .. "let m = n m = " .. end .. changed ..
         "(" .. end .. green .. "5" .. end .. changed .. " - 1)" .. end .. "\n"
-    let removed = escape .. "[1;31m  3 -" .. end .. " " .. escape .. "[7;31m-1" .. end .. "\n"
+    let removed = "  " .. escape .. "[1;31m  3 -" .. end .. " " .. escape .. "[7;31m-1" .. end .. "\n"
     expect(ends_with(shown, removed .. added))
 }

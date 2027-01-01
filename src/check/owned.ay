@@ -11,6 +11,7 @@ use check/typed {
 use check/types { NOTHING, STR, STRING, Type }
 use common/diagnostics { Fix, Position, Problem }
 use common/map { Maybe }
+use common/reasons
 use common/text { starts_with }
 use syntax/load { IO_UNIT }
 use syntax/ast { BinaryOperator, Compound, ConditionKind }
@@ -473,7 +474,7 @@ apply Owners {
                     "in the function, read it through the pointer"
                 }
                 self.report_problem(
-                    Problem::new(at, message).with_label("read here")
+                    Problem::new(at, message).with_why(reasons::ONE_WRITER).with_label("read here")
                         .with_note(position, user .. " uses it here").with_help(help)
                 )
             },
@@ -484,7 +485,7 @@ apply Owners {
             Broken::Ended -> self.report_problem(
                 Problem::new(
                     position, name .. " has ended with its block, so nothing can point to it"
-                ).with_label("used here")
+                ).with_why(reasons::ENDED).with_label("used here")
             )
         }
     }
@@ -507,7 +508,8 @@ apply Owners {
         let label = if is_drop { "the `drop` of this value changes it" } else { "changed here" }
         self.report_problem(
             Problem::new(at, name .. " cannot change here, " .. user .. " still uses it")
-                .with_label(label).with_note(position, user .. " uses it here").with_help(help)
+                .with_why(reasons::IN_USE).with_label(label)
+                .with_note(position, user .. " uses it here").with_help(help)
         )
     }
 
@@ -520,7 +522,7 @@ apply Owners {
 
     pri fn report_handed(self ^Owners, name str, position Position, at Position) {
         let problem = Problem::new(position, name .. " was handed on, so it is gone here")
-            .with_label("used here").with_note(at, "handed on here")
+            .with_why(reasons::MOVED).with_label("used here").with_note(at, "handed on here")
         self.report_problem(self.with_copy(problem, at, "to keep it, hand on a `.copy()`"))
     }
 
@@ -830,6 +832,7 @@ apply Owners {
         let function = self^.program.functions.<self^.current>.copy()
         let name = self.name_of(root)
         let message = "`" .. name .. "` ends with the function, so nothing can point to it later"
+        let why = reasons::ENDED
         let help = ""
         if root < self.first_global() {
             if self.is_pointer_type(self^.program.locals.<root>) and starts_with(path, "^") {
@@ -840,11 +843,14 @@ apply Owners {
                 if self.is_pointer_type(self^.program.locals.<root>) { continue }
                 message = "`" .. name ..
                     "` is not a pointer, so a returned pointer cannot come from it"
+                why = ""
                 help = "write `^` or `^const` before the type of `" .. name .. "`"
             }
         } else if root < self.first_origin() {
             message = "a returned pointer must come from a parameter, not from `" .. name .. "`"
+            why = ""
         } else if self.is_captured(root) {
+            why = ""
             message = "`" .. name ..
                 "` is outside this lambda, so a returned pointer cannot come from it"
             help = "make it a parameter of the lambda"
@@ -855,10 +861,12 @@ apply Owners {
             let parameter = self^.names.locals.<root - self.first_origin()>.name.copy()
             message = "the returned pointer cannot come from `" .. parameter ..
                 "`, it is not named after `from`"
+            why = ""
             help = "add `" .. parameter .. "` after `from`, or leave `from` out"
         }
         self.report_problem(
-            Problem::new(position, message).with_label("returned here").with_help(help)
+            Problem::new(position, message).with_why(why).with_label("returned here")
+                .with_help(help)
         )
         false
     }
@@ -1231,7 +1239,12 @@ apply Owners {
             },
             _ -> "this belongs to the whole program"
         }
-        let problem = Problem::new(position, message).with_label("handed on here")
+        let why = match place.reach {
+            Reach::Lent -> reasons::LENT,
+            Reach::Looped | Reach::Item -> reasons::ITEM,
+            _ -> ""
+        }
+        let problem = Problem::new(position, message).with_why(why).with_label("handed on here")
         self.report_problem(if needs_own {
             problem.with_help(help)
         } else {

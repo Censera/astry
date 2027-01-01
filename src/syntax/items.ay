@@ -1,5 +1,6 @@
 use common/diagnostics { Position, Problem }
 use common/map { Maybe }
+use common/reasons
 use syntax/ast
 use syntax/index { VisibleTypes }
 use syntax/lexer { Kind, Token }
@@ -341,7 +342,8 @@ fn external(p ^Parser, start Position) ItemKind {
     if begins_body(p) {
         _ = function_with(p, signature.copy())
         let problem = Problem::new(start, "an `ext fn` comes from outside, so it has no body")
-        p.fail_with(problem.with_help("to offer this function to the outside, write `out fn`"))
+        let help = "to offer this function to the outside, write `out fn`"
+        p.fail_with(problem.with_why(reasons::DIRECTIONS).with_help(help))
     }
     if p.word() == "in" { p.fail("an `ext fn` has no `in`") }
     _ = p.eat(";")
@@ -355,7 +357,8 @@ fn offered(p ^Parser, start Position) Function {
         let problem = Problem::new(
             start, "an `out fn` is offered to the outside, so it needs a body"
         )
-        p.fail_with(problem.with_help("for a function that comes from outside, write `ext fn`"))
+        let help = "for a function that comes from outside, write `ext fn`"
+        p.fail_with(problem.with_why(reasons::DIRECTIONS).with_help(help))
     }
     function_with(p, signature)
 }

@@ -1,6 +1,6 @@
 use command/feedback { accepts_color, is_one_in_a_million }
 use common/diagnostics { FileProblem }
-use common/display { YELLOW, drawn, drawn_advice, painted }
+use common/display { Importance, YELLOW, drawn, painted }
 use syntax/load { Source, read_source }
 
 pub fn counted(count usize, name str) str {
@@ -14,19 +14,19 @@ pub fn stop(message str) i32 {
 
 pub fn report(problems FileProblem<>, result str) i32 {
     if problems.len() == 0 { return 0 }
-    show(problems, false)
+    show(problems, Importance::Error)
     eprint("{}{result}\n", counted(problems.len(), "error"))
     1
 }
 
 pub fn advise(advice FileProblem<>) {
-    show(advice, true)
+    show(advice, Importance::Advice)
     if is_one_in_a_million() {
         eprint("{}: lift yourself on your feet\n\n", painted("advice", YELLOW, accepts_color(2)))
     }
 }
 
-fn show(problems FileProblem<>, is_advice bool) {
+fn show(problems FileProblem<>, kind Importance) {
     let has_color = accepts_color(2)
     let file = ""
     let source = ""
@@ -39,16 +39,10 @@ fn show(problems FileProblem<>, is_advice bool) {
                 Source::Failed(_) -> ""
             }
         }
-        let draw = if is_advice {
-            let why = found.problem.why.copy()
-            let is_first = not has(explained, why)
-            if is_first { explained.push(why) }
-            drawn_advice(found, source, is_first, has_color)
-        } else {
-            drawn(found, source, has_color)
-        }
-        eprint("{draw}\n")
-        if is_advice { eprint("\n") }
+        let why = found.problem.why.copy()
+        let is_first = not has(explained, why)
+        if is_first { explained.push(why) }
+        eprint("{}\n\n", drawn(found, source, kind, is_first, has_color))
     }
 }
 

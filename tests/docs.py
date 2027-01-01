@@ -12,7 +12,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-ITEM = re.compile(r"^(pub |pri |!\[|fn |struct |enum |apply |ext fn |use |mod )", re.M)
+ITEM = re.compile(r"^(pub |pri |!\[|fn |struct |enum |apply |ext fn |out fn |use |mod )", re.M)
 FENCE = re.compile(r"^```([a-z]+)\n(.*?)^```$", re.M | re.S)
 NAME = re.compile(r"// ([a-z_/]+\.ay)\n")
 TIME = re.compile(r"in [\d.]+ m?s\b")
@@ -36,7 +36,7 @@ def expected_errors(code, shift):
 
 def reported_errors(text):
     return [(int(line), message) for message, line in
-            re.findall(r"^error: (.*)\n  main\.ay:(\d+):\d+", text, re.M)]
+            re.findall(r"^error: (.*)\n\n  main\.ay:(\d+):\d+", text, re.M)]
 
 
 def run(compiler, words, folder):

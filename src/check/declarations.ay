@@ -2,6 +2,7 @@ use check/types { STR, STRING, builtin_name, builtin_named, is_integer }
 use common/closest { closest }
 use common/diagnostics { FileProblem, Place, Position, Problem }
 use common/map { Map, Maybe }
+use common/reasons
 use common/text { comes_before, joined, starts_with }
 use syntax/ast {
     Field, Import, ItemKind, MaybeName, Name, Path, Payload, StatedSize, TypeKind, Use,
@@ -694,7 +695,7 @@ apply Declarations {
                 similar(name.text, self.public_names(target))
             ),
             Known::Entity(entity) -> if from != target and not tracker and not self.is_public(entity) {
-                failed(name, "`" .. name.text .. "` is private in `" .. module .. "`")
+                hidden(name, "`" .. name.text .. "` is private in `" .. module .. "`")
             } else {
                 Lookup::Found(entity)
             }
@@ -851,7 +852,7 @@ apply Declarations {
             },
             Known::Entity(entity) ->
                 if self.unit_of_member(at, entity) != unit and not self.is_public(entity) {
-                    failed(name, "`" .. text .. "` is private")
+                    hidden(name, "`" .. text .. "` is private")
                 } else {
                     Lookup::Found(entity)
                 }
@@ -902,6 +903,10 @@ fn failed(name Name, message own str) Lookup { failed_with(name, message, "") }
 
 fn failed_with(name Name, message own str, help own str) Lookup {
     Lookup::Failed(Problem::new(name.position, message).with_help(help))
+}
+
+fn hidden(name Name, message own str) Lookup {
+    Lookup::Failed(Problem::new(name.position, message).with_why(reasons::PRIVATE))
 }
 
 pub fn similar(wanted str, names str<>) str {

@@ -22,6 +22,7 @@ use check/types {
 use common/diagnostics { Place, Position, Problem }
 use common/map { Maybe }
 use common/numbers { largest, number, smallest, whole }
+use common/reasons
 use common/text
 use syntax/ast {
     BinaryOperator, Compound, Doubt, FieldValue, MaybeDoubt, Name, OverflowMode, Path,
@@ -116,10 +117,10 @@ fn infer_kind(c ^Checker, at usize, expected usize) usize {
         ast::ExprKind::Integer { negative, magnitude } -> {
             let value = number(negative, magnitude)
             if is_float(expected) {
-                return c.fail(
+                return c.fail_because(
                     position,
                     "a whole number does not become `" .. builtin_name(expected) ..
-                    "` by itself, write `" .. value.text() .. ".0`"
+                    "` by itself, write `" .. value.text() .. ".0`", reasons::TYPES
                 )
             }
             let ty = if is_integer(expected) { expected } else { I32 }
@@ -223,7 +224,8 @@ fn has_value(c ^Checker, found usize) usize {
 fn calculated(c ^Checker, position Position, ty usize, result Calculated) usize {
     match result {
         Calculated::Value(value) -> c.constant(ty, position, value.copy()),
-        Calculated::Failed(message) -> c.fail(position, message.copy()),
+        Calculated::Failed(message) ->
+            c.fail_because(position, message.copy(), reasons::for_calculation(message)),
         Calculated::Unknown -> FAILED
     }
 }
@@ -240,7 +242,7 @@ fn elements(c ^Checker, position Position, values usize<>, expected usize) Value
         }
         if next == FAILED { return failed }
         if c.may_point(c.ty_of(next)) {
-            _ = c.fail(c.position_of(next), NO_STORED_POINTER)
+            _ = c.fail_because(c.position_of(next), NO_STORED_POINTER, reasons::STORED)
             return failed
         }
         if element == FAILED { element = c.ty_of(next) }
@@ -264,6 +266,7 @@ fn mode_block(
         c^.errors.add_problem(
             c^.context.unit,
             Problem::new(position, "`trusted` works only inside `unsafe`")
+                .with_why(reasons::UNCHECKED)
                 .with_help("`wrap`, `saturate`, and `checked` are safe ways to handle overflow")
                 .with_help("for speed, when it never overflows, write `unsafe { trusted { } }`")
         )
@@ -990,7 +993,7 @@ fn own_operator(c ^Checker, position Position, symbol str, operands own usize<>)
         }
         if not fits { continue }
         if not c^.declarations.is_usable(function, c^.context.unit) {
-            return c.fail(position, "`" .. name .. "` is private")
+            return c.fail_because(position, "`" .. name .. "` is private", reasons::PRIVATE)
         }
         return c.add_call(signature.result, position, function, operands)
     }
@@ -1088,12 +1091,12 @@ fn takes_operands(
     }
     if not is_same and family != SHIFT {
         let is_byte = (ty == U8 and other == CHAR) or (ty == CHAR and other == U8)
-        _ = c.fail_with(
+        let problem = Problem::new(
             position,
             "`" .. symbol .. "` cannot take `" .. c.type_name(ty) .. "` and `" ..
-            c.type_name(other) .. "`",
-            if is_byte { WHOLE_CHARACTER } else { "" }
-        )
+            c.type_name(other) .. "`"
+        ).with_why(reasons::TYPES)
+        _ = c.fail_problem(problem.with_help(if is_byte { WHOLE_CHARACTER } else { "" }))
         return false
     }
 
@@ -1885,7 +1888,9 @@ fn find_field(c ^Checker, owner usize, variant Maybe, name Name) Maybe {
     for i in 0..part.fields.len() {
         if part.fields.<i>.name != name.text or name.text == "" { continue }
         if c^.declarations.unit_of(owner) != c^.context.unit and not part.fields.<i>.public {
-            _ = c.fail(name.position, "`" .. name.text .. "` is private")
+            _ = c.fail_because(
+                name.position, "`" .. name.text .. "` is private", reasons::PRIVATE
+            )
             return Maybe::Nothing
         }
         return Maybe::Some(i)
@@ -1963,7 +1968,9 @@ fn build(
     if c^.declarations.unit_of(owner) != c^.context.unit {
         for field in part.fields {
             if not field.public {
-                return c.fail(position, "the field `" .. field.name .. "` is private")
+                return c.fail_because(
+                    position, "the field `" .. field.name .. "` is private", reasons::PRIVATE
+                )
             }
         }
     }
@@ -2111,7 +2118,7 @@ fn ignored_kind(c ^Checker, at usize) usize {
     let message = "this value is not used, write `_ =` to ignore it"
     match c.written(at).kind {
         ast::ExprKind::Unary { _, _ } | ast::ExprKind::Binary { _, _, _ } -> {
-            return c.fail(position, message)
+            return c.fail_because(position, message, reasons::UNUSED)
         },
         _ -> { }
     }
@@ -2120,7 +2127,7 @@ fn ignored_kind(c ^Checker, at usize) usize {
         ExprKind::Assign { _, _, _, _ } | ExprKind::Update { _, _ } |
         ExprKind::Filling { _, _, _, _ } |
         ExprKind::Release(_) | ExprKind::Resizing { _, _ } -> found,
-        _ -> c.fail(position, message)
+        _ -> c.fail_because(position, message, reasons::UNUSED)
     }
 }
 
@@ -2568,7 +2575,8 @@ fn pattern(c ^Checker, written ast::Pattern, ty usize, earlier Pattern<>) Patter
             match integer(number(negative, magnitude), ty) {
                 Calculated::Value(value) -> Pattern::Constant(value),
                 Calculated::Failed(message) -> {
-                    _ = c.fail(position, message)
+                    let why = reasons::for_calculation(message)
+                    _ = c.fail_because(position, message, why)
                     return failed
                 },
                 Calculated::Unknown -> { return failed }
@@ -3218,7 +3226,7 @@ fn has_fill(c ^Checker, fill Maybe) bool {
 fn stored_type(c ^Checker, at usize) usize {
     let ty = resolve_type(c, at)
     if not c.may_point(ty) { return ty }
-    c.fail(c.written_type(at).position, NO_STORED_POINTER)
+    c.fail_because(c.written_type(at).position, NO_STORED_POINTER, reasons::STORED)
 }
 
 pub fn global(c ^Checker, item usize, used_at Position) usize {
@@ -3244,7 +3252,7 @@ fn resolve_global(c ^Checker, written ast::Binding) typed::Global {
     let bound = binding(c, written)
     if bound.ty == FAILED { return failed }
     if c.is_optional(bound.ty) and c.may_point(bound.ty) {
-        _ = c.fail(written.name.position, NO_STORED_POINTER)
+        _ = c.fail_because(written.name.position, NO_STORED_POINTER, reasons::STORED)
         return failed
     }
     let value = match bound.value {
@@ -3328,7 +3336,7 @@ pub fn body(c ^Checker, written ast::Block, result usize) usize {
     if found != FAILED and result != NOTHING {
         let ty = c.ty_of(found)
         if ty == NOTHING {
-            found = c.fail(written.end, "not all paths return a value")
+            found = c.fail_because(written.end, "not all paths return a value", reasons::PATHS)
         } else if ty != NEVER {
             found = c.coerce(found, result)
         }

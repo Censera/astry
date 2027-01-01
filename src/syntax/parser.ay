@@ -1,5 +1,6 @@
 use common/diagnostics { Around, Fix, Position, Problem }
 use common/map { Maybe }
+use common/reasons
 use common/text { part, starts_with }
 use syntax/ast
 use syntax/index { VisibleTypes, holds, spelling }
@@ -269,7 +270,7 @@ apply Parser {
         while start < name.len() and name.<start> == '_' as u8 { start += 1 }
         let better = part(name, start, name.len())
         let is_name = better != "" and not (better.<0> >= '0' as u8 and better.<0> <= '9' as u8)
-        let problem = Problem::new(position, RESERVED)
+        let problem = Problem::new(position, RESERVED).with_why(reasons::RESERVED)
         if can_skip { problem = problem.with_help("if it is not used, write `_`") }
         let help = if what == C_FUNCTION {
             "choose another name, and write `![name(\"" .. name .. "\")]` above it for C"
@@ -309,7 +310,7 @@ apply Parser {
             Kind::Identifier(name) -> if starts_with(name, "_") {
                 let message = "`" .. name ..
                     "` does not exist, names with `_` in front belong to the language"
-                self.fail(message)
+                self.fail_with(Problem::new(self.position(), message).with_why(reasons::RESERVED))
             },
             _ -> { }
         }
@@ -1398,7 +1399,8 @@ apply Parser {
         match self.kind() {
             Kind::Identifier(name) -> if starts_with(name, "_") {
                 self.fail_with(
-                    Problem::new(position, RESERVED).with_help("to match anything, write `_`")
+                    Problem::new(position, RESERVED).with_why(reasons::RESERVED)
+                        .with_help("to match anything, write `_`")
                 )
             },
             _ -> { }

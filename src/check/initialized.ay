@@ -4,6 +4,7 @@ use check/typed { Constant, ExprKind, FieldValue, Program, StatementKind }
 use check/types { Type }
 use common/diagnostics { Position, Problem }
 use common/map { Maybe }
+use common/reasons
 use common/text { starts_with }
 use syntax/ast { BinaryOperator, Compound, UnaryOperator }
 
@@ -210,7 +211,7 @@ apply Flow {
         let problem = Problem::new(
             self^.program.exprs.<at>.position,
             (if is_plain { "`" .. name .. "`" } else { "this" }) .. " may be `None` here"
-        )
+        ).with_why(reasons::ABSENT)
         let help = if is_plain {
             "check it first, as in `if " .. name .. " != None { }`"
         } else if is_in_local {
@@ -485,7 +486,9 @@ apply Flow {
         } else {
             "some elements of `" .. name .. "` may not have a value yet"
         }
-        self^.errors.add(self^.unit, position, message)
+        self^.errors.add_problem(
+            self^.unit, Problem::new(position, message).with_why(reasons::NO_VALUE)
+        )
         self.complete(local)
     }
 

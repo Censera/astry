@@ -16,22 +16,31 @@ fn main() {
 ```terminal
 $ astry check main.ay
 error: `v` cannot change here, the loop still uses it
+
   main.ay:3:18
   3 |     for x in v { v.push(x) }
     |              -   ^ changed here
     |              |
     |              the loop uses it here
-  help: to change it in every round, let the loop go over a `.copy()`
+
+  why
+    A change can move a value to another place in memory, or free it. What
+    still uses the value would then read the wrong memory.
+
+  fix
+    To change it in every round, let the loop go over a `.copy()`.
+
 
 1 error
 ```
 
 - The first line says what is wrong.
-- The second line gives the file, the line, and the column.
+- The line below gives the file, the line, and the column.
 - `^` marks the error. `-` marks other places that explain it.
-- `help:` shows a usual way to fix the error. When there are several, each one fits a different intention.
-- Below a `help:`, a line with `-` is removed and a line with `+` is written instead, see [Statements and lines](@/language/first-program.md#statements-and-lines) for an example.
-- For a name that does not exist, `help:` names the module that has it, or a similar name.
+- `why` gives the reason for the rule. Common errors have it, and when several errors share a reason, only the first one shows it.
+- `fix` shows a usual way to correct the error. Each `or` below it is another way, for a different intention.
+- In a fix, a line with `-` is removed and a line with `+` is written instead, see [Statements and lines](@/language/first-program.md#statements-and-lines) for an example.
+- For a name that does not exist, `fix` names the module that has it, or a similar name.
 
 When a file has a syntax error, the other checks wait until it is fixed.
 

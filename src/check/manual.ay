@@ -3,13 +3,15 @@ use check/typed { Builtin, Constant, ExprKind, Overflow }
 use check/types { FAILED, ISIZE, NOTHING, Type, USIZE }
 use common/diagnostics { Position, Problem }
 use common/numbers { whole }
+use common/reasons
 use syntax/ast { Name }
 
 pub fn is_unsafe(c ^Checker, position Position, message str) bool {
     if c^.context.in_unsafe { return true }
     c^.errors.add_problem(
         c^.context.unit,
-        Problem::new(position, message.copy()).with_help("put this in an `unsafe { }` block")
+        Problem::new(position, message.copy()).with_why(reasons::UNCHECKED)
+            .with_help("put this in an `unsafe { }` block")
     )
     false
 }

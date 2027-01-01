@@ -8,6 +8,7 @@ use check/types {
 }
 use common/diagnostics { Place, Position, Problem }
 use common/map { Maybe }
+use common/reasons
 use common/text { joined }
 use syntax/ast { ItemKind, MaybeName, Name, OverflowMode, Path }
 
@@ -310,6 +311,12 @@ apply Checker {
         self.fail_problem(Problem::new(position, message).with_help(help))
     }
 
+    fn fail_because(
+        self ^Checker, position Position, message own str, why own str
+    ) usize {
+        self.fail_problem(Problem::new(position, message).with_why(why))
+    }
+
     fn fail_problem(self ^Checker, problem own Problem) usize {
         self^.errors.add_problem(self^.context.unit, problem)
         FAILED
@@ -412,7 +419,7 @@ apply Checker {
             position,
             "expected `" .. self.describe(ty, is_full) .. "`, found `" ..
             self.describe(found, is_full) .. "`"
-        )
+        ).with_why(reasons::TYPES)
         let is_for_c = self.is_raw_function(ty) and self.is_function(found) and
             not self.is_raw_function(found)
         if is_for_c {
@@ -608,7 +615,8 @@ apply Checker {
             } else if self.is_in_lent(at) {
                 let problem = Problem::new(
                     self.position_of(at), "this is only lent to this function, so it cannot change"
-                ).with_help("to change it, write `own` or `^` before its type")
+                ).with_why(reasons::LENT_TO_READ)
+                    .with_help("to change it, write `own` or `^` before its type")
                 self^.errors.add_problem(self^.context.unit, problem)
                 return false
             } else {
@@ -631,7 +639,7 @@ apply Checker {
                 match self^.names.locals.<local>.kind {
                     LocalKind::Constant -> Problem::new(
                         position, name .. " is a `const`, so it cannot change"
-                    ).with_help("to change it, declare it with `let`"),
+                    ).with_why(reasons::CONSTANT).with_help("to change it, declare it with `let`"),
                     LocalKind::LoopVariable -> self.looped_problem(at, local, name),
                     LocalKind::Pattern -> Problem::new(
                         position, name .. " only reads what the pattern found, so it cannot change"
@@ -642,6 +650,7 @@ apply Checker {
             ExprKind::Global(item) -> {
                 let name = self^.declarations.type_name(item)
                 Problem::new(position, "`" .. name .. "` is a `const`, so it cannot change")
+                    .with_why(reasons::CONSTANT)
             },
             ExprKind::Dereference(pointer) -> self.pointed_problem(position, pointer),
             ExprKind::RawIndex { base, _ } -> self.pointed_problem(position, base),
@@ -660,7 +669,7 @@ apply Checker {
         }
         Problem::new(
             position, "this pointer only reads, so what it points to cannot change"
-        ).with_help(help)
+        ).with_why(reasons::READS_ONLY).with_help(help)
     }
 
     pri fn looped_problem(self ^const Checker, at usize, local usize, name str) Problem {
@@ -669,7 +678,7 @@ apply Checker {
             if walk.local != local { continue }
             let problem = Problem::new(
                 position, "the loop only lends " .. name .. ", so it cannot change"
-            )
+            ).with_why(reasons::LOOP_READS)
             let items = self.place_text(walk.items, "")
             if items == "" { return problem }
             let item = "the item"

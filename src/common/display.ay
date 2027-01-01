@@ -12,6 +12,8 @@ const BOLD = "1"
 const ON_RED = "7;31"
 const ON_GREEN = "7;32"
 
+pub enum Importance { Error, Advice }
+
 struct Mark {
     line usize,
     column usize,
@@ -37,36 +39,33 @@ struct Piece {
     is_main bool
 }
 
-pub fn drawn(found FileProblem, source str, has_color bool) str {
-    let problem = found.problem.copy()
-    let lines = <title_of("error", RED, problem.message, has_color), place_of(found)>
-    let width = number_width(problem)
-    draw_source(&lines, problem, source, width, RED, has_color)
-    for help in problem.helps {
-        lines.push("  " .. painted("help", GREEN, has_color) .. ": " .. help.text)
-        draw_fix(&lines, source, help.fix, width, has_color)
-    }
-    joined(lines, "\n") .. "\n"
-}
-
-pub fn drawn_advice(
-    found FileProblem, source str, is_first bool, has_color bool
+pub fn drawn(
+    found FileProblem, source str, kind Importance, is_first bool, has_color bool
 ) str {
     let problem = found.problem.copy()
-    let lines = <
-        title_of("advice", YELLOW, problem.message, has_color), "", place_of(found)
-    >
+    let title = match kind {
+        Importance::Error -> "error",
+        Importance::Advice -> "advice"
+    }
+    let color = match kind {
+        Importance::Error -> RED,
+        Importance::Advice -> YELLOW
+    }
+    let lines = <title_of(title, color, problem.message, has_color), "", place_of(found)>
     let width = number_width(problem)
-    draw_source(&lines, problem, source, width, YELLOW, has_color)
+    draw_source(&lines, problem, source, width, color, has_color)
     if is_first and problem.why != "" {
         draw_section(&lines, "why", BLUE, problem.why, has_color)
     }
+    let fix = "fix"
     for help in problem.helps {
-        draw_section(&lines, "fix", GREEN, help.text, has_color)
         let changed str<> = <>
         draw_fix(&changed, source, help.fix, width, has_color)
+        let end = if changed.len() > 0 { ":" } else { "." }
+        draw_section(&lines, fix, GREEN, sentence(help.text, end), has_color)
         if changed.len() > 0 { lines.push("") }
         for line in changed { lines.push("  " .. line) }
+        fix = "or"
     }
     if problem.cost != "" { draw_section(&lines, "cost", RED, problem.cost, has_color) }
     if is_first and problem.name != "" {
@@ -74,6 +73,19 @@ pub fn drawn_advice(
         draw_section(&lines, "turn off", CYAN, text, has_color)
     }
     joined(lines, "\n") .. "\n"
+}
+
+fn sentence(text str, end str) str {
+    let first = text.<0>
+    let start = if first >= 'a' as u8 and first <= 'z' as u8 {
+        str::from(<first - 32>) .. rest_of(text, 1)
+    } else {
+        text.copy()
+    }
+    match text.<text.len() - 1> as char {
+        '.' | ':' | '!' | '?' -> start,
+        _ -> start .. end
+    }
 }
 
 fn title_of(title str, color str, message str, has_color bool) str {

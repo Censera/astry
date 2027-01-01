@@ -58,12 +58,14 @@ fn main() {
 ```terminal
 $ astry check main.ay
 error: this call breaks the `require` at main.ay:1:20
+
   main.ay:6:19
   1 | fn half(n i32) i32 require { n % 2 == 0 } {
     |                    ------- this is false
   ...
   6 |     println("{}", half(3))
     |                   ^^^^ `n` is 3
+
 
 1 error
 ```

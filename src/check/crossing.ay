@@ -1,5 +1,6 @@
 use check/checker { Checker }
 use check/types { CHAR, NOTHING, STR, Type, is_builtin }
+use common/reasons
 
 pub fn crosses_to_c(c ^Checker, written usize, ty usize) bool {
     let inner = c.target_of(ty)
@@ -7,11 +8,12 @@ pub fn crosses_to_c(c ^Checker, written usize, ty usize) bool {
     if ty == NOTHING or is_shared(c, inner) { return true }
     let position = c.written_type(written).position
     let name = "`" .. c.type_name(inner) .. "`"
-    _ = c.fail(position, match c^.types.kinds.<inner> {
+    let message = match c^.types.kinds.<inner> {
         Type::Structure(_) -> name .. " can only cross to C when it is an `ext struct`",
         _ -> "`" .. c.type_name(ty) .. "` cannot cross to C, only integers, `bool`, `f32`, " ..
             "`f64`, `ext struct` types, pointers to those, and `raw fn` can"
-    })
+    }
+    _ = c.fail_because(position, message, reasons::CROSSING)
     false
 }
 
