@@ -231,12 +231,28 @@ pub fn harm(player Player, parts i32) i32 {
     player.place / parts % 9
 }
 
+pub struct Point {
+    pub x i32,
+    pub y i32
+}
+
+apply Point {
+    operator +(a Point, b Point) Point { Point { a.x + b.x, a.y + b.y } }
+}
+
+pub fn swapped(a Point) Point { Point { x = a.y, y = a.x } }
+
+pub fn kept_in(a Point, most i32) Point {
+    if a.x > most { return Point { most, a.y } }
+    a
+}
+
 pub fn after(items i32<>, at usize) i32 {
     if at + 1 >= items.len() { return 50 }
     items.<at + 1>
 }
 """
-INSIDE = """use rules { Player, after, harm, is_strong, item, raise, share }
+INSIDE = """use rules { Player, Point, after, harm, is_strong, item, kept_in, raise, share, swapped }
 
 fn number(text str) usize {
     let n usize = 0
@@ -286,6 +302,14 @@ fn main(args str<>) i32 {
             let sum = n as i32
             for i in 0..players.len() { sum += harm(players.<i>, n as i32 % 7) }
             println("{sum}")
+        },
+        9 -> {
+            let points Point<> = <>
+            for i in 0..8 { points.push(Point { i, 1 }) }
+            for i in 0..points.len() { points.<i> += Point { n as i32, i as i32 } }
+            for i in 0..points.len() { points.<i> = swapped(points.<7 - i>) }
+            for i in 0..points.len() { points.<i> = kept_in(points.<i>, 4) + points.<0> }
+            for point in points { println("{} {}", point.x, point.y) }
         },
         8 -> {
             let sum = 0
@@ -780,6 +804,7 @@ def project_results(compiler):
             "1 5", "1 0", "1 2147483600", "1 2147483647", "2 8", "2 9", "3 0", "3 2147483640",
             "4 0", "4 2147483647", "5 0", "5 1", "6 1", "6 0", "7 1",
             "7 0", "7 2147483640", "7 2147483647", "8 7", "8 8", "8 9",
+            "9 0", "9 5", "9 2147483640", "9 2147483647",
         ):
             debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
             fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())

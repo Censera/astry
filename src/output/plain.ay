@@ -19,6 +19,20 @@ pub fn is_scalar(ty usize) bool {
     is_integer(ty) or is_float(ty) or ty == BOOL or ty == CHAR
 }
 
+pub fn is_plain(w ^const Writer, ty usize) bool {
+    if is_scalar(ty) { return true }
+    match w^.program.types.kinds.<ty> {
+        Type::Structure(item) -> {
+            if w.owns(ty) or w.drops(ty) { return false }
+            for field in w^.program.parts.<w.part_of(item, 0)>.fields {
+                if not is_plain(w, field.ty) { return false }
+            }
+            true
+        },
+        _ -> false
+    }
+}
+
 pub fn is_instruction(w ^const Writer, function usize) bool {
     match w^.program.functions.<function>.body {
         Maybe::Some(_) -> false,
@@ -76,6 +90,10 @@ pub fn parts_inside(w ^const Writer, at usize, is_called bool) Parts {
         ExprKind::Field { base, _ } -> all.push(sure(base)),
         ExprKind::Viewed(base) -> all.push(sure(base)),
         ExprKind::AddressOf(target) -> all.push(sure(target)),
+        ExprKind::Structure(fields) -> {
+            if not is_plain(w, expr.ty) { return none_known() }
+            for field in fields { all.push(sure(field.value)) }
+        },
         ExprKind::Inlined { _, _, values, body } -> {
             for value in values { all.push(sure(value)) }
             all.push(sure(body))
@@ -130,7 +148,7 @@ pub fn parts_inside(w ^const Writer, at usize, is_called bool) Parts {
             }
         },
         ExprKind::Assign { _, _, place, value } -> {
-            if not is_scalar(w^.program.exprs.<place>.ty) { return none_known() }
+            if not is_plain(w, w^.program.exprs.<place>.ty) { return none_known() }
             all.push(sure(place))
             all.push(sure(value))
         },
@@ -138,7 +156,7 @@ pub fn parts_inside(w ^const Writer, at usize, is_called bool) Parts {
             for statement in statements {
                 match statement.kind {
                     StatementKind::Declare { local, value } -> {
-                        if not is_scalar(w^.program.locals.<local>) { return none_known() }
+                        if not is_plain(w, w^.program.locals.<local>) { return none_known() }
                         match value {
                             Maybe::Some(value) -> all.push(sure(value)),
                             Maybe::Nothing -> { }

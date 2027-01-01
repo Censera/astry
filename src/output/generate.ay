@@ -206,7 +206,7 @@ fn write_body(w ^Writer, function Function, body usize, name str) {
 }
 
 fn inlined_call(
-    w ^Writer, ty usize, unit usize, locals usize<>, values usize<>, body usize
+    w ^Writer, ty usize, unit usize, locals usize<>, values usize<>, body usize, memory str
 ) str {
     for i in 0..locals.len() {
         let local = locals.<i>
@@ -216,20 +216,26 @@ fn inlined_call(
             let address = address(w, place)
             w.emit(local_name(local) .. " = getelementptr i8, ptr " .. address .. ", i64 0")
         } else {
-            let value = expr(w, values.<i>)
             w.reserve_local(local)
-            store(w, given, value, local_name(local))
+            expr_into(w, values.<i>, local_name(local))
         }
     }
     let caller = w^.code.unit
     w^.code.unit = unit
-    let value = if has_answer(w, body) { answered(w, ty, body) } else { expr(w, body) }
+    let value = if has_answer(w, body) {
+        answered(w, ty, body, memory)
+    } else if memory != "" {
+        expr_into(w, body, memory)
+        ""
+    } else {
+        expr(w, body)
+    }
     w^.code.unit = caller
     value
 }
 
-fn answered(w ^Writer, ty usize, body usize) str {
-    let memory = if ty == NOTHING { "" } else { w.reserve(ty) }
+fn answered(w ^Writer, ty usize, body usize, given str) str {
+    let memory = if ty == NOTHING or given != "" { given.copy() } else { w.reserve(ty) }
     let after = w.new_block()
     w^.code.endings.push(Ending { memory.copy(), after.copy() })
     if ty_of(w, body) == NEVER {
@@ -240,15 +246,16 @@ fn answered(w ^Writer, ty usize, body usize) str {
     }
     _ = w^.code.endings.pop()
     w.begin(after)
-    if memory == "" { "" } else { load(w, ty, memory) }
+    if memory == "" or given != "" { "" } else { load(w, ty, memory) }
 }
 
 fn answer(w ^Writer, value Maybe) {
     let ending = w^.code.endings.<w^.code.endings.len() - 1>.copy()
     match value {
-        Maybe::Some(at) -> {
-            let value = expr(w, at)
-            if ending.memory != "" { store(w, ty_of(w, at), value, ending.memory) }
+        Maybe::Some(at) -> if ending.memory == "" {
+            _ = expr(w, at)
+        } else {
+            expr_into(w, at, ending.memory)
         },
         Maybe::Nothing -> { }
     }
@@ -647,7 +654,7 @@ fn value(w ^Writer, at usize) str {
         ExprKind::Assign { operator, overflow, place, value } ->
             assign(w, position_of(w, at), operator, rule_at(w, at, overflow), place, value),
         ExprKind::Update { place, value } -> update(w, place, value),
-        ExprKind::Inlined { unit, locals, values, body } -> inlined_call(w, ty, unit, locals, values, body),
+        ExprKind::Inlined { unit, locals, values, body } -> inlined_call(w, ty, unit, locals, values, body, ""),
         ExprKind::Join(parts) -> join_texts(w, position_of(w, at), parts),
         ExprKind::DynamicArray(values) -> {
             let element = w.element_of(ty)
@@ -750,6 +757,9 @@ fn value_into(w ^Writer, at usize, memory str) {
             }
         },
         ExprKind::Update { place, value } -> store(w, ty, update(w, place, value), memory),
+        ExprKind::Inlined { unit, locals, values, body } -> {
+            _ = inlined_call(w, ty, unit, locals, values, body, memory)
+        },
         ExprKind::Assign { operator, overflow, place, value } -> {
             let value = assign(
                 w, position_of(w, at), operator, rule_at(w, at, overflow), place, value

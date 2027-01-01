@@ -1,8 +1,9 @@
-use check/typed { Expr, ExprKind, Statement, StatementKind }
+use check/typed { Expr, ExprKind, FieldValue, Overflow, Statement, StatementKind }
 use check/types { NOTHING, Type }
 use common/map { Maybe }
-use output/plain { is_instruction, is_scalar, parts_inside }
+use output/plain { is_instruction, is_plain, parts_inside }
 use output/writer { Writer }
+use syntax/ast { Compound }
 
 const MOST_PARTS usize = 100
 const MOST_DEPTH usize = 3
@@ -43,6 +44,10 @@ fn can_open(w ^const Writer, at usize, depth usize, size ^Size) bool {
                 Maybe::Nothing -> false
             }
         },
+        ExprKind::Update { place, value } -> {
+            let is_simple = is_quiet(w, place) and is_plain(w, w^.program.exprs.<place>.ty)
+            return is_simple and can_open(w, place, depth, size) and can_open(w, value, depth, size)
+        },
         _ -> { }
     }
     let parts = parts_inside(w, at, depth > 0)
@@ -57,13 +62,39 @@ fn is_small(w ^const Writer, at usize, arguments usize<>) bool {
     let function = w^.program.functions.<at>.copy()
     let signature = function.signature
     if function.conditions.len() > 0 { return false }
-    if signature.result != NOTHING and not is_scalar(signature.result) { return false }
+    if signature.result != NOTHING and not is_plain(w, signature.result) { return false }
     for i in 0..arguments.len() {
         let ty = signature.parameters.<i>
-        if is_scalar(ty) or w.is_tracked(ty) { continue }
+        if w.is_tracked(ty) { continue }
         let usage = w^.program.uses.<arguments.<i>>
+        if is_plain(w, ty) and not usage.is_moved { continue }
         if signature.kept.<i> or usage.is_moved or usage.is_temporary { return false }
         if not is_lent(w, ty) { return false }
+        for argument in arguments {
+            if not is_quiet(w, argument) { return false }
+        }
+    }
+    true
+}
+
+fn is_quiet(w ^const Writer, at usize) bool {
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Assign { _, _, _, _ } | ExprKind::Update { _, _ } -> { return false },
+        ExprKind::Call { function, arguments } -> if not is_instruction(w, function) {
+            for argument in arguments {
+                if not is_quiet(w, argument) { return false }
+            }
+            return match w^.program.functions.<function>.body {
+                Maybe::Some(body) -> is_quiet(w, body),
+                Maybe::Nothing -> false
+            }
+        },
+        _ -> { }
+    }
+    let parts = parts_inside(w, at, true)
+    if not parts.is_known { return false }
+    for part in parts.all {
+        if not is_quiet(w, part.at) { return false }
     }
     true
 }
@@ -71,7 +102,7 @@ fn is_small(w ^const Writer, at usize, arguments usize<>) bool {
 pub fn is_lent(w ^const Writer, ty usize) bool {
     match w^.program.types.kinds.<ty> {
         Type::DynamicArray(_) -> true,
-        _ -> w.is_in_memory(ty)
+        _ -> w.is_in_memory(ty) and not is_plain(w, ty)
     }
 }
 
@@ -81,6 +112,13 @@ fn copied(w ^Writer, at usize, renamed Renames) usize {
         ExprKind::Local(local) -> ExprKind::Local(name_of(local, renamed)),
         ExprKind::Field { base, field } -> ExprKind::Field { base = copied(w, base, renamed), field = field },
         ExprKind::Viewed(base) -> ExprKind::Viewed(copied(w, base, renamed)),
+        ExprKind::Structure(fields) -> {
+            let all FieldValue<> = <>
+            for next in fields {
+                all.push(FieldValue { next.field, copied(w, next.value, renamed) })
+            }
+            ExprKind::Structure(all)
+        },
         ExprKind::AddressOf(target) -> ExprKind::AddressOf(copied(w, target, renamed)),
         ExprKind::Dereference(pointer) -> ExprKind::Dereference(copied(w, pointer, renamed)),
         ExprKind::ArrayIndex { base, index } -> ExprKind::ArrayIndex {
@@ -102,6 +140,10 @@ fn copied(w ^Writer, at usize, renamed Renames) usize {
         ExprKind::Assign { operator, overflow, place, value } -> ExprKind::Assign {
             operator = operator, overflow = overflow, place = copied(w, place, renamed),
             value = copied(w, value, renamed)
+        },
+        ExprKind::Update { place, value } -> ExprKind::Assign {
+            operator = Compound::Plain, overflow = Overflow::Nothing,
+            place = copied(w, place, renamed), value = copied(w, value, renamed)
         },
         ExprKind::Builtin { function, arguments } -> ExprKind::Builtin {
             function = function, arguments = all_copied(w, arguments, renamed)
