@@ -80,27 +80,13 @@ apply Checker {
     }
 
     fn variant(self ^Checker, variant Variant) {
-        self.variant_name(variant.name)
+        self.name("a variant", variant.name, Style::Pascal)
         match variant.payload {
             Payload::Record(fields) -> {
                 for field in fields { self.name("a field", field.name, Style::Small) }
             },
             _ -> { }
         }
-    }
-
-    fn variant_name(self ^Checker, name Name) {
-        if styled(name.text, Style::Pascal) != "None" {
-            self.name("a variant", name, Style::Pascal)
-            return
-        }
-        let line = self.line_of(name)
-        let after = <replaced(line, name, "Nothing")>
-        let fix = Fix::Replace { name.position.line, <line>, after }
-        self.add(
-            Problem::new(name.position, message("a variant", Style::Pascal))
-                .with_fix("call it `Nothing`, because `None` is the empty pointer", fix)
-        )
     }
 
     fn function(self ^Checker, function Function, needs_c_name bool) {

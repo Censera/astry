@@ -92,6 +92,122 @@ MISTAKES = [
 
 LONG_A, LONG_B = "a" * 60, "b" * 35
 NOTHING = "fn main() { }\n"
+CHOICES = """enum Way { None, Some(u8) }
+
+fn number(text str) u8 {
+    let n u8 = 0
+    for i in 0..text.len() { n = n * 10 + (text.<i> - 48) }
+    n
+}
+
+fn next(n u8) u8 { if n % 2 == 0 { n / 2 } else { n * 3 + 1 } }
+
+fn added(n u8) u8 {
+    let sum u8 = 200
+    if n > 50 { sum += n }
+    sum
+}
+
+fn moved(n u8) u8 {
+    let place = n
+    if n > 100 { place = place + 50 + 5 } else { place = place - 1 }
+    place
+}
+
+fn fewer(n u8) i8 {
+    let left i8 = -120
+    if n >= 10 { left -= n as i8 }
+    left
+}
+
+fn way(n u8) u8 {
+    let found = if n == 0 { Way::None } else { Way::Some(n) }
+    match found {
+        Way::None -> 77,
+        Way::Some(n) -> n
+    }
+}
+
+fn main(args str<>) i32 {
+    let n = number(args.<1>)
+    match number(args.<0>) {
+        1 -> println("{}", next(n)),
+        2 -> println("{}", added(n)),
+        3 -> println("{}", moved(n)),
+        4 -> println("{}", fewer(n)),
+        _ -> println("{}", way(n))
+    }
+    0
+}
+"""
+LOOPS = """fn number(text str) usize {
+    let n usize = 0
+    for i in 0..text.len() { n = n * 10 + (text.<i> - 48) as usize }
+    n
+}
+
+fn counted(items i32<>, start i32) i32 {
+    let count = start
+    for x in items { if x >= 0 { count += 1 } }
+    count
+}
+
+fn small(items i32<>, start u8) u8 {
+    let sum = start
+    for x in items { sum += (x % 2) as u8 }
+    sum
+}
+
+fn first(items i32<>, count usize) i32 {
+    let sum = 0
+    for i in 0..count { sum += items.<i> }
+    sum
+}
+
+fn grid(items i32<>, width usize) i32 {
+    let sum = 0
+    for x in 0..width { sum += items.<1 * width + x> }
+    sum
+}
+
+fn backwards(items ^i32<>, count usize) {
+    for i in 0..count { items^.<items^.len() - 1 - i * 2> = i as i32 }
+}
+
+fn last(items i32<>, count usize) i32 {
+    let found = -1
+    for i in 0..=count {
+        if i == 8 { break }
+        found = items.<i>
+    }
+    found
+}
+
+fn apart(items i32<>, far usize) i32 {
+    let sum = 0
+    for i in 0..items.len() { if i + far < items.len() { sum += items.<i + far> } }
+    sum
+}
+
+fn main(args str<>) i32 {
+    let items i32<> = <>
+    for i in 0..8 { items.push(i) }
+    let n = number(args.<1>)
+    match number(args.<0>) {
+        1 -> println("{}", counted(items, n as i32)),
+        2 -> println("{}", small(items, n as u8)),
+        3 -> println("{}", first(items, n)),
+        4 -> println("{}", grid(items, n - 3)),
+        5 -> {
+            backwards(&items, n)
+            for x in items { println("{x}") }
+        },
+        6 -> println("{}", last(items, n)),
+        _ -> println("{}", apart(items, n))
+    }
+    0
+}
+"""
 READABLE = [
     (
         "three branches",
@@ -552,14 +668,27 @@ def project_results(compiler):
         code, _, _ = run(compiler, hello, "format", "more")
         found.append(("a syntax error changes no file", (1, "fn  main() { }\n"), (code, (hello / "more/a.ay").read_text())))
         (hello / "src/parts/extra.ay").unlink()
+        (hello / "src/main.ay").write_text(CHOICES)
+        for words in ("1 7", "1 8", "1 85", "1 84", "2 7", "2 100", "3 200", "3 201", "4 9", "4 10", "4 11", "5 0", "5 3"):
+            debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
+            fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
+            found.append((f"both sides of an if: {words}", debug, fast))
+        (hello / "src/main.ay").write_text(LOOPS)
+        for words in (
+            "1 0", "1 2147483639", "1 2147483640", "1 2147483647", "2 0", "2 250", "2 251", "3 0", "3 1", "3 8",
+            "3 9", "4 7", "4 8", "5 3", "5 4", "6 0", "6 8", "6 9", "7 0", "7 9",
+        ):
+            debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
+            fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
+            found.append((f"checks before a loop: {words}", debug, fast))
         variants = "enum Key { Escape, left_shift, none }\n\nfn main() { }\n"
         (hello / "src/main.ay").write_text(variants)
         code, _, shown = run(compiler, hello, "format", "src/main.ay", "--check")
         helps = [line for line in shown.splitlines() if "help:" in line or "  1 + " in line]
         wanted = [
             "  help: call it `LeftShift`", "  1 + enum Key { Escape, LeftShift, none }",
-            "  help: call it `Nothing`, because `None` is the empty pointer",
-            "  1 + enum Key { Escape, left_shift, Nothing }",
+            "  help: call it `None`",
+            "  1 + enum Key { Escape, left_shift, None }",
         ]
         found.append(("names of variants", (1, wanted), (code, helps)))
         nested = "fn main() {\n    let v = <1, 2>\n    print(\"{}\", v.<v.<0> as usize - 1>)\n}\n"

@@ -14,7 +14,7 @@ use common/text { contains, ends_with, last_of, part }
 use output/generate { generate }
 use output/writer { Profile }
 use project/libraries { linker_words, missing_files, not_installed, where_searched }
-use project/settings { Library }
+use project/settings { Library, Optimize }
 use std/fs
 use std/process
 use std/time
@@ -194,7 +194,9 @@ fn compile(feedback ^const Feedback, options Options, is_testing bool) Compiled 
             feedback.tick("Checking", options.main, feedback^.start)
             let building = options.building
             let checks_stack = building.checks_stack and options.checks_stack
-            let profile = Profile { building.has_checks, checks_stack, is_testing }
+            let profile = Profile {
+                building.has_checks, checks_stack, is_testing, is_small(building.optimize)
+            }
             let tests = if is_testing { test_names(declarations) } else { <> }
             let externals = self::externals(declarations, options.libraries)
             Compiled::Program(
@@ -318,5 +320,12 @@ fn stem_of(file str) str {
     match last_of(name, '.' as u8) {
         Maybe::Some(at) -> if at > 0 { part(name, 0, at) } else { name },
         Maybe::Nothing -> name
+    }
+}
+
+fn is_small(optimize Optimize) bool {
+    match optimize {
+        Optimize::Size -> true,
+        _ -> false
     }
 }

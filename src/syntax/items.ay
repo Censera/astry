@@ -465,7 +465,7 @@ fn variants(p ^Parser) Variant<> {
     let variants Variant<> = <>
     while not p.is("}") {
         let visibility = visibility(p)
-        let name = p.name("a variant name")
+        let name = p.variant_name("a variant name")
         if p.is("(") { p.mark(Role::Postfix) }
         let payload = if p.eat("(") {
             Payload::Tuple(types(p))

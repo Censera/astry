@@ -1,0 +1,601 @@
+use check/typed { Builtin, Constant, ExprKind, Overflow, StatementKind }
+use check/types { BOOL, CHAR, Type, USIZE, bits, is_float, is_integer, is_signed }
+use common/map { Maybe }
+use common/numbers { Number, largest, number, smallest, whole }
+use output/arithmetic { stops }
+use output/memory { dynamic_array_at, field_address }
+use output/writer { Writer, local_name }
+use syntax/ast { BinaryOperator, Compound }
+
+const MOST_PARTS usize = 60
+const MOST_AMOUNT u64 = 4294967296
+
+pub struct Rounds {
+    counter Maybe,
+    item Maybe,
+    kind usize,
+    first str,
+    last str,
+    inclusive bool,
+    body usize
+}
+
+pub struct Confirmed {
+    fits str,
+    proven usize<>
+}
+
+struct Part {
+    at usize,
+    is_sure bool
+}
+
+struct Parts {
+    is_known bool,
+    all Part<>
+}
+
+struct Survey {
+    variable Maybe,
+    parts usize,
+    declared usize<>,
+    changes Change<>,
+    writes_fields bool,
+    items usize<>,
+    lines usize<>
+}
+
+struct Change {
+    at usize,
+    local usize
+}
+
+struct Amount {
+    is_known bool,
+    low Number,
+    high Number
+}
+
+enum Line {
+    Unknown,
+    Steady,
+    Moving
+}
+
+pub fn is_countable(w ^const Writer, body usize) bool {
+    not w^.profile.is_debug and not w^.profile.keeps_small and w^.code.proven.len() == 0 and
+    not w^.code.repeats and parts_of(w, body).is_known
+}
+
+pub fn confirmed(w ^Writer, rounds Rounds) Confirmed {
+    let none = Confirmed { "", <> }
+    if not is_countable(w, rounds.body) { return none }
+    let survey = Survey {
+        variable = rounds.counter.copy(), parts = 0, declared = <>, changes = <>,
+        writes_fields = false, items = <>, lines = <>
+    }
+    match rounds.item {
+        Maybe::Some(item) -> survey.declared.push(item),
+        Maybe::Nothing -> { }
+    }
+    if not survey.look(w, rounds.body) { return none }
+    survey.collect(w, rounds.body, true)
+    let sums = survey.sums(w)
+    if survey.items.len() == 0 and survey.lines.len() == 0 and sums.len() == 0 { return none }
+
+    let first = widened(w, rounds.kind, rounds.first)
+    let end = widened(w, rounds.kind, rounds.last)
+    let last = if rounds.inclusive { end.copy() } else { w.result("sub i128 " .. end .. ", 1") }
+    let span = w.result("sub i128 " .. last .. ", " .. first)
+    let count = w.result("add i128 " .. span .. ", 1")
+    let fits str<> = <>
+    let proven usize<> = <>
+    for local in sums { survey.confirm_sum(w, local, count, &fits, &proven) }
+    for at in survey.lines {
+        for value in [first.copy(), last.copy()] { _ = survey.reading(w, at, value, &fits) }
+        survey.prove(w, at, &proven)
+    }
+    for at in survey.items {
+        let found = item_parts(w, at)
+        let length = length_of(w, found.base)
+        for value in [first.copy(), last.copy()] {
+            let index = survey.reading(w, found.index, value, &fits)
+            fits.push(w.result("icmp sge i128 " .. index .. ", 0"))
+            fits.push(w.result("icmp slt i128 " .. index .. ", " .. length))
+        }
+        survey.prove(w, found.index, &proven)
+        proven.push(at)
+    }
+    let all = "true"
+    for next in fits { all = w.result("and i1 " .. all .. ", " .. next) }
+    Confirmed { all, proven }
+}
+
+apply Survey {
+    pri fn look(self ^Survey, w ^const Writer, at usize) bool {
+        self^.parts += 1
+        if self^.parts > MOST_PARTS { return false }
+        let expr = w^.program.exprs.<at>.copy()
+        let parts = parts_of(w, at)
+        if not parts.is_known { return false }
+        match expr.kind {
+            ExprKind::Block { statements, _ } -> {
+                for statement in statements {
+                    match statement.kind {
+                        StatementKind::Declare { local, _ } -> self^.declared.push(local),
+                        _ -> { }
+                    }
+                }
+            },
+            ExprKind::Assign { _, _, place, _ } -> match w^.program.exprs.<place>.kind {
+                ExprKind::Local(local) -> self^.changes.push(Change { at, local }),
+                _ -> { self^.writes_fields = true }
+            },
+            _ -> { }
+        }
+        for part in parts.all {
+            if not self.look(w, part.at) { return false }
+        }
+        true
+    }
+
+    pri fn collect(self ^Survey, w ^const Writer, at usize, is_sure bool) {
+        let expr = w^.program.exprs.<at>.copy()
+        match expr.kind {
+            ExprKind::ArrayIndex { base, index } -> if self.adds_item(w, at, base, index, is_sure) {
+                return
+            },
+            ExprKind::DynamicArrayIndex { base, index } -> if self.adds_item(w, at, base, index, is_sure) { return },
+            ExprKind::Binary { _, _, _, _ } -> if is_sure and self.moves(w, at) {
+                self^.lines.push(at)
+                return
+            },
+            _ -> { }
+        }
+        for part in parts_of(w, at).all { self.collect(w, part.at, is_sure and part.is_sure) }
+    }
+
+    pri fn adds_item(
+        self ^Survey, w ^const Writer, at usize, base usize, index usize, is_sure bool
+    ) bool {
+        if not is_sure or not is_simple(w, base) or not self.moves(w, index) { return false }
+        self^.items.push(at)
+        true
+    }
+
+    pri fn moves(self ^const Survey, w ^const Writer, at usize) bool {
+        match self.line(w, at) {
+            Line::Moving -> true,
+            _ -> false
+        }
+    }
+
+    pri fn is_changed(self ^const Survey, local usize) bool {
+        for next in self^.declared {
+            if next == local { return true }
+        }
+        for next in self^.changes {
+            if next.local == local { return true }
+        }
+        false
+    }
+
+    pri fn is_variable(self ^const Survey, local usize) bool {
+        match self^.variable {
+            Maybe::Some(variable) -> variable == local,
+            Maybe::Nothing -> false
+        }
+    }
+
+    pri fn line(self ^const Survey, w ^const Writer, at usize) Line {
+        let expr = w^.program.exprs.<at>.copy()
+        if not is_integer(expr.ty) { return Line::Unknown }
+        match expr.kind {
+            ExprKind::Constant(_) -> Line::Steady,
+            ExprKind::Local(local) -> if self.is_changed(local) {
+                Line::Unknown
+            } else if self.is_variable(local) {
+                Line::Moving
+            } else {
+                Line::Steady
+            },
+            ExprKind::Field { _, _ } -> if is_simple(w, at) and not self^.writes_fields {
+                Line::Steady
+            } else {
+                Line::Unknown
+            },
+            ExprKind::Block { statements, value } -> match value {
+                Maybe::Some(value) -> if statements.len() == 0 {
+                    self.line(w, value)
+                } else {
+                    Line::Unknown
+                },
+                Maybe::Nothing -> Line::Unknown
+            },
+            ExprKind::Cast { value, overflow } -> if stops(w, overflow) {
+                self.line(w, value)
+            } else {
+                Line::Unknown
+            },
+            ExprKind::Builtin { function, arguments } -> match function {
+                Builtin::DynamicArrayLength -> if is_simple(w, arguments.<0>) {
+                    Line::Steady
+                } else {
+                    Line::Unknown
+                },
+                _ -> Line::Unknown
+            },
+            ExprKind::Binary { operator, overflow, left, right } -> {
+                if not stops(w, overflow) { return Line::Unknown }
+                let first = self.line(w, left)
+                let second = self.line(w, right)
+                match operator {
+                    BinaryOperator::Add | BinaryOperator::Subtract -> joined_line(first, second),
+                    BinaryOperator::Multiply -> match first {
+                        Line::Steady -> second,
+                        Line::Moving -> match second {
+                            Line::Steady -> Line::Moving,
+                            _ -> Line::Unknown
+                        },
+                        Line::Unknown -> Line::Unknown
+                    },
+                    _ -> Line::Unknown
+                }
+            },
+            _ -> Line::Unknown
+        }
+    }
+
+    pri fn reading(
+        self ^const Survey, w ^Writer, at usize, moving str, fits ^str<>
+    ) str {
+        let expr = w^.program.exprs.<at>.copy()
+        match expr.kind {
+            ExprKind::Constant(constant) -> match constant {
+                Constant::Integer(value) -> value.text(),
+                _ -> "0"
+            },
+            ExprKind::Local(local) -> if self.is_variable(local) {
+                moving.copy()
+            } else {
+                loaded(w, expr.ty, local_name(local))
+            },
+            ExprKind::Field { _, _ } -> {
+                let address = simple_address(w, at)
+                loaded(w, expr.ty, address)
+            },
+            ExprKind::Block { _, value } -> match value {
+                Maybe::Some(value) -> self.reading(w, value, moving, fits),
+                Maybe::Nothing -> "0"
+            },
+            ExprKind::Builtin { _, arguments } -> length_of(w, arguments.<0>),
+            ExprKind::Cast { value, _ } -> {
+                let inner = self.reading(w, value, moving, fits)
+                within(w, expr.ty, inner, fits)
+                inner
+            },
+            ExprKind::Binary { operator, _, left, right } -> {
+                let a = self.reading(w, left, moving, fits)
+                let b = self.reading(w, right, moving, fits)
+                let name = match operator {
+                    BinaryOperator::Add -> "add",
+                    BinaryOperator::Subtract -> "sub",
+                    _ -> "mul"
+                }
+                let result = w.result(name .. " i128 " .. a .. ", " .. b)
+                within(w, expr.ty, result, fits)
+                result
+            },
+            _ -> "0"
+        }
+    }
+
+    pri fn prove(self ^const Survey, w ^const Writer, at usize, proven ^usize<>) {
+        proven^.push(at)
+        for part in parts_of(w, at).all { self.prove(w, part.at, proven) }
+    }
+
+    pri fn sums(self ^const Survey, w ^const Writer) usize<> {
+        let found usize<> = <>
+        for change in self^.changes {
+            let is_new = true
+            for local in found {
+                if local == change.local { is_new = false }
+            }
+            for local in self^.declared {
+                if local == change.local { is_new = false }
+            }
+            if not is_new { continue }
+            let is_sum = true
+            for other in self^.changes {
+                if other.local == change.local and not amount_of(w, other).is_known {
+                    is_sum = false
+                }
+            }
+            if is_sum { found.push(change.local) }
+        }
+        found
+    }
+
+    pri fn confirm_sum(
+        self ^const Survey, w ^Writer, local usize, count str, fits ^str<>, proven ^usize<>
+    ) {
+        let up u64 = 0
+        let down u64 = 0
+        for change in self^.changes {
+            if change.local != local { continue }
+            let amount = amount_of(w, change)
+            if not amount.high.negative { up += amount.high.magnitude }
+            if amount.low.negative { down += amount.low.magnitude }
+            proven^.push(added_at(w, change))
+        }
+        let ty = w^.program.locals.<local>
+        let start = loaded(w, ty, local_name(local))
+        if up > 0 {
+            let most = w.result("mul i128 " .. count .. ", " .. up.to_str())
+            let highest = w.result("add i128 " .. start .. ", " .. most)
+            fits^.push(w.result("icmp sle i128 " .. highest .. ", " .. largest(ty).text()))
+        }
+        if down > 0 {
+            let most = w.result("mul i128 " .. count .. ", " .. down.to_str())
+            let lowest = w.result("sub i128 " .. start .. ", " .. most)
+            fits^.push(w.result("icmp sge i128 " .. lowest .. ", " .. smallest(ty).text()))
+        }
+    }
+}
+
+struct Item {
+    base usize,
+    index usize
+}
+
+fn item_parts(w ^const Writer, at usize) Item {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::ArrayIndex { base, index } -> Item { base, index },
+        ExprKind::DynamicArrayIndex { base, index } -> Item { base, index },
+        _ -> Item { at, at }
+    }
+}
+
+fn joined_line(a Line, b Line) Line {
+    match a {
+        Line::Unknown -> Line::Unknown,
+        Line::Steady -> b,
+        Line::Moving -> match b {
+            Line::Unknown -> Line::Unknown,
+            _ -> Line::Moving
+        }
+    }
+}
+
+fn within(w ^Writer, ty usize, value str, fits ^str<>) {
+    fits^.push(w.result("icmp sge i128 " .. value .. ", " .. smallest(ty).text()))
+    fits^.push(w.result("icmp sle i128 " .. value .. ", " .. largest(ty).text()))
+}
+
+fn widened(w ^Writer, ty usize, value str) str {
+    let widen = if is_signed(ty) { "sext " } else { "zext " }
+    w.result(widen .. w.type_text(ty) .. " " .. value .. " to i128")
+}
+
+fn loaded(w ^Writer, ty usize, address str) str {
+    let value = w.result("load " .. w.type_text(ty) .. ", ptr " .. address)
+    widened(w, ty, value)
+}
+
+fn is_simple(w ^const Writer, at usize) bool {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::Local(_) -> true,
+        ExprKind::Viewed(base) -> is_simple(w, base),
+        ExprKind::Field { base, _ } -> is_simple(w, base),
+        ExprKind::Dereference(pointer) -> match w^.program.exprs.<pointer>.kind {
+            ExprKind::Local(local) -> w.is_tracked(w^.program.locals.<local>),
+            _ -> false
+        },
+        _ -> false
+    }
+}
+
+fn simple_address(w ^Writer, at usize) str {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::Local(local) -> local_name(local),
+        ExprKind::Viewed(base) -> simple_address(w, base),
+        ExprKind::Field { base, field } -> {
+            let address = simple_address(w, base)
+            let owner = w.type_text(w^.program.exprs.<base>.ty)
+            field_address(w, owner, address, field)
+        },
+        ExprKind::Dereference(pointer) -> {
+            let address = simple_address(w, pointer)
+            w.result("load ptr, ptr " .. address)
+        },
+        _ -> "null"
+    }
+}
+
+fn length_of(w ^Writer, at usize) str {
+    match w^.program.types.kinds.<w^.program.exprs.<at>.ty> {
+        Type::Array { _, length } -> length.to_str(),
+        _ -> {
+            let address = simple_address(w, at)
+            let parts = dynamic_array_at(w, address)
+            widened(w, USIZE, parts.length)
+        }
+    }
+}
+
+fn is_scalar(ty usize) bool {
+    is_integer(ty) or is_float(ty) or ty == BOOL or ty == CHAR
+}
+
+fn added_at(w ^const Writer, change Change) usize {
+    match w^.program.exprs.<change.at>.kind {
+        ExprKind::Assign { operator, _, _, value } -> match operator {
+            Compound::Plain -> value,
+            _ -> change.at
+        },
+        _ -> change.at
+    }
+}
+
+fn amount_of(w ^const Writer, change Change) Amount {
+    if not is_integer(w^.program.locals.<change.local>) { return no_amount() }
+    match w^.program.exprs.<change.at>.kind {
+        ExprKind::Assign { operator, overflow, _, value } -> match operator {
+            Compound::With(operator) -> added(w, operator, overflow, value),
+            Compound::Plain -> match w^.program.exprs.<value>.kind {
+                ExprKind::Binary { operator, overflow, left, right } ->
+                    match w^.program.exprs.<left>.kind {
+                        ExprKind::Local(local) -> if local == change.local {
+                            added(w, operator, overflow, right)
+                        } else {
+                            no_amount()
+                        },
+                        _ -> no_amount()
+                    },
+                _ -> no_amount()
+            }
+        },
+        _ -> no_amount()
+    }
+}
+
+fn added(w ^const Writer, operator BinaryOperator, overflow Overflow, value usize) Amount {
+    if not stops(w, overflow) { return no_amount() }
+    let amount = reach(w, value)
+    match operator {
+        BinaryOperator::Add -> amount,
+        BinaryOperator::Subtract -> Amount { amount.is_known, amount.high.opposite(), amount.low.opposite() },
+        _ -> no_amount()
+    }
+}
+
+fn reach(w ^const Writer, at usize) Amount {
+    let expr = w^.program.exprs.<at>.copy()
+    match expr.kind {
+        ExprKind::Constant(constant) -> match constant {
+            Constant::Integer(value) -> Amount { value.magnitude <= MOST_AMOUNT, value, value },
+            _ -> no_amount()
+        },
+        ExprKind::Block { statements, value } -> match value {
+            Maybe::Some(value) -> if statements.len() == 0 { reach(w, value) } else { no_amount() },
+            Maybe::Nothing -> no_amount()
+        },
+        ExprKind::Cast { value, overflow } -> {
+            let from = w^.program.exprs.<value>.ty
+            if not stops(w, overflow) { return no_amount() }
+            if from == BOOL { return Amount { true, whole(0), whole(1) } }
+            if not is_integer(from) { return no_amount() }
+            let inner = reach(w, value)
+            if inner.is_known { return inner }
+            Amount { bits(from) <= 32, smallest(from), largest(from) }
+        },
+        ExprKind::Binary { operator, _, left, right } -> {
+            let limit = reach(w, right)
+            let is_fixed = match w^.program.exprs.<right>.kind {
+                ExprKind::Constant(_) -> limit.is_known and not limit.high.negative,
+                _ -> false
+            }
+            if not is_fixed or limit.high.magnitude == 0 { return no_amount() }
+            match operator {
+                BinaryOperator::Remainder -> {
+                    let most = limit.high.magnitude - 1
+                    Amount { true, number(is_signed(expr.ty), most), whole(most) }
+                },
+                BinaryOperator::BitAnd -> Amount { true, whole(0), limit.high },
+                _ -> no_amount()
+            }
+        },
+        _ -> no_amount()
+    }
+}
+
+fn no_amount() Amount { Amount { false, whole(0), whole(0) } }
+
+fn sure(at usize) Part { Part { at, true } }
+
+fn unsure(at usize) Part { Part { at, false } }
+
+fn none_known() Parts { Parts { false, <> } }
+
+fn parts_of(w ^const Writer, at usize) Parts {
+    let expr = w^.program.exprs.<at>.copy()
+    let all Part<> = <>
+    match expr.kind {
+        ExprKind::Constant(_) | ExprKind::Local(_) | ExprKind::Global(_) -> { },
+        ExprKind::Field { base, _ } -> all.push(sure(base)),
+        ExprKind::Viewed(base) -> all.push(sure(base)),
+        ExprKind::Dereference(pointer) -> {
+            match w^.program.types.kinds.<w^.program.exprs.<pointer>.ty> {
+                Type::Pointer { _, _ } -> { },
+                _ -> { return none_known() }
+            }
+            all.push(sure(pointer))
+        },
+        ExprKind::ArrayIndex { base, index } -> {
+            all.push(sure(base))
+            all.push(sure(index))
+        },
+        ExprKind::DynamicArrayIndex { base, index } -> {
+            all.push(sure(base))
+            all.push(sure(index))
+        },
+        ExprKind::Cast { value, _ } -> {
+            if not is_scalar(expr.ty) or not is_scalar(w^.program.exprs.<value>.ty) {
+                return none_known()
+            }
+            all.push(sure(value))
+        },
+        ExprKind::Unary { _, _, operand } -> all.push(sure(operand)),
+        ExprKind::Binary { operator, _, left, right } -> {
+            if not is_scalar(w^.program.exprs.<left>.ty) { return none_known() }
+            all.push(sure(left))
+            match operator {
+                BinaryOperator::LogicAnd | BinaryOperator::LogicOr -> all.push(unsure(right)),
+                _ -> all.push(sure(right))
+            }
+        },
+        ExprKind::Builtin { function, arguments } -> match function {
+            Builtin::DynamicArrayLength -> {
+                if not is_simple(w, arguments.<0>) { return none_known() }
+                all.push(sure(arguments.<0>))
+            },
+            _ -> { return none_known() }
+        },
+        ExprKind::Condition { condition, then, otherwise } -> {
+            all.push(sure(condition))
+            all.push(unsure(then))
+            match otherwise {
+                Maybe::Some(otherwise) -> all.push(unsure(otherwise)),
+                Maybe::Nothing -> { }
+            }
+        },
+        ExprKind::Assign { _, _, place, value } -> {
+            if not is_scalar(w^.program.exprs.<place>.ty) { return none_known() }
+            all.push(sure(place))
+            all.push(sure(value))
+        },
+        ExprKind::Block { statements, value } -> {
+            for statement in statements {
+                match statement.kind {
+                    StatementKind::Declare { local, value } -> {
+                        if not is_scalar(w^.program.locals.<local>) { return none_known() }
+                        match value {
+                            Maybe::Some(value) -> all.push(sure(value)),
+                            Maybe::Nothing -> { }
+                        }
+                    },
+                    StatementKind::Expr(value) -> all.push(sure(value)),
+                    StatementKind::Stop(_) | StatementKind::Next(_) -> { },
+                    _ -> { return none_known() }
+                }
+            }
+            match value {
+                Maybe::Some(value) -> all.push(sure(value)),
+                Maybe::Nothing -> { }
+            }
+        },
+        _ -> { return none_known() }
+    }
+    Parts { true, all }
+}

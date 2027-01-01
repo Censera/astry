@@ -31,6 +31,10 @@ astry build main.ay --emit-llvm
 
 This creates `main` and `main.ll`. `clang` compiles the LLVM file and links the executable with the required system libraries.
 
+With `--release`, an `if` with two short integer calculations becomes code without a branch. The program calculates both sides, selects one, and stops only when the selected side does not fit. A calculation with one variable and constants, such as `n * 3 + 1`, then needs a single check of `n`. `src/output/branchless.ay` decides when this applies, and `src/output/reach.ay` finds the limits of the variable.
+
+A `for` loop can also confirm its checks in advance. Before the first round, the program calculates whether a sum could overflow or an index could be outside an array. When neither is possible, it runs a version of the loop without these checks, which LLVM can process several items at a time. Otherwise it runs the version with all checks, so it stops at the same place with the same message. This applies to loops that contain only calculations, assignments, and `if`, and no calls or other loops. Programs with `optimize = "size"` contain only the version with checks. `src/output/ahead.ay` contains this step.
+
 ## Runtime
 
 Every program includes `std/runtime.ay` for error and out-of-memory reporting. The Astry compiler generates the native `main` entry point for programs and tests. It initializes stack protection, passes the argument vector to `std/env` when present, and calls `astry_main`. On return, `std/io` flushes the native stdout stream before the optional leak check. Normal shutdown preserves the exit code. In checked programs, `std/debug` tracks memory from `alloc`.

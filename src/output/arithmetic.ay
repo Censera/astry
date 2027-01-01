@@ -16,7 +16,7 @@ pub struct Operand {
     value str
 }
 
-fn stops(w ^const Writer, overflow Overflow) bool {
+pub fn stops(w ^const Writer, overflow Overflow) bool {
     match overflow {
         Overflow::Checking -> true,
         Overflow::Wrapping | Overflow::Saturating -> false,
@@ -211,8 +211,10 @@ fn divide(
 ) str {
     let ty = builtin_text(kind)
     let values = " " .. ty .. " " .. a .. ", " .. b
-    let valid = w.result("icmp ne " .. ty .. " " .. b .. ", 0")
-    w.demand(valid, position, "this divides by zero")
+    if constant(b) == 0 {
+        let valid = w.result("icmp ne " .. ty .. " " .. b .. ", 0")
+        w.demand(valid, position, "this divides by zero")
+    }
     if not is_signed(kind) { return w.result("u" .. operation .. values) }
 
     let by_minus_one = w.result("icmp eq " .. ty .. " " .. b .. ", -1")

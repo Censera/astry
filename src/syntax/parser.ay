@@ -248,6 +248,10 @@ apply Parser {
         }
     }
 
+    fn variant_name(self ^Parser, what str) Name {
+        if self.is("None") { self.keyword_name() } else { self.name(what) }
+    }
+
     fn keyword_name(self ^Parser) Name {
         let name = Name { text = spelling(self.kind()), position = self.position() }
         self.advance()
@@ -261,7 +265,7 @@ apply Parser {
     fn path(self ^Parser, what str) Path {
         let first = if self.is("self") { self.keyword_name() } else { self.name(what) }
         let segments = <first>
-        while self.eat("::") { segments.push(self.name("a name after `::`")) }
+        while self.eat("::") { segments.push(self.variant_name("a name after `::`")) }
         Path { segments }
     }
 

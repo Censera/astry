@@ -10,7 +10,9 @@ use check/types {
 use common/diagnostics { Position }
 use common/map { Maybe }
 use common/text { joined }
+use output/ahead { Confirmed, Rounds, confirmed, is_countable }
 use output/arithmetic { Operand, binary, cast, narrow, rounded, same_text, unary, wide_index }
+use output/branchless { Change, Side, is_worth_both, side_of }
 use output/cleanup {
     close, drop_left, flag_of, free_down_to, free_later, free_root, free_unless, has_moved_part,
     renew, set_flag, start_root
@@ -27,8 +29,9 @@ use output/memory {
 use output/values {
     captures_type, new_value, offer_values, part_address, pass_place, shape_name, write_start
 }
+use output/reach { fits_at_once }
 use output/writer {
-    DYNAMIC_ARRAY_TYPE, LOCATION, Line, LoopBlocks, Profile, TEXT_TYPE, Writer, debug_call, empty_code, has_no_value,
+    DYNAMIC_ARRAY_TYPE, Demand, LOCATION, Line, LoopBlocks, Profile, TEXT_TYPE, Writer, debug_call, empty_code, has_no_value,
     local_name, related_name, std_call
 }
 use syntax/ast { BinaryOperator, Compound, ConditionKind, ItemKind }
@@ -49,7 +52,7 @@ struct Place {
 enum Step {
     Field { owner str, field usize },
     ArrayItem { element usize, length u64, index str, is_known bool, position Position },
-    DynamicArrayItem { element usize, index str, position Position },
+    DynamicArrayItem { element usize, index str, is_known bool, position Position },
     RawItem { element usize, index str, access Access, position Position }
 }
 
@@ -70,6 +73,13 @@ struct Counting {
     start usize,
     end usize,
     inclusive bool,
+    body usize
+}
+
+struct Each {
+    id usize,
+    variable Maybe,
+    ty usize,
     body usize
 }
 
@@ -576,6 +586,7 @@ fn value(w ^Writer, at usize) str {
                 let element = raw_target(w, from)
                 return raw_place(w, element, value, "0", Access::Look, position_of(w, at))
             }
+            let overflow = if w.is_proven(at) { Overflow::Wrapping } else { overflow }
             cast(w, position_of(w, at), overflow, value, from, ty)
         },
         ExprKind::Unary { operator, overflow, operand } -> {
@@ -583,9 +594,9 @@ fn value(w ^Writer, at usize) str {
             unary(w, position_of(w, at), operator, overflow, operand)
         },
         ExprKind::Binary { operator, overflow, left, right } ->
-            two_sided(w, position_of(w, at), operator, overflow, left, right),
+            two_sided(w, position_of(w, at), operator, rule_at(w, at, overflow), left, right),
         ExprKind::Assign { operator, overflow, place, value } ->
-            assign(w, position_of(w, at), operator, overflow, place, value),
+            assign(w, position_of(w, at), operator, rule_at(w, at, overflow), place, value),
         ExprKind::Update { place, value } -> update(w, place, value),
         ExprKind::Join(parts) -> join_texts(w, position_of(w, at), parts),
         ExprKind::DynamicArray(values) -> {
@@ -690,7 +701,7 @@ fn value_into(w ^Writer, at usize, memory str) {
         },
         ExprKind::Update { place, value } -> store(w, ty, update(w, place, value), memory),
         ExprKind::Assign { operator, overflow, place, value } -> {
-            let value = assign(w, position_of(w, at), operator, overflow, place, value)
+            let value = assign(w, position_of(w, at), operator, rule_at(w, at, overflow), place, value)
             store(w, ty, value, memory)
         },
         ExprKind::Taking(target) -> {
@@ -786,6 +797,10 @@ fn items_into(w ^Writer, element usize, values usize<>, items str) {
 
 fn operand(w ^Writer, at usize) Operand {
     Operand { ty_of(w, at), expr(w, at) }
+}
+
+fn rule_at(w ^const Writer, at usize, overflow Overflow) Overflow {
+    if w.is_proven(at) { Overflow::Trusting } else { overflow }
 }
 
 fn two_sided(
@@ -944,12 +959,12 @@ fn place(w ^Writer, at usize) Place {
         },
         ExprKind::ArrayIndex { base, index } -> {
             let place = place(w, base)
-            place.steps.push(item_step(w, base, index))
+            place.steps.push(item_step(w, at, base, index))
             place
         },
         ExprKind::DynamicArrayIndex { base, index } -> {
             let place = place(w, base)
-            place.steps.push(item_step(w, base, index))
+            place.steps.push(item_step(w, at, base, index))
             place
         },
         ExprKind::RawIndex { base, index } -> {
@@ -1000,7 +1015,7 @@ fn set_pointing(place ^Place) {
                 }
                 return
             },
-            Step::DynamicArrayItem { _, _, _ } -> { return },
+            Step::DynamicArrayItem { _, _, _, _ } -> { return },
             _ -> { access = Access::PointInside }
         }
     }
@@ -1033,9 +1048,10 @@ fn fill_places(
     fill(w, element, value, first, count)
 }
 
-fn item_step(w ^Writer, base usize, at usize) Step {
+fn item_step(w ^Writer, item usize, base usize, at usize) Step {
     let position = position_of(w, at)
-    let is_known = match w^.program.exprs.<at>.kind {
+    let is_proven = w.is_proven(item)
+    let is_known = is_proven or match w^.program.exprs.<at>.kind {
         ExprKind::Constant(_) -> true,
         _ -> false
     }
@@ -1044,7 +1060,8 @@ fn item_step(w ^Writer, base usize, at usize) Step {
         Type::Array { element, length } ->
             Step::ArrayItem { element, length, index, is_known, position },
         _ -> Step::DynamicArrayItem {
-            element = w.element_of(ty_of(w, base)), index = index, position = position
+            element = w.element_of(ty_of(w, base)), index = index, is_known = is_proven,
+            position = position
         }
     }
 }
@@ -1062,10 +1079,12 @@ fn address(w ^Writer, place Place) str {
                 }
                 item_address(w, element, address, index)
             },
-            Step::DynamicArrayItem { element, index, position } -> {
+            Step::DynamicArrayItem { element, index, is_known, position } -> {
                 let dynamic_array = dynamic_array_at(w, address)
-                let fits = w.result("icmp ult i64 " .. index .. ", " .. dynamic_array.length)
-                w.demand(fits, position, "this index is outside this dynamic array")
+                if not is_known {
+                    let fits = w.result("icmp ult i64 " .. index .. ", " .. dynamic_array.length)
+                    w.demand(fits, position, "this index is outside this dynamic array")
+                }
                 item_address(w, element, dynamic_array.items, index)
             },
             Step::RawItem { element, index, access, position } -> {
@@ -1826,6 +1845,7 @@ fn run_statement(w ^Writer, statement Statement) {
             w.jump(next)
             w.begin(next)
             loop_body(w, id, next, exit, body)
+            w.begin(exit)
         },
         StatementKind::Repeat { id, condition, body } -> {
             let next = w.new_block()
@@ -1839,11 +1859,12 @@ fn run_statement(w ^Writer, statement Statement) {
             w.branch(condition, inside, exit)
             w.begin(inside)
             loop_body(w, id, next, exit, body)
+            w.begin(exit)
         },
         StatementKind::Range { id, variable, start, end, inclusive, body } ->
             count(w, Counting { id, variable, start, end, inclusive, body }),
         StatementKind::Each { id, variable, items, body } ->
-            each(w, id, variable, items, body),
+            each(w, Each { id, variable, ty_of(w, items), body }, items),
         StatementKind::Leave(value) -> match value {
             Maybe::Nothing -> {
                 free_down_to(w, 0)
@@ -1885,7 +1906,6 @@ fn loop_body(w ^Writer, id usize, next str, exit str, body usize) {
     _ = expr(w, body)
     _ = w^.code.loops.pop()
     w.jump(next)
-    w.begin(exit)
 }
 
 fn count(w ^Writer, counting Counting) {
@@ -1907,9 +1927,7 @@ fn count(w ^Writer, counting Counting) {
     let last = expr(w, counting.end)
     w.emit("store " .. ty .. " " .. first .. ", ptr " .. counter)
 
-    let inside = w.new_block()
-    let next = w.new_block()
-    let step = w.new_block()
+    let ready = w.new_block()
     let exit = w.new_block()
     let is_empty = if counting.inclusive {
         w.result(less .. ty .. " " .. last .. ", " .. first)
@@ -1917,16 +1935,51 @@ fn count(w ^Writer, counting Counting) {
         let runs = w.result(less .. ty .. " " .. first .. ", " .. last)
         w.result("xor i1 " .. runs .. ", true")
     }
-    w.branch(is_empty, exit, inside)
+    w.branch(is_empty, exit, ready)
+    w.begin(ready)
+    let rounds = Rounds {
+        counting.variable.copy(), Maybe::Nothing, kind, first, last.copy(), counting.inclusive,
+        counting.body
+    }
+    let found = confirmed(w, rounds)
+    if found.proven.len() > 0 {
+        let slow = begin_fast(w, found)
+        count_rounds(w, counting, counter, last, exit)
+        begin_slow(w, slow)
+        count_rounds(w, counting, counter, last, exit)
+        w^.code.repeats = false
+    } else {
+        count_rounds(w, counting, counter, last, exit)
+    }
+    w.begin(exit)
+}
+
+fn begin_fast(w ^Writer, found own Confirmed) str {
+    let fast = w.new_block()
+    let slow = w.new_block()
+    w.branch(found.fits, fast, slow)
+    w.begin(fast)
+    w^.code.proven = found.proven
+    slow
+}
+
+fn begin_slow(w ^Writer, slow str) {
+    w^.code.proven.clear()
+    w^.code.repeats = true
+    w.begin(slow)
+}
+
+fn count_rounds(w ^Writer, counting Counting, counter str, last str, exit str) {
+    let ty = w.type_text(ty_of(w, counting.start))
+    let inside = w.new_block()
+    let next = w.new_block()
+    let step = w.new_block()
+    w.jump(inside)
 
     w.begin(next)
     let now = w.result("load " .. ty .. ", ptr " .. counter)
     let added = w.result("add " .. ty .. " " .. now .. ", 1")
-    let reached = if counting.inclusive {
-        now
-    } else {
-        added.copy()
-    }
+    let reached = if counting.inclusive { now } else { added.copy() }
     let is_last = w.result("icmp eq " .. ty .. " " .. reached .. ", " .. last)
     w.branch(is_last, exit, step)
     w.begin(step)
@@ -1937,16 +1990,41 @@ fn count(w ^Writer, counting Counting) {
     loop_body(w, counting.id, next, exit, counting.body)
 }
 
-fn each(w ^Writer, id usize, variable Maybe, items usize, body usize) {
-    let ty = ty_of(w, items)
-    let element = w.element_of(ty)
+fn each(w ^Writer, rounds Each, items usize) {
     let place = place(w, items)
     let at = w.reserve(USIZE)
     w.emit("store i64 0, ptr " .. at)
+    let exit = w.new_block()
+    let found = confirmed_each(w, rounds, place)
+    if found.proven.len() > 0 {
+        let slow = begin_fast(w, found)
+        each_round(w, rounds, place, at, exit)
+        begin_slow(w, slow)
+        each_round(w, rounds, place, at, exit)
+        w^.code.repeats = false
+    } else {
+        each_round(w, rounds, place, at, exit)
+    }
+    w.begin(exit)
+}
+
+fn confirmed_each(w ^Writer, rounds Each, place Place) Confirmed {
+    if not is_countable(w, rounds.body) { return Confirmed { "", <> } }
+    let first = address(w, place)
+    let length = match w^.program.types.kinds.<rounds.ty> {
+        Type::DynamicArray(_) -> dynamic_array_at(w, first).length,
+        _ -> array_length(w, rounds.ty).to_str()
+    }
+    let item = rounds.variable.copy()
+    confirmed(w, Rounds { Maybe::Nothing, item, USIZE, "0", length, false, rounds.body })
+}
+
+fn each_round(w ^Writer, rounds Each, place Place, at str, exit str) {
+    let ty = rounds.ty
+    let element = w.element_of(ty)
     let check = w.new_block()
     let inside = w.new_block()
     let next = w.new_block()
-    let exit = w.new_block()
     w.jump(check)
 
     w.begin(check)
@@ -1971,7 +2049,7 @@ fn each(w ^Writer, id usize, variable Maybe, items usize, body usize) {
     w.jump(check)
 
     w.begin(inside)
-    match variable {
+    match rounds.variable {
         Maybe::Some(variable) -> {
             w.reserve_local(variable)
             let item = item_address(w, element, first, now)
@@ -1979,12 +2057,23 @@ fn each(w ^Writer, id usize, variable Maybe, items usize, body usize) {
         },
         Maybe::Nothing -> { }
     }
-    loop_body(w, id, next, exit, body)
+    loop_body(w, rounds.id, next, exit, rounds.body)
 }
 
 fn if_expression(
     w ^Writer, ty usize, condition usize, then usize, otherwise Maybe, memory str
 ) str {
+    let first = side_of(w, then)
+    let second = match otherwise {
+        Maybe::Some(otherwise) -> side_of(w, otherwise),
+        Maybe::Nothing -> match first {
+            Side::Change(change) -> Side::Kept(change.local),
+            _ -> Side::Other
+        }
+    }
+    if is_worth_both(w, first, second) {
+        return both_sides(w, expr(w, condition), first, second)
+    }
     let condition = expr(w, condition)
     let yes = w.new_block()
     let no = w.new_block()
@@ -2002,6 +2091,178 @@ fn if_expression(
         }
     }
     joined_value(w, ty, join)
+}
+
+fn both_sides(w ^Writer, condition str, first Side, second Side) str {
+    match first {
+        Side::Change(change) -> if is_kept(second) and adds(w, change) {
+            add_or_keep(w, condition, change)
+            return ""
+        },
+        _ -> { }
+    }
+    let yes = side_value(w, first)
+    let needed_then = taken_demands(w)
+    let no = side_value(w, second)
+    let needed_else = taken_demands(w)
+    let skips_then = w.result("xor i1 " .. condition .. ", true")
+    let needed = unless(w, skips_then, needed_then)
+    for next in unless(w, condition, needed_else) { needed.push(next.copy()) }
+    let fits = <fits_side(w, skips_then, first, needed_then), fits_side(w, condition, second, needed_else)>
+    demand_all(w, fits, needed)
+    let ty = match first {
+        Side::Value(at) -> ty_of(w, at),
+        Side::Change(change) -> w^.program.locals.<change.local>,
+        _ -> NOTHING
+    }
+    let text = w.type_text(ty)
+    let chosen = w.result(
+        "select i1 " .. condition .. ", " .. text .. " " .. yes .. ", " .. text .. " " .. no
+    )
+    match first {
+        Side::Change(change) -> {
+            store(w, ty, chosen, local_name(change.local))
+            ""
+        },
+        _ -> chosen
+    }
+}
+
+fn is_kept(side Side) bool {
+    match side {
+        Side::Kept(_) -> true,
+        _ -> false
+    }
+}
+
+fn adds(w ^const Writer, change Change) bool {
+    match w^.program.exprs.<change.at>.kind.copy() {
+        ExprKind::Assign { operator, _, _, _ } -> match operator {
+            Compound::With(operator) -> match operator {
+                BinaryOperator::Add | BinaryOperator::Subtract -> true,
+                _ -> false
+            },
+            Compound::Plain -> false
+        },
+        _ -> false
+    }
+}
+
+fn add_or_keep(w ^Writer, condition str, change Change) {
+    match w^.program.exprs.<change.at>.kind.copy() {
+        ExprKind::Assign { operator, overflow, _, value } -> match operator {
+            Compound::With(operator) -> {
+                let given = side_value(w, Side::Value(value))
+                let needed = taken_demands(w)
+                let skips = w.result("xor i1 " .. condition .. ", true")
+                let fits = <fits_side(w, skips, Side::Value(value), needed)>
+                demand_all(w, fits, unless(w, skips, needed))
+                let ty = w^.program.locals.<change.local>
+                let text = w.type_text(ty)
+                let amount = w.result(
+                    "select i1 " .. condition .. ", " .. text .. " " .. given .. ", " .. text .. " 0"
+                )
+                let name = local_name(change.local)
+                let old = Operand { ty, load(w, ty, name) }
+                let position = position_of(w, change.at)
+                let rule = rule_at(w, change.at, overflow)
+                let stored = binary(w, position, operator, rule, old, Operand { ty, amount })
+                store(w, ty, stored, name)
+            },
+            Compound::Plain -> { }
+        },
+        _ -> { }
+    }
+}
+
+fn fits_side(w ^Writer, is_skipped str, side Side, needed Demand<>) str {
+    if needed.len() == 0 { return "true" }
+    let value = match side {
+        Side::Value(at) -> Maybe::Some(at),
+        Side::Change(change) -> plain_value(w, change),
+        _ -> Maybe::Nothing
+    }
+    let fits = match value {
+        Maybe::Some(at) -> fits_at_once(w, is_skipped, at),
+        Maybe::Nothing -> ""
+    }
+    if fits != "" { return fits }
+    for next in unless(w, is_skipped, needed) {
+        fits = if fits == "" {
+            next.condition.copy()
+        } else {
+            w.result("and i1 " .. fits .. ", " .. next.condition)
+        }
+    }
+    fits
+}
+
+fn plain_value(w ^const Writer, change Change) Maybe {
+    match w^.program.exprs.<change.at>.kind.copy() {
+        ExprKind::Assign { operator, _, _, value } -> match operator {
+            Compound::Plain -> Maybe::Some(value),
+            _ -> Maybe::Nothing
+        },
+        _ -> Maybe::Nothing
+    }
+}
+
+fn unless(w ^Writer, is_skipped str, needed Demand<>) Demand<> {
+    let found Demand<> = <>
+    for next in needed {
+        let is_known = w.result("freeze i1 " .. next.condition)
+        let fits = w.result("or i1 " .. is_skipped .. ", " .. is_known)
+        found.push(Demand { fits, next.position, next.message.copy() })
+    }
+    found
+}
+
+fn demand_all(w ^Writer, fits str<>, needed Demand<>) {
+    if needed.len() == 0 { return }
+    let all = fits.<0>.copy()
+    for at in 1..fits.len() { all = w.result("and i1 " .. all .. ", " .. fits.<at>) }
+    let stop = w.new_block()
+    let go_on = w.new_block()
+    w.end("br i1 " .. all .. ", label %" .. go_on .. ", label %" .. stop .. ", !unpredictable !{}")
+    w.begin(stop)
+    for next in needed { w.demand(next.condition, next.position, next.message) }
+    w.demand("false", needed.<0>.position, needed.<0>.message)
+    w.end("unreachable")
+    w.begin(go_on)
+}
+
+fn side_value(w ^Writer, side Side) str {
+    w^.code.delays = true
+    let value = match side {
+        Side::Value(at) -> expr(w, at),
+        Side::Change(change) -> changed_value(w, change),
+        Side::Kept(local) -> load(w, w^.program.locals.<local>, local_name(local)),
+        Side::Other -> ""
+    }
+    w^.code.delays = false
+    value
+}
+
+fn changed_value(w ^Writer, change Change) str {
+    match w^.program.exprs.<change.at>.kind.copy() {
+        ExprKind::Assign { operator, overflow, _, value } -> match operator {
+            Compound::Plain -> expr(w, value),
+            Compound::With(operator) -> {
+                let ty = w^.program.locals.<change.local>
+                let old = load(w, ty, local_name(change.local))
+                let added = operand(w, value)
+                let rule = rule_at(w, change.at, overflow)
+                binary(w, position_of(w, change.at), operator, rule, Operand { ty, old }, added)
+            }
+        },
+        _ -> ""
+    }
+}
+
+fn taken_demands(w ^Writer) Demand<> {
+    let found = w^.code.delayed.copy()
+    w^.code.delayed.clear()
+    found
 }
 
 fn match_expression(w ^Writer, ty usize, value usize, arms Arm<>, memory str) str {

@@ -22,7 +22,8 @@ pub const LOCATION = "ptr %file, i64 %file_length, i32 %line, i32 %column"
 pub struct Profile {
     is_debug bool,
     checks_stack bool,
-    is_testing bool
+    is_testing bool,
+    keeps_small bool
 }
 
 pub struct Layout {
@@ -56,7 +57,17 @@ pub struct Code {
     loops LoopBlocks<>,
     cleanups Cleanup<>,
     guards usize,
-    waiting Line
+    waiting Line,
+    proven usize<>,
+    repeats bool,
+    delays bool,
+    delayed Demand<>
+}
+
+pub struct Demand {
+    condition str,
+    position Position,
+    message str
 }
 
 pub struct Line { values str<>, text str }
@@ -90,7 +101,7 @@ pub fn empty_code(unit usize) Code {
     Code {
         unit = unit, storage = <>, body = <>, block = "start", next = 0, frame = 0,
         loops = <>, cleanups = <>, guards = 0,
-        waiting = Line { values = <>, text = "" }
+        waiting = Line { values = <>, text = "" }, proven = <>, repeats = false, delays = false, delayed = <>
     }
 }
 
@@ -309,7 +320,13 @@ apply Writer {
         name
     }
 
+    fn is_proven(self ^const Writer, at usize) bool {
+        for next in self^.code.proven { if next == at { return true } }
+        false
+    }
+
     fn reserve_local(self ^Writer, local usize) {
+        if self^.code.repeats { return }
         self.reserve_as(local_name(local), self^.program.locals.<local>)
     }
 
@@ -333,6 +350,10 @@ apply Writer {
     }
 
     fn demand(self ^Writer, condition str, position Position, message str) {
+        if self^.code.delays {
+            self^.code.delayed.push(Demand { condition.copy(), position, message.copy() })
+            return
+        }
         self.stop_unless(condition, self.location(position), message)
     }
 

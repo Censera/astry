@@ -125,7 +125,7 @@ $ astry run main.ay
 - A pattern for a variant with named fields lists every field, or `_` in its place.
 - The names cannot change, and exist only in their arm.
 - A `match` that misses a variant is an error.
-- The name of a variant begins with a capital letter. `None` cannot be one, because it is the [empty pointer](@/language/pointers.md).
+- The name of a variant begins with a capital letter. `None` can be one too: `Shape::None` is a variant, and `None` alone is the [empty pointer](@/language/pointers.md).
 
 ## Visibility
 
