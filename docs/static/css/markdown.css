@@ -22,7 +22,7 @@
 .text th, .text td { padding: 0.7em 1em; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
 .text th { color: var(--heading); font-weight: 600; }
 
-.text :not(pre) > code { padding: 0.1em 0.3em; background: var(--raised); border-radius: 3px; color: var(--code); font-size: 0.95em; overflow-wrap: break-word; }
+.text :not(pre) > code { padding: 0.1em 0.3em; background: var(--raised); border-radius: 3px; color: var(--code); font-size: 0.95em; font-weight: 500; overflow-wrap: break-word; }
 
 @media (max-width: 58em) {
   .text table { display: block; overflow-x: auto; }
