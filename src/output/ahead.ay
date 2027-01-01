@@ -36,7 +36,8 @@ struct Survey {
     changes Change<>,
     writes_fields bool,
     items usize<>,
-    lines usize<>
+    lines usize<>,
+    settled usize<>
 }
 
 struct Given {
@@ -84,7 +85,7 @@ pub fn confirmed(w ^Writer, rounds Rounds) Confirmed {
     let survey = Survey {
         variable = rounds.counter.copy(), parts = 0, declared = <>, given = <>, exposed = <>,
         changes = <>,
-        writes_fields = false, items = <>, lines = <>
+        writes_fields = false, items = <>, lines = <>, settled = <>
     }
     match rounds.item {
         Maybe::Some(item) -> survey.declared.push(item),
@@ -93,7 +94,9 @@ pub fn confirmed(w ^Writer, rounds Rounds) Confirmed {
     if not survey.look(w, rounds.body) { return none }
     survey.collect(w, rounds.body, true)
     let sums = survey.sums(w)
-    if survey.items.len() == 0 and survey.lines.len() == 0 and sums.len() == 0 { return none }
+    if survey.items.len() + survey.lines.len() + survey.settled.len() + sums.len() == 0 {
+        return none
+    }
 
     let first = widened(w, rounds.kind, rounds.first)
     let end = widened(w, rounds.kind, rounds.last)
@@ -118,6 +121,10 @@ pub fn confirmed(w ^Writer, rounds Rounds) Confirmed {
         survey.prove(w, found.index, &proven)
         proven.push(at)
     }
+    for at in survey.settled {
+        for value in [first.copy(), last.copy()] { survey.settle(w, at, value, &fits) }
+        survey.prove(w, at, &proven)
+    }
     let all = "true"
     for next in fits { all = w.result("and i1 " .. all .. ", " .. next) }
     Confirmed { all, proven }
@@ -131,7 +138,7 @@ apply Survey {
         let parts = parts_of(w, at)
         if not parts.is_known { return false }
         match expr.kind {
-            ExprKind::Inlined { _, locals, values, _ } -> {
+            ExprKind::Inlined { _, locals, values, _, _ } -> {
                 for i in 0..locals.len() {
                     self^.declared.push(locals.<i>)
                     self^.given.push(Given { locals.<i>, values.<i> })
@@ -177,6 +184,11 @@ apply Survey {
             ExprKind::Binary { _, _, _, _ } -> if is_sure and self.moves(w, at) {
                 self^.lines.push(at)
                 return
+            },
+            ExprKind::Inlined { _, _, _, needed, _ } -> if is_sure {
+                for condition in needed {
+                    if self.is_settled(w, condition.value) { self^.settled.push(condition.value) }
+                }
             },
             ExprKind::Block { _, _ } -> {
                 let is_reached = is_sure
@@ -426,6 +438,42 @@ apply Survey {
         }
     }
 
+    pri fn is_settled(self ^const Survey, w ^const Writer, at usize) bool {
+        match w^.program.exprs.<at>.kind.copy() {
+            ExprKind::Block { statements, value } -> match value {
+                Maybe::Some(value) -> statements.len() == 0 and self.is_settled(w, value),
+                Maybe::Nothing -> false
+            },
+            ExprKind::Binary { operator, _, left, right } -> match operator {
+                BinaryOperator::LogicAnd -> self.is_settled(w, left) and self.is_settled(w, right),
+                _ -> comparison(operator) != "" and
+                    is_known_line(joined_line(self.line(w, left), self.line(w, right)))
+            },
+            _ -> false
+        }
+    }
+
+    pri fn settle(self ^const Survey, w ^Writer, at usize, moving str, fits ^str<>) {
+        match w^.program.exprs.<at>.kind.copy() {
+            ExprKind::Block { _, value } -> match value {
+                Maybe::Some(value) -> self.settle(w, value, moving, fits),
+                Maybe::Nothing -> { }
+            },
+            ExprKind::Binary { operator, _, left, right } -> {
+                let compare = comparison(operator)
+                if compare == "" {
+                    self.settle(w, left, moving, fits)
+                    self.settle(w, right, moving, fits)
+                    return
+                }
+                let a = self.reading(w, left, moving, fits)
+                let b = self.reading(w, right, moving, fits)
+                fits^.push(w.result("icmp " .. compare .. " i128 " .. a .. ", " .. b))
+            },
+            _ -> { }
+        }
+    }
+
     pri fn prove(self ^const Survey, w ^const Writer, at usize, proven ^usize<>) {
         proven^.push(at)
         for part in parts_of(w, at).all { self.prove(w, part.at, proven) }
@@ -485,7 +533,7 @@ apply Survey {
 
 fn leaves(w ^const Writer, at usize) bool {
     match w^.program.exprs.<at>.kind.copy() {
-        ExprKind::Inlined { _, _, _, _ } -> { return false },
+        ExprKind::Inlined { _, _, _, _, _ } -> { return false },
         ExprKind::Block { statements, _ } -> {
             for statement in statements {
                 match statement.kind {
@@ -506,7 +554,7 @@ fn leaves(w ^const Writer, at usize) bool {
 
 fn answers(w ^const Writer, at usize, found ^usize<>) {
     match w^.program.exprs.<at>.kind.copy() {
-        ExprKind::Inlined { _, _, _, _ } -> { return },
+        ExprKind::Inlined { _, _, _, _, _ } -> { return },
         ExprKind::Block { statements, _ } -> {
             for statement in statements {
                 match statement.kind {
@@ -543,6 +591,24 @@ fn item_parts(w ^const Writer, at usize) Item {
         ExprKind::ArrayIndex { base, index } -> Item { base, index },
         ExprKind::DynamicArrayIndex { base, index } -> Item { base, index },
         _ -> Item { at, at }
+    }
+}
+
+fn comparison(operator BinaryOperator) str {
+    match operator {
+        BinaryOperator::Equal -> "eq",
+        BinaryOperator::Less -> "slt",
+        BinaryOperator::LessEqual -> "sle",
+        BinaryOperator::Greater -> "sgt",
+        BinaryOperator::GreaterEqual -> "sge",
+        _ -> ""
+    }
+}
+
+fn is_known_line(line Line) bool {
+    match line {
+        Line::Unknown -> false,
+        _ -> true
     }
 }
 
@@ -617,7 +683,7 @@ fn added(w ^const Writer, operator BinaryOperator, overflow Overflow, value usiz
 fn reach(w ^const Writer, at usize) Amount {
     let expr = w^.program.exprs.<at>.copy()
     match expr.kind {
-        ExprKind::Inlined { _, _, _, body } -> reach_of_call(w, body),
+        ExprKind::Inlined { _, _, _, _, body } -> reach_of_call(w, body),
         ExprKind::Condition { _, then, otherwise } -> match otherwise {
             Maybe::Some(otherwise) -> either(reach(w, then), reach(w, otherwise)),
             Maybe::Nothing -> no_amount()

@@ -424,7 +424,7 @@ apply Flow {
                 _ -> self.both(left, right)
             },
             ExprKind::Update { _, value } -> self.expr(value),
-            ExprKind::Inlined { _, _, _, _ } -> { },
+            ExprKind::Inlined { _, _, _, _, _ } -> { },
             ExprKind::Assign { operator, _, place, value } -> {
                 let is_plain = match operator {
                     Compound::Plain -> true,

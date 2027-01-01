@@ -98,7 +98,9 @@ apply Program {
     }
 
     fn is_given(self ^const Program, function usize) bool {
-        for known in self^.given { if known.function == function { return true } }
+        for known in self^.given {
+            if known.function == function { return true }
+        }
         false
     }
 
@@ -230,7 +232,13 @@ pub enum ExprKind {
     Binary { operator BinaryOperator, overflow Overflow, left usize, right usize },
     Assign { operator Compound, overflow Overflow, place usize, value usize },
     Update { place usize, value usize },
-    Inlined { unit usize, locals usize<>, values usize<>, body usize }
+    Inlined {
+        unit usize,
+        locals usize<>,
+        values usize<>,
+        needed Condition<>,
+        body usize
+    }
 }
 
 pub enum Builtin {

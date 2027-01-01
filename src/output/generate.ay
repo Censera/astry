@@ -205,9 +205,33 @@ fn write_body(w ^Writer, function Function, body usize, name str) {
     finish(w, header(w, function, name, parameters))
 }
 
-fn inlined_call(
-    w ^Writer, ty usize, unit usize, locals usize<>, values usize<>, body usize, memory str
-) str {
+struct Opened {
+    unit usize,
+    locals usize<>,
+    values usize<>,
+    needed Condition<>,
+    body usize
+}
+
+fn opened_at(w ^const Writer, at usize) Opened {
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Inlined { unit, locals, values, needed, body } -> Opened { unit, locals, values, needed, body },
+        _ -> Opened { 0, <>, <>, <>, at }
+    }
+}
+
+fn broken_requirement(w ^const Writer, position Position) str {
+    "this call breaks the `require` at " ..
+    w^.declarations.units.<w^.code.unit>.file .. ":" .. position.line.to_str() .. ":" ..
+    position.column.to_str()
+}
+
+fn inlined_call(w ^Writer, at usize, memory str) str {
+    let opened = opened_at(w, at)
+    let ty = ty_of(w, at)
+    let locals = opened.locals
+    let values = opened.values
+    let body = opened.body
     for i in 0..locals.len() {
         let local = locals.<i>
         let given = w^.program.locals.<local>
@@ -221,7 +245,13 @@ fn inlined_call(
         }
     }
     let caller = w^.code.unit
-    w^.code.unit = unit
+    let place = if opened.needed.len() == 0 { "" } else { w.location(position_of(w, at)) }
+    w^.code.unit = opened.unit
+    for condition in opened.needed {
+        if w.is_proven(condition.value) { continue }
+        let value = expr(w, condition.value)
+        w.stop_unless(value, place, broken_requirement(w, condition.position))
+    }
     let value = if has_answer(w, body) {
         answered(w, ty, body, memory)
     } else if memory != "" {
@@ -286,10 +316,7 @@ fn write_conditions(
     for condition in before {
         let value = expr(w, condition.value)
         close(w, 0)
-        let message = "this call breaks the `require` at " ..
-            w^.declarations.units.<w^.code.unit>.file .. ":" ..
-            condition.position.line.to_str() .. ":" .. condition.position.column.to_str()
-        w.stop_unless(value, LOCATION, message)
+        w.stop_unless(value, LOCATION, broken_requirement(w, condition.position))
     }
 
     let result = function.signature.result
@@ -654,7 +681,7 @@ fn value(w ^Writer, at usize) str {
         ExprKind::Assign { operator, overflow, place, value } ->
             assign(w, position_of(w, at), operator, rule_at(w, at, overflow), place, value),
         ExprKind::Update { place, value } -> update(w, place, value),
-        ExprKind::Inlined { unit, locals, values, body } -> inlined_call(w, ty, unit, locals, values, body, ""),
+        ExprKind::Inlined { _, _, _, _, _ } -> inlined_call(w, at, ""),
         ExprKind::Join(parts) -> join_texts(w, position_of(w, at), parts),
         ExprKind::DynamicArray(values) -> {
             let element = w.element_of(ty)
@@ -757,8 +784,8 @@ fn value_into(w ^Writer, at usize, memory str) {
             }
         },
         ExprKind::Update { place, value } -> store(w, ty, update(w, place, value), memory),
-        ExprKind::Inlined { unit, locals, values, body } -> {
-            _ = inlined_call(w, ty, unit, locals, values, body, memory)
+        ExprKind::Inlined { _, _, _, _, _ } -> {
+            _ = inlined_call(w, at, memory)
         },
         ExprKind::Assign { operator, overflow, place, value } -> {
             let value = assign(

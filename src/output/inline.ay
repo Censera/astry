@@ -1,9 +1,9 @@
-use check/typed { Expr, ExprKind, FieldValue, Overflow, Statement, StatementKind }
+use check/typed { Condition, Expr, ExprKind, FieldValue, Overflow, Statement, StatementKind }
 use check/types { NOTHING, Type }
 use common/map { Maybe }
-use output/plain { is_instruction, is_plain, parts_inside }
+use output/plain { is_apart, is_instruction, is_plain, parts_inside }
 use output/writer { Writer }
-use syntax/ast { Compound }
+use syntax/ast { Compound, ConditionKind }
 
 const MOST_PARTS usize = 100
 const MOST_DEPTH usize = 3
@@ -19,49 +19,72 @@ struct Renamed {
 }
 
 struct Renames {
-    is_called bool,
+    path usize<>,
     all Renamed<>
 }
 
 pub fn opened(w ^Writer, body usize) Maybe {
     let size = Size { 0, 0 }
-    if not can_open(w, body, 0, &size) or size.calls == 0 { return Maybe::Nothing }
-    Maybe::Some(copied(w, body, Renames { false, <> }))
+    if not can_open(w, body, <>, &size) or size.calls == 0 { return Maybe::Nothing }
+    Maybe::Some(copied(w, body, Renames { <>, <> }))
 }
 
-fn can_open(w ^const Writer, at usize, depth usize, size ^Size) bool {
+fn can_open(w ^const Writer, at usize, path usize<>, size ^Size) bool {
     size^.parts += 1
     if size^.parts > MOST_PARTS { return false }
     match w^.program.exprs.<at>.kind.copy() {
-        ExprKind::Call { function, arguments } -> if not is_instruction(w, function) {
-            if depth == MOST_DEPTH or not is_small(w, function, arguments) { return false }
-            size^.calls += 1
+        ExprKind::Call { function, arguments } -> {
             for argument in arguments {
-                if not can_open(w, argument, depth, size) { return false }
+                if not can_open(w, argument, path, size) { return false }
             }
-            return match w^.program.functions.<function>.body {
-                Maybe::Some(body) -> can_open(w, body, depth + 1, size),
-                Maybe::Nothing -> false
-            }
+            let inside = size_inside(w, function, arguments, path)
+            if inside == 0 { return is_apart(w, function) }
+            size^.calls += 1
+            size^.parts += inside
+            return size^.parts <= MOST_PARTS
         },
         ExprKind::Update { place, value } -> {
             let is_simple = is_quiet(w, place) and is_plain(w, w^.program.exprs.<place>.ty)
-            return is_simple and can_open(w, place, depth, size) and can_open(w, value, depth, size)
+            return is_simple and can_open(w, place, path, size) and can_open(w, value, path, size)
         },
         _ -> { }
     }
-    let parts = parts_inside(w, at, depth > 0)
+    let parts = parts_inside(w, at, path.len() > 0)
     if not parts.is_known { return false }
     for part in parts.all {
-        if not can_open(w, part.at, depth, size) { return false }
+        if not can_open(w, part.at, path, size) { return false }
     }
     true
+}
+
+fn size_inside(w ^const Writer, at usize, arguments usize<>, path usize<>) usize {
+    if path.len() == MOST_DEPTH or not is_small(w, at, arguments) { return 0 }
+    for next in path {
+        if next == at { return 0 }
+    }
+    let inner = path.copy()
+    inner.push(at)
+    let size = Size { 0, 0 }
+    let function = w^.program.functions.<at>.copy()
+    for condition in function.conditions {
+        if not can_open(w, condition.value, inner, &size) { return 0 }
+    }
+    let can_open = match function.body {
+        Maybe::Some(body) -> self::can_open(w, body, inner, &size),
+        Maybe::Nothing -> false
+    }
+    if can_open { size.parts } else { 0 }
 }
 
 fn is_small(w ^const Writer, at usize, arguments usize<>) bool {
     let function = w^.program.functions.<at>.copy()
     let signature = function.signature
-    if function.conditions.len() > 0 { return false }
+    for condition in function.conditions {
+        match condition.kind {
+            ConditionKind::Ensures -> { return false },
+            ConditionKind::Requires -> { }
+        }
+    }
     if signature.result != NOTHING and not is_plain(w, signature.result) { return false }
     for i in 0..arguments.len() {
         let ty = signature.parameters.<i>
@@ -154,10 +177,12 @@ fn copied(w ^Writer, at usize, renamed Renames) usize {
         },
         ExprKind::Block { statements, value } -> block_copied(w, statements, value, renamed),
         ExprKind::Call { function, arguments } -> {
+            let is_opened = size_inside(w, function, arguments, renamed.path) > 0
             let values = all_copied(w, arguments, renamed)
-            match w^.program.functions.<function>.body {
-                Maybe::Some(body) -> inlined(w, function, values, body),
-                Maybe::Nothing -> ExprKind::Call { function = function, arguments = values }
+            if is_opened {
+                inlined(w, function, values, renamed.path)
+            } else {
+                ExprKind::Call { function = function, arguments = values }
             }
         },
         _ -> expr.kind.copy()
@@ -167,18 +192,31 @@ fn copied(w ^Writer, at usize, renamed Renames) usize {
     w^.program.exprs.len() - 1
 }
 
-fn inlined(w ^Writer, at usize, values own usize<>, body usize) ExprKind {
-    let parameters = w^.program.functions.<at>.parameters.copy()
-    let renamed = Renames { true, <> }
+fn inlined(w ^Writer, at usize, values own usize<>, path usize<>) ExprKind {
+    let function = w^.program.functions.<at>.copy()
+    let renamed = Renames { path.copy(), <> }
+    renamed.path.push(at)
     let locals usize<> = <>
-    for from in parameters {
+    for from in function.parameters {
         let to = fresh(w, from)
         renamed.all.push(Renamed { from, to })
         locals.push(to)
     }
-    let body = copied(w, body, renamed)
+    let needed Condition<> = <>
+    for condition in function.conditions {
+        let value = copied(w, condition.value, renamed)
+        needed.push(
+            Condition { condition.position, ConditionKind::Requires, value, Maybe::Nothing }
+        )
+    }
+    let body = match function.body {
+        Maybe::Some(body) -> copied(w, body, renamed),
+        Maybe::Nothing -> 0
+    }
     let unit = w^.declarations.unit_of(w^.declarations.functions.<at>.item)
-    ExprKind::Inlined { unit = unit, locals = locals, values = values, body = body }
+    ExprKind::Inlined {
+        unit = unit, locals = locals, values = values, needed = needed, body = body
+    }
 }
 
 fn block_copied(
@@ -190,8 +228,8 @@ fn block_copied(
         let kind = match statement.kind {
             StatementKind::Declare { local, value } -> {
                 let value = maybe_copied(w, value, renamed)
-                let to = if renamed.is_called { fresh(w, local) } else { local }
-                if renamed.is_called { renamed.all.push(Renamed { local, to }) }
+                let to = if renamed.path.len() > 0 { fresh(w, local) } else { local }
+                if renamed.path.len() > 0 { renamed.all.push(Renamed { local, to }) }
                 StatementKind::Declare { local = to, value = value }
             },
             StatementKind::Expr(at) -> StatementKind::Expr(copied(w, at, renamed)),

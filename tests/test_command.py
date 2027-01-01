@@ -231,6 +231,16 @@ pub fn harm(player Player, parts i32) i32 {
     player.place / parts % 9
 }
 
+pub fn cell(items i32<>, x usize, y usize) i32
+require { x < 2 and y * 2 + x < items.len() }
+{ items.<y * 2 + x> }
+
+pub fn part(whole i32, parts i32) i32
+require { parts != 0 }
+{ whole / parts }
+
+pub fn steps(n i32) i32 { if n < 2 { n } else { steps(n - 1) + steps(n - 2) } }
+
 pub struct Point {
     pub x i32,
     pub y i32
@@ -252,7 +262,9 @@ pub fn after(items i32<>, at usize) i32 {
     items.<at + 1>
 }
 """
-INSIDE = """use rules { Player, Point, after, harm, is_strong, item, kept_in, raise, share, swapped }
+INSIDE = """use rules {
+    Player, Point, after, cell, harm, is_strong, item, kept_in, part, raise, share, steps, swapped
+}
 
 fn number(text str) usize {
     let n usize = 0
@@ -301,6 +313,16 @@ fn main(args str<>) i32 {
         7 -> {
             let sum = n as i32
             for i in 0..players.len() { sum += harm(players.<i>, n as i32 % 7) }
+            println("{sum}")
+        },
+        10 -> {
+            let sum = 0
+            for y in 0..n { sum += cell(items, 1, y) }
+            println("{sum}")
+        },
+        11 -> {
+            let sum = 0
+            for i in 0..items.len() { sum += part(steps(items.<i>), n as i32 - 5) % 50 }
             println("{sum}")
         },
         9 -> {
@@ -805,6 +827,7 @@ def project_results(compiler):
             "4 0", "4 2147483647", "5 0", "5 1", "6 1", "6 0", "7 1",
             "7 0", "7 2147483640", "7 2147483647", "8 7", "8 8", "8 9",
             "9 0", "9 5", "9 2147483640", "9 2147483647",
+            "10 0", "10 4", "10 5", "11 5", "11 7",
         ):
             debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
             fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())

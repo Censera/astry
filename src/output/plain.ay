@@ -1,5 +1,5 @@
 use check/typed { Builtin, ExprKind, StatementKind }
-use check/types { BOOL, CHAR, Type, is_float, is_integer }
+use check/types { BOOL, CHAR, NOTHING, Type, is_float, is_integer }
 use common/map { Maybe }
 use common/text { starts_with }
 use output/writer { Writer }
@@ -40,6 +40,15 @@ pub fn is_instruction(w ^const Writer, function usize) bool {
     }
 }
 
+pub fn is_apart(w ^const Writer, function usize) bool {
+    let signature = w^.program.functions.<function>.signature.copy()
+    if signature.result != NOTHING and not is_plain(w, signature.result) { return false }
+    for ty in signature.parameters {
+        if not is_plain(w, ty) { return false }
+    }
+    true
+}
+
 fn has_plain_place(w ^const Writer, at usize) bool {
     match w^.program.exprs.<at>.kind {
         ExprKind::Local(_) -> true,
@@ -58,7 +67,7 @@ fn none_known() Parts { Parts { false, <> } }
 
 pub fn has_answer(w ^const Writer, at usize) bool {
     match w^.program.exprs.<at>.kind.copy() {
-        ExprKind::Inlined { _, _, values, _ } -> {
+        ExprKind::Inlined { _, _, values, _, _ } -> {
             for value in values {
                 if has_answer(w, value) { return true }
             }
@@ -94,12 +103,13 @@ pub fn parts_inside(w ^const Writer, at usize, is_called bool) Parts {
             if not is_plain(w, expr.ty) { return none_known() }
             for field in fields { all.push(sure(field.value)) }
         },
-        ExprKind::Inlined { _, _, values, body } -> {
+        ExprKind::Inlined { _, _, values, needed, body } -> {
             for value in values { all.push(sure(value)) }
+            for condition in needed { all.push(sure(condition.value)) }
             all.push(sure(body))
         },
         ExprKind::Call { function, arguments } -> {
-            if not is_instruction(w, function) { return none_known() }
+            if not is_apart(w, function) { return none_known() }
             for argument in arguments { all.push(sure(argument)) }
         },
         ExprKind::Dereference(pointer) -> {
