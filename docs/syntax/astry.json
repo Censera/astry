@@ -71,7 +71,7 @@
         },
         {
           "name": "constant.numeric.astry",
-          "match": "\\b(?:0x[0-9A-Fa-f_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)"
+          "match": "\\b(?:0x[0-9A-Fa-f_]+|0o[0-7_]+|0b[01_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)(?:[iu](?:8|16|32|64|size)|f(?:32|64))?"
         },
         {
           "name": "constant.language.astry",
@@ -106,6 +106,10 @@
         {
           "name": "entity.name.function.astry",
           "match": "\\b(?!(?:let|const|fn|own|return|if|else|loop|while|for|in|break|continue|match|enum|struct|pub|pri|hid|as|and|or|xor|not|AND|OR|XOR|NOT|SHL|SHR|wrap|saturate|checked|trusted|require|ensure|unsafe|alloc|embed)\\b)[a-z_]\\w*(?=\\()"
+        },
+        {
+          "name": "keyword.control.astry",
+          "match": "\\breorder(?=\\s*\\{)"
         },
         {
           "name": "keyword.control.astry",

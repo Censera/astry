@@ -145,7 +145,7 @@ ext fn show_key(key i32) { println("key {key}") }
 fn main() {
     let events = Events { show_key, None }
     if events.on_close == None { println("nothing on close") }
-    unsafe { (events.on_key)(32) }
+    unsafe { events.on_key(32) }
 }
 ```
 
@@ -156,7 +156,7 @@ key 32
 ```
 
 - A call through a `raw fn` needs `unsafe`, because the compiler cannot know whether the address is valid. Debug builds stop when it is `None`.
-- A function in a field is called with parentheses around the field.
+- A function in a field is called like a method, as in `events.on_key(32)`.
 - `as` converts between `raw fn` types and `raw` pointers.
 
 During a call to a C function, C can call every `ext fn` that has a body. The compiler takes this into account: when one of them changes a value outside functions, no pointer to that value can be in use during the call.

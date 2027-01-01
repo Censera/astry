@@ -22,5 +22,3 @@ To verify that repeated builds produce identical output, run the bootstrap scrip
 tests/bootstrap.sh "$(command -v astry)" target/bootstrap
 target/bootstrap/three build --release
 ```
-
-Keep `src/` and `std/` together when building from source. After changing the runtime or a registered standard module, rebuild the compiler to refresh the [embedded sources](@/development/compiler.md#runtime).

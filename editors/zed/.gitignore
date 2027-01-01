@@ -1,2 +1,1 @@
-/grammar/src/*
-!/grammar/src/scanner.c
+/grammars/

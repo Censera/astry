@@ -3,6 +3,7 @@ use check/analyze { Analysis, analyze }
 use common/diagnostics { FileProblem, Position, Problem }
 use common/display { drawn }
 use common/text { character_end, ends_with, joined, part, starts_with }
+use format/format { Formatted, formatted }
 use output/generate { generate }
 use output/writer { Profile }
 use std/fs
@@ -164,6 +165,79 @@ fn compare_saved(file str, is_drawn bool) {
     report.finish(file)
 }
 
+![test]
+fn programs_keep_their_meaning_when_formatted() {
+    let lines = lines_of(text_of("tests/programs.txt"))
+    let random u64 = 7
+    let at usize = 0
+    let count usize = 0
+    while at < lines.len() {
+        at += 1
+        let files SourceFile<> = <>
+        while lines.<at> != "--- answer" {
+            let path = part(lines.<at>, "--- ".len(), lines.<at>.len())
+            let source = section(lines, at + 1)
+            files.push(SourceFile { path, joined(source, "\n") })
+            at += 1 + source.len()
+        }
+        let answer = joined(section(lines, at + 1), "\n")
+        at += 1 + section(lines, at + 1).len()
+        if formats(files, answer == "accepted") { count += 1 }
+        for _ in 0..2 {
+            let spread = files.copy()
+            for i in 0..files.len() {
+                spread.<i>.source = spread_out(files.<i>.source, &random)
+            }
+            if formats(spread, false) { count += 1 }
+        }
+    }
+    expect(count > 3000)
+}
+
+fn formats(files SourceFile<>, is_accepted bool) bool {
+    let first = match formatted(files, "main.ay") {
+        Formatted::files(found) -> found,
+        Formatted::wrong(_) -> { return false },
+        Formatted::failed(_) -> <>
+    }
+    let second = match formatted(first, "main.ay") {
+        Formatted::files(found) -> found,
+        _ -> <>
+    }
+    let is_right = first.len() == files.len() and second.len() == files.len() and
+        (not is_accepted or answer_to(first) == "accepted")
+    for i in 0..second.len() {
+        if second.<i>.source != first.<i>.source { is_right = false }
+    }
+    if not is_right {
+        for file in files { print("{}:\n{}\n", file.path, file.source) }
+        for file in first { print("first {}:\n{}\n", file.path, file.source) }
+        for file in second { print("second {}:\n{}\n", file.path, file.source) }
+    }
+    expect(is_right)
+    true
+}
+
+fn spread_out(source str, random ^u64) str {
+    let all str<> = <>
+    for piece in pieces_of(source) {
+        if piece != " " and piece != "\n" {
+            all.push(piece.copy())
+            continue
+        }
+        all.push(match below(random, 12) {
+            0 | 1 -> "\n",
+            2 -> "\n\n\n",
+            3 -> " // note\n",
+            4 -> " /* a\n b */ ",
+            5 -> "\n/* c */\n",
+            6 -> "   ",
+            _ -> piece.copy()
+        })
+    }
+    joined(all, "")
+}
+
 fn section(lines str<>, start usize) str<> {
     let found str<> = <>
     let at = start
@@ -228,7 +302,7 @@ fn pieces_of(source str) str<> {
 
 fn is_word(c u8) bool {
     c >= 'a' as u8 and c <= 'z' as u8 or c >= 'A' as u8 and c <= 'Z' as u8 or
-    c >= '0' as u8 and c <= '9' as u8 or c == '_' as u8
+        c >= '0' as u8 and c <= '9' as u8 or c == '_' as u8
 }
 
 fn damaged(original str<>, random ^u64) str {
@@ -373,12 +447,14 @@ fn only_changed_characters_have_color() {
     let escape = str::from(<27>)
     let end = escape .. "[0m"
     let changed = escape .. "[7;32m"
-    let source = "fn main() {\nn = 5\n-1\n}"
+    let source = "fn f(n i32) i32 {\nlet m = n m = 5\n-1\n}"
     let files = <SourceFile { "main.ay", source.copy() }>
-    let problem = load_from(Files::memory(files), "main.ay").problems.<0>.copy()
-    let shown = drawn(problem, source, true)
-    let added = escape .. "[1;32m  2 +" .. end .. " n = " .. changed .. "(" .. end .. "5" ..
-        changed .. " - 1)" .. end .. "\n"
+    let shown = match analyze(load_from(Files::memory(files), "main.ay").units, false) {
+        Analysis::failed(found) -> drawn(found.<0>, source, true),
+        _ -> ""
+    }
+    let added = escape .. "[1;32m  2 +" .. end .. " let m = n m = " .. changed .. "(" .. end ..
+        "5" .. changed .. " - 1)" .. end .. "\n"
     let removed = escape .. "[1;31m  3 -" .. end .. " " .. escape .. "[7;31m-1" .. end .. "\n"
     expect(ends_with(shown, removed .. added))
 }

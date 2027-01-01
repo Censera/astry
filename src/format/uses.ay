@@ -1,0 +1,86 @@
+use common/text { comes_before }
+use format/pieces { Comment, Piece, Start, connect }
+
+struct Part {
+    key str,
+    first usize,
+    end usize
+}
+
+pub fn sort_uses(pieces ^Piece<>, items_at usize) {
+    if items_at == 0 { return }
+    let at = items_at
+    while at > 0 {
+        at -= 1
+        if pieces^.<at>.word == "{" { sort_names(pieces, at, pieces^.<at>.pair) }
+    }
+    let lines Part<> = <>
+    for i in 0..items_at {
+        let is_line = match pieces^.<i>.start {
+            Start::item -> true,
+            _ -> false
+        }
+        if not is_line { continue }
+        if lines.len() > 0 { lines.<lines.len() - 1>.end = i }
+        if pieces^.<i>.text == "use" { lines.push(part_at(pieces, i + 1, i, items_at)) }
+    }
+    if lines.len() == 0 { return }
+    let first = lines.<0>.first
+    let top Comment<> = <>
+    if pieces^.<first>.has_gap and first == 0 {
+        top = pieces^.<first>.comments.copy()
+        pieces^.<first>.comments = <>
+    }
+    replace(pieces, lines, false)
+    for i in first..items_at { pieces^.<i>.has_gap = false }
+    if top.len() > 0 {
+        for comment in pieces^.<first>.comments { top.push(comment.copy()) }
+        pieces^.<first>.comments = top
+        pieces^.<first>.has_gap = true
+    }
+    connect(pieces)
+}
+
+fn sort_names(pieces ^Piece<>, open usize, close usize) {
+    if close == open + 1 { return }
+    let names = <part_at(pieces, open + 1, open + 1, close)>
+    for i in open + 1..=close {
+        if pieces^.<i>.comments.len() > 0 { return }
+        pieces^.<i>.has_line = false
+        if pieces^.<i>.word != "," or pieces^.<i>.parent != open { continue }
+        names.<names.len() - 1>.end = i
+        names.push(part_at(pieces, i + 1, i + 1, close))
+    }
+    replace(pieces, names, true)
+    connect(pieces)
+}
+
+fn part_at(pieces ^const Piece<>, name usize, first usize, end usize) Part {
+    let key = ""
+    let at = name
+    while at < end and pieces^.<at>.word != "{" and pieces^.<at>.word != "," {
+        key = key .. pieces^.<at>.text
+        at += 1
+    }
+    Part { key, first, end }
+}
+
+fn replace(pieces ^Piece<>, parts Part<>, has_commas bool) {
+    let sorted = parts.copy()
+    for i in 1..sorted.len() {
+        let at = i
+        while at > 0 and comes_before(sorted.<at>.key, sorted.<at - 1>.key) {
+            let moved = sorted.<at>.copy()
+            sorted.<at> = sorted.<at - 1>.copy()
+            sorted.<at - 1> = moved
+            at -= 1
+        }
+    }
+    let first = parts.<0>.first
+    let found Piece<> = <>
+    for i in 0..sorted.len() {
+        if i > 0 and has_commas { found.push(pieces^.<parts.<i>.first - 1>.copy()) }
+        for at in sorted.<i>.first..sorted.<i>.end { found.push(pieces^.<at>.copy()) }
+    }
+    for i in 0..found.len() { pieces^.<first + i> = found.<i>.copy() }
+}

@@ -4,7 +4,7 @@ use check/typed {
     Constant, ExprKind, Function, Global, Loop, Measure, Overflow, Part, Signature
 }
 use check/types {
-    CHAR, FAILED, NEVER, NOTHING, STR, STRING, Type, Types, U8, builtin_name
+    CHAR, FAILED, NEVER, NOTHING, STR, STRING, Type, Types, U8, builtin_name, is_float
 }
 use common/diagnostics { Place, Position, Problem }
 use common/map { Map, Maybe }
@@ -19,16 +19,20 @@ pub const WHOLE_CHARACTER =
 pub const NO_STORED_POINTER =
     "a pointer cannot be stored here, store the position of an item in a dynamic array"
 
+const NO_DOUBT usize = usize::max
+
 pub struct Context {
     unit usize,
     namespace usize,
     overflow Overflow,
+    is_reordered bool,
     result usize,
     in_condition bool,
     is_open bool,
     in_unsafe bool,
     loops OpenLoop<>,
-    loop_count usize
+    loop_count usize,
+    doubted usize
 }
 
 pub struct Capture {
@@ -79,13 +83,17 @@ pub struct Checker {
     first_parts usize<>,
     open usize<>,
     depth usize,
+    before_doubt usize,
+    reordered usize,
+    idle Place<>,
     context Context
 }
 
 pub fn empty_context(unit usize) Context {
     Context {
-        unit = unit, namespace = unit, overflow = Overflow::none, result = FAILED, in_condition = false,
-        is_open = false, in_unsafe = false, loops = <>, loop_count = 0
+        unit = unit, namespace = unit, overflow = Overflow::none, is_reordered = false, result = FAILED,
+        in_condition = false, is_open = false, in_unsafe = false, loops = <>, loop_count = 0,
+        doubted = NO_DOUBT
     }
 }
 
@@ -101,7 +109,7 @@ apply Checker {
             captured = <>, changed = <>, homes = <>, frames = <>,
             globals = <>, signatures = <>,
             functions = <>, instances = Map::new(), parts = <>, measures = <>, first_parts = <>, open = <>,
-            depth = 0, context = empty_context(0)
+            depth = 0, before_doubt = FAILED, reordered = 0, idle = <>, context = empty_context(0)
         }
         for _ in 0..c.names.locals.len() {
             c.add_local(FAILED, false, false)
@@ -209,6 +217,10 @@ apply Checker {
     fn ty_of(self ^const Checker, at usize) usize { self^.exprs.<at>.ty }
 
     fn position_of(self ^const Checker, at usize) Position { self^.exprs.<at>.position }
+
+    fn note(self ^Checker, written usize, found usize) {
+        if written == self^.context.doubted { self^.before_doubt = found }
+    }
 
     fn type_of(self ^const Checker, at usize) Type { self^.types.kinds.<self^.exprs.<at>.ty> }
 
@@ -505,9 +517,22 @@ apply Checker {
             OverflowMode::wrapping -> Overflow::wrapping,
             OverflowMode::saturating -> Overflow::saturating,
             OverflowMode::trusting -> Overflow::trusting,
-            OverflowMode::checking -> Overflow::checking
+            OverflowMode::checking -> Overflow::checking,
+            OverflowMode::reordering -> outer
         }
         outer
+    }
+
+    fn overflow_for(self ^Checker, ty usize) Overflow {
+        let overflow = self^.context.overflow
+        if not self^.context.is_reordered or not is_float(ty) { return overflow }
+        match overflow {
+            Overflow::checking -> overflow,
+            _ -> {
+                self^.reordered += 1
+                Overflow::reordering
+            }
+        }
     }
 
     fn access(self ^const Checker, at usize) Access {

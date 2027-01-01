@@ -13,18 +13,21 @@ use check/manual {
 use check/names { Local, LocalKind }
 use check/placeholders { Piece, pieces }
 use check/typed {
-    BoundField, Builtin, Constant, ExprKind, FieldInfo, Loop, Measure, Part, Pattern, Signature,
-    StatementKind
+    BoundField, Builtin, Constant, ExprKind, FieldInfo, Loop, Measure, Overflow, Part, Pattern,
+    Signature, StatementKind
 }
 use check/types {
     BOOL, CHAR, F32, F64, FAILED, FunctionType, I32, ISIZE, NEVER, NOTHING, STR, STRING,
     Type, U32, U8, USIZE, bits, builtin_name, is_builtin, is_float, is_integer, is_signed
 }
-use common/diagnostics { Position, Problem }
+use common/diagnostics { Place, Position, Problem }
 use common/map { Maybe }
 use common/numbers { largest, number, smallest, whole }
 use common/text
-use syntax/ast { BinaryOperator, Compound, FieldValue, Name, OverflowMode, Path, UnaryOperator }
+use syntax/ast {
+    BinaryOperator, Compound, Doubt, FieldValue, MaybeDoubt, Name, OverflowMode, Path,
+    UnaryOperator
+}
 
 const DECLARATION_DEPTH usize = 4
 const MAX_SIZE u64 = 1 SHL 20
@@ -104,6 +107,7 @@ pub fn infer(c ^Checker, at usize, expected usize) usize {
     if not c.enter(1, c^.written(at).position) { return FAILED }
     let found = infer_kind(c, at, expected)
     c^.depth -= 1
+    c.note(at, found)
     found
 }
 
@@ -266,8 +270,19 @@ fn mode_block(
         )
     }
     let outer = c.overflow_in(mode)
+    let was_reordered = c^.context.is_reordered
+    let before = c^.reordered
+    let is_reorder = match mode {
+        OverflowMode::reordering -> true,
+        _ -> false
+    }
+    if is_reorder { c^.context.is_reordered = true }
     let found = block(c, written, usage)
     c^.context.overflow = outer
+    c^.context.is_reordered = was_reordered
+    if is_reorder and c^.reordered == before {
+        c^.idle.push(Place { c^.context.unit, position })
+    }
     found
 }
 
@@ -686,12 +701,14 @@ fn lambda_body(c ^Checker, written usize, result ^usize) usize {
     c^.context = checker::empty_context(outer.unit)
     c^.context.namespace = outer.namespace
     c^.context.overflow = outer.overflow
+    c^.context.is_reordered = outer.is_reordered
     c^.context.result = result^
     c^.context.is_open = result^ == FAILED
     c^.context.in_condition = outer.in_condition
+    c^.context.doubted = outer.doubted
     let found = if result^ == NOTHING {
         let at = c.written(written).position
-        block(c, ast::Block { at, at, <>, Maybe::some(written) }, IGNORED)
+        block(c, ast::Block { at, at, <>, Maybe::some(written), MaybeDoubt::none }, IGNORED)
     } else {
         infer(c, written, result^)
     }
@@ -723,6 +740,7 @@ fn place(c ^Checker, at usize) usize {
     if not c.enter(1, c^.written(at).position) { return FAILED }
     let found = place_kind(c, at)
     c^.depth -= 1
+    c.note(at, found)
     found
 }
 
@@ -833,7 +851,7 @@ fn cast(c ^Checker, position Position, written usize, target usize) usize {
     match c.written(written).kind {
         ast::ExprKind::integer { negative, magnitude } -> if ty != STR {
             let known = Constant::integer(number(negative, magnitude))
-            return calculated(c, position, ty, constants::cast(known, ty))
+            return calculated(c, position, ty, constants::cast(known, ty, Overflow::none))
         },
         _ -> { }
     }
@@ -852,9 +870,11 @@ fn cast(c ^Checker, position Position, written usize, target usize) usize {
             "`as` cannot convert `" .. c.type_name(from) .. "` to `" .. builtin_name(ty) .. "`"
         )
     }
+    let overflow = c^.context.overflow
     match c^.exprs.<found>.kind {
-        ExprKind::constant(known) -> calculated(c, position, ty, constants::cast(known, ty)),
-        _ -> c.add(ty, position, ExprKind::cast(found))
+        ExprKind::constant(known) ->
+            calculated(c, position, ty, constants::cast(known, ty, overflow)),
+        _ -> c.add(ty, position, ExprKind::cast { value = found, overflow = overflow })
     }
 }
 
@@ -937,6 +957,7 @@ fn binary(
         },
         _ -> { }
     }
+    let overflow = c.overflow_for(operand)
     c.add(ty, position, ExprKind::binary { operator, overflow, left, right })
 }
 
@@ -1218,7 +1239,10 @@ fn assign(
             value
         }
     }
-    let overflow = c^.context.overflow
+    let overflow = match operator {
+        Compound::plain -> c^.context.overflow,
+        _ -> c.overflow_for(ty)
+    }
     c.add(ty, position, ExprKind::assign { operator, overflow, place, value })
 }
 
@@ -1467,7 +1491,13 @@ fn lent_argument(c ^Checker, at usize, ty usize) usize {
 fn pointer_call(
     c ^Checker, position Position, callee usize, message str, written usize<>
 ) usize {
-    let function = c.demand(value(c, callee, FAILED))
+    call_value(c, position, value(c, callee, FAILED), message, written)
+}
+
+fn call_value(
+    c ^Checker, position Position, callee usize, message str, written usize<>
+) usize {
+    let function = c.demand(callee)
     if function == FAILED { return FAILED }
     let shape = match c.type_of(function) {
         Type::function(at) -> c^.types.functions.<at>.copy(),
@@ -1483,12 +1513,11 @@ fn pointer_call(
     c.add(shape.result, position, ExprKind::call_pointer { callee = function, arguments = all })
 }
 
-fn is_function_field(c ^Checker, owner usize, name Name) bool {
+pub fn is_function_field(c ^Checker, owner usize, name Name) bool {
     match c^.declarations.kind(owner) {
         ast::ItemKind::structure { _, _ } -> { },
         _ -> { return false }
     }
-    if c^.declarations.has_member(owner, name) { return false }
     for field in fields(c, owner, Maybe::none).fields {
         if field.name == name.text { return c.is_function(c^.types.inside(field.ty)) }
     }
@@ -1528,11 +1557,18 @@ fn method_call(
         _ -> Maybe::none
     }
     match owner {
-        Maybe::some(owner) -> if is_function_field(c, owner, name) {
-            return c.fail(
-                name.position, "`" .. text .. "` is a field, call it as `(value." .. text .. ")( )`"
-            )
-        } else if text != "copy" or c^.declarations.has_member(owner, name) {
+        Maybe::some(owner) -> if c^.declarations.has_member(owner, name) {
+            return own_method(c, position, owner, place, name, values)
+        } else if is_function_field(c, owner, name) {
+            if text == "copy" {
+                return c.fail_with(
+                    name.position, "every value has a `copy`, and this one also has a field `copy`",
+                    "to call the field, write `(value.copy)()`"
+                )
+            }
+            let function = field(c, position, place, name)
+            return call_value(c, position, function, "only a function can be called", values)
+        } else if text != "copy" {
             return own_method(c, position, owner, place, name, values)
         },
         Maybe::none -> { }
@@ -1868,12 +1904,26 @@ fn record(c ^Checker, position Position, path Path, written FieldValue<>) usize 
 }
 
 fn block(c ^Checker, written ast::Block, usage Usage) usize {
+    match written.doubt {
+        MaybeDoubt::some(doubt) -> if not usage.is_ignored {
+            return doubtful(c, doubt)
+        },
+        MaybeDoubt::none -> { }
+    }
     let statements typed::Statement<> = <>
     let is_fine = true
     let ends = false
     for next in written.statements {
         if ends { return c.fail(next.position, "this is never reached") }
-        let done = statement(c, next)
+        let done = match next.doubt {
+            MaybeDoubt::none -> statement(c, next),
+            MaybeDoubt::some(doubt) -> {
+                let before = c^.errors.found.len()
+                let done = statement_before(c, next, doubt, usage)
+                if c^.errors.found.len() != before { return FAILED }
+                done
+            }
+        }
         if done.is_fine {
             ends = done.ends
             statements.push(typed::Statement { next.position, done.kind })
@@ -1910,6 +1960,12 @@ fn block(c ^Checker, written ast::Block, usage Usage) usize {
 }
 
 fn ignored(c ^Checker, at usize) usize {
+    let found = ignored_kind(c, at)
+    c.note(at, found)
+    found
+}
+
+fn ignored_kind(c ^Checker, at usize) usize {
     let position = c.written(at).position
     match c.written(at).kind {
         ast::ExprKind::condition { _, _, _ } -> { return if_expression(c, at, IGNORED) },
@@ -1924,12 +1980,19 @@ fn ignored(c ^Checker, at usize) usize {
     }
     let found = infer(c, at, FAILED)
     if found == FAILED { return FAILED }
+    let message = "this value is not used, write `_ =` to ignore it"
+    match c.written(at).kind {
+        ast::ExprKind::unary { _, _ } | ast::ExprKind::binary { _, _, _ } -> {
+            return c.fail(position, message)
+        },
+        _ -> { }
+    }
     match c^.exprs.<found>.kind {
         ExprKind::call { _, _ } | ExprKind::call_pointer { _, _ } | ExprKind::builtin { _, _ } |
         ExprKind::assign { _, _, _, _ } | ExprKind::update { _, _ } |
         ExprKind::filling { _, _, _, _ } |
         ExprKind::release(_) | ExprKind::resizing { _, _ } -> found,
-        _ -> c.fail(position, "this value is not used, write `_ =` to ignore it")
+        _ -> c.fail(position, message)
     }
 }
 
@@ -1938,6 +2001,53 @@ fn not_fine() Checked { Checked { false, false, StatementKind::leave(Maybe::none
 fn fine(kind StatementKind) Checked { Checked { true, false, kind } }
 
 fn ending(kind StatementKind) Checked { Checked { true, true, kind } }
+
+fn doubtful(c ^Checker, doubt Doubt) usize {
+    c^.errors.add_problem(c^.context.unit, doubt.problem.copy())
+    FAILED
+}
+
+fn statement_before(
+    c ^Checker, written ast::Statement, doubt Doubt, usage Usage
+) Checked {
+    let outer = c^.before_doubt
+    let outer_doubted = c^.context.doubted
+    c^.before_doubt = FAILED
+    c^.context.doubted = doubt.before
+    let done = statement(c, written)
+    let before = c^.before_doubt
+    c^.before_doubt = outer
+    c^.context.doubted = outer_doubted
+    if is_decided(c, written, doubt, before, usage) { return done }
+    _ = doubtful(c, doubt)
+    not_fine()
+}
+
+fn is_decided(
+    c ^const Checker, written ast::Statement, doubt Doubt, before usize, usage Usage
+) bool {
+    let is_minus = doubt.symbol == "-"
+    if usage.is_ignored and is_minus { return false }
+    let is_known = usage.expected != FAILED or not c^.context.is_open
+    if doubt.is_certain and not usage.is_ignored and is_known { return true }
+    let ty = c^.types.inside(c.ty_of(before))
+    match c^.types.kinds.<ty> {
+        Type::failed -> false,
+        Type::function(_) -> doubt.symbol != "(" or is_stored(c, written, doubt.before),
+        Type::array { _, _ } -> doubt.symbol != "[" or is_stored(c, written, doubt.before),
+        _ -> not is_minus or not is_integer(ty) and not is_float(ty) and not is_own(c, ty)
+    }
+}
+
+fn is_stored(c ^const Checker, written ast::Statement, before usize) bool {
+    match written.kind {
+        ast::StatementKind::expr(at) -> match c.written(at).kind {
+            ast::ExprKind::assign { _, _, value } -> value == before,
+            _ -> false
+        },
+        _ -> false
+    }
+}
 
 fn statement(c ^Checker, written ast::Statement) Checked {
     match written.kind {

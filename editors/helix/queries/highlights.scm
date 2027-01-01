@@ -1,0 +1,70 @@
+[(line_comment) (block_comment)] @comment
+(string) @string
+(escape) @constant.character.escape
+(character) @constant.character
+(integer) @constant.numeric
+(float) @constant.numeric
+(boolean) @constant.builtin.boolean
+(label) @label
+
+[
+  "mod" "use" "let" "const" "fn" "ext" "own" "return" "if" "else" "loop" "while" "for" "in"
+  "break" "continue" "match" "enum" "struct" "type" "apply" "operator" "pub" "pri" "as" "and" "or" "xor"
+  "not" "AND" "OR" "XOR" "NOT" "SHL" "SHR" "wrap" "saturate" "checked" "trusted"
+  "require" "ensure" "from" "unsafe" "raw" "alloc" "free" "resize" "reorder" "None"
+] @keyword
+
+"self" @variable.builtin
+
+[
+  "->" "|->" ".." "..=" "&&" "||" "|" "~~" "=" "+=" "-=" "*=" "/=" "%=" "AND=" "OR=" "XOR="
+  "SHL=" "SHR=" "==" "!=" "<=" ">=" "<" ">" "^" "?" "&" "!" "+" "-" "*" "/" "%"
+] @operator
+
+["(" ")" "[" "]" "{" "}"] @punctuation.bracket
+(angles ["<" ">"] @punctuation.bracket)
+(index ["." "<" ">"] @punctuation.bracket)
+["," ";" "::" "."] @punctuation.delimiter
+
+((identifier) @variable
+  (#not-match? @variable "^[A-Z]"))
+((identifier) @type
+  (#match? @type "^[A-Z]([A-Za-z0-9]*[a-z][A-Za-z0-9]*)?$"))
+((identifier) @constant
+  (#match? @constant "^[A-Z][A-Z0-9_]+$"))
+
+(module_path (identifier) @namespace)
+(module_path "/" @punctuation.delimiter)
+(imported alias: (identifier) @namespace)
+((imported import: (identifier) @function)
+  (#match? @function "^[a-z_]"))
+((qualifier (identifier) @namespace)
+  (#match? @namespace "^[a-z_]"))
+((qualifier (identifier) @type.builtin)
+  (#any-of? @type.builtin
+    "i8" "i16" "i32" "i64" "isize" "u8" "u16" "u32" "u64" "usize" "f32" "f64" "bool" "char" "str" "String"))
+
+(type type: (identifier) @type)
+(cast type: (identifier) @type)
+((type type: (identifier) @type.builtin)
+  (#any-of? @type.builtin
+    "i8" "i16" "i32" "i64" "isize" "u8" "u16" "u32" "u64" "usize" "f32" "f64" "bool" "char" "str" "String"))
+((cast type: (identifier) @type.builtin)
+  (#any-of? @type.builtin
+    "i8" "i16" "i32" "i64" "isize" "u8" "u16" "u32" "u64" "usize" "f32" "f64" "bool" "char" "str" "String"))
+
+(attributes ["![" "]"] @attribute)
+(attribute name: (identifier) @attribute)
+(struct name: (identifier) @type)
+(enum name: (identifier) @type)
+(second_name name: (identifier) @type)
+(apply name: (identifier) @type)
+(variant name: (identifier) @constant)
+(field name: (identifier) @variable.other.member)
+(parameter name: (identifier) @variable.parameter)
+((path name: (identifier) @constant)
+  (#match? @constant "^[a-z_]"))
+(member name: (identifier) @variable.other.member)
+(call name: (identifier) @function)
+(function name: (identifier) @function)
+(operator name: (symbol) @function)

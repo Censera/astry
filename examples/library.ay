@@ -24,7 +24,7 @@ fn environment() {
 
 fn numbers() {
     let x = -3.75
-    println("π = {}, τ = {}, e = {}", math::pi, math::tau, math::e)
+    println("π = {}, τ = {}, e = {}", math::PI, math::TAU, math::E)
     println("abs({x}) = {}, sign = {}", math::abs(x), math::sign(x))
     println("floor {}, ceil {}, round {}, trunc {}", math::floor(x), math::ceil(x), math::round(x), math::trunc(x))
     let low = math::min(3.0, 4.0)
@@ -44,7 +44,7 @@ fn memory(message str) {
     mem::copy(&buffer, source)
     println("Copied {} bytes, equal = {}", buffer.len(), mem::equal(source, buffer))
     if utf8::is_utf8(buffer) {
-        _ = io::write_bytes(io::stdout, buffer)
+        _ = io::write_bytes(io::STDOUT, buffer)
     }
     mem::zero(&buffer)
     println("Zeroed buffer is UTF-8 = {}", utf8::is_utf8(buffer))
@@ -126,7 +126,7 @@ fn main() i32 {
         return 1
     }
     if not children() {
-        _ = io::write(io::stderr, "Child process failed\n")
+        _ = io::write(io::STDERR, "Child process failed\n")
         return 1
     }
 

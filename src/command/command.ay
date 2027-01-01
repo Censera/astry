@@ -1,9 +1,11 @@
+use command/format { format, format_file }
 use command/help { help, misused, version }
 use command/inspect { check, parse, tokens }
 use command/options { Options, Parsed, parse_options }
 use command/programs { build, start, test }
 use command/projects { Opened, init, new, open_project }
 use command/report { stop }
+use common/text { starts_with }
 use project/project { output_of }
 
 pub fn fire(args str<>) i32 {
@@ -51,6 +53,7 @@ pub fn fire(args str<>) i32 {
         } else {
             misused("`check` takes at most one file")
         },
+        "format" -> format_with(words),
         "tokens" | "parse" -> if given != 1 {
             misused("`" .. command .. "` needs one file")
         } else if command == "tokens" {
@@ -60,6 +63,26 @@ pub fn fire(args str<>) i32 {
         },
         "--version" | "-V" -> version(),
         _ -> misused("`" .. command .. "` is not a command")
+    }
+}
+
+fn format_with(words str<>) i32 {
+    let files str<> = <>
+    let only_checks = false
+    for i in 1..words.len() {
+        if words.<i> == "--check" {
+            only_checks = true
+        } else if starts_with(words.<i>, "-") {
+            return misused("`" .. words.<i> .. "` is not an option of `format`")
+        } else {
+            files.push(words.<i>.copy())
+        }
+    }
+    if files.len() > 1 { return misused("`format` takes at most one file") }
+    if files.len() == 1 { return format_file(files.<0>, only_checks) }
+    match open_project() {
+        Opened::project(project) -> format(project.main, "", only_checks),
+        Opened::failed -> 1
     }
 }
 

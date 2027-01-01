@@ -13,7 +13,7 @@ E [main.ay][27][56] expected a value, found `)`
 === 1 5
 E [main.ay][16][25] expected a type, found `<`
 === 1 6
-E [main.ay][5][29] `x` cannot follow a number, numbers have no suffixes
+E [main.ay][5][29] `x` cannot follow a number, only a number type such as `u8` can
 E [main.ay][13][14] digits are missing after `0x`
 === 1 7
 E [main.ay][22][50] expected a name, found `=`
@@ -275,7 +275,7 @@ E [main.ay][19][2] expected `->`, found text
 === 1 116
 E [main.ay][27][66] expected `,` or `)`, found `Shape`
 === 1 117
-E [main.ay][3][20] `circle` cannot follow a number, numbers have no suffixes
+E [main.ay][3][20] `circle` cannot follow a number, only a number type such as `u8` can
 === 1 118
 E [main.ay][13][11] expected `->`, found `-`
 === 1 119
@@ -391,7 +391,7 @@ accepted
 === 1 166
 E [main.ay][9][27] expected a type, found `)`
 === 1 167
-E [main.ay][24][38] `and` cannot follow a number, numbers have no suffixes
+E [main.ay][24][38] `and` cannot follow a number, only a number type such as `u8` can
 === 1 168
 accepted
 === 1 169
@@ -487,14 +487,14 @@ E [main.ay][3][11] `\` has no meaning here
 === 1 206
 E [main.ay][18][56] expected `>`, found `}`
 === 1 207
-E [main.ay][26][22] `for` cannot follow a number, numbers have no suffixes
+E [main.ay][26][22] `for` cannot follow a number, only a number type such as `u8` can
 === 1 208
 accepted
 === 1 209
 E [main.ay][3][54] expected `,` or `}`, found `-`
 E [main.ay][16][23] expected a type, found `(`
 === 1 210
-E [main.ay][24][81] `i` cannot follow a number, numbers have no suffixes
+E [main.ay][24][81] `i` cannot follow a number, only a number type such as `u8` can
 === 1 211
 E [main.ay][27][28] `i32` is a type, not a value
 === 1 212
@@ -502,7 +502,7 @@ E [main.ay][1][6] expected a name, found `,`
 === 1 213
 E [main.ay][27][31] expected a value, found `}`
 === 1 214
-E [main.ay][18][53] `str` cannot follow a number, numbers have no suffixes
+E [main.ay][18][53] `str` cannot follow a number, only a number type such as `u8` can
 === 1 215
 E [main.ay][2][26] expected a field name, found `{`
 === 1 216
@@ -527,7 +527,7 @@ E [main.ay][16][32] this value is not used, write `_ =` to ignore it
 === 1 225
 E [main.ay][21][40] expected `,` or `]`, found a number
 === 1 226
-E [main.ay][9][54] `SHL` cannot follow a number, numbers have no suffixes
+E [main.ay][9][54] `SHL` cannot follow a number, only a number type such as `u8` can
 === 1 227
 E [main.ay][25][19] `whiletrue` does not exist
 === 1 228
@@ -661,7 +661,7 @@ E [main.ay][24][23] expected a field, a method, or `<` after `.`, found `(`
 E [main.ay][3][14] expected a variant name, found `=`
 E [main.ay][22][40] expected a type or `=`, found `let`
 === 1 282
-E [main.ay][24][14] `abs` cannot follow a number, numbers have no suffixes
+E [main.ay][24][14] `abs` cannot follow a number, only a number type such as `u8` can
 === 1 283
 E [main.ay][9][46] expected `{`, found `out`
 === 1 284
@@ -1024,7 +1024,7 @@ E [main.ay][23][26] expected `,` or `)`, found `i32as`
 === 1 431
 E [main.ay][18][34] expected a value, found `,`
 === 1 432
-E [main.ay][27][56] `sum` cannot follow a number, numbers have no suffixes
+E [main.ay][27][56] `sum` cannot follow a number, only a number type such as `u8` can
 === 1 433
 accepted
 === 1 434
@@ -1101,7 +1101,7 @@ E [main.ay][26][57] this text has no closing `"`
 E [main.ay][3][14] this text has no closing `"`
 E [main.ay][18][30] this text has no closing `"`
 === 1 466
-E [main.ay][11][32] `r` cannot follow a number, numbers have no suffixes
+E [main.ay][11][32] `r` cannot follow a number, only a number type such as `u8` can
 === 1 467
 E [main.ay][26][8] `args` does not exist
 === 1 468
@@ -1196,7 +1196,8 @@ E [main.ay][6][45] expected a value, found `.`
 E [main.ay][11][26] expected a value, found `->`
 E [main.ay][16][28] expected a value, found `)`
 === 1 508
-E [main.ay][3][28] `i32` cannot follow a number, numbers have no suffixes
+E [main.ay][3][28] expected a type, found a number
+E [main.ay][6][33] expected `,` or `)`, found `i32`
 === 1 509
 E [main.ay][16][13] expected a type, found `,`
 === 1 510
@@ -1290,14 +1291,14 @@ accepted
 E [main.ay][6][5] expected a value, found `fn`
 === 1 547
 E [main.ay][9][27] expected a type, found `)`
-E [main.ay][19][1] put `( )` around the whole `match` to use its value here, or end it with `;`
+E [main.ay][20][1] expected a value, found `fn`
 === 1 548
 E [main.ay][24][84] expected a value, found `}`
 === 1 549
 E [main.ay][6][30] expected a type, found `)`
 E [main.ay][29][1] expected a value, found the end of the file
 === 1 550
-E [main.ay][1][7] `N` cannot follow a number, numbers have no suffixes
+E [main.ay][1][7] `N` cannot follow a number, only a number type such as `u8` can
 === 1 551
 E [main.ay][5][3] expected `fn` or `}`, found `{`
 === 1 552
@@ -1426,7 +1427,7 @@ E [main.ay][9][81] expected a value, found `require`
 === 1 601
 E [main.ay][22][55] this text has no closing `"`
 === 1 602
-E [main.ay][24][14] `ensure` cannot follow a number, numbers have no suffixes
+E [main.ay][24][14] `ensure` cannot follow a number, only a number type such as `u8` can
 === 1 603
 accepted
 === 1 604
@@ -1483,9 +1484,9 @@ E [main.ay][24][76] expected a value, found `.`
 E [main.ay][12][44] `return` must be inside a block: `{ return }`
 E [main.ay][27][34] put `( )` around the whole block to use its value here, or end it with `;`
 === 1 627
-E [main.ay][1][29] `resultstruct` cannot follow a number, numbers have no suffixes
+E [main.ay][1][29] `resultstruct` cannot follow a number, only a number type such as `u8` can
 === 1 628
-E [main.ay][1][11] `sum` cannot follow a number, numbers have no suffixes
+E [main.ay][1][11] `sum` cannot follow a number, only a number type such as `u8` can
 === 1 629
 accepted
 === 1 630
@@ -1575,7 +1576,7 @@ E [main.ay][26][18] expected `{`, found a number
 === 1 665
 accepted
 === 1 666
-E [main.ay][26][5] `if` cannot follow a number, numbers have no suffixes
+E [main.ay][26][5] `if` cannot follow a number, only a number type such as `u8` can
 === 1 667
 accepted
 === 1 668
@@ -1604,7 +1605,7 @@ E [main.ay][21][33] expected `,` or `]`, found a number
 === 1 679
 E [main.ay][8][8] expected a function name, found `,`
 === 1 680
-E [main.ay][21][20] `items` cannot follow a number, numbers have no suffixes
+E [main.ay][21][20] `items` cannot follow a number, only a number type such as `u8` can
 === 1 681
 E [main.ay][24][16] `i32` has no field `items`
 === 1 682
@@ -1617,7 +1618,7 @@ E [main.ay][25][46] expected a character or a label after `'`
 === 1 685
 E [main.ay][20][3] expected a function, a type, `apply`, `let`, or `const`, found `main`
 === 1 686
-E [main.ay][21][31] `total` cannot follow a number, numbers have no suffixes
+E [main.ay][21][31] `total` cannot follow a number, only a number type such as `u8` can
 === 1 687
 E [main.ay][11][30] expected `->`, found `)`
 === 1 688
@@ -1796,7 +1797,7 @@ E [main.ay][5][19] expected `{`, found `(`
 E [main.ay][9][94] expected `{`, found `=`
 E [main.ay][25][5] expected a value, found `loop`
 === 1 761
-E [main.ay][1][13] `let` cannot follow a number, numbers have no suffixes
+E [main.ay][1][13] `let` cannot follow a number, only a number type such as `u8` can
 === 1 762
 E [main.ay][5][35] expected a value, found `,`
 E [main.ay][6][12] `self` can only be the first parameter of a function in `apply`
@@ -1868,7 +1869,7 @@ E [main.ay][3][33] expected a variant name, found `>`
 === 1 790
 accepted
 === 1 791
-E [main.ay][12][51] `y` cannot follow a number, numbers have no suffixes
+E [main.ay][12][51] `y` cannot follow a number, only a number type such as `u8` can
 === 1 792
 accepted
 === 1 793
@@ -1917,7 +1918,7 @@ E [main.ay][8][8] expected a function name, found `(`
 === 1 811
 E [main.ay][27][20] expected `{`, found `not`
 === 1 812
-E [main.ay][27][81] `later` cannot follow a number, numbers have no suffixes
+E [main.ay][27][81] `later` cannot follow a number, only a number type such as `u8` can
 === 1 813
 E [main.ay][18][48] expected a value, found `.`
 === 1 814
@@ -1952,7 +1953,7 @@ E [main.ay][22][26] expected `>`, found a number
 === 1 825
 accepted
 === 1 826
-E [main.ay][12][51] `x` cannot follow a number, numbers have no suffixes
+E [main.ay][12][51] `x` cannot follow a number, only a number type such as `u8` can
 === 1 827
 E [main.ay][3][39] expected `,` or `}`, found `area`
 E [main.ay][12][9] expected `,` or `}`, found `Shape`
@@ -1986,7 +1987,7 @@ E [main.ay][24][69] expected a value, found `=`
 E [main.ay][8][22] expected a function, a type, `apply`, `let`, or `const`, found `-`
 E [main.ay][18][1] expected `->`, found `>`
 === 1 841
-E [main.ay][12][22] `w` cannot follow a number, numbers have no suffixes
+E [main.ay][12][22] `w` cannot follow a number, only a number type such as `u8` can
 === 1 842
 E [main.ay][3][42] expected a type, found `=`
 E [main.ay][18][47] expected `=`, found `name`
@@ -2041,7 +2042,9 @@ E [main.ay][9][52] this text has no closing `"`
 === 1 865
 E [main.ay][12][53] this is never reached, `return` ends the block
 === 1 866
-E [main.ay][23][24] `i32` cannot follow a number, numbers have no suffixes
+E [main.ay][2][32] expected a type, found `}`
+E [main.ay][17][13] expected `in`, found `list`
+E [main.ay][22][15] expected a type or `=`, found `]`
 === 1 867
 E [main.ay][6][2] expected `fn` or `}`, found `require`
 === 1 868
@@ -2073,7 +2076,7 @@ E [main.ay][26][60] `return2` does not exist
 === 1 880
 E [main.ay][20][1] expected a value, found `fn`
 === 1 881
-E [main.ay][21][41] `r` cannot follow a number, numbers have no suffixes
+E [main.ay][21][41] `r` cannot follow a number, only a number type such as `u8` can
 === 1 882
 E [main.ay][10][5] expected `{`, found `match`
 E [main.ay][24][12] expected `in`, found a number
@@ -2127,7 +2130,7 @@ E [main.ay][11][26] expected a value, found `->`
 E [main.ay][24][62] expected `{`, found `later`
 === 1 902
 E [main.ay][14][2] this text has no closing `"`
-E [main.ay][21][44] `new` cannot follow a number, numbers have no suffixes
+E [main.ay][21][44] `new` cannot follow a number, only a number type such as `u8` can
 === 1 903
 E [main.ay][8][1] expected a function, a type, `apply`, `let`, or `const`, found `}`
 === 1 904
@@ -2172,7 +2175,7 @@ E [main.ay][18][36] a pattern names a variant with its type, such as `Type::_x`,
 === 1 921
 accepted
 === 1 922
-E [main.ay][21][38] `rect` cannot follow a number, numbers have no suffixes
+E [main.ay][21][38] `rect` cannot follow a number, only a number type such as `u8` can
 === 1 923
 E [main.ay][11][31] expected `,` or `}`, found a number
 E [main.ay][24][14] expected a value, found `*`
@@ -2249,7 +2252,7 @@ E [main.ay][23][29] expected a type, found `=`
 E [main.ay][10][5] expected a function, a type, `apply`, `let`, or `const`, found `match`
 E [main.ay][26][57] expected `{`, found `,`
 === 1 954
-E [main.ay][5][42] `a` cannot follow a number, numbers have no suffixes
+E [main.ay][5][42] `a` cannot follow a number, only a number type such as `u8` can
 E [main.ay][27][22] this text has no closing `"`
 === 1 955
 E [main.ay][27][41] `:` has no meaning here
@@ -2646,7 +2649,7 @@ E [main.ay][22][23] expected a value, found `<=`
 === 2 115
 E [main.ay][26][54] this text has no closing `"`
 === 2 116
-E [main.ay][25][10] `outer` cannot follow a number, numbers have no suffixes
+E [main.ay][25][10] `outer` cannot follow a number, only a number type such as `u8` can
 === 2 117
 E [main.ay][21][25] this text has no closing `"`
 === 2 118
@@ -2770,7 +2773,7 @@ E [main.ay][24][17] expected a character or a label after `'`
 === 2 169
 E [main.ay][29][1] expected a value, found the end of the file
 === 2 170
-E [main.ay][26][67] `shape` cannot follow a number, numbers have no suffixes
+E [main.ay][26][67] `shape` cannot follow a number, only a number type such as `u8` can
 === 2 171
 accepted
 === 2 172
@@ -2799,7 +2802,7 @@ E [main.ay][13][12] expected `->`, found `>`
 === 2 181
 E [main.ay][6][5] expected a value, found `fn`
 === 2 182
-E [main.ay][21][45] `print` cannot follow a number, numbers have no suffixes
+E [main.ay][21][45] `print` cannot follow a number, only a number type such as `u8` can
 === 2 183
 E [main.ay][26][5] this is never reached, `break` ends the block
 === 2 184
@@ -2809,7 +2812,7 @@ E [main.ay][23][33] expected a value, found `)`
 === 2 186
 E [main.ay][18][21] expected a value, found `|`
 === 2 187
-E [main.ay][12][9] `Shape` cannot follow a number, numbers have no suffixes
+E [main.ay][12][9] `Shape` cannot follow a number, only a number type such as `u8` can
 === 2 188
 E [main.ay][9][51] expected a function, a type, `apply`, `let`, or `const`, found `ensure`
 === 2 189
@@ -2923,8 +2926,8 @@ E [main.ay][11][9] expected `{`, found `Shape`
 === 2 234
 accepted
 === 2 235
-E [main.ay][1][11] `wraplet` cannot follow a number, numbers have no suffixes
-E [main.ay][26][59] `return` cannot follow a number, numbers have no suffixes
+E [main.ay][1][11] `wraplet` cannot follow a number, only a number type such as `u8` can
+E [main.ay][26][59] `return` cannot follow a number, only a number type such as `u8` can
 === 2 236
 E [main.ay][21][39] expected a value, found `,`
 === 2 237
@@ -2955,7 +2958,7 @@ accepted
 E [main.ay][9][89] expected `{`, found `]`
 === 2 248
 E [main.ay][12][14] `:` has no meaning here
-E [main.ay][12][15] `circle` cannot follow a number, numbers have no suffixes
+E [main.ay][12][15] `circle` cannot follow a number, only a number type such as `u8` can
 === 2 249
 E [main.ay][11][14] `:` has no meaning here
 === 2 250
@@ -3007,7 +3010,7 @@ accepted
 === 2 269
 E [main.ay][16][23] expected a type, found `{`
 === 2 270
-E [main.ay][9][54] `fn` cannot follow a number, numbers have no suffixes
+E [main.ay][9][54] `fn` cannot follow a number, only a number type such as `u8` can
 === 2 271
 E [main.ay][6][56] `i32` is a type, not a value
 === 2 272
@@ -3030,7 +3033,7 @@ E [main.ay][6][6] expected a function name, found `fn`
 E [main.ay][9][46] `out` does not exist
 E [main.ay][12][35] `out` does not exist
 === 2 280
-E [main.ay][5][21] `Point` cannot follow a number, numbers have no suffixes
+E [main.ay][5][21] `Point` cannot follow a number, only a number type such as `u8` can
 === 2 281
 E [main.ay][9][99] expected `{`, found `later`
 === 2 282
@@ -3039,7 +3042,7 @@ E [main.ay][8][16] expected a type, found `)`
 E [main.ay][12][30] expected `,` or `}`, found `->`
 === 2 284
 E [main.ay][24][14] this text has no closing `"`
-E [main.ay][26][54] `b` cannot follow a number, numbers have no suffixes
+E [main.ay][26][54] digits are missing after `0b`
 E [main.ay][26][56] this text has no closing `"`
 === 2 285
 E [main.ay][12][9] expected a pattern, found `::`
@@ -3118,7 +3121,7 @@ E [main.ay][29][1] expected a value, found the end of the file
 === 2 316
 E [main.ay][9][9] expected `(`, found `shape`
 E [main.ay][18][38] expected `->`, found `>`
-E [main.ay][27][3] put `( )` around the whole `if` to use its value here, or end it with `;`
+E [main.ay][28][1] expected `)`, found `}`
 === 2 317
 E [main.ay][12][20] expected `->`, found `)`
 E [main.ay][17][53] expected `,` or `)`, found `}`
@@ -3480,7 +3483,7 @@ E [main.ay][26][39] this is never reached, `break` ends the block
 === 2 465
 E [main.ay][24][66] this is never reached, `continue` ends the block
 === 2 466
-E [main.ay][27][73] `point` cannot follow a number, numbers have no suffixes
+E [main.ay][27][73] `point` cannot follow a number, only a number type such as `u8` can
 === 2 467
 E [main.ay][17][48] this text has no closing `"`
 === 2 468
@@ -3534,7 +3537,7 @@ accepted
 E [main.ay][9][67] expected `{`, found `result`
 E [main.ay][16][23] expected a type, found `{`
 === 2 487
-E [main.ay][24][38] `and` cannot follow a number, numbers have no suffixes
+E [main.ay][24][38] `and` cannot follow a number, only a number type such as `u8` can
 === 2 488
 E [main.ay][24][10] expected a character or a label after `'`
 === 2 489
@@ -3578,7 +3581,7 @@ E [main.ay][16][1] expected a type name, found `fn`
 === 2 503
 E [main.ay][16][9] expected a parameter name, found `{`
 === 2 504
-E [main.ay][26][34] `wrap` cannot follow a number, numbers have no suffixes
+E [main.ay][26][34] `wrap` cannot follow a number, only a number type such as `u8` can
 === 2 505
 E [main.ay][21][35] expected a value, found `]`
 === 2 506
@@ -3694,7 +3697,7 @@ E [main.ay][20][1] expected a value, found `fn`
 === 2 550
 E [main.ay][18][26] this text has no closing `"`
 === 2 551
-E [main.ay][21][44] `break` cannot follow a number, numbers have no suffixes
+E [main.ay][21][44] `break` cannot follow a number, only a number type such as `u8` can
 === 2 552
 accepted
 === 2 553
@@ -3727,7 +3730,7 @@ E [main.ay][13][5] expected a pattern, found `=`
 E [main.ay][5][59] `self` can only be the first parameter of a function in `apply`
 E [main.ay][29][1] expected a value, found the end of the file
 === 2 565
-E [main.ay][22][48] `text` cannot follow a number, numbers have no suffixes
+E [main.ay][22][48] `text` cannot follow a number, only a number type such as `u8` can
 === 2 566
 E [main.ay][11][34] expected a value, found `,`
 === 2 567
@@ -3804,7 +3807,7 @@ E [main.ay][6][1] expected a function name, found `(`
 === 2 593
 E [main.ay][18][30] this text has no closing `"`
 === 2 594
-E [main.ay][22][24] `new` cannot follow a number, numbers have no suffixes
+E [main.ay][22][24] `new` cannot follow a number, only a number type such as `u8` can
 === 2 595
 E [main.ay][9][98] expected a value, found `)`
 === 2 596
@@ -3902,7 +3905,7 @@ E [main.ay][12][14] `:` has no meaning here
 === 2 637
 accepted
 === 2 638
-E [main.ay][23][21] `later` cannot follow a number, numbers have no suffixes
+E [main.ay][23][21] `later` cannot follow a number, only a number type such as `u8` can
 E [main.ay][27][5] `:` has no meaning here
 === 2 639
 E [main.ay][1][13] expected a value, found `let`
@@ -4031,7 +4034,7 @@ accepted
 === 2 690
 E [main.ay][22][30] expected `>`, found `let`
 === 2 691
-E [main.ay][25][19] `while` cannot follow a number, numbers have no suffixes
+E [main.ay][25][19] `while` cannot follow a number, only a number type such as `u8` can
 === 2 692
 E [main.ay][9][56] expected a value, found `}`
 === 2 693
@@ -4044,7 +4047,7 @@ E [main.ay][24][15] expected a value, found `..`
 === 2 696
 E [main.ay][20][20] expected `,` or `)`, found `>`
 === 2 697
-E [main.ay][15][1] put `( )` around the whole `match` to use its value here, or end it with `;`
+E [main.ay][16][1] expected a value, found `fn`
 === 2 698
 E [main.ay][13][5] this text has no closing `"`
 === 2 699
@@ -4091,7 +4094,7 @@ E [main.ay][27][72] `:` has no meaning here
 === 2 716
 E [main.ay][9][76] expected a function, a type, `apply`, `let`, or `const`, found `require`
 === 2 717
-E [main.ay][19][1] put `( )` around the whole `match` to use its value here, or end it with `;`
+E [main.ay][20][1] expected a value, found `fn`
 === 2 718
 E [main.ay][27][32] expected a value, found `,`
 === 2 719
@@ -4113,7 +4116,7 @@ E [main.ay][21][34] expected a value, found `]`
 === 2 726
 E [main.ay][4][2] expected a function, a type, `apply`, `let`, or `const`, found `Point`
 === 2 727
-E [main.ay][26][86] `Shape` cannot follow a number, numbers have no suffixes
+E [main.ay][26][86] `Shape` cannot follow a number, only a number type such as `u8` can
 === 2 728
 E [main.ay][11][9] expected a pattern, found `::`
 E [main.ay][21][41] expected `,` or `]`, found a number
@@ -4141,7 +4144,7 @@ E [main.ay][5][35] expected a value, found `,`
 === 2 738
 accepted
 === 2 739
-E [main.ay][21][20] `shape` cannot follow a number, numbers have no suffixes
+E [main.ay][21][20] `shape` cannot follow a number, only a number type such as `u8` can
 === 2 740
 E [main.ay][5][12] expected a parameter name, found `?`
 E [main.ay][25][18] expected a value, found `^`
@@ -4190,7 +4193,7 @@ E [main.ay][27][71] `:` has no meaning here
 === 2 759
 E [main.ay][27][86] this text has no closing `"`
 === 2 760
-E [main.ay][26][43] `if` cannot follow a number, numbers have no suffixes
+E [main.ay][26][43] `if` cannot follow a number, only a number type such as `u8` can
 === 2 761
 E [main.ay][21][44] expected a value, found `)`
 === 2 762
@@ -4204,14 +4207,14 @@ E [main.ay][23][21] expected a character or a label after `'`
 E [main.ay][13][8] expected a pattern, found `<`
 E [main.ay][22][39] expected a type or `=`, found `{`
 === 2 766
-E [main.ay][12][35] `out` cannot follow a number, numbers have no suffixes
+E [main.ay][12][35] `out` cannot follow a number, only a number type such as `u8` can
 === 2 767
 E [main.ay][9][1] expected `{`, found `fn`
 E [main.ay][24][5] expected a field, a method, or `<` after `.`, found `for`
 === 2 768
 E [main.ay][9][47] expected a value, found `^`
 === 2 769
-E [main.ay][5][42] `not` cannot follow a number, numbers have no suffixes
+E [main.ay][5][42] `not` cannot follow a number, only a number type such as `u8` can
 === 2 770
 E [main.ay][16][23] expected a type, found `=`
 === 2 771
@@ -4332,7 +4335,7 @@ E [main.ay][24][13] expected `in`, found a number
 === 2 819
 E [main.ay][8][1] expected `fn` or `}`, found `ext`
 === 2 820
-E [main.ay][6][19] `more` cannot follow a number, numbers have no suffixes
+E [main.ay][6][19] `more` cannot follow a number, only a number type such as `u8` can
 === 2 821
 E [main.ay][25][18] this text has no closing `"`
 === 2 822
@@ -4391,7 +4394,7 @@ E [main.ay][6][5] expected `fn` or `}`, found `i32`
 E [main.ay][9][1] expected a function name, found `fn`
 E [main.ay][22][43] expected a type or `=`, found `let`
 === 2 845
-E [main.ay][21][33] `b` cannot follow a number, numbers have no suffixes
+E [main.ay][21][33] `b` cannot follow a number, only a number type such as `u8` can
 === 2 846
 E [main.ay][26][24] expected `{`, found `continue`
 === 2 847
@@ -4478,7 +4481,7 @@ accepted
 === 2 882
 E [main.ay][26][71] expected a value, found `else`
 === 2 883
-E [main.ay][27][38] `area` cannot follow a number, numbers have no suffixes
+E [main.ay][27][38] `area` cannot follow a number, only a number type such as `u8` can
 === 2 884
 E [main.ay][20][1] expected a value, found `fn`
 === 2 885
@@ -4644,9 +4647,7 @@ E [main.ay][3][44] expected a type, found `,`
 E [main.ay][9][25] expected a type, found `.`
 === 2 951
 E [main.ay][11][27] expected a whole number, found `Shape`
-E [main.ay][24][5] this can continue the line above or begin a new statement
-  help: to begin a new statement, end the line above with `;`
-  help: to take an item, write it on one line
+E [main.ay][24][6] expected a value, found `for`
 === 2 952
 accepted
 === 2 953
@@ -4661,7 +4662,7 @@ E [main.ay][6][56] expected a field, a method, or `<` after `.`, found `*`
 E [main.ay][18][18] expected a value, found `|`
 E [main.ay][22][23] expected a value, found `>`
 === 2 957
-E [main.ay][24][67] put `( )` around the whole `if` to use its value here, or end it with `;`
+E [main.ay][24][69] expected a value, found `=`
 === 2 958
 E [main.ay][4][1] expected `{`, found `point`
 === 2 959
@@ -4700,7 +4701,7 @@ E [main.ay][12][14] `:` has no meaning here
 E [main.ay][18][51] expected a value, found `,`
 E [main.ay][29][1] expected a value, found the end of the file
 === 2 974
-E [main.ay][3][48] `h` cannot follow a number, numbers have no suffixes
+E [main.ay][3][48] `h` cannot follow a number, only a number type such as `u8` can
 === 2 975
 E [main.ay][9][25] expected a type, found `-`
 === 2 976
@@ -4747,7 +4748,7 @@ E [main.ay][18][36] expected a value, found `,`
 === 2 992
 E [main.ay][9][99] expected `{`, found `}`
 === 2 993
-E [main.ay][24][30] `if` cannot follow a number, numbers have no suffixes
+E [main.ay][24][30] `if` cannot follow a number, only a number type such as `u8` can
 === 2 994
 accepted
 === 2 995
@@ -4937,7 +4938,7 @@ E [main.ay][20][1] expected a value, found `fn`
 E [main.ay][9][57] expected `{`, found `]`
 E [main.ay][21][19] expected `]`, found `Shape2`
 === 3 75
-E [main.ay][9][96] `Point` cannot follow a number, numbers have no suffixes
+E [main.ay][9][96] `Point` cannot follow a number, only a number type such as `u8` can
 === 3 76
 E [main.ay][18][47] expected a value, found `.`
 === 3 77
@@ -4959,7 +4960,7 @@ E [main.ay][17][48] this text has no closing `"`
 === 3 84
 E [main.ay][22][28] expected `>`, found `{`
 === 3 85
-E [main.ay][13][14] `Point` cannot follow a number, numbers have no suffixes
+E [main.ay][13][14] `Point` cannot follow a number, only a number type such as `u8` can
 === 3 86
 E [main.ay][9][50] expected `{`, found `^`
 === 3 87
@@ -5111,7 +5112,7 @@ accepted
 === 3 147
 E [main.ay][9][80] expected `)`, found `}`
 === 3 148
-E [main.ay][23][26] `as` cannot follow a number, numbers have no suffixes
+E [main.ay][23][26] `as` cannot follow a number, only a number type such as `u8` can
 === 3 149
 E [main.ay][27][19] expected `{`, found `[`
 === 3 150
@@ -5121,7 +5122,7 @@ E [main.ay][17][8] expected a name, found `for`
 === 3 152
 E [main.ay][12][41] expected a field, a method, or `<` after `.`, found `=`
 === 3 153
-E [main.ay][24][31] `if` cannot follow a number, numbers have no suffixes
+E [main.ay][24][31] `if` cannot follow a number, only a number type such as `u8` can
 === 3 154
 E [main.ay][18][36] expected `,` or `}`, found `_`
 === 3 155
@@ -5353,7 +5354,7 @@ E [main.ay][22][27] expected a value, found `,`
 === 3 249
 E [main.ay][22][55] this text has no closing `"`
 === 3 250
-E [main.ay][27][81] `later` cannot follow a number, numbers have no suffixes
+E [main.ay][27][81] `later` cannot follow a number, only a number type such as `u8` can
 === 3 251
 E [main.ay][4][1] `:` has no meaning here
 E [main.ay][12][14] `:` has no meaning here
@@ -5378,7 +5379,7 @@ E [main.ay][21][45] expected `,` or `]`, found a number
 E [main.ay][2][2] expected a function, a type, `apply`, `let`, or `const`, found `Point`
 E [main.ay][5][35] expected a value, found `,`
 === 3 261
-E [main.ay][23][21] `items` cannot follow a number, numbers have no suffixes
+E [main.ay][23][21] `items` cannot follow a number, only a number type such as `u8` can
 === 3 262
 E [main.ay][18][25] expected `->`, found text
 === 3 263
@@ -5434,7 +5435,7 @@ E [main.ay][22][15] `i320` does not exist
 === 3 284
 E [main.ay][3][48] expected a field name, found `.`
 === 3 285
-E [main.ay][26][22] `shape` cannot follow a number, numbers have no suffixes
+E [main.ay][26][22] `shape` cannot follow a number, only a number type such as `u8` can
 === 3 286
 accepted
 === 3 287
@@ -5494,7 +5495,7 @@ E [main.ay][12][30] expected `->`, found `i32`
 E [main.ay][6][12] `:` has no meaning here
 E [main.ay][12][18] `:` has no meaning here
 === 3 310
-E [main.ay][27][30] `result` cannot follow a number, numbers have no suffixes
+E [main.ay][27][30] `result` cannot follow a number, only a number type such as `u8` can
 === 3 311
 E [main.ay][2][32] expected a character or a label after `'`
 === 3 312
@@ -5595,7 +5596,7 @@ E [main.ay][5][30] expected a value, found `,`
 === 3 352
 accepted
 === 3 353
-E [main.ay][1][11] `let` cannot follow a number, numbers have no suffixes
+E [main.ay][1][11] `let` cannot follow a number, only a number type such as `u8` can
 === 3 354
 E [main.ay][12][29] expected `->`, found `{`
 === 3 355
@@ -5608,7 +5609,7 @@ E [main.ay][2][29] expected a type, found `{`
 === 3 358
 E [main.ay][24][18] expected a value, found `.`
 === 3 359
-E [main.ay][1][29] `struct` cannot follow a number, numbers have no suffixes
+E [main.ay][1][29] `struct` cannot follow a number, only a number type such as `u8` can
 === 3 360
 E [main.ay][17][2] expected a value, found `,`
 === 3 361
@@ -5756,7 +5757,7 @@ E [main.ay][18][27] this text has no closing `"`
 === 3 419
 accepted
 === 3 420
-E [main.ay][25][39] `break` cannot follow a number, numbers have no suffixes
+E [main.ay][25][39] `break` cannot follow a number, only a number type such as `u8` can
 === 3 421
 E [main.ay][3][57] expected a function, a type, `apply`, `let`, or `const`, found `forapply`
 E [main.ay][8][14] expected `(`, found `Shape`
@@ -5764,13 +5765,13 @@ E [main.ay][8][14] expected `(`, found `Shape`
 E [main.ay][12][21] expected `->`, found `.`
 E [main.ay][25][4] expected a value, found `.`
 === 3 423
-E [main.ay][6][24] `more` cannot follow a number, numbers have no suffixes
+E [main.ay][6][24] `more` cannot follow a number, only a number type such as `u8` can
 === 3 424
 E [main.ay][18][45] expected `=`, found `items`
 === 3 425
 accepted
 === 3 426
-E [main.ay][23][38] `xand` cannot follow a number, numbers have no suffixes
+E [main.ay][23][38] `xand` cannot follow a number, only a number type such as `u8` can
 === 3 427
 accepted
 === 3 428
@@ -5882,7 +5883,7 @@ E [main.ay][21][39] expected a value, found `,`
 === 3 473
 E [main.ay][3][56] expected `,` or `}`, found `>`
 === 3 474
-E [main.ay][6][29] `i32` cannot follow a number, numbers have no suffixes
+E [main.ay][6][29] expected a type, found a number
 === 3 475
 E [main.ay][9][93] expected a value, found `==`
 E [main.ay][21][34] expected a value, found `,`
@@ -5913,7 +5914,7 @@ E [main.ay][18][47] expected a value, found `.`
 === 3 485
 E [main.ay][26][59] expected a value, found `>`
 === 3 486
-E [main.ay][22][27] `a` cannot follow a number, numbers have no suffixes
+E [main.ay][22][27] `a` cannot follow a number, only a number type such as `u8` can
 === 3 487
 E [main.ay][17][48] this text has no closing `"`
 === 3 488
@@ -5952,7 +5953,7 @@ E [main.ay][25][46] expected a character or a label after `'`
 === 3 500
 E [main.ay][18][26] this text has no closing `"`
 === 3 501
-E [main.ay][9][77] `if` cannot follow a number, numbers have no suffixes
+E [main.ay][9][77] `if` cannot follow a number, only a number type such as `u8` can
 === 3 502
 E [main.ay][12][26] expected a name, because a pattern cannot stand inside a pattern, found `>`
 E [main.ay][24][85] expected `>`, found `}`
@@ -5969,7 +5970,7 @@ E [main.ay][5][35] expected a value, found `,`
 E [main.ay][3][48] expected a field name, found `>`
 E [main.ay][26][21] expected a value, found `=`
 === 3 508
-E [main.ay][26][76] `later` cannot follow a number, numbers have no suffixes
+E [main.ay][26][76] `later` cannot follow a number, only a number type such as `u8` can
 === 3 509
 E [main.ay][27][73] expected a name after `::`, found `,`
 === 3 510
@@ -6002,7 +6003,7 @@ E [main.ay][24][17] expected a field, a method, or `<` after `.`, found `.`
 E [main.ay][8][7] expected a character or a label after `'`
 E [main.ay][18][24] this text has no closing `"`
 === 3 522
-E [main.ay][15][2] `fn` cannot follow a number, numbers have no suffixes
+E [main.ay][15][2] `fn` cannot follow a number, only a number type such as `u8` can
 === 3 523
 E [main.ay][3][32] expected `,` or `}`, found `i32`
 === 3 524
@@ -6088,7 +6089,7 @@ E [main.ay][9][23] expected a parameter name, found `^`
 === 3 558
 E [main.ay][11][24] expected a character or a label after `'`
 === 3 559
-E [main.ay][21][38] `return` cannot follow a number, numbers have no suffixes
+E [main.ay][21][38] `return` cannot follow a number, only a number type such as `u8` can
 === 3 560
 E [main.ay][22][52] expected a type or `=`, found `==`
 === 3 561
@@ -6128,7 +6129,7 @@ E [main.ay][17][7] `x` does not exist
 E [main.ay][17][9] `in` does not exist
 E [main.ay][17][27] `x` does not exist
 === 3 574
-E [main.ay][5][34] `area` cannot follow a number, numbers have no suffixes
+E [main.ay][5][34] `area` cannot follow a number, only a number type such as `u8` can
 === 3 575
 E [main.ay][3][43] expected `,` or `}`, found `i32`
 E [main.ay][6][49] expected a value, found `.`
@@ -6232,7 +6233,7 @@ accepted
 === 3 617
 E [main.ay][17][35] `\i` is not a known escape
 === 3 618
-E [main.ay][24][82] `i` cannot follow a number, numbers have no suffixes
+E [main.ay][24][82] `i` cannot follow a number, only a number type such as `u8` can
 === 3 619
 E [main.ay][21][14] expected a type or `=`, found `[`
 === 3 620
@@ -6376,7 +6377,7 @@ E [main.ay][7][1] expected `fn` or `}`, found `args`
 accepted
 === 3 678
 E [main.ay][12][51] expected a character or a label after `'`
-E [main.ay][25][10] `outer` cannot follow a number, numbers have no suffixes
+E [main.ay][25][10] `outer` cannot follow a number, only a number type such as `u8` can
 === 3 679
 E [main.ay][27][87] expected a value, found `)`
 === 3 680
@@ -6440,7 +6441,7 @@ E [main.ay][8][19] expected `,` or `)`, found `i32`
 === 3 703
 E [main.ay][16][30] expected `{`, found a number
 === 3 704
-E [main.ay][12][51] `wrap` cannot follow a number, numbers have no suffixes
+E [main.ay][12][51] `wrap` cannot follow a number, only a number type such as `u8` can
 === 3 705
 E [main.ay][9][1] an `ext fn` has no `in`
 E [main.ay][24][11] expected `in`, found `fn`
@@ -6503,7 +6504,7 @@ E [main.ay][1][8] one name is declared at a time
 E [main.ay][17][40] expected `,` or `)`, found `name`
 E [main.ay][27][81] expected `,` or `)`, found `&`
 === 3 731
-E [main.ay][21][30] `N` cannot follow a number, numbers have no suffixes
+E [main.ay][21][30] `N` cannot follow a number, only a number type such as `u8` can
 === 3 732
 E [main.ay][9][58] expected `{`, found `ensurefn`
 === 3 733
@@ -6558,7 +6559,10 @@ E [main.ay][9][68] expected a value, found `>`
 E [main.ay][1][22] expected a type or `=`, found `{`
 E [main.ay][17][5] expected `{`, found `for`
 === 3 755
-E [main.ay][9][96] `i32` cannot follow a number, numbers have no suffixes
+E [main.ay][2][16] expected `{`, found `x`
+E [main.ay][2][27] expected a function, a type, `apply`, `let`, or `const`, found `y`
+E [main.ay][3][44] expected a type, found `,`
+E [main.ay][26][14] expected a field, a method, or `<` after `.`, found `(`
 === 3 756
 E [main.ay][9][75] expected a value, found `}`
 E [main.ay][27][66] expected a field, a method, or `<` after `.`, found `(`
@@ -6621,7 +6625,7 @@ E [main.ay][27][56] `sum` does not exist
 === 3 781
 E [main.ay][23][22] expected `,` or `)`, found `{`
 === 3 782
-E [main.ay][9][77] `wrap` cannot follow a number, numbers have no suffixes
+E [main.ay][9][77] `wrap` cannot follow a number, only a number type such as `u8` can
 === 3 783
 E [main.ay][12][10] expected a pattern, found `::`
 === 3 784
@@ -6644,7 +6648,8 @@ E [main.ay][25][5] expected `in`, found a number
 === 3 791
 E [main.ay][23][24] `SHL1` does not exist
 === 3 792
-E [main.ay][23][40] `i32` cannot follow a number, numbers have no suffixes
+E [main.ay][6][2] expected `,` or `}`, found `y`
+E [main.ay][23][40] expected a type or `=`, found a number
 === 3 793
 E [main.ay][3][28] expected `,` or `}`, found `i32`
 E [main.ay][9][80] expected `{`, found `^`
@@ -6680,7 +6685,7 @@ E [main.ay][5][7] expected a function name, found `{`
 === 3 806
 accepted
 === 3 807
-E [main.ay][9][54] `ext` cannot follow a number, numbers have no suffixes
+E [main.ay][9][54] `ext` cannot follow a number, only a number type such as `u8` can
 === 3 808
 E [main.ay][8][5] expected `fn` or `struct`, found `fnstrabs`
 E [main.ay][20][15] expected a type, found `<`
@@ -6752,7 +6757,7 @@ accepted
 E [main.ay][3][39] expected a type, found `{`
 E [main.ay][11][9] expected `->`, found `Shape`
 === 3 835
-E [main.ay][20][2] `fn` cannot follow a number, numbers have no suffixes
+E [main.ay][20][2] `fn` cannot follow a number, only a number type such as `u8` can
 === 3 836
 accepted
 === 3 837
@@ -6770,7 +6775,7 @@ E [main.ay][22][26] expected a value, found `*`
 === 3 843
 E [main.ay][18][18] expected `{`, found text
 === 3 844
-E [main.ay][21][33] `apply` cannot follow a number, numbers have no suffixes
+E [main.ay][21][33] `apply` cannot follow a number, only a number type such as `u8` can
 === 3 845
 E [main.ay][1][13] expected a function, a type, `apply`, `let`, or `const`, found `}`
 E [main.ay][22][17] expected a type or `=`, found `<`
@@ -6778,7 +6783,7 @@ E [main.ay][22][17] expected a type or `=`, found `<`
 E [main.ay][11][29] this value is not used, write `_ =` to ignore it
 E [main.ay][13][14] this value is not used, write `_ =` to ignore it
 === 3 847
-E [main.ay][23][24] `args` cannot follow a number, numbers have no suffixes
+E [main.ay][23][24] `args` cannot follow a number, only a number type such as `u8` can
 === 3 848
 E [main.ay][29][1] expected a value, found the end of the file
 === 3 849
@@ -6789,7 +6794,7 @@ E [main.ay][26][25] this is a value, not a place that can change
 === 3 851
 accepted
 === 3 852
-E [main.ay][22][27] `i32` cannot follow a number, numbers have no suffixes
+E [main.ay][5][35] expected a value, found `,`
 === 3 853
 E [main.ay][5][2] expected `fn` or `}`, found `=`
 === 3 854
@@ -6829,7 +6834,8 @@ E [main.ay][6][54] expected a field, a method, or `<` after `.`, found `{`
 === 3 868
 E [main.ay][9][46] `outShape` does not exist
 === 3 869
-E [main.ay][18][53] `i32` cannot follow a number, numbers have no suffixes
+E [main.ay][18][58] expected `>`, found `}`
+E [main.ay][23][30] expected a type, found `>`
 === 3 870
 E [main.ay][27][20] expected `{`, found `name`
 === 3 871
@@ -6892,7 +6898,7 @@ E [main.ay][18][58] expected `,` or `}`, found a number
 === 3 895
 accepted
 === 3 896
-E [main.ay][15][2] `fn` cannot follow a number, numbers have no suffixes
+E [main.ay][15][2] `fn` cannot follow a number, only a number type such as `u8` can
 === 3 897
 E [main.ay][4][9] expected a type name, found `{`
 E [main.ay][22][55] expected a type or `=`, found text
@@ -6931,7 +6937,7 @@ E [main.ay][24][16] expected a value, found `.`
 accepted
 === 3 912
 E [main.ay][12][26] this text has no closing `"`
-E [main.ay][22][24] `i` cannot follow a number, numbers have no suffixes
+E [main.ay][22][24] `i` cannot follow a number, only a number type such as `u8` can
 === 3 913
 E [main.ay][17][33] expected `)`, found `,`
 === 3 914
@@ -6987,7 +6993,8 @@ E [main.ay][2][27] expected a function, a type, `apply`, `let`, or `const`, foun
 E [main.ay][21][39] expected `,` or `]`, found `}`
 E [main.ay][23][5] expected a function, a type, `apply`, `let`, or `const`, found `items`
 === 3 934
-E [main.ay][9][31] `i32` cannot follow a number, numbers have no suffixes
+E [main.ay][2][17] expected a type, found `!`
+E [main.ay][9][31] expected `{`, found a number
 === 3 935
 accepted
 === 3 936
@@ -6997,9 +7004,7 @@ E [main.ay][9][58] expected a value, found `ensure`
 === 3 938
 E [main.ay][12][53] this is never reached, `return` ends the block
 === 3 939
-E [main.ay][23][2] this can continue the line above or begin a new statement
-  help: to begin a new statement, end the line above with `;`
-  help: to compare, write it in parentheses
+E [main.ay][23][5] this gives no value
 === 3 940
 accepted
 === 3 941
@@ -7070,7 +7075,7 @@ E [main.ay][25][24] expected a value, found `)`
 === 3 968
 E [main.ay][9][56] expected `{`, found `}`
 === 3 969
-E [main.ay][21][30] `self` cannot follow a number, numbers have no suffixes
+E [main.ay][21][30] `self` cannot follow a number, only a number type such as `u8` can
 === 3 970
 E [main.ay][28][1] expected `,` or `)`, found `}`
 === 3 971
@@ -8018,7 +8023,7 @@ E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 438
 E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 439
-E [main.ay][28][33] `if0` cannot follow a number, numbers have no suffixes
+E [main.ay][28][33] `if0` cannot follow a number, only a number type such as `u8` can
 === 4 440
 E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 441
@@ -8180,7 +8185,7 @@ E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 519
 E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 520
-E [main.ay][119][9] `shininess0` cannot follow a number, numbers have no suffixes
+E [main.ay][119][9] `shininess0` cannot follow a number, only a number type such as `u8` can
 === 4 521
 E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 522
@@ -8202,7 +8207,7 @@ E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 530
 E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 531
-E [main.ay][81][22] `u32` cannot follow a number, numbers have no suffixes
+E [main.ay][81][22] this number is a float, so `u32` cannot follow it
 === 4 532
 E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 533
@@ -8348,7 +8353,7 @@ E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 603
 E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 604
-E [main.ay][87][14] `struct` cannot follow a number, numbers have no suffixes
+E [main.ay][87][14] `struct` cannot follow a number, only a number type such as `u8` can
 === 4 605
 E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 606
@@ -8784,7 +8789,7 @@ E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 821
 E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 822
-E [main.ay][28][42] `let` cannot follow a number, numbers have no suffixes
+E [main.ay][28][42] `let` cannot follow a number, only a number type such as `u8` can
 === 4 823
 E [main.ay][1][5] this must be `mod main`, to match the file's path
 === 4 824

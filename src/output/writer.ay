@@ -122,7 +122,12 @@ apply Writer {
                 continue
             }
             w.function_names.push(match w.declarations.kind(item) {
-                ItemKind::external(_) -> "@" .. w.declarations.c_name(item),
+                ItemKind::external(_) -> {
+                    let name = w.declarations.c_name(item)
+                    let is_square_root = name == "sqrt" and
+                        w.modules.<w.declarations.unit_of(item)> == "std/math"
+                    if is_square_root { "@llvm.sqrt.f64" } else { "@" .. name }
+                },
                 ItemKind::methods { target, _ } ->
                     "@" .. w.item_name(item, target.text .. "." .. name),
                 _ -> "@" .. w.item_name(item, name)
@@ -145,7 +150,7 @@ apply Writer {
     pri fn has_trusted_pointer(self ^const Writer) bool {
         for expr in self^.program.exprs {
             match expr.kind {
-                ExprKind::cast(value) -> {
+                ExprKind::cast { value, _ } -> {
                     let from = self^.program.exprs.<value>.ty
                     if self.is_tracked(expr.ty) and not self.is_tracked(from) {
                         return true

@@ -13,7 +13,7 @@ apply Button {
         self^.clicks += 1
         if self^.on_click == None { return 0 }
         self^.clicks += 1;
-        (self^.on_click)(n)
+        self^.on_click(n)
     }
 }
 
@@ -109,7 +109,7 @@ fn optional_functions_are_called() {
     expect(button.click(4) == 0 and button.clicks == 1)
     button.on_click = double
     expect(button.click(4) == 8 and button.clicks == 3)
-    if button.on_click != None { expect((button.on_click)(3) == 6) }
+    if button.on_click != None { expect(button.on_click(3) == 6) }
     expect(NO_WORK == None and work == None)
     work = double
     let now = work.copy()

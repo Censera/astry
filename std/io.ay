@@ -5,18 +5,61 @@ ext fn native_read(fd i32, buffer ^u8, count usize) isize
 ![name("write")]
 ext fn native_write(fd i32, buffer ^const u8, count usize) isize
 
+ext fn fwrite(data raw ^const u8, size usize, count usize, stream raw ^u8) usize
 ext fn fflush(stream raw ^u8) i32
 ext fn _Exit(code i32)
 
-pub const stdin i32 = 0
-pub const stdout i32 = 1
-pub const stderr i32 = 2
+pub const STDIN i32 = 0
+pub const STDOUT i32 = 1
+pub const STDERR i32 = 2
+
+let output raw ^u8 = None
+let is_lost bool = false
+
+fn init(stream raw ^u8) {
+    output = stream
+}
+
+fn stop() {
+    _ = write(STDERR, "error: cannot write to standard output\n")
+    _Exit(101)
+}
+
+fn put(text str) {
+    let size = text.len()
+    let written = unsafe {
+        let data = ((&text) as raw ^const raw ^const u8)^
+        fwrite(data, 1, size, output)
+    }
+    if written != size {
+        stop()
+    }
+}
+
+fn send() bool {
+    if fflush(output) != 0 {
+        is_lost = true
+    }
+    not is_lost
+}
+
+pub fn flush() {
+    if not send() {
+        stop()
+    }
+}
 
 pub fn write(fd i32, text str) bool {
     write_bytes(fd, text.bytes())
 }
 
 pub fn write_bytes(fd i32, bytes u8<>) bool {
+    if fd == STDOUT or fd == STDERR {
+        let is_sent = send()
+        if fd == STDOUT and not is_sent {
+            return false
+        }
+    }
     let offset usize = 0
     while offset < bytes.len() {
         let count = native_write(fd, &bytes.<offset>, bytes.len() - offset)
@@ -52,32 +95,20 @@ require { ok }
 { }
 
 pub fn print(s str) {
-    let written = write(stdout, s)
-    if not written {
-        eprintln("error: cannot write to standard output")
-    }
-    check(written)
+    put(s)
 }
 
 pub fn println(s str) {
-    print(s .. "\n")
+    put(s)
+    put("\n")
 }
 
 pub fn eprint(s str) {
-    _ = write(stderr, s)
+    _ = write(STDERR, s)
 }
 
 pub fn eprintln(s str) {
     eprint(s .. "\n")
-}
-
-pub fn flush() { }
-
-fn finish(stream raw ^u8) {
-    if fflush(stream) != 0 {
-        eprintln("error: cannot write to standard output")
-        _Exit(101)
-    }
 }
 
 const LF u8 = 10
@@ -86,6 +117,9 @@ const CR u8 = 13
 pub enum LineResult { ok(str), eof, failed }
 
 pub fn read(fd i32) LineResult {
+    if fd == STDIN {
+        flush()
+    }
     let bytes u8<> = <>
     loop {
         let byte u8 = 0
@@ -112,7 +146,7 @@ pub fn read(fd i32) LineResult {
 }
 
 pub fn read_line() LineResult {
-    read(stdin)
+    read(STDIN)
 }
 
 pub fn input(prompt str) str {

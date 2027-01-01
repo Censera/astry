@@ -45,7 +45,9 @@ html:not(.js) .search { visibility: hidden; }
 .copy { padding: 0.15em 0.6em; color: var(--secondary); font-size: 0.8em; }
 .copy:hover { color: var(--accent); }
 .code:hover .copies, .copies:focus-within { opacity: 1; }
-@media (hover: none) { .copies { opacity: 1; } }
+@media (hover: none), (max-width: 40em) {
+  .copies { position: static; justify-content: flex-end; margin-top: 0.4em; opacity: 1; }
+}
 
 .pages dt { margin-top: 1em; }
 .pages dd { color: var(--secondary); }

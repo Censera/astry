@@ -1,8 +1,8 @@
 mod std/math
 
-pub const pi f64 = 3.141592653589793
-pub const tau f64 = 6.283185307179586
-pub const e f64 = 2.718281828459045
+pub const PI f64 = 3.141592653589793
+pub const TAU f64 = 6.283185307179586
+pub const E f64 = 2.718281828459045
 
 pub fn abs(x f64) f64 {
     if x == 0.0 {
@@ -123,20 +123,8 @@ fn to_bits(x f64) u64 {
     }
 }
 
-fn from_bits(bits u64) f64 {
-    unsafe {
-        let p = (&bits) as raw ^const f64
-        p^
-    }
-}
-
 const SIGN_BIT u64 = 0x8000000000000000
-const FRACTION_MASK u64 = 0x000FFFFFFFFFFFFF
-const HIDDEN_BIT u64 = 1 SHL 52
 const INFINITY_BITS u64 = 0x7FF0000000000000
-const EXPONENT_BIAS i32 = 1023
-const NORMALIZE_SHIFT i32 = 54
-const NORMALIZE_FACTOR f64 = 18014398509481984.0
 
 fn magnitude(x f64) u64 {
     to_bits(x) AND (NOT SIGN_BIT)
@@ -154,55 +142,11 @@ pub fn is_finite(x f64) bool {
     magnitude(x) < INFINITY_BITS
 }
 
-struct Parts { power i32, fraction u64 }
-
-fn split(bits u64) Parts {
-    let normal = bits
-    let bias = EXPONENT_BIAS
-    if bits < HIDDEN_BIT {
-        normal = to_bits(from_bits(bits) * NORMALIZE_FACTOR)
-        bias += NORMALIZE_SHIFT
-    }
-    let power = (normal SHR 52) as i32 - bias
-    Parts { power, normal AND FRACTION_MASK }
-}
-
-fn pack(fraction u64, power i32) f64 {
-    let exponent_bits = (power + EXPONENT_BIAS) as u64 SHL 52
-    from_bits(exponent_bits + fraction)
-}
+![name("sqrt")]
+ext fn native_sqrt(x f64) f64
 
 pub fn sqrt(x f64) f64
 require { x >= 0.0 or is_nan(x) }
 {
-    let bits = magnitude(x)
-    if bits == 0 or bits >= INFINITY_BITS {
-        return x
-    }
-    let parts = split(bits)
-    let odd = parts.power AND 1
-    let pairs = (HIDDEN_BIT OR parts.fraction) SHL (10 + odd) as u32
-    let result = root(pairs)
-    let power = (parts.power - odd) / 2
-    pack(result - HIDDEN_BIT, power)
-}
-
-fn root(input_bits u64) u64 {
-    let pairs = input_bits
-    let root u64 = 0
-    let remainder u64 = 0
-    for _ in 0..53 {
-        remainder = (remainder SHL 2) OR (pairs SHR 62)
-        pairs SHL= 2
-        let trial = (root SHL 2) OR 1
-        root SHL= 1
-        if remainder >= trial {
-            remainder -= trial
-            root += 1
-        }
-    }
-    if remainder > root {
-        root += 1
-    }
-    root
+    native_sqrt(x)
 }

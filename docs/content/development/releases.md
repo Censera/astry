@@ -24,4 +24,4 @@ The first four jobs also run for each push to the main branch and for each pull 
 
 ## Versions
 
-Before `v1.0.0`, any version can change the language. The source of the compiler uses only features of the last release, so that the last release can build it.
+Before `v1.0.0`, any version can change the language. The source of the compiler uses only features of the last release, so that the last release can build it. Version 0.1.4 is an exception: version 0.1.3 builds it with the [bootstrap script](@/development/building.md#building-with-version-0-1-3).

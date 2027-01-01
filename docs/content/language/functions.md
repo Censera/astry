@@ -108,8 +108,8 @@ struct Button { name str, on_click fn() }
 fn greet() { println("hello") }
 
 fn main() {
-    let button = Button { "ok", greet };
-    (button.on_click)()
+    let button = Button { "ok", greet }
+    button.on_click()
 }
 ```
 
@@ -119,7 +119,7 @@ hello
 ```
 
 - A `fn` value always points to a function, so a call needs no check. It cannot be `None`.
-- A function in a field is called with parentheses around the field.
+- A function in a field is called like a method: `button.on_click()`. A type cannot have a method with the same name as such a field.
 - The types must match exactly, including `own` and `^const`.
 - When a function returns a pointer, its type can state where the pointer comes from: `fn(a ^Item, b ^Item) ^str from a`.
 - `Item::size` is the value of a function in `apply`. Its first parameter is `self`.
@@ -136,7 +136,7 @@ fn greet() { println("hello") }
 
 fn click(button Button) {
     if button.on_click != None {
-        (button.on_click)()
+        button.on_click()
     } else {
         println("{} does nothing", button.name)
     }
@@ -268,8 +268,8 @@ fn main() {
     let greet = greeting("Ann")
     println("{}", greet("hello"))
     let text = "clicked"
-    let ok = button(() |-> println(text));
-    (ok.on_click)()
+    let ok = button(() |-> println(text))
+    ok.on_click()
 }
 ```
 
@@ -288,7 +288,7 @@ clicked
 
 - A kept lambda copies numbers. Text, arrays, and other values that own memory are handed on to it. To use such a value afterwards, copy it into a new variable before the lambda, and use that variable in the lambda.
 - Copies of a kept lambda share its values. The values end with the last copy, so a [`drop`](@/language/manual-memory.md#drop) runs once.
-- A function can replace the place it was called from, as in `(button.on_click)(&button)`. It stays valid until its call ends.
+- A function can replace the place it was called from, as in `button.on_click(&button)`. It stays valid until its call ends.
 - While a call uses a lent lambda, the other arguments cannot point to a variable that the lambda changes.
 - A lambda that itself takes a function without `own` can read outside variables, but not change them.
 - A function that receives a lent `fn` can call it and pass it on. It cannot store, copy, or return it.
@@ -308,11 +308,11 @@ fn main() {
 
 ### Reading from a descriptor
 
-`io::read(fd)` reads one UTF-8 line from an `i32` file descriptor. It removes a final LF or CRLF and leaves the descriptor open. `read_line()` is shorthand for `io::read(stdin)`.
+`io::read(fd)` reads one UTF-8 line from an `i32` file descriptor. It removes a final LF or CRLF and leaves the descriptor open. `read_line()` is shorthand for `io::read(STDIN)`.
 
 ```astry
 fn main() {
-    match io::read(stdin) {
+    match io::read(STDIN) {
         LineResult::ok(line) -> println(line),
         LineResult::eof -> println("End of input"),
         LineResult::failed -> eprintln("Cannot read input")
@@ -328,7 +328,9 @@ Both functions return a `LineResult` with one of three outcomes.
 
 Both functions convert the line with `str::from`. Invalid UTF-8 stops the program.
 
-`input(prompt)` writes the prompt immediately and returns the line as a `str`. It returns `""` at the end of input and stops on a read error or invalid UTF-8. Astry writes directly to standard output. The `flush()` function remains available for compatibility and has no buffered data to send.
+`input(prompt)` writes the prompt immediately and returns the line as a `str`. It returns `""` at the end of input and stops on a read error or invalid UTF-8.
+
+`print` and `println` collect their output and write it in larger parts. In a terminal, each finished line appears immediately. The output is also written before a read from standard input, before output to standard error, before `process::run` and `process::spawn`, and at the end of the program. `flush()` writes it at any other point. C functions such as `printf` use the same buffer, so the order is kept.
 
 | Function | Description |
 | --- | --- |
@@ -338,12 +340,12 @@ Both functions convert the line with `str::from`. Invalid UTF-8 stops the progra
 
 ### Writing literal text
 
-`io::write(fd, text)` writes the text exactly as given, including braces, without adding a newline. The public `i32` descriptors are `stdin` (0), `stdout` (1) and `stderr` (2). You can also qualify them as `io::stdin`, `io::stdout` and `io::stderr`.
+`io::write(fd, text)` writes the text exactly as given, including braces, without adding a newline. The public `i32` descriptors are `STDIN` (0), `STDOUT` (1) and `STDERR` (2). You can also qualify them as `io::STDIN`, `io::STDOUT` and `io::STDERR`.
 
 ```astry
 fn main() {
-    if not io::write(stdout, "Hello") { return }
-    _ = io::write(io::stdout, " {name}\n")
+    if not io::write(STDOUT, "Hello") { return }
+    _ = io::write(io::STDOUT, " {name}\n")
 }
 ```
 

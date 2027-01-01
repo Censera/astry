@@ -87,23 +87,14 @@ struct Storage {
     capacity usize
 }
 
-fn grow(data ^Storage, size usize) bool {
-    let room = data^.capacity
-    if room > usize::max / 2 {
-        return false
-    }
-    if room == 0 {
-        room = 4
+fn larger(capacity usize) usize {
+    if capacity > usize::max / 2 {
+        usize::max
+    } else if capacity == 0 {
+        4
     } else {
-        room *= 2
+        capacity * 2
     }
-    let items = self::resize(data^.items, room, size)
-    if items == None {
-        return false
-    }
-    data^.items = items
-    data^.capacity = room
-    true
 }
 
 fn clone(data ^Storage, size usize) bool {

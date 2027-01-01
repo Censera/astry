@@ -1,3 +1,6 @@
+const LARGE f64 = 1e30
+const WIDE i32 = 300
+
 fn expect(ok bool) require { ok } { }
 
 fn limited(value i32, low i32, high i32) i32 {
@@ -114,4 +117,54 @@ fn trusted_gives_usual_results() {
     expect(unsafe { trusted { -sum } } == -998000)
     let c = unsafe { trusted { 2 + 3 } }
     expect(c == 5)
+}
+
+fn total(values ^const f64<>) f64 {
+    let sum = 0.0
+    reorder { for i in 0..values^.len() { sum += values^.<i> } }
+    sum
+}
+
+![test]
+fn conversions_are_limited() {
+    for i in -70000..=70000 {
+        expect(saturate { i as i8 } as i32 == limited(i, -128, 127))
+        expect(saturate { i as u8 } as i32 == limited(i, 0, 255))
+        expect(saturate { i as i16 } as i32 == limited(i, -32768, 32767))
+        expect(saturate { i as u16 } as i32 == limited(i, 0, 65535))
+        expect(saturate { i as f64 as u8 } as i32 == limited(i, 0, 255))
+        expect(saturate { i as f32 as i8 } as i32 == limited(i, -128, 127))
+    }
+    let low = same(i64::min)
+    let high = bits(u64::max)
+    expect(saturate { low as u64 } == 0 and saturate { high as i64 } == i64::max)
+    expect(saturate { low as i32 } == i32::min and saturate { high as i32 } == i32::max)
+    let large = low as f64 * 1e30
+    expect(saturate { large as i64 } == i64::min and saturate { large as u64 } == 0)
+    expect(saturate { (-large) as u64 } == u64::max and saturate { (-large) as i8 } == 127)
+    expect(saturate { LARGE as i16 } == i16::max and saturate { LARGE as u64 } == u64::max)
+}
+
+![test]
+fn conversions_wrap() {
+    for i in -70000..=70000 {
+        expect(wrap { i as u8 } as i32 == i AND 255)
+        expect(wrap { i as u16 } as i32 == i AND 65535)
+        expect(wrap { i as i8 } as i32 == (i AND 255 XOR 128) - 128)
+        expect(wrap { i as u32 as i32 } == i)
+    }
+    expect(wrap { same(-1) as u64 } == u64::max and wrap { bits(u64::max) as i64 } == -1)
+    expect(wrap { same(i64::min) as i32 } == 0)
+    expect(wrap { WIDE as u8 } == 44 and saturate { WIDE as u8 } == 255)
+}
+
+![test]
+fn floats_can_be_reordered() {
+    let values f64<> = <>
+    for i in 0..1000 { values.push(i as f64 * 0.5) }
+    expect(total(&values) == 249750.0)
+    let reorder = 2.0
+    expect(reorder { reorder * 3.0 - 1.0 } == 5.0)
+    expect(saturate { reorder { (reorder * 200.0) as u8 } } == 255)
+    if reorder > 1.0 { expect(true) }
 }

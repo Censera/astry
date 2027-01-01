@@ -1,4 +1,6 @@
-use check/check { body, condition, fields, global, is_first_operator, owns, signature }
+use check/check {
+    body, condition, fields, global, is_first_operator, is_function_field, owns, signature
+}
 use check/checker { Checker, empty_context }
 use check/crossing { crosses_to_c, is_safe_for_c }
 use check/declarations { Declarations, Errors }
@@ -68,7 +70,7 @@ pub fn analyze(units own Unit<>, needs_main bool) Analysis {
         types = c.types, exprs = c.exprs, functions = c.functions, given = <>,
         present = c.present, demanded = c.demanded, loops = c.loops, globals = c.globals,
         parts = c.parts, first_parts = c.first_parts, locals = c.locals,
-        captured = c.captured,
+        captured = c.captured, idle = c.idle,
         uses = <>, marks = <>, owning = <>, dropping = <>
     }
     program.types.drop_optional()
@@ -178,10 +180,28 @@ fn check_methods(c ^Checker, item usize) bool {
     for at in c^.declarations.items.<item>.first_function..c^.functions.len() {
         if c^.declarations.functions.<at>.item != item { break }
         let written = c^.declarations.method(at).function
-        let is_valid = has_drop_form(c, at, written) and is_first_operator(c, at)
+        let is_valid = has_drop_form(c, at, written) and is_first_operator(c, at) and
+            has_own_name(c, item, written.signature)
         if not is_valid or not check_function(c, at, written) { is_fine = false }
     }
     is_fine
+}
+
+fn has_own_name(c ^Checker, item usize, written ast::Signature) bool {
+    match c^.declarations.owners.<item> {
+        Maybe::some(owner) -> {
+            let name = written.name.copy()
+            if written.is_operator or not is_function_field(c, owner, name) { return true }
+            let text = "`" .. name.text .. "`"
+            _ = c.fail(
+                name.position,
+                "`" .. c^.declarations.type_name(owner) .. "` already has a field " .. text ..
+                " that holds a function"
+            )
+            false
+        },
+        Maybe::none -> true
+    }
 }
 
 fn has_drop_form(c ^Checker, at usize, written ast::Function) bool {
@@ -360,7 +380,10 @@ fn compare_externals(c ^Checker) bool {
                     c^.declarations.module_of(first) .. "`"
                 _ = c.fail_in(unit, name.position, message)
                 is_fine = false
-            } else if not is_same_signature(signature(c, first), found) {
+            } else if is_standard(c, first) {
+                known.set(text, function)
+            } else if not is_standard(c, function) and
+                not is_same_signature(signature(c, first), found) {
                 let message = "the C function `" .. text ..
                     "` is already declared with other types"
                 _ = c.fail_in(unit, name.position, message)
@@ -369,6 +392,10 @@ fn compare_externals(c ^Checker) bool {
         }
     }
     is_fine
+}
+
+fn is_standard(c ^const Checker, function usize) bool {
+    starts_with(c^.declarations.module_of(function), "std/")
 }
 
 fn is_same_signature(a Signature, b Signature) bool {

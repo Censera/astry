@@ -182,10 +182,15 @@ apply Owners {
                 Maybe::none -> {
                     let item = self^.declarations.functions.<at>.item
                     let unit = self^.declarations.unit_of(item)
+                    let is_quiet = match self^.declarations.c_name(item) {
+                        "read" | "write" | "fwrite" | "fflush" | "_Exit" -> unit == IO_UNIT,
+                        "sqrt" -> self^.declarations.units.<unit>.module == "std/math",
+                        _ -> false
+                    }
                     let name = self^.declarations.c_name(item)
                     if unit == THREAD_UNIT and name == "pthread_create" {
                         calls = workers.copy()
-                    } else if unit != IO_UNIT or (name != "read" and name != "write") {
+                    } else if not is_quiet {
                         calls = offered.copy()
                     }
                 },
@@ -1511,7 +1516,7 @@ apply Owners {
             ExprKind::array_fill(value) -> self.fill(value),
             ExprKind::dynamic_array_with_capacity(value) -> self.look(value),
             ExprKind::address_of(value) -> self.visit(value),
-            ExprKind::cast(value) -> self.look(value),
+            ExprKind::cast { value, _ } -> self.look(value),
             ExprKind::allocation(count) -> self.look(count),
             ExprKind::release(memory) -> self.look(memory),
             ExprKind::taking(place) -> self.inner(place),

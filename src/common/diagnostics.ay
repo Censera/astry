@@ -23,7 +23,8 @@ pub enum Fix {
     insert { at Position, text str },
     shift { from Position, end Position, to Position },
     join { at Position, text str, from Position, around Around },
-    rename { before Position, line str, uses Position<>, name str, added str }
+    rename { before Position, line str, uses Position<>, name str, added str },
+    replace { line i32, before str<>, after str<> }
 }
 
 pub struct Help {

@@ -160,7 +160,12 @@ pub fn push(w ^Writer, ty usize, value str, address str) {
     let ready = w.new_block()
     w.branch(is_full, grow, ready)
     w.begin(grow)
-    storage(w, "grow", address, ty)
+    let size = w.layout(ty).size.to_str()
+    let capacity = w.result("call i64 @\"std/mem::larger\"(i64 " .. before.capacity .. ")")
+    let items = heap(w, before.items, capacity, size)
+    w.emit("store ptr " .. items .. ", ptr " .. address)
+    let place = field_address(w, DYNAMIC_ARRAY_TYPE, address, 2)
+    w.emit("store i64 " .. capacity .. ", ptr " .. place)
     w.jump(ready)
 
     w.begin(ready)

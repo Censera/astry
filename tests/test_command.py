@@ -235,6 +235,15 @@ def results_of(compiler):
         )
         code, printed, shown = run(compiler, folder, "check", "main.ay")
         found.append(("array advice", (0, "", hard), (code, printed, shown.split("Checked")[0])))
+        main.write_text("fn main() { let n = 1 reorder { n += 1 } }")
+        idle = (
+            "advice: `reorder` does nothing here, the block has no `f32` or `f64` math\n"
+            "  main.ay:1:23\n  1 | fn main() { let n = 1 reorder { n += 1 } }\n"
+            "    |                       ^^^^^^^\n"
+            "  help: it covers math written inside the block, not the functions it calls\n\n"
+        )
+        code, printed, shown = run(compiler, folder, "check", "main.ay")
+        found.append(("idle advice", (0, "", idle), (code, printed, shown.split("Checked")[0])))
         code, _, shown = run(compiler, folder, "build", "main.ay")
         found.append(("no advice", (0, False), (code, "advice" in shown)))
         main.write_text("fn main() { }")
@@ -368,11 +377,71 @@ def project_results(compiler):
         )
         check("debug without checks", (1, "", unchecked), hello, "run")
 
+        settings.write_text('name = "hello"\n')
+        (hello / "src/parts").mkdir()
+        (hello / "src/parts/one.ay").write_text("use parts/two\npub fn Go( ) i32{two::go()}\n")
+        (hello / "src/parts/two.ay").write_text("pub fn go() i32 { 7 } // seven")
+        (hello / "src/main.ay").write_text(
+            'use parts/one\nfn main(){let a=1;println("{}",one::Go()+a)}\n'
+        )
+        wrong = (
+            "advice: the name of a function is written in small letters with `_` between words\n"
+            "  src/parts/one.ay:2:8\n  2 | pub fn Go( ) i32{two::go()}\n    |        ^^\n"
+            "  help: call it `go`\n"
+            "  2 - pub fn Go( ) i32{two::go()}\n  2 + pub fn go( ) i32{two::go()}\n\n"
+            "advice: the spaces here do not follow the style\n"
+            "  src/parts/one.ay:2:12\n  2 | pub fn Go( ) i32{two::go()}\n    |            ^\n"
+            "  help: write it this way\n"
+            "  2 - pub fn Go( ) i32{two::go()}\n  2 + pub fn Go() i32 { two::go() }\n\n"
+        )
+        missing = (
+            "advice: an empty line is missing here\n"
+            "  src/parts/one.ay:2:1\n  2 | pub fn Go( ) i32{two::go()}\n    | ^^^\n"
+            "  help: add it\n  2 + \n\n"
+        )
+        shown = missing + wrong + "error: 3 places in 1 file to change\n"
+        check("format checks", (1, "", shown), hello, "format", "--check", "src/parts/one.ay")
+        one = (hello / "src/parts/one.ay").read_text()
+        found.append(("checks change nothing", "use parts/two\npub fn Go( ) i32{two::go()}\n", one))
+        check("format one file", (0, "", "Formatted 1 of 1 file in TIME\n"), hello, "format", "src/parts/one.ay")
+        check("format", (0, "", "Formatted 2 of 3 files in TIME\n"), hello, "format")
+        check("format again", (0, "", "Formatted 0 of 3 files in TIME\n"), hello, "format")
+        right = "Checked 1 file in TIME\n"
+        check("format checks after", (0, "", right), hello, "format", "src/main.ay", "--check")
+        fast = "error: `--fast` is not an option of `format`" + see
+        check("format option", (1, "", fast), hello, "format", "--fast")
+        texts = [
+            "use parts/one\n\nfn main() {\n    let a = 1\n    println(\"{}\", one::Go() + a)\n}\n",
+            "use parts/two\n\npub fn Go() i32 { two::go() }\n",
+            "pub fn go() i32 { 7 } // seven\n",
+        ]
+        written = [
+            (hello / "src" / name).read_text() for name in ("main.ay", "parts/one.ay", "parts/two.ay")
+        ]
+        found.append(("formatted files", texts, written))
+        lines = (
+            "fn sum(a i32, b i32) i32 {\n    let c = a +\n        b\n    c * a +\n    c * b\n}\n\n"
+            "fn main() { _ = sum(1, 2) }\n"
+        )
+        (hello / "src/main.ay").write_text(lines.replace("\n    c * b", "\n        c * b"))
+        run(compiler, hello, "format", "src/main.ay")
+        found.append(("lines of a calculation", lines, (hello / "src/main.ay").read_text()))
+        (hello / "src/main.ay").write_text("fn main() {   let }\n")
+        code, _, _ = run(compiler, hello, "format")
+        found.append(("format with an error", 1, code))
+        found.append(("file with an error", "fn main() {   let }\n", (hello / "src/main.ay").read_text()))
         old = top / "my old"
         old.mkdir()
         (old / "main.ay").write_text('fn main() { print("old\\n") }\n')
         (old / ".gitignore").write_text("keep\n")
-        code, _, shown = run(compiler, old, "init")
+        wrong_name = (
+            "error: a project's name has up to 64 lowercase English letters, digits, and `_`, "
+            "and begins with a letter, as in `my_old`"
+        )
+        check("new wrong name", (1, "", wrong_name + "\n"), top, "new", "My-Old")
+        unfit = top / "é"
+        unfit.mkdir()
+        code, _, shown = run(compiler, unfit, "init")
         printing = top / "printing"
         printing.mkdir()
         (printing / "main.ay").write_text(
@@ -408,10 +477,10 @@ def project_results(compiler):
             "error: `eprintln` cannot show `i32<>`",
         ], messages))
 
-        found.append(("init name", (1, True), (code, "`my old` does not fit" in shown)))
-        check("init", (0, "", "Created astry.toml\n"), old, "init", "old")
+        found.append(("init name", (1, True), (code, "does not fit" in shown)))
+        check("init", (0, "", "Created astry.toml\n"), old, "init")
         written = [(old / name).read_text() for name in ("astry.toml", ".gitignore")]
-        found.append(("init files", ['name = "old"\nmain = "main.ay"\n', "keep\n"], written))
+        found.append(("init files", ['name = "my_old"\nmain = "main.ay"\n', "keep\n"], written))
         check("init run", (0, "old\n", ""), old, "run")
     return found
 
@@ -507,30 +576,33 @@ def fix_results(compiler):
     """Applies each fix, and checks that the code means the same when it stands on one line."""
     cases = [
         ("n = 5", "-a", ["n = 5; -a", "n = (5 - a)"]),
-        ("f", "(a)", ["f; (a)", "f(a)"]),
-        ("n = a == b * 2", "-c * 3 + d", ["n = a == b * 2; -c * 3 + d", "n = a == (b * 2 - c * 3) + d"]),
+        ("g(b)", "(a)", ["g(b); (a)", "g(b)(a)"]),
+        ("o = a == b * 2", "-c * 3 + d", ["o = a == b * 2; -c * 3 + d", "o = a == (b * 2 - c * 3) + d"]),
         ("n = a", "/* b */ -c", []),
         ("n = a /* b", "c */ -d", []),
         ("n = a", "-b /* c */", []),
         ("f(b)", "-a", ["f(b); -a", "f(b) - a"]),
-        ("n = a", "[0]", ["n = a; [0]", "n = a[0]"]),
-        ("n = a", "< b", [None, "n = (a < b)"]),
+        ("r(b)", "[0]", ["r(b); [0]", "r(b)[0]"]),
         ("n = a // why", "// more\n-b", ["n = a; -b", "n = (a - b)"]),
     ]
+    start = (
+        "fn f(n i32) i32 { n } fn g(n i32) fn(i32) i32 { f } fn r(n i32) i32[2] { [n, 2] } "
+        "fn main() { _ = t(1) } fn t(b i32) i32 { let a = 1 let c = 1 let d = 1 let o = true let n = a"
+    )
     found = []
     with tempfile.TemporaryDirectory() as folder:
         file = Path(folder, "main.ay")
 
-        def tree(code):
+        def tree(code, command="parse"):
             file.write_text(code)
-            return run(compiler, folder, "parse", "main.ay")
+            return run(compiler, folder, command, "main.ay")
 
         def places_gone(text):
             return re.sub(r"\b\d+:\d+ ?", "", text)
 
         for first, second, wanted in cases:
-            lines = f"fn main() {{\n{first}\n{second}\n}}".split("\n")
-            code, _, shown = tree("\n".join(lines))
+            lines = f"{start}\n{first}\n{second}\n}}".split("\n")
+            code, _, shown = tree("\n".join(lines), "check")
             fixes = fixes_in(shown)
             found.append((f"fixes for {second!r}", (1, 2), (code, len(fixes))))
             if not wanted:
@@ -543,11 +615,9 @@ def fix_results(compiler):
                 fixed = [text for _, text in sorted(fixed.items())]
                 collapsed = " ".join(text.split("//")[0].strip() for text in fixed)
                 apart, together = tree("\n".join(fixed)), tree(collapsed)
-                if wanted[number] is None:
-                    continue
                 name = f"fix {number + 1} for {second!r}"
                 found.append((name, (True, 0, 0), (same, apart[0], together[0])))
-                meant = places_gone(tree("fn main() { " + wanted[number] + " }")[1])
+                meant = places_gone(tree(f"{start} {wanted[number]} }}")[1])
                 found.append((name, (meant, meant), (places_gone(apart[1]), places_gone(together[1]))))
     return found
 
@@ -718,7 +788,7 @@ def io_results(compiler):
             'fn main() {\n'
             '    greet(input("Name: "))\n'
             '    loop {\n'
-            '        match console::read(stdin) {\n'
+            '        match console::read(STDIN) {\n'
             '            LineResult::ok(line) -> println("[{line}]"),\n'
             '            LineResult::eof -> { break },\n'
             '            LineResult::failed -> eprintln("failed")\n'
@@ -750,23 +820,61 @@ def io_results(compiler):
 
         (root / "main.ay").write_text(
             'fn main() {\n'
-            '    if stdin != 0 or io::stdin != stdin { println("unexpected stdin") }\n'
-            '    if not io::write(stdout, "Hello") { println("failed stdout") }\n'
-            '    _ = io::write(io::stdout, " {literal}\\0")\n'
-            '    if not write(stderr, "warning") { println("failed stderr") }\n'
+            '    if STDIN != 0 or io::STDIN != STDIN { println("unexpected STDIN") }\n'
+            '    if not io::write(STDOUT, "Hello") { println("failed STDOUT") }\n'
+            '    _ = io::write(io::STDOUT, " {literal}\\0")\n'
+            '    if not write(STDERR, "warning") { println("failed STDERR") }\n'
             '    if io::write(-1, "x") { println("unexpected success") }\n'
-            '    if write(stdout, "") { _ = write(io::stderr, "!") }\n'
+            '    if write(STDOUT, "") { _ = write(io::STDERR, "!") }\n'
             '}\n'
         )
         for mode in ([], ["--release"]):
             found.append((f"literal write {mode}", (0, "Hello {literal}\0", "warning!"),
                           run(compiler, folder, "run", "main.ay", *mode)))
         (root / "main.ay").write_text(
+            'use std/process\n'
+            'ext fn puts(text ^const u8) i32\n'
+            'ext fn write(fd i32, bytes raw ^const u8, count u64) i64\n'
+            'ext fn fwrite(bytes raw ^const u8, size u64, count u64, file raw ^u8) u64\n'
+            'fn next() i32 { println("next") 5 }\n'
+            'fn main() {\n'
+            '    print("a ")\n'
+            '    println("{} {}", next(), 1.5)\n'
+            '    let text = "from C".to_c()\n'
+            '    _ = puts(&text.<0>)\n'
+            '    println("b")\n'
+            '    _ = process::run(<"echo", "c">)\n'
+            '    println()\n'
+            '    _ = io::write(STDOUT, "d\\n")\n'
+            '    eprintln("e")\n'
+            '    println("f")\n'
+            '    if args_end().len() > 0 { println("g") }\n'
+            '}\n'
+            'fn args_end() str { "x" }\n'
+        )
+        for mode in ([], ["--release"]):
+            subprocess.run([compiler, "build", "main.ay", "-o", "order", *mode], cwd=root,
+                           check=True, capture_output=True, timeout=60)
+            result = subprocess.run([root / "order"], stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, timeout=60)
+            found.append((f"order of output {mode}",
+                          (0, b"a next\n5 1.5\nfrom C\nb\nc\n\nd\ne\nf\ng\n"),
+                          (result.returncode, result.stdout)))
+        for last in ("", 'eprintln("y")'):
+            (root / "main.ay").write_text(f'fn main() {{ println("x") {last} }}\n')
+            subprocess.run([compiler, "build", "main.ay", "-o", "full"], cwd=root,
+                           check=True, capture_output=True, timeout=60)
+            with open("/dev/full", "w") as full:
+                result = subprocess.run([root / "full"], stdout=full, stderr=subprocess.PIPE,
+                                        timeout=60)
+            found.append((f"full disk {last}", (101, True),
+                          (result.returncode, b"cannot write to standard output" in result.stderr)))
+        (root / "main.ay").write_text(
             'fn main() {\n'
             '    match io::read(-1) { LineResult::failed -> println("failed"), _ -> { } }\n'
-            '    match io::read(io::stdin) { LineResult::ok(s) -> println(s), _ -> { } }\n'
+            '    match io::read(io::STDIN) { LineResult::ok(s) -> println(s), _ -> { } }\n'
             '    match read_line() { LineResult::ok(s) -> println(s), _ -> { } }\n'
-            '    match read(stdin) { LineResult::eof -> println("eof"), _ -> { } }\n'
+            '    match read(STDIN) { LineResult::eof -> println("eof"), _ -> { } }\n'
             '}\n'
         )
         result = subprocess.run(
@@ -850,7 +958,7 @@ fn main(args str<>) i32 {
             ir = (root / "app.ll").read_text()
             found.append((f"unused env {mode}", False, 'std/env::init' in ir))
             found.append((f"native entry {mode}", True, "define i32 @main(i32 %argc, ptr %argv)" in ir))
-            found.append((f"finish output {mode}", True, 'call void @"std/io::finish"(' in ir))
+            found.append((f"finish output {mode}", True, 'call void @"std/io::flush"(' in ir))
             build("fn main(args str<>) i32 { println(args.len().to_str()) return 0 }\n")
             ir = (root / "app.ll").read_text()
             found.append((f"env init {mode}", True, 'call void @"std/env::init"(i32 %argc, ptr %argv)' in ir))
@@ -980,6 +1088,10 @@ def embed_results(compiler):
         result = subprocess.run([compiler, "run", main], cwd=root, capture_output=True, timeout=60)
         found.append(("rebuild with empty embed", (0, b"changed"), (result.returncode, result.stdout)))
         body.write_bytes(b"\xff")
+        main.write_text('fn main() { print(embed("end.txt")) }\n')
+        code, output, errors = run(compiler, folder, "format", "src/main.ay")
+        found.append(("format with an embed", (0, 'fn main() { print(embed("end.txt")) }\n'),
+                      (code, main.read_text())))
         for path, message in [('embed("views/page.txt")', "not valid UTF-8"),
                               ('embed("absent")', "cannot embed"),
                               ('embed("")', "nonempty path"),
@@ -997,14 +1109,15 @@ def storage_results(compiler):
     checks = """
 fn main() i32 {
     let empty = Storage { None, 0, 0 }
-    if not grow(&empty, 0) or empty.capacity != 4 { return 1 }
-    if not grow(&empty, 0) or empty.capacity != 8 { return 2 }
+    if larger(0) != 4 or larger(4) != 8 { return 1 }
+    empty.items = self::resize(empty.items, larger(empty.capacity), 0)
+    if empty.items == None { return 2 }
     release(empty.items)
     let half usize = 1 SHL 63
     let full = Storage { None, half, half }
-    if grow(&full, 0) or full.capacity != half { return 3 }
+    if larger(half) != usize::max or larger(usize::max) != usize::max { return 3 }
     let large = Storage { None, half / 4, half / 4 }
-    if grow(&large, 8) or large.capacity != half / 4 { return 4 }
+    if self::resize(None, larger(large.capacity), 8) != None { return 4 }
     if clone(&full, 2) or full.items != None { return 5 }
     let size usize = 0
     let start = reserve(&size)

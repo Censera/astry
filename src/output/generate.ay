@@ -319,6 +319,7 @@ fn startup(w ^Writer) {
     w.head_line("@stdout = external global ptr")
     let output = w.result("load ptr, ptr @stdout")
     w.emit("call void @\"std/runtime::init\"(ptr " .. output .. ")")
+    w.emit("call void @\"std/io::init\"(ptr " .. output .. ")")
     w.enter_stack()
     w.emit("call void @\"std/stack::watch\"(ptr @astry_signal_stack, i64 65536, " ..
         "ptr @\"std/stack::fault\")")
@@ -331,8 +332,7 @@ fn startup(w ^Writer) {
     }
 
     let code = w.result("call i32 @astry_main()")
-    let stream = w.result("load ptr, ptr @stdout")
-    _ = std_call(w, position, "io::finish", "void", "ptr " .. stream)
+    _ = std_call(w, position, "io::flush", "void", "")
     if w^.profile.is_debug {
         _ = std_call(w, position, "debug::leaks", "void", "")
     }
@@ -558,7 +558,7 @@ fn value(w ^Writer, at usize) str {
         ExprKind::call_pointer { callee, arguments } -> call_pointer(w, at, callee, arguments, ""),
         ExprKind::builtin { function, arguments } ->
             builtin(w, position_of(w, at), function, arguments),
-        ExprKind::cast(value) -> {
+        ExprKind::cast { value, overflow } -> {
             let from = ty_of(w, value)
             let value = expr(w, value)
             if is_raw(w, ty) or is_function(w, ty) {
@@ -568,7 +568,7 @@ fn value(w ^Writer, at usize) str {
                 let element = raw_target(w, from)
                 return raw_place(w, element, value, "0", Access::look, position_of(w, at))
             }
-            cast(w, position_of(w, at), value, from, ty)
+            cast(w, position_of(w, at), overflow, value, from, ty)
         },
         ExprKind::unary { operator, overflow, operand } -> {
             let operand = self::operand(w, operand)
@@ -1084,6 +1084,10 @@ fn call(
     let called_function = w^.program.functions.<function>.copy()
     let signature = called_function.signature.copy()
     let name = w^.function_names.<function>.copy()
+    if name == "@\"std/io::print\"" or name == "@\"std/io::println\"" {
+        print_parts(w, position, arguments.<0>, name == "@\"std/io::println\"")
+        return ""
+    }
     let is_external = match called_function.body {
         Maybe::some(_) -> false,
         Maybe::none -> true
@@ -1100,6 +1104,35 @@ fn call(
     }
     w.require_stack(name, position)
     own_call(w, name, signature, "", given.values, memory)
+}
+
+fn print_parts(w ^Writer, position Position, text usize, ends_line bool) {
+    let parts = match w^.program.exprs.<text>.kind.copy() {
+        ExprKind::join(parts) -> parts,
+        _ -> <text>
+    }
+    let ending = if ends_line { "\n" } else { "" }
+    let values str<> = <>
+    for i in 0..parts.len() {
+        let value = match w^.program.exprs.<parts.<i>>.kind.copy() {
+            ExprKind::constant(constant) -> match constant {
+                Constant::text(text) -> if i + 1 == parts.len() {
+                    let whole = text .. ending
+                    ending = ""
+                    w.constant(Constant::text(whole))
+                } else {
+                    short_text(w, parts.<i>)
+                },
+                _ -> short_text(w, parts.<i>)
+            },
+            _ -> short_text(w, parts.<i>)
+        }
+        values.push(value)
+    }
+    if ending != "" { values.push(w.constant(Constant::text(ending))) }
+    for value in values {
+        _ = std_call(w, position, "io::put", "void", TEXT_TYPE .. " " .. value)
+    }
 }
 
 fn given_values(

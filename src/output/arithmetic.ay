@@ -20,14 +20,14 @@ fn stops(w ^const Writer, overflow Overflow) bool {
     match overflow {
         Overflow::checking -> true,
         Overflow::wrapping | Overflow::saturating -> false,
-        Overflow::none -> true,
+        Overflow::none | Overflow::reordering -> true,
         Overflow::trusting -> w^.profile.is_debug
     }
 }
 
 fn stops_floats(w ^const Writer, overflow Overflow) bool {
     match overflow {
-        Overflow::none -> w^.profile.is_debug,
+        Overflow::none | Overflow::reordering -> w^.profile.is_debug,
         _ -> stops(w, overflow)
     }
 }
@@ -126,6 +126,16 @@ fn overflowing(
         let trust = if is_trusting(overflow) { " n" .. sign .. "w " } else { " " }
         return w.result(operation .. trust .. ty .. " " .. a .. ", " .. b)
     }
+    if operation == "mul" and not saturates and not is_signed(kind) {
+        let factor = if is_constant(a) { constant(a) } else { constant(b) }
+        if factor > 0 {
+            let other = if is_constant(a) { b.copy() } else { a.copy() }
+            let limit = (largest(kind).magnitude / factor).to_str()
+            let fits = w.result("icmp ule " .. ty .. " " .. other .. ", " .. limit)
+            w.demand(fits, position, does_not_fit(kind))
+            return w.result("mul nuw " .. ty .. " " .. a .. ", " .. b)
+        }
+    }
     let name = "@llvm." .. sign .. operation .. ".with.overflow." .. ty
     let pair = "{ " .. ty .. ", i1 }"
     w.declare(name, pair .. " " .. name .. "(" .. ty .. ", " .. ty .. ")")
@@ -143,6 +153,17 @@ fn overflowing(
     let fits = w.result("xor i1 " .. failed .. ", true")
     w.demand(fits, position, does_not_fit(kind))
     value
+}
+
+fn is_constant(value str) bool {
+    value.len() > 0 and value.<0> >= 48 and value.<0> <= 57
+}
+
+fn constant(value str) u64 {
+    if not is_constant(value) { return 0 }
+    let magnitude u64 = 0
+    for i in 0..value.len() { magnitude = magnitude * 10 + (value.<i> - 48) as u64 }
+    magnitude
 }
 
 fn limited(w ^Writer, kind usize, operation str, a str, b str) str {
@@ -167,6 +188,13 @@ fn limit_of_product(w ^Writer, kind usize, a str, b str) str {
 fn is_saturating(overflow Overflow) bool {
     match overflow {
         Overflow::saturating -> true,
+        _ -> false
+    }
+}
+
+fn is_wrapping(overflow Overflow) bool {
+    match overflow {
+        Overflow::wrapping -> true,
         _ -> false
     }
 }
@@ -247,7 +275,11 @@ fn float(
         BinaryOperator::divide -> "fdiv",
         _ -> "frem"
     }
-    let value = w.result(operation .. " " .. ty .. " " .. a .. ", " .. b)
+    let order = match overflow {
+        Overflow::reordering -> if w^.profile.is_debug { " " } else { " reassoc nsz " },
+        _ -> " "
+    }
+    let value = w.result(operation .. order .. ty .. " " .. a .. ", " .. b)
     if stops_floats(w, overflow) {
         let size = rounded(w, "fabs", kind, value)
         let fits = w.result("fcmp olt " .. ty .. " " .. size .. ", " .. INFINITY)
@@ -285,21 +317,25 @@ fn between_floats(w ^Writer, position Position, value str, to usize) str {
     kept
 }
 
-pub fn cast(w ^Writer, position Position, value str, from usize, to usize) str {
+pub fn cast(
+    w ^Writer, position Position, overflow Overflow, value str, from usize, to usize
+) str {
     if from == to {
         value.copy()
     } else if is_float(from) and is_float(to) {
         between_floats(w, position, value, to)
     } else if is_float(from) {
-        float_to_integer(w, position, value, from, to)
+        float_to_integer(w, position, overflow, value, from, to)
     } else if is_float(to) {
         integer_to_float(w, position, value, from, to)
     } else {
-        integer_to_integer(w, position, value, from, to)
+        integer_to_integer(w, position, overflow, value, from, to)
     }
 }
 
-fn integer_to_integer(w ^Writer, position Position, value str, from usize, to usize) str {
+fn integer_to_integer(
+    w ^Writer, position Position, overflow Overflow, given str, from usize, to usize
+) str {
     let from_type = builtin_text(from)
     let to_type = builtin_text(to)
     let message = if to == BOOL {
@@ -310,14 +346,17 @@ fn integer_to_integer(w ^Writer, position Position, value str, from usize, to us
         "this does not fit in `" .. builtin_name(to) .. "`"
     }
     let sign = if is_signed(from) { "s" } else { "u" }
+    let limits = is_saturating(overflow) and is_integer(to)
+    let checks = not limits and not (is_wrapping(overflow) and is_integer(to))
+    let value = if limits { limited_to(w, sign, given, from, to) } else { given.copy() }
     let checked_value = " " .. from_type .. " " .. value .. ", "
     let lowest = lowest_of(to)
-    if lowest_of(from).is_less(lowest) {
+    if checks and lowest_of(from).is_less(lowest) {
         let fits = w.result("icmp " .. sign .. "ge" .. checked_value .. lowest.text())
         w.demand(fits, position, message)
     }
     let highest = highest_of(to)
-    if highest.is_less(highest_of(from)) {
+    if checks and highest.is_less(highest_of(from)) {
         let fits = w.result("icmp " .. sign .. "le" .. checked_value .. highest.text())
         w.demand(fits, position, message)
     }
@@ -338,7 +377,39 @@ fn integer_to_integer(w ^Writer, position Position, value str, from usize, to us
     converted
 }
 
-fn float_to_integer(w ^Writer, position Position, value str, from usize, to usize) str {
+fn limited_to(w ^Writer, sign str, value str, from usize, to usize) str {
+    let ty = builtin_text(from)
+    let result = value.copy()
+    if lowest_of(from).is_less(lowest_of(to)) {
+        result = nearer(w, sign .. "max", ty, result, lowest_of(to).text())
+    }
+    if highest_of(to).is_less(highest_of(from)) {
+        result = nearer(w, sign .. "min", ty, result, highest_of(to).text())
+    }
+    result
+}
+
+fn nearer(w ^Writer, function str, ty str, value str, limit str) str {
+    let name = "@llvm." .. function .. "." .. ty
+    w.declare(name, ty .. " " .. name .. "(" .. ty .. ", " .. ty .. ")")
+    w.result("call " .. ty .. " " .. name .. "(" .. ty .. " " .. value .. ", " .. ty .. " " ..
+        limit .. ")")
+}
+
+fn float_to_integer(
+    w ^Writer, position Position, overflow Overflow, value str, from usize, to usize
+) str {
+    if is_saturating(overflow) {
+        let whole = rounded(w, "trunc", from, value)
+        let ty = builtin_text(from)
+        let is_whole = w.result("fcmp oeq " .. ty .. " " .. value .. ", " .. whole)
+        w.demand(is_whole, position, "this has a fraction")
+        let sign = if is_signed(to) { "s" } else { "u" }
+        let into = builtin_text(to)
+        let name = "@llvm.fpto" .. sign .. "i.sat." .. into .. "." .. builtin_name(from)
+        w.declare(name, into .. " " .. name .. "(" .. ty .. ")")
+        return w.result("call " .. into .. " " .. name .. "(" .. ty .. " " .. value .. ")")
+    }
     let ty = " " .. builtin_text(from) .. " "
     let size = if is_signed(to) { bits(to) - 1 } else { bits(to) }
     let above = power_of_two(size)
@@ -352,7 +423,8 @@ fn float_to_integer(w ^Writer, position Position, value str, from usize, to usiz
     let is_whole = w.result("fcmp oeq" .. start .. whole)
     w.demand(is_whole, position, "this has a fraction")
     let convert = if is_signed(to) { "fptosi" } else { "fptoui" }
-    w.result(convert .. ty .. value .. " to " .. builtin_text(to))
+    let converted = w.result(convert .. ty .. value .. " to " .. builtin_text(to))
+    w.result("freeze " .. builtin_text(to) .. " " .. converted)
 }
 
 fn integer_to_float(w ^Writer, position Position, value str, from usize, to usize) str {
