@@ -1,7 +1,10 @@
 use common/text { filled }
 use format/pieces { NOWHERE, Piece, Shape, Start }
 
-const WIDTH usize = 100
+pub const WIDTH usize = 100
+const ROW_WIDTH usize = 120
+const MANY usize = 3
+const SHORT usize = 20
 const INDENT usize = 4
 const EARLY usize = 50
 const JOINS i32 = 5
@@ -66,6 +69,7 @@ apply Layout {
 
     pri fn settle(self ^Layout) {
         self.settle_contracts()
+        self.settle_choices()
         let at = self^.pieces.len()
         while at > 0 {
             at -= 1
@@ -86,6 +90,77 @@ apply Layout {
             self^.pieces.<i>.has_line = is_split
             contracts = <>
         }
+    }
+
+    pri fn settle_choices(self ^Layout) {
+        for i in 0..self^.pieces.len() {
+            let is_else = i > 0 and self^.pieces.<i - 1>.word == "else"
+            if self^.pieces.<i>.word != "if" or is_else { continue }
+            let branches = self.branches_of(i)
+            if branches.len() < MANY or self.has_short_values(branches) { continue }
+            for open in branches { self^.pieces.<open + 1>.has_line = true }
+        }
+    }
+
+    pri fn branches_of(self ^const Layout, first usize) usize<> {
+        let branches usize<> = <>
+        let parent = self^.pieces.<first>.parent
+        let at = first
+        while at < self^.pieces.len() {
+            let piece = &self^.pieces.<at>
+            let is_branch = piece^.parent == parent and self.is_block(at)
+            if not is_branch {
+                at += 1
+                continue
+            }
+            branches.push(at)
+            at = piece^.pair + 1
+            if at >= self^.pieces.len() or self^.pieces.<at>.word != "else" { break }
+        }
+        branches
+    }
+
+    pri fn has_short_values(self ^const Layout, branches usize<>) bool {
+        let last = branches.<branches.len() - 1>
+        if self^.pieces.<last - 1>.word != "else" { return false }
+        for open in branches {
+            let close = self^.pieces.<open>.pair
+            if self^.pieces.<close>.has_line or close == open + 1 { return false }
+            let width usize = 0
+            for i in open + 1..close {
+                let is_first = i == open + 1
+                let piece = &self^.pieces.<i>
+                if piece^.has_line or (not is_first and self.is_start(i)) { return false }
+                match piece^.word {
+                    "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "AND=" | "OR=" | "XOR=" | "SHL=" |
+                    "SHR=" | "return" | "break" | "continue" | ";" -> { return false },
+                    _ -> { }
+                }
+                width += characters(piece^.text)
+                if not is_first and self.has_space(i) { width += 1 }
+            }
+            if width > SHORT { return false }
+        }
+        true
+    }
+
+    pri fn is_block(self ^const Layout, at usize) bool {
+        match self^.pieces.<at>.shape {
+            Shape::block -> self^.pieces.<at>.pair != NOWHERE,
+            _ -> false
+        }
+    }
+
+    pri fn holds_block(self ^const Layout, open usize, close usize) bool {
+        if self.is_in_contract(open) { return false }
+        for i in open + 1..close {
+            let is_block = match self^.pieces.<i>.shape {
+                Shape::block | Shape::arms -> true,
+                _ -> false
+            }
+            if is_block and self^.pieces.<i>.pair > i + 1 { return true }
+        }
+        false
     }
 
     pri fn settle_pair(self ^Layout, open usize, close usize) {
@@ -109,7 +184,8 @@ apply Layout {
                     Shape::block -> true,
                     _ -> false
                 }
-                let is_split = is_block and starts.len() > 1
+                let is_split = starts.len() >= if is_block { 2 } else { MANY }
+                if self.holds_block(open, close) { is_split = true }
                 for i in open + 1..=close { if self^.pieces.<i>.has_line { is_split = true } }
                 for at in starts { self.keep_line(at, is_split) }
                 self.keep_line(close, is_split)
@@ -250,8 +326,10 @@ apply Layout {
         let first usize = 0
         let steps usize = 0
         while first < self^.pieces.len() {
+            self.join_row(first)
             let end = self.line_end(first)
-            if steps < LINE_STEPS and self.width(first, end) > WIDTH and self.split(first, end) {
+            let limit = self.limit_of(first, end)
+            if steps < LINE_STEPS and self.width(first, end) > limit and self.split(first, end) {
                 self.settle()
                 self.arrange()
                 while first > 0 and not self^.pieces.<first>.has_line { first -= 1 }
@@ -261,6 +339,138 @@ apply Layout {
             first = end
             steps = 0
         }
+    }
+
+    pri fn join_row(self ^Layout, first usize) {
+        let end = self.row_end(first)
+        if end == NOWHERE { return }
+        let at = self.value_line(first, end)
+        if at == NOWHERE { return }
+        let limit = if self.has_row_beside(first, end) { ROW_WIDTH } else { WIDTH }
+        let is_arm = self^.pieces.<at - 1>.word == "->"
+        if self.width(first, end) > limit or not is_arm and limit == WIDTH { return }
+        self^.pieces.<at>.has_line = false
+        self.arrange()
+    }
+
+    pri fn limit_of(self ^const Layout, first usize, end usize) usize {
+        if self.width(first, end) <= WIDTH or self.row_end(first) != end { return WIDTH }
+        if self.has_row_beside(first, end) { ROW_WIDTH } else { WIDTH }
+    }
+
+    pri fn has_row_beside(self ^const Layout, first usize, end usize) bool {
+        let parent = self^.pieces.<first>.parent
+        if not self.is_constant(first) {
+            let at = parent + 1
+            while at < self^.pieces.<parent>.pair {
+                let next = self.row_end(at)
+                if at != first and next != NOWHERE and self.width(at, next) <= ROW_WIDTH {
+                    return true
+                }
+                at = self.item_end(at)
+            }
+            return false
+        }
+        let next = self.row_end(end)
+        if next != NOWHERE and not self^.pieces.<end>.has_gap and
+            self.width(end, next) <= ROW_WIDTH {
+            return true
+        }
+        if self^.pieces.<first>.has_gap or first == 0 { return false }
+        let before = first - 1
+        while before > 0 and not self.is_start(before) { before -= 1 }
+        self.row_end(before) == first and self.width(before, first) <= ROW_WIDTH
+    }
+
+    pri fn is_start(self ^const Layout, at usize) bool {
+        match self^.pieces.<at>.start {
+            Start::item | Start::statement -> true,
+            _ -> false
+        }
+    }
+
+    pri fn is_constant(self ^const Layout, at usize) bool {
+        if at + 1 >= self^.pieces.len() or not self.is_start(at) { return false }
+        let word = self^.pieces.<at>.word.copy()
+        word == "const" or (word == "pub" or word == "pri") and
+            self^.pieces.<at + 1>.word == "const"
+    }
+
+    pri fn row_end(self ^const Layout, first usize) usize {
+        if first >= self^.pieces.len() or not self^.pieces.<first>.has_line { return NOWHERE }
+        let end = first
+        if self.is_constant(first) {
+            end = self.constant_end(first)
+        } else if self.is_in_rows(first) {
+            end = self.item_end(first)
+        } else {
+            return NOWHERE
+        }
+        let is_line = end == self^.pieces.len() or self^.pieces.<end>.has_line
+        if not is_line { return NOWHERE }
+        let value = self.value_line(first, end)
+        for i in first + 1..end {
+            if self^.pieces.<i>.has_line and i != value { return NOWHERE }
+        }
+        if self.is_constant(first) or self.is_arm(first) or self.is_table_row(first, end) {
+            end
+        } else {
+            NOWHERE
+        }
+    }
+
+    pri fn is_arm(self ^const Layout, at usize) bool {
+        match self^.pieces.<self^.pieces.<at>.parent>.shape {
+            Shape::arms -> true,
+            _ -> false
+        }
+    }
+
+    pri fn is_in_rows(self ^const Layout, at usize) bool {
+        let parent = self^.pieces.<at>.parent
+        if parent == NOWHERE or self^.pieces.<at>.is_close { return false }
+        if at != parent + 1 and self^.pieces.<at - 1>.word != "," { return false }
+        let open = &self^.pieces.<parent>
+        self.is_arm(at) or not open^.is_postfix and (open^.word == "<" or open^.word == "[")
+    }
+
+    pri fn is_table_row(self ^const Layout, first usize, end usize) bool {
+        let last = if self^.pieces.<end - 1>.word == "," { end - 2 } else { end - 1 }
+        let piece = &self^.pieces.<last>
+        piece^.is_close and piece^.word != ")" and piece^.parent == self^.pieces.<first>.parent
+    }
+
+    pri fn item_end(self ^const Layout, first usize) usize {
+        let parent = self^.pieces.<first>.parent
+        let close = self^.pieces.<parent>.pair
+        for i in first..close {
+            if self^.pieces.<i>.word == "," and self^.pieces.<i>.parent == parent { return i + 1 }
+        }
+        close
+    }
+
+    pri fn constant_end(self ^const Layout, first usize) usize {
+        let parent = self^.pieces.<first>.parent
+        let end = first + 1
+        while end < self^.pieces.len() and self^.pieces.<end>.text != "" {
+            let piece = &self^.pieces.<end>
+            if piece^.is_close and piece^.pair == parent { break }
+            if piece^.parent == parent and self.is_start(end) { break }
+            end += 1
+        }
+        end
+    }
+
+    pri fn value_line(self ^const Layout, first usize, end usize) usize {
+        let parent = self^.pieces.<first>.parent
+        let before = if self.is_constant(first) { "=" } else { "->" }
+        for i in first..end - 1 {
+            if self^.pieces.<i>.word != before or self^.pieces.<i>.parent != parent { continue }
+            let next = &self^.pieces.<i + 1>
+            let is_line = next^.has_line and next^.comments.len() == 0
+            return if is_line { i + 1 } else { NOWHERE }
+        }
+        NOWHERE
     }
 
     pri fn line_end(self ^const Layout, first usize) usize {

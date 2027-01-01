@@ -3,7 +3,7 @@ use common/map { Map }
 use format/layout { Layout }
 use format/pieces { Piece, pieces_of }
 use format/uses { sort_uses }
-use syntax/ast { Header, Mark, Module }
+use syntax/ast { Expr, ExprKind, Header, Mark, Module }
 use syntax/index { TypeIndex, VisibleTypes }
 use syntax/items { parse_header }
 use syntax/lexer { lex }
@@ -77,6 +77,31 @@ fn rewritten(source str, marks Mark<>, has_all_ends bool) str {
     layout.written()
 }
 
+fn has_same_operands(before Expr<>, after Expr<>) bool {
+    for i in 0..before.len() {
+        let is_same = match before.<i>.kind {
+            ExprKind::binary { _, left, right } -> has_operands(after.<i>, left, right),
+            _ -> not is_binary(after.<i>)
+        }
+        if not is_same { return false }
+    }
+    true
+}
+
+fn has_operands(expr Expr, wanted_left usize, wanted_right usize) bool {
+    match expr.kind {
+        ExprKind::binary { _, left, right } -> left == wanted_left and right == wanted_right,
+        _ -> false
+    }
+}
+
+fn is_binary(expr Expr) bool {
+    match expr.kind {
+        ExprKind::binary { _, _, _ } -> true,
+        _ -> false
+    }
+}
+
 fn is_same_unit(before SourceFile, loaded Loaded, after SourceFile, again Loaded) bool {
     if again.problems.len() > 0 {
         for found in again.problems { if found.file == after.path { return false } }
@@ -94,7 +119,9 @@ fn is_same_unit(before SourceFile, loaded Loaded, after SourceFile, again Loaded
         first.tree.exprs.len() == second.tree.exprs.len() and
         first.tree.types.len() == second.tree.types.len() and
         first.tree.marks.len() == second.tree.marks.len()
-    if not is_same_size { return false }
+    if not is_same_size or not has_same_operands(first.tree.exprs, second.tree.exprs) {
+        return false
+    }
     let old = sorted_pieces(before.source, first.tree.marks, false)
     let new = sorted_pieces(after.source, second.tree.marks, false)
     if old.len() != new.len() { return false }

@@ -90,6 +90,63 @@ MISTAKES = [
 ]
 
 
+LONG_A, LONG_B = "a" * 60, "b" * 35
+NOTHING = "fn main() { }\n"
+READABLE = [
+    (
+        "three branches",
+        "fn f(n i32) i32 {\n    if n > 2 { return 1 } else if n > 1 { 2 } else { 3 }\n}\n\nfn main() { _ = f(1) }\n",
+        "fn f(n i32) i32 {\n    if n > 2 {\n        return 1\n    } else if n > 1 {\n        2\n    } else {\n"
+        "        3\n    }\n}\n\nfn main() { _ = f(1) }\n",
+    ),
+    (
+        "three short values",
+        *["fn f(n i32) i32 {\n    if n > 2 { 1 } else if n > 1 { -n } else { n + 3 }\n}\n\nfn main() { _ = f(1) }\n"] * 2,
+    ),
+    (
+        "three long values",
+        'fn f(n i32) str {\n    if n > 2 { "a" } else if n > 1 { "b" } else { "abcdefghijklmnopqrstu" }\n}\n\n'
+        "fn main() { _ = f(1) }\n",
+        'fn f(n i32) str {\n    if n > 2 {\n        "a"\n    } else if n > 1 {\n        "b"\n    } else {\n'
+        '        "abcdefghijklmnopqrstu"\n    }\n}\n\nfn main() { _ = f(1) }\n',
+    ),
+    (
+        "three arms",
+        "fn f(n i32) i32 {\n    match n { 1 -> 2, 2 -> 3, _ -> 4 }\n}\n\nfn main() { _ = f(1) }\n",
+        "fn f(n i32) i32 {\n    match n {\n        1 -> 2,\n        2 -> 3,\n        _ -> 4\n    }\n}\n\n"
+        "fn main() { _ = f(1) }\n",
+    ),
+    (
+        "block in a block",
+        "fn main() { for i in 0..3 { if i > 1 { print(\"{i}\") } } }\n",
+        "fn main() {\n    for i in 0..3 {\n        if i > 1 { print(\"{i}\") }\n    }\n}\n",
+    ),
+    (
+        "and with or",
+        "fn f(a bool, b bool, c bool) bool {\n    let d = a\n    // d\n    a and b or not c and d or c\n}\n\n"
+        "fn main() { _ = f(true, false, true) }\n",
+        "fn f(a bool, b bool, c bool) bool {\n    let d = a\n    // d\n    (a and b) or (not c and d) or c\n}\n\n"
+        "fn main() { _ = f(true, false, true) }\n",
+    ),
+    (
+        "room for arms",
+        f'fn f(n i32) str {{\n    match n {{\n        1 -> "a",\n        _ ->\n            "{LONG_A}" .. "{LONG_B}"\n'
+        "    }\n}\n\nfn main() { _ = f(1) }\n",
+        f'fn f(n i32) str {{\n    match n {{\n        1 -> "a",\n        _ -> "{LONG_A}" .. "{LONG_B}"\n'
+        "    }\n}\n\nfn main() { _ = f(1) }\n",
+    ),
+    (
+        "room for constants",
+        f'const A = "a"\nconst B = "{LONG_A}" .. "{LONG_B}"\n\nconst C = "{LONG_A}" .. "{LONG_B}"\n\n{NOTHING}',
+        f'const A = "a"\nconst B = "{LONG_A}" .. "{LONG_B}"\n\nconst C = "{LONG_A}" ..\n    "{LONG_B}"\n\n{NOTHING}',
+    ),
+    (
+        "room for a table",
+        *[f'struct P {{ a str, b str }}\n\nfn main() {{\n    let v = <\n        P {{ "{LONG_A}", "{LONG_B}" }},\n'
+        '        P { "a", "b" }\n    >\n    _ = v\n}\n'] * 2,
+    ),
+]
+
 ONLY_READ = """fn reads(p ^i32<>) i32 { p^.<0> }
 fn grows(p ^i32<>) { p^.push(1) }
 fn lends(p ^i32<>) { grows(p) }
@@ -468,6 +525,26 @@ def project_results(compiler):
         (hello / "src/main.ay").write_text(lines.replace("\n    c * b", "\n        c * b"))
         run(compiler, hello, "format", "src/main.ay")
         found.append(("lines of a calculation", lines, (hello / "src/main.ay").read_text()))
+        for title, before, after in READABLE:
+            (hello / "src/main.ay").write_text(before)
+            code, _, _ = run(compiler, hello, "format", "src/main.ay")
+            found.append((title, (0, after), (code, (hello / "src/main.ay").read_text())))
+            code, _, _ = run(compiler, hello, "format", "src/main.ay", "--check")
+            found.append((title + " again", 0, code))
+        nested = "fn main() {\n    let v = <1, 2>\n    print(\"{}\", v.<v.<0> as usize - 1>)\n}\n"
+        (hello / "src/main.ay").write_text(nested)
+        shown = (
+            "advice: this index holds another index and a calculation\n  src/main.ay:3:19\n"
+            "  3 |     print(\"{}\", v.<v.<0> as usize - 1>)\n    |                   ^\n"
+            "  help: give the inner value a name with `let`, it is easier to read\n\n"
+            "error: 1 place in 1 file to change\n"
+        )
+        check("nested index", (1, "", shown), hello, "format", "src/main.ay", "--check")
+        (hello / "src/main.ay").write_text(nested.replace(" as usize - 1", " as usize").replace("<1, 2>", "<1, 0>"))
+        code, _, _ = run(compiler, hello, "format", "src/main.ay", "--check")
+        found.append(("nested index with a cast", 1, code))
+        (hello / "src/main.ay").write_text(nested.replace("v.<0> as usize - 1", "v.len() - 1"))
+        check("plain index", (0, "", right), hello, "format", "src/main.ay", "--check")
         (hello / "src/main.ay").write_text("fn main() {   let }\n")
         code, _, _ = run(compiler, hello, "format")
         found.append(("format with an error", 1, code))

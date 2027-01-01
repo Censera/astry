@@ -9,6 +9,8 @@ const MAX_HEIGHT usize = 200
 const LOOSEST i32 = 1
 const NOWHERE usize = usize::max
 const COMPARISON i32 = 4
+const EITHER i32 = 1
+const BOTH i32 = 3
 
 pub struct Context {
     header bool,
@@ -50,7 +52,8 @@ pub struct Parser {
     need Need,
     first usize,
     is_binding bool,
-    has_minus_line bool
+    has_minus_line bool,
+    strength i32
 }
 
 pub enum Need {
@@ -123,7 +126,7 @@ apply Parser {
             begins = Position { 0, 0 }, stop = 0, doubt = MaybeDoubt::none,
             joined = MaybeDoubt::none, is_guess = false, guesses = <>, next_lines = <>,
             needs = <>, need = Need::known(true), first = NOWHERE, is_binding = false,
-            has_minus_line = false
+            has_minus_line = false, strength = 0
         }
     }
 
@@ -524,33 +527,45 @@ apply Parser {
     pri fn operators(self ^Parser, loosest i32) usize {
         let beside = self^.height
         self^.height = 0
-        let expr = self.operators_after(self.prefix(), loosest)
+        let start = self^.at
+        let expr = self.operators_after(self.prefix(), start, loosest)
         self.keep_height(beside)
         expr
     }
 
-    pri fn operators_after(self ^Parser, first usize, loosest i32) usize {
+    pri fn operators_after(self ^Parser, first usize, start usize, loosest i32) usize {
         let left = first
+        let last i32 = 0
         let compared = false
         loop {
             match self.operator() {
-                Operator::none -> { return left },
+                Operator::none -> { break },
                 Operator::found { operator, strength } -> {
-                    if strength < loosest { return left }
-                    if self.ends_before_operator(left, strength) { return left }
+                    if strength < loosest { break }
+                    if self.ends_before_operator(left, strength) { break }
                     self.grow()
                     if strength == COMPARISON and compared {
                         self.fail("comparisons do not chain, join them with `and`")
                     }
                     compared = strength == COMPARISON
+                    if strength == EITHER and last == BOTH { self.enclose(start) }
                     self.mark(Role::binary(strength))
                     self.advance()
+                    let next = self^.at
                     let right = self.operators(strength + 1)
+                    if strength == EITHER and self^.strength == BOTH { self.enclose(next) }
                     let position = self.position_of(left)
                     left = self.add(position, ExprKind::binary { operator, left, right })
+                    last = strength
                 }
             }
         }
+        self^.strength = last
+        left
+    }
+
+    pri fn enclose(self ^Parser, start usize) {
+        self^.tree.marks.push(Mark { start, Role::wrapped(self^.at - 1) })
     }
 
     pri fn operator(self ^const Parser) Operator {

@@ -5,6 +5,7 @@ use common/files { real_path }
 use format/changes { changes }
 use format/format { Formatted, formatted }
 use format/names { in_order, wrong_names }
+use format/nested { nested_indexes }
 use project/project { Found, find_project }
 use std/fs
 use syntax/load { Source, SourceFile, read_source }
@@ -65,6 +66,7 @@ pub fn format(main str, only str, only_checks bool) i32 {
             for unit in loaded.units {
                 if unit.file != files.<i>.path { continue }
                 for wrong in wrong_names(unit, files.<i>.source) { of_file.push(wrong.copy()) }
+                for hard in nested_indexes(unit, files.<i>.source) { of_file.push(hard.copy()) }
             }
             for next in in_order(of_file) { advice.push(next.copy()) }
         }

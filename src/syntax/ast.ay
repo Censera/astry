@@ -22,6 +22,7 @@ pub enum Role {
     block,
     arms,
     group,
+    wrapped(usize),
     binary(i32),
     unary,
     postfix,

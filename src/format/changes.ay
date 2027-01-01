@@ -1,7 +1,7 @@
 use common/diagnostics { FileProblem, Fix, Position, Problem }
 use common/text { character_end, part }
+use format/layout { WIDTH }
 
-const WIDEST usize = 100
 const NO_LINE = "no empty line belongs here"
 const ONE_END = "a file ends with one line break"
 
@@ -110,8 +110,11 @@ fn message_of(old str<>, new str<>, change Change) str {
     if letters(before, true) != letters(after, true) {
         return "`use` lines and the names inside `{ }` are sorted"
     }
+    if parentheses(before) != parentheses(after) {
+        return "`and` and `or` together need `( )` around each `and`"
+    }
     for line in before {
-        if count(line) > WIDEST { return "a line has up to 100 characters" }
+        if count(line) > WIDTH and olds < news { return "a line has up to 100 characters" }
     }
     if olds != news { return "the line breaks here do not follow the style" }
     if letters(before, false) != letters(after, false) {
@@ -146,7 +149,9 @@ fn lines_between(lines str<>, start usize, end usize) str<> {
 
 fn is_blank(byte u8) bool { byte == ' ' as u8 or byte == '\t' as u8 }
 
-fn is_extra(byte u8) bool { byte == ',' as u8 or byte == ';' as u8 }
+fn is_extra(byte u8) bool {
+    byte == ',' as u8 or byte == ';' as u8 or byte == '(' as u8 or byte == ')' as u8
+}
 
 fn length(line str) usize {
     let found usize = 0
@@ -163,6 +168,14 @@ fn letters(lines str<>, skips_extra bool) str {
         }
     }
     str::from(bytes)
+}
+
+fn parentheses(lines str<>) usize {
+    let found usize = 0
+    for line in lines {
+        for byte in line.bytes() { if byte == '(' as u8 or byte == ')' as u8 { found += 1 } }
+    }
+    found
 }
 
 fn trimmed(line str) str {
