@@ -476,7 +476,7 @@ apply Writer {
 
     pri fn processor(self ^const Writer) str {
         let cpu = self^.profile.cpu.copy()
-        if cpu == "" { "" } else { " \"target-cpu\"=\"" .. cpu .. "\"" }
+        if cpu == "" or cpu == "x86-64-dynamic" { "" } else { " \"target-cpu\"=\"" .. cpu .. "\"" }
     }
 
     fn demand(self ^Writer, condition str, position Position, message str) {

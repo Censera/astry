@@ -145,7 +145,8 @@ apply Search {
 }
 
 fn multiplies_rows(w ^const Writer) bool {
-    w^.profile.cpu == "x86-64-v3" or w^.profile.cpu == "x86-64-v4"
+    let cpu = w^.profile.cpu.copy()
+    cpu == "x86-64-v3" or cpu == "x86-64-v4" or cpu == "x86-64-dynamic"
 }
 
 fn widens(from usize, to usize) bool {

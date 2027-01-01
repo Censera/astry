@@ -416,6 +416,7 @@ fn main() {
 """
 
 PROCESSORS = [
+    ("x86-64-dynamic", set()),
     ("x86-64", set()),
     ("x86-64-v2", {"sse4_2", "popcnt", "ssse3", "cx16"}),
     ("x86-64-v3", {"avx2", "bmi1", "bmi2", "fma", "f16c", "movbe", "abm"}),
@@ -1011,7 +1012,8 @@ def project_results(compiler):
         unknown = (
             "error: this processor is not known\n  astry.toml:4:7\n"
             '  4 | cpu = "haswell"\n    |       ^^^^^^^^^\n'
-            '  help: `cpu` is `"x86-64"`, `"x86-64-v2"`, `"x86-64-v3"`, or `"x86-64-v4"`\n\n1 error\n'
+            '  help: `cpu` is `"x86-64"`, `"x86-64-v2"`, `"x86-64-v3"`, `"x86-64-v4"`, '
+            'or `"x86-64-dynamic"`\n\n1 error\n'
         )
         check("unknown processor", (1, "", unknown), hello, "run", "--release")
 

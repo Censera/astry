@@ -51,7 +51,7 @@ checks = true
 | `optimize` | `"none"` `"speed"` `"size"` | `"none"` | `"speed"` |
 | `checks` | `true` `false` | `true` | `false` |
 | `stack-check` | `true` `false` | `true` | The same as `checks` |
-| `cpu` | `"x86-64"` `"x86-64-v2"` `"x86-64-v3"` `"x86-64-v4"` | `"x86-64"` | `"x86-64"` |
+| `cpu` | `"x86-64"` `"x86-64-v2"` `"x86-64-v3"` `"x86-64-v4"` `"x86-64-dynamic"` | `"x86-64"` | `"x86-64"` |
 
 - `checks` controls the checks that a release program leaves out, see [Debug and release](@/compiler/debug-and-release.md). They cannot be turned off in `[debug]`.
 - `stack-check` stops a program when its calls go too deep.
@@ -61,6 +61,8 @@ checks = true
 ```text
 error: this program needs a newer processor (x86-64-v3)
 ```
+
+`cpu = "x86-64-dynamic"` puts the code into the program twice, once for `"x86-64"` and once for `"x86-64-v3"`. The program chooses once at its start, so it runs on every 64-bit Intel and AMD processor and uses AVX2 where it is available. The program is larger, and building it takes longer. Inside [`reorder { }`](@/language/operators.md#order-of-float-math), the results of `f32` and `f64` calculations can differ slightly between the two.
 
 ## Libraries
 

@@ -32,7 +32,7 @@ use output/memory {
 use output/owners { find_steady, owner_of }
 use output/plain { has_answer }
 use output/reach { fits_at_once }
-use output/processor { write_processor_check }
+use output/processor { DYNAMIC, newer_copies, write_processor_check }
 use output/values {
     captures_type, new_value, offer_values, part_address, pass_place, shape_name, write_start
 }
@@ -166,6 +166,11 @@ pub fn generate(program own Program, declarations own Declarations, profile Prof
     }
     for line in w.helpers {
         lines.push(line.copy())
+    }
+    if profile.cpu == DYNAMIC {
+        let first = w.functions.copy()
+        for line in w.helpers { first.push(line.copy()) }
+        for line in newer_copies(first) { lines.push(line.copy()) }
     }
     lines
 }
