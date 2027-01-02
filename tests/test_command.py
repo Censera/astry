@@ -1230,7 +1230,7 @@ def project_results(compiler):
             "error: there is no `astry.toml` in this folder or above it\n"
             "write the file, as in `astry run main.ay`, or make a project with `astry init`\n"
         )
-        check("version", (0, "astry 0.1.4\n", ""), top, "--version")
+        check("version", (0, "astry 0.1.5\n", ""), top, "--version")
         code, shown, errors = run(compiler, top)
         found.append(("help", (0, True, ""), (code, "\nCommands:\n" in shown, errors)))
         found.append(("help has no color", False, "\x1b" in shown))
