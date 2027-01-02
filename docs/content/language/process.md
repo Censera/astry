@@ -1,7 +1,7 @@
 +++
 title = "Processes"
 description = "Run a program, wait for a child, or exit the current process."
-weight = 19
+weight = 20
 +++
 
 Import `std/process` to start programs. Pass a `str<>` with the executable name first and one item per argument. The system looks up executable names on PATH. Arguments go directly to the program, so spaces stay inside an argument and shell expressions stay literal.

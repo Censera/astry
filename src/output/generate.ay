@@ -14,6 +14,7 @@ use output/arithmetic {
     Operand, binary, cast, does_not_fit, narrow, rounded, same_text, size_name, stops, unary,
     wide_index
 }
+use output/assembly { Passing, run_assembly }
 use output/branchless { Change, Side, is_worth_both, side_of }
 use output/cleanup {
     close, drop_left, flag_of, free_down_to, free_later, free_root, free_unless, has_moved_part,
@@ -917,7 +918,16 @@ fn value(w ^Writer, at usize) str {
             Maybe::Nothing -> call(w, position_of(w, at), function, arguments, "", "")
         },
         ExprKind::CallPointer { callee, arguments } -> call_pointer(w, at, callee, arguments, ""),
-        ExprKind::Builtin { function, arguments } -> builtin(w, position_of(w, at), function, arguments),
+        ExprKind::Builtin { function, arguments } -> match function {
+            Builtin::Assembly(number) -> {
+                let values Passing<> = <>
+                for argument in arguments {
+                    values.push(Passing { ty = ty_of(w, argument), value = expr(w, argument) })
+                }
+                run_assembly(w, number, values, ty)
+            },
+            _ -> builtin(w, position_of(w, at), function, arguments)
+        },
         ExprKind::Cast { value, overflow } -> {
             let from = ty_of(w, value)
             let value = expr(w, value)
@@ -1846,7 +1856,8 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
         Builtin::Floor -> rounded(w, "floor", ty_of(w, receiver), expr(w, receiver)),
         Builtin::Ceil -> rounded(w, "ceil", ty_of(w, receiver), expr(w, receiver)),
         Builtin::Round -> rounded(w, "round", ty_of(w, receiver), expr(w, receiver)),
-        Builtin::Narrow -> narrow(w, position, expr(w, receiver))
+        Builtin::Narrow -> narrow(w, position, expr(w, receiver)),
+        Builtin::Assembly(_) -> ""
     }
 }
 

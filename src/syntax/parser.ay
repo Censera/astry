@@ -7,6 +7,7 @@ use syntax/index { VisibleTypes, holds, spelling }
 use syntax/lexer { Kind, Token }
 
 const RESERVED = "a name cannot begin with `_`, such names belong to the language"
+const ASSEMBLY_LISTS = "the lists stand in this order: `in`, `out`, `changes`"
 const PARAMETER = "a parameter name"
 const C_FUNCTION = "the name of a C function"
 const MAX_DEPTH usize = 100
@@ -238,6 +239,7 @@ apply Parser {
             Kind::Text(_) -> "text",
             Kind::Keyword(word) -> "`" .. word .. "`",
             Kind::Symbol(symbol) -> "`" .. symbol .. "`",
+            Kind::Assembly(_) -> "assembly",
             Kind::Bad -> "a mistake"
         }
         self.fail("expected " .. what .. ", found " .. found)
@@ -255,6 +257,17 @@ apply Parser {
                 self.fail_expected(what)
                 Name { "", position }
             }
+        }
+    }
+
+    fn any_name(self ^Parser, what str) Name {
+        let position = self.position()
+        match self.kind() {
+            Kind::Identifier(text) -> {
+                self.advance()
+                Name { text, position }
+            },
+            _ -> self.name(what)
         }
     }
 
@@ -310,17 +323,17 @@ apply Parser {
     fn parameter_name(self ^Parser) Name { self.name_or_underscore(PARAMETER) }
 
     fn path(self ^Parser, what str) Path {
-        match self.kind() {
-            Kind::Identifier(name) -> if starts_with(name, "_") {
-                let message = "`" .. name ..
-                    "` does not exist, names with `_` in front belong to the language"
-                self.fail_with(Problem::new(self.position(), message).with_why(reasons::RESERVED))
-            },
-            _ -> { }
-        }
-        let first = if self.is("self") { self.keyword_name() } else { self.name(what) }
+        let first = if self.is("self") { self.keyword_name() } else { self.any_name(what) }
         let segments = <first>
-        while self.eat("::") { segments.push(self.variant_name("a name after `::`")) }
+        while self.eat("::") {
+            segments.push(
+                if self.is("None") {
+                    self.keyword_name()
+                } else {
+                    self.any_name("a name after `::`")
+                }
+            )
+        }
         Path { segments }
     }
 
@@ -821,7 +834,8 @@ apply Parser {
     pri fn is_only_value(self ^const Parser, value usize) bool {
         match self^.tree.exprs.<value>.kind {
             ExprKind::Call { _, _ } | ExprKind::MethodCall { _, _, _ } | ExprKind::Block(_) |
-            ExprKind::Mode { _, _ } | ExprKind::UnsafeBlock(_) | ExprKind::Condition { _, _, _ } |
+            ExprKind::Mode { _, _ } | ExprKind::UnsafeBlock(_) | ExprKind::Assembly(_) |
+            ExprKind::Condition { _, _, _ } |
             ExprKind::Choice { _, _ } | ExprKind::Assign { _, _, _ } | ExprKind::Release(_) |
             ExprKind::Resizing { _, _ } -> false,
             _ -> true
@@ -1204,6 +1218,10 @@ apply Parser {
                 self^.need = need
                 ExprKind::UnsafeBlock(self.block())
             },
+            "asm" -> {
+                self.advance()
+                ExprKind::Assembly(self.assembly(false))
+            },
             "None" -> {
                 self.advance()
                 ExprKind::Nowhere
@@ -1222,6 +1240,186 @@ apply Parser {
             }
         }
         self.add(position, kind)
+    }
+
+    fn assembly(self ^Parser, is_function bool) Assembly {
+        let found = Assembly {
+            is_function = is_function, operands = <>, result = AssemblyResult::Nothing,
+            changes = <>, lines = <>
+        }
+        let outer = self^.context
+        self^.context = ENCLOSED
+        if self.begins_list_of("in") {
+            while not self.is("}") {
+                let register = self.register()
+                self.expect("=")
+                let value = Maybe::Some(self.expression())
+                let name = Name { "", register.position }
+                found.operands.push(Operand { OperandRole::Given, name, register, value })
+                if not self.eat(",") { break }
+            }
+            self.end_list("}")
+        }
+        if self.begins_list_of("out") {
+            while not self.is("}") {
+                self.assembly_result(&found)
+                if not self.eat(",") { break }
+            }
+            self.end_list("}")
+        }
+        if self.begins_list_of("changes") {
+            while not self.is("}") {
+                found.changes.push(self.register())
+                if not self.eat(",") { break }
+            }
+            self.end_list("}")
+        }
+        if self.word() == "in" or self.word() == "out" { self.fail(ASSEMBLY_LISTS) }
+        self^.context = outer
+        self.mark(Role::Block)
+        self.expect("{")
+        loop {
+            let position = self.position()
+            match self.kind() {
+                Kind::Assembly(text) -> {
+                    self.mark(Role::Statement)
+                    self.advance()
+                    let pieces = self.assembly_pieces(&found, position, text)
+                    found.lines.push(AssemblyLine { position, text, pieces })
+                },
+                _ -> { break }
+            }
+        }
+        if found.lines.len() == 0 and self.is("}") { self.fail("this `asm` is empty") }
+        self.expect("}")
+        found
+    }
+
+    pri fn begins_list_of(self ^Parser, word str) bool {
+        if self.word() != word { return false }
+        self.advance()
+        self.expect("{")
+        not self^.failed
+    }
+
+    pri fn register(self ^Parser) Register {
+        let position = self.position()
+        match self.kind() {
+            Kind::Text(name) -> {
+                if name == "" { self.fail_expected("the name of a register") }
+                self.advance()
+                Register { name, position }
+            },
+            Kind::Identifier(name) -> {
+                let problem = Problem::new(position, "a register stands in `\"`")
+                self.fail_with(problem.with_help("write `\"" .. name .. "\"`"))
+                Register { "", position }
+            },
+            _ -> {
+                self.fail_expected("a register, such as `\"rax\"`")
+                Register { "", position }
+            }
+        }
+    }
+
+    pri fn assembly_result(self ^Parser, found ^Assembly) {
+        let position = self.position()
+        match self.kind() {
+            Kind::Text(_) -> {
+                match found^.result {
+                    AssemblyResult::Nothing -> { },
+                    _ -> self.fail("only one register can hold the result")
+                }
+                found^.result = AssemblyResult::In(self.register())
+                return
+            },
+            _ -> { }
+        }
+        let name = self.name("a variable, or a register such as `\"rax\"`")
+        for known in found^.operands {
+            if known.name.text == name.text and name.text != "" {
+                self.fail_at(position, "`" .. name.text .. "` is named twice")
+            }
+        }
+        let has_register = self.eat("=")
+        let register = if has_register { self.register() } else { Register { "", position } }
+        let value = if found^.is_function {
+            Maybe::Nothing
+        } else {
+            Maybe::Some(self.add(position, ExprKind::Path(Path { <name.copy()> })))
+        }
+        let role = if found^.is_function {
+            OperandRole::Part
+        } else if has_register {
+            OperandRole::Filled
+        } else {
+            OperandRole::Changed
+        }
+        found^.operands.push(Operand { role, name, register, value })
+    }
+
+    pri fn assembly_pieces(
+        self ^Parser, found ^Assembly, start Position, text str
+    ) AssemblyPiece<> {
+        let pieces AssemblyPiece<> = <>
+        let from usize = 0
+        let at usize = 0
+        while at < text.len() {
+            let position = Position { start.line, start.column + at as i32 }
+            if text.<at> >= 0x80 {
+                self.fail_at(position, "assembly has only ASCII characters")
+                return pieces
+            }
+            if text.<at> != '{' as u8 or is_beside_word(text, at) {
+                at += 1
+                continue
+            }
+            let end = at + 1
+            while end < text.len() and text.<end> != '}' as u8 { end += 1 }
+            let name = part(text, at + 1, end)
+            if not is_plain_name(name) {
+                self.fail_with(
+                    Problem::new(position, "`{ }` holds the name of a variable, or `result`")
+                        .with_help("calculate the value before the `asm`, and give it a name")
+                )
+                return pieces
+            }
+            if at > from { pieces.push(AssemblyPiece::Text(part(text, from, at))) }
+            let inside = Position { position.line, position.column + 1 }
+            pieces.push(self.assembly_piece(found, Name { name, inside }))
+            at = end + 1
+            from = at
+        }
+        if from < text.len() { pieces.push(AssemblyPiece::Text(part(text, from, text.len()))) }
+        pieces
+    }
+
+    pri fn assembly_piece(self ^Parser, found ^Assembly, name Name) AssemblyPiece {
+        if name.text == "result" {
+            match found^.result {
+                AssemblyResult::Nothing -> {
+                    found^.result = AssemblyResult::Chosen(name.position)
+                },
+                AssemblyResult::Chosen(_) -> { },
+                AssemblyResult::In(register) -> self.fail_at(
+                    name.position, "the result is already in `" .. register.name .. "`"
+                )
+            }
+            return AssemblyPiece::Result
+        }
+        for i in 0..found^.operands.len() {
+            let is_same = found^.operands.<i>.name.text == name.text
+            let is_usable = match found^.operands.<i>.role {
+                OperandRole::Filled -> false,
+                OperandRole::Part -> found^.operands.<i>.register.name == "",
+                _ -> true
+            }
+            if is_same and is_usable { return AssemblyPiece::Operand(i) }
+        }
+        let value = Maybe::Some(self.add(name.position, ExprKind::Path(Path { <name.copy()> })))
+        let register = Register { "", name.position }
+        found^.operands.push(Operand { OperandRole::Given, name.copy(), register, value })
+        AssemblyPiece::Operand(found^.operands.len() - 1)
     }
 
     pri fn managed(self ^Parser) usize {
@@ -1676,6 +1874,7 @@ apply Parser {
     fn begins_other_item(self ^const Parser) bool {
         let next = spelling(self.kind_after(1))
         (self.word() == "ext" and (next == "fn" or next == "struct")) or self.begins_offer() or
+        (self.word() == "asm" and next == "fn") or
         self.begins_apply() or self.begins_second_name()
     }
 
@@ -1930,6 +2129,23 @@ apply Parser {
             self.advance()
         }
     }
+}
+
+fn is_plain_name(text str) bool {
+    if text == "" or (text.<0> >= '0' as u8 and text.<0> <= '9' as u8) { return false }
+    for i in 0..text.len() {
+        if not is_letter(text.<i>) { return false }
+    }
+    true
+}
+
+fn is_letter(byte u8) bool {
+    (byte >= 'a' as u8 and byte <= 'z' as u8) or (byte >= 'A' as u8 and byte <= 'Z' as u8) or
+    (byte >= '0' as u8 and byte <= '9' as u8) or byte == '_' as u8
+}
+
+fn is_beside_word(text str, at usize) bool {
+    at > 0 and (is_letter(text.<at - 1>) or text.<at - 1> == '}' as u8)
 }
 
 fn has_parameter(parameters Parameter<>, name str) bool {

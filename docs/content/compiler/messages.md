@@ -91,6 +91,7 @@ When a message shows several times, only the first one contains `why` and `turn 
 | A name for the function type in `fn<>(T) T<>` | An array of functions that return arrays is hard to read | `function_arrays` |
 | A `reorder { }` block without float math | The block has no effect | `idle_reorder` |
 | `.to_f32()` for `as f32` on an `f64` | `as` stops the program when `f32` cannot hold the value exactly | `exact_f32` |
+| This program is muddy | Astry cannot check assembly, memory managed by hand, `raw` pointers, and `trusted { }` | `muddy` |
 
 ### Turning advice off
 

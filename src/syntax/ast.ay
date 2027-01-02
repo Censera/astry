@@ -107,6 +107,7 @@ pub struct Item {
     position Position,
     is_test bool,
     is_foreign bool,
+    is_assembly bool,
     is_hidden bool,
     size StatedSize,
     c_name MaybeName,
@@ -280,6 +281,7 @@ pub enum ExprKind {
     Block(Block),
     Mode { mode OverflowMode, block Block },
     UnsafeBlock(Block),
+    Assembly(Assembly),
     Condition { condition usize, then Block, otherwise Maybe },
     Choice { value usize, arms Arm<> },
     Lambda { parameters LambdaParameter<>, body usize },
@@ -298,6 +300,51 @@ pub enum ExprKind {
     Unary { operator UnaryOperator, operand usize },
     Binary { operator BinaryOperator, left usize, right usize },
     Assign { operator Compound, place usize, value usize }
+}
+
+pub struct Assembly {
+    is_function bool,
+    operands Operand<>,
+    result AssemblyResult,
+    changes Register<>,
+    lines AssemblyLine<>
+}
+
+pub struct Register {
+    name str,
+    position Position
+}
+
+pub enum AssemblyResult {
+    Nothing,
+    Chosen(Position),
+    In(Register)
+}
+
+pub enum OperandRole {
+    Given,
+    Changed,
+    Filled,
+    Part
+}
+
+pub struct Operand {
+    role OperandRole,
+    name Name,
+    register Register,
+    value Maybe
+}
+
+pub struct AssemblyLine {
+    position Position,
+    text str,
+    pieces AssemblyPiece<>
+}
+
+pub enum AssemblyPiece {
+    Text(str),
+    Operand(usize),
+    Result
 }
 
 pub struct FieldValue {

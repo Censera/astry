@@ -1,3 +1,7 @@
+use check/assembly {
+    can_be_given, can_be_result, finished_assembly, fits_register, has_good_registers,
+    runs_assembly, wanted_by
+}
 use check/checker {
     Capture, Checker, Frame, NO_POINTER_TO_POINTER, NO_STORED_POINTER, OpenLoop, WHOLE_CHARACTER,
     Walk
@@ -163,6 +167,7 @@ fn infer_kind(c ^Checker, at usize, expected usize) usize {
         ast::ExprKind::Block(written) -> block(c, written, wants(expected)),
         ast::ExprKind::Mode { mode, block } -> mode_block(c, position, mode, block, wants(expected)),
         ast::ExprKind::UnsafeBlock(block) -> unsafe_block(c, block, wants(expected)),
+        ast::ExprKind::Assembly(written) -> assembly(c, position, written, expected),
         ast::ExprKind::Nowhere -> nowhere(c, position, expected),
         ast::ExprKind::Allocation { element, count } -> {
             if not manages(c, position, "alloc") { return FAILED }
@@ -254,7 +259,7 @@ fn mode_block(
         OverflowMode::Trusting -> true,
         _ -> false
     }
-    if is_trusted and not c^.context.in_unsafe {
+    if is_trusted and not c.is_muddy(position, typed::MudKind::Overflow) {
         c^.errors.add_problem(
             c^.context.unit,
             Problem::new(position, "`trusted` leaves out the check for overflow")
@@ -285,6 +290,49 @@ fn unsafe_block(c ^Checker, written ast::Block, usage Usage) usize {
     let found = block(c, written, usage)
     c^.context.in_unsafe = outer
     found
+}
+
+fn assembly(
+    c ^Checker, position Position, written ast::Assembly, expected usize
+) usize {
+    if not runs_assembly(c, position, false) or not has_good_registers(c, written) {
+        return FAILED
+    }
+    let arguments usize<> = <>
+    for operand in written.operands {
+        let wanted = wanted_by(operand.register)
+        let found = match operand.role {
+            ast::OperandRole::Given -> match operand.value {
+                Maybe::Some(at) -> c.demand(value(c, at, wanted)),
+                Maybe::Nothing -> FAILED
+            },
+            ast::OperandRole::Part -> { continue },
+            _ -> match operand.value {
+                Maybe::Some(at) -> {
+                    let place = place(c, at)
+                    if place == FAILED or not c.require_writable(place) { return FAILED }
+                    if not can_be_result(c, operand.name.position, c.ty_of(place)) { return FAILED }
+                    if not fits_register(c, operand.register, c.ty_of(place)) { return FAILED }
+                    c.address_of_place(operand.name.position, place)
+                },
+                Maybe::Nothing -> FAILED
+            }
+        }
+        if found == FAILED { return FAILED }
+        match operand.role {
+            ast::OperandRole::Given -> {
+                if not can_be_given(c, found) { return FAILED }
+                if not fits_register(c, operand.register, c.ty_of(found)) { return FAILED }
+            },
+            _ -> { }
+        }
+        arguments.push(found)
+    }
+    let named = match c^.types.kinds.<expected> {
+        Type::Structure(item) -> fields(c, item, Maybe::Nothing).fields,
+        _ -> <>
+    }
+    finished_assembly(c, position, written, arguments, expected, named)
 }
 
 fn if_expression(c ^Checker, at usize, usage Usage) usize {
@@ -402,6 +450,9 @@ fn function_value(c ^Checker, position Position, path Path, function usize) usiz
         return c.fail(position, "`" .. path.text() .. "` is a test, only `astry test` runs it")
     }
     if c^.declarations.is_drop(function) { return c.fail(position, called_drop(path.text())) }
+    if c^.declarations.is_assembly(function) {
+        return c.fail(position, "`" .. path.text() .. "` is assembly, so it can only be called")
+    }
     let found = signature(c, function)
     if found.result == FAILED { return FAILED }
     let shape = FunctionType {
@@ -1332,6 +1383,9 @@ fn call(c ^Checker, position Position, callee usize, written usize<>) usize {
         return c.fail(position, "`" .. path.text() .. "` is a test, only `astry test` runs it")
     }
     if c^.declarations.is_drop(function) { return c.fail(position, called_drop(path.text())) }
+    if c^.declarations.is_assembly(function) and not runs_assembly(c, position, true) {
+        return FAILED
+    }
     let signature = signature(c, function)
     if signature.result == FAILED { return FAILED }
     let name = c^.declarations.signature(function).name.text.copy()
@@ -1620,7 +1674,7 @@ fn call_value(
     }
     let is_allowed = not shape.is_raw or
         is_unsafe(
-            c, position, "Astry cannot check what a `raw fn` points to",
+            c, position, typed::MudKind::Raw, "Astry cannot check what a `raw fn` points to",
             "use a `fn` type, which always holds a function that exists"
         )
     if not is_allowed { return FAILED }

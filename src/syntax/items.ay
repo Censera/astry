@@ -1,6 +1,7 @@
 use common/diagnostics { Position, Problem }
 use common/map { Maybe }
 use common/reasons
+use common/text { starts_with }
 use syntax/ast
 use syntax/index { VisibleTypes }
 use syntax/lexer { Kind, Token }
@@ -85,7 +86,7 @@ fn imported(p ^Parser) Use {
     let import = if p.eat("{") {
         let names Name<> = <>
         while not p.is("}") {
-            names.push(p.name("a name to import"))
+            names.push(p.any_name("a name to import"))
             if not p.eat(",") { break }
         }
         p.end_list("}")
@@ -220,6 +221,7 @@ fn item(p ^Parser) Item {
     let visibility = visibility(p)
     let is_foreign = false
     let is_hidden = false
+    let is_assembly = p.word() == "asm"
     let kind = match p.word() {
         "fn" -> ItemKind::Function(function(p, false)),
         "ext" -> {
@@ -241,6 +243,10 @@ fn item(p ^Parser) Item {
             ItemKind::Function(offered(p, start))
         } else {
             refuse_item(p)
+        },
+        "asm" -> {
+            p.advance()
+            ItemKind::Function(assembly_function(p))
         },
         "struct" -> {
             p.advance()
@@ -283,6 +289,7 @@ fn item(p ^Parser) Item {
     }
     if attributes.is_test {
         if is_foreign and is_function(kind) { p.fail_at(start, "a test cannot be an `out fn`") }
+        if is_assembly { p.fail_at(start, "a test cannot be an `asm fn`") }
         check_test(p, kind, start)
     }
     let is_struct = match kind {
@@ -310,7 +317,8 @@ fn item(p ^Parser) Item {
     }
     Item {
         position = position, is_test = attributes.is_test, is_foreign = is_foreign,
-        is_hidden = is_hidden, size = attributes.size, c_name = attributes.c_name,
+        is_assembly = is_assembly, is_hidden = is_hidden, size = attributes.size,
+        c_name = attributes.c_name,
         visibility = visibility, kind = kind
     }
 }
@@ -361,6 +369,41 @@ fn offered(p ^Parser, start Position) Function {
         p.fail_with(problem.with_why(reasons::DIRECTIONS).with_help(help))
     }
     function_with(p, signature)
+}
+
+fn assembly_function(p ^Parser) Function {
+    let signature = signature_with(p, false, true)
+    let position = p.position()
+    let assembly = p.assembly(true)
+    let name = signature.name.copy()
+    if not starts_with(name.text, "_") {
+        let problem = Problem::new(name.position, "the name of an `asm fn` begins with `_`")
+        let help = "call it `_" .. name.text .. "`"
+        p.fail_with(problem.with_why(reasons::ASSEMBLY_NAME).with_help(help))
+    }
+    let end = p.position()
+    for parameter in signature.parameters { check_used(p, parameter.name, assembly) }
+    let nothing = MaybeDoubt::Nothing
+    let value = Maybe::Some(p.add(signature.name.position, ExprKind::Assembly(assembly)))
+    let inner = Block { position, end, <>, value, nothing }
+    let block = Maybe::Some(p.add(position, ExprKind::UnsafeBlock(inner)))
+    Function { signature, <>, Block { position, end, <>, block, MaybeDoubt::Nothing } }
+}
+
+fn check_used(p ^Parser, name Name, assembly Assembly) {
+    if name.text == "_" or p^.failed { return }
+    for operand in assembly.operands {
+        if operand.name.text == name.text { return }
+        match operand.value {
+            Maybe::Some(value) -> match p^.tree.exprs.<value>.kind {
+                ExprKind::Path(path) -> if path.text() == name.text { return },
+                ExprKind::Integer { _, _ } -> { },
+                _ -> { return }
+            },
+            Maybe::Nothing -> { }
+        }
+    }
+    p.fail_at(name.position, "the assembly does not use `" .. name.text .. "`")
 }
 
 fn begins_body(p ^const Parser) bool {
@@ -437,11 +480,19 @@ fn conditions(p ^Parser) Condition<> {
     }
 }
 
-fn signature(p ^Parser, in_apply bool) Signature {
+fn signature(p ^Parser, in_apply bool) Signature { signature_with(p, in_apply, false) }
+
+fn signature_with(p ^Parser, in_apply bool, is_assembly bool) Signature {
     p^.function_at = p^.at
     let is_operator = in_apply and p.eat_word("operator")
     if not is_operator { p.expect("fn") }
-    let name = if is_operator { operator_name(p) } else { p.name("a function name") }
+    let name = if is_operator {
+        operator_name(p)
+    } else if is_assembly {
+        p.any_name("a function name")
+    } else {
+        p.name("a function name")
+    }
     p.mark(Role::Postfix)
     p.expect("(")
     let has_receiver = false

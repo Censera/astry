@@ -2315,7 +2315,96 @@ def given_to_c_results(compiler):
             _, _, error = run(compiler, folder, "check", "main.ay")
         titles = [shown[7:] for shown in error.splitlines() if shown.startswith("error: ")]
         found.append((f"given to C: {line}", answer, titles))
-        found.append((f"no way around: {line}", False, "unsafe" in error.split("why")[-1]))
+        if answer:
+            found.append((f"no way around: {line}", False, "unsafe" in error.split("why")[-1]))
+    return found
+
+
+def titles_of(compiler, source, *words):
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "main.ay").write_text(source)
+        ended, output, error = run(compiler, folder, *(words or ("check",)), "main.ay")
+    return ended, output, [line for line in error.splitlines() if re.match("(error|advice): ", line)]
+
+
+def assembly_results(compiler):
+    found = []
+    for line, answer in [
+        ('asm out {n = "eaxx"} { nop }', "`eaxx` is no register that Astry knows"),
+        ("asm in {eax = n} { nop }", 'a register stands in `"`'),
+        ('asm in {"rax" = n} { nop }', "`u32` does not fit in `rax`"),
+        ("asm { mov rdx, 5 }", "the assembly uses `rdx`, but no list names it"),
+        ("asm { cpuid }", "`cpuid` overwrites `rax`, but no list names it"),
+        ('asm changes {"rsp"} { nop }', "`rsp` belongs to the stack of the program"),
+        ('asm changes {"rax", "eax"} { nop }', "`eax` and `rax` are parts of the same register"),
+        ("asm out {FIXED} { nop }", "`FIXED` is a `const`, so it cannot change"),
+        ("let m u32 asm out {m} { nop }", "`m` may not have a value yet"),
+        ("let x = asm { mov {result}, 1 } _ = x", "nothing here shows the type of the result"),
+        ('asm out {n} in {"eax" = n} { nop }', "the lists stand in this order: `in`, `out`, `changes`"),
+        ("asm { }", "this `asm` is empty"),
+        ("asm { mov eax, {n + 1} }", "`{ }` holds the name of a variable, or `result`"),
+        ("asm { again: jmp again }", "a label is a number, because the compiler can copy the assembly"),
+        ("asm { 1: jmp 1b }", "`1b` would be read as a binary number, not as this label"),
+        ("let f = _good _ = f", "`_good` is assembly, so it can only be called"),
+    ]:
+        source = f"const FIXED = 1\nasm fn _good() {{ nop }}\nfn main() {{ let n u32 = 1 _ = n unsafe {{ {line} }} }}\n"
+        _, _, titles = titles_of(compiler, source)
+        found.append((f"assembly: {line}", [f"error: {answer}"], [x for x in titles if x[:5] == "error"]))
+    for source, answer in [
+        ("fn main() { asm { nop } }", "Astry cannot check what assembly does"),
+        ("asm fn _a() { nop }\nfn main() { _a() }", "Astry cannot check what assembly does"),
+        ("asm fn a() { nop }\nfn main() { }", "the name of an `asm fn` begins with `_`"),
+        ("asm fn _a() u32 { nop }\nfn main() { }", "the assembly sets no result"),
+        ("asm fn _a(x u32) { nop }\nfn main() { }", "the assembly does not use `x`"),
+        ("struct P { a u32, b u32 }\nasm fn _a() P out {a = \"eax\"} { nop }\nfn main() { }",
+         "the assembly does not set `b`"),
+    ]:
+        found.append((f"assembly: {source}", [f"error: {answer}"], titles_of(compiler, source)[2]))
+
+    start = "fn main() { let n = 1 let p = &n "
+    for line, is_refused in [
+        ("unsafe { asm out {n} { add {n}, 1 } } println(\"{}\", p^) }", True),
+        ("println(\"{}\", p^) unsafe { asm out {n} { add {n}, 1 } } println(\"{n}\") }", False),
+    ]:
+        titles = titles_of(compiler, start + line)[2]
+        found.append((f"assembly: {line}", is_refused, any(x[:5] == "error" for x in titles)))
+
+    for mode in [], ["--release"]:
+        for value, kind in ("2", "bool"), ("0xD800", "char"):
+            source = f"asm fn _bad() {kind} {{ mov {{result}}, {value} }}\nfn main() {{ println(\"{{}}\", unsafe {{ _bad() }}) }}"
+            ended, _, titles = titles_of(compiler, source, "run", *mode)
+            answer = f"error: the assembly left no valid `{kind}` as the result"
+            found.append((f"assembly leaves a bad {kind} {mode}", (101, [answer]), (ended, titles)))
+        with tempfile.TemporaryDirectory() as folder:
+            lines = "fn main() {\n    unsafe {\n        asm {\n            nop\n            movv {n}, 1\n"
+            source = lines.replace("unsafe", "let n = 1\n    unsafe") + "        }\n    }\n}\n"
+            (Path(folder) / "main.ay").write_text(source)
+            _, _, error = run(compiler, folder, "build", "main.ay", *mode)
+        found.append((f"assembler error {mode}", True, "the assembler refuses this" in error and "main.ay:6:13" in error))
+    return found
+
+
+def muddy_results(compiler):
+    found = []
+    clean = "fn main() { unsafe { println(\"{}\", 1) } }"
+    programs = {
+        "Assembly can": "fn main() { unsafe { asm { nop } } }",
+        "C can": "ext fn free(p raw ^u8)\nfn main() { unsafe { free(None) } }",
+        "A `raw` pointer": "fn main() { let x = 1 let p = (&x) as raw ^i32 unsafe { p^ = 2 } }",
+        "Memory managed": "fn main() { unsafe { _ = alloc i32<1> } }",
+        "`trusted` gives": "fn main() { let x = 1 println(\"{}\", unsafe { trusted { x + 1 } }) }",
+    }
+    for start, source in programs.items():
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "main.ay").write_text(source)
+            ended, _, error = run(compiler, folder, "check", "main.ay")
+            (Path(folder) / "astry.toml").write_text('name = "app"\nmain = "main.ay"\n[advice]\nmuddy = false\n')
+            _, _, silent = run(compiler, folder, "check", "main.ay")
+        has_all = "advice: this program is muddy, Astry cannot check 1 place in it" in error
+        has_all = has_all and f"  unsafe now\n    {start}" in error and "`muddy = false`" in error
+        found.append((f"muddy: {start}", (0, True), (ended, has_all)))
+        found.append((f"muddy turned off: {start}", False, "muddy" in silent))
+    found.append(("not muddy", [], titles_of(compiler, clean)[2]))
     return found
 
 
@@ -2329,6 +2418,7 @@ def main():
     results += embed_results(compiler) + tracker_results(compiler)
     results += certain_results(compiler)
     results += given_to_c_results(compiler)
+    results += assembly_results(compiler) + muddy_results(compiler)
     wrong = [result for result in results if result[1] != result[2]]
     for name, wanted, found in wrong:
         print(f"--- {name}\nwanted: {wanted}\nfound:  {found}")

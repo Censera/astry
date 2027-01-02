@@ -327,6 +327,12 @@ apply Declarations {
         }
     }
 
+    fn is_assembly(self ^const Declarations, function usize) bool {
+        if self.is_lambda(function) { return false }
+        let place = self^.items.<self^.functions.<function>.item>
+        self^.units.<place.unit>.items.<place.item>.is_assembly
+    }
+
     fn is_offered(self ^const Declarations, function usize) bool {
         if self.is_lambda(function) { return false }
         let item = self^.functions.<function>.item
@@ -759,7 +765,11 @@ apply Declarations {
             "`" .. text .. "` does not exist" .. match text {
                 "free" -> ", memory is freed with `free p`",
                 "resize" -> ", memory is resized with `resize p<10>`",
-                _ -> ""
+                _ -> if starts_with(text, "_") {
+                    ", names with `_` in front belong to the language"
+                } else {
+                    ""
+                }
             }
         }
         failed_with(name, message, self.place_help(unit, text))
@@ -911,7 +921,9 @@ pub fn name_of(kind ItemKind) Name {
 fn failed(name Name, message own str) Lookup { failed_with(name, message, "") }
 
 fn failed_with(name Name, message own str, help own str) Lookup {
-    Lookup::Failed(Problem::new(name.position, message).with_help(help))
+    let problem = Problem::new(name.position, message).with_help(help)
+    if starts_with(name.text, "_") { problem = problem.with_why(reasons::RESERVED) }
+    Lookup::Failed(problem)
 }
 
 fn hidden(name Name, message own str) Lookup {

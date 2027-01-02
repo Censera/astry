@@ -43,6 +43,7 @@ pub struct Problem {
     width usize,
     why str,
     cost str,
+    dangers str<>,
     name str
 }
 
@@ -55,7 +56,7 @@ apply Problem {
     fn new(position Position, message own str) Problem {
         Problem {
             position = position, message = message, label = "", notes = <>, helps = <>, width = 0,
-            why = "", cost = "", name = ""
+            why = "", cost = "", dangers = <>, name = ""
         }
     }
 
@@ -77,6 +78,11 @@ apply Problem {
 
     fn with_why(self own Problem, why own str) Problem {
         self.why = why
+        self
+    }
+
+    fn with_danger(self own Problem, text own str) Problem {
+        self.dangers.push(text)
         self
     }
 

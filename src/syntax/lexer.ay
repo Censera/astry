@@ -20,6 +20,7 @@ pub enum Kind {
     Text(str),
     Keyword(str),
     Symbol(str),
+    Assembly(str),
     End,
     Bad
 }
@@ -54,6 +55,7 @@ pub fn lex(source str) Output {
         problems = <>
     }
     let tokens Token<> = <>
+    let waiting = Waiting { false, 0, "" }
     loop {
         s.skip_blank()
         let position = s.position
@@ -67,8 +69,44 @@ pub fn lex(source str) Output {
             Kind::End -> { break },
             _ -> { }
         }
+        if waiting.begins_assembly(kind) { s.assembly(&tokens) }
     }
     Output { tokens = tokens, problems = s.problems }
+}
+
+struct Waiting {
+    is_open bool,
+    depth usize,
+    before str
+}
+
+apply Waiting {
+    fn begins_assembly(self ^Waiting, kind Kind) bool {
+        let word = match kind {
+            Kind::Identifier(name) -> name.copy(),
+            Kind::Keyword(word) -> word.copy(),
+            Kind::Symbol(symbol) -> symbol.copy(),
+            _ -> ""
+        }
+        let before = self^.before.copy()
+        self^.before = word.copy()
+        if word == "asm" {
+            self^.is_open = true
+            self^.depth = 0
+        }
+        if not self^.is_open { return false }
+        if word == "{" {
+            let is_list = before == "in" or before == "out" or before == "changes"
+            if self^.depth == 0 and not is_list {
+                self^.is_open = false
+                return true
+            }
+            self^.depth += 1
+        } else if word == "}" {
+            if self^.depth == 0 { self^.is_open = false } else { self^.depth -= 1 }
+        }
+        false
+    }
 }
 
 apply Scanner {
@@ -150,6 +188,40 @@ apply Scanner {
                 _ = self.fail(open.<open.len() - 1>, "this comment has no `*/`")
                 return
             }
+        }
+    }
+
+    fn assembly(self ^Scanner, tokens ^Token<>) {
+        let depth usize = 0
+        loop {
+            self.skip_blank()
+            if self.is_done() { return }
+            let position = self^.position
+            let start = self^.at
+            let end = self^.position
+            let stop = start
+            loop {
+                let next = self.byte(0)
+                if self.is_done() or next == '\n' as u8 { break }
+                if self.starts_with("//") or self.starts_with("/*") { break }
+                if next == '}' as u8 {
+                    if depth == 0 { break }
+                    depth -= 1
+                }
+                if next == '{' as u8 { depth += 1 }
+                let is_blank = is_space(self.peek())
+                self.advance()
+                if not is_blank {
+                    end = self^.position
+                    stop = self^.at
+                }
+            }
+            if stop > start {
+                let bytes u8<> = <>
+                for i in start..stop { bytes.push(self^.source.<i>) }
+                tokens^.push(Token { position, end, Kind::Assembly(str::from(bytes)) })
+            }
+            if depth == 0 and self.byte(0) == '}' as u8 { return }
         }
     }
 
@@ -552,7 +624,7 @@ pub fn is_keyword(word str) bool {
         "break" | "continue" | "match" | "enum" | "struct" | "pub" | "pri" | "as" | "and" |
         "or" | "xor" | "not" | "AND" | "OR" | "XOR" | "NOT" | "SHL" | "SHR" | "wrap" |
         "saturate" | "checked" | "trusted" | "own" | "true" | "false" | "self" | "_" |
-        "unsafe" | "alloc" | "embed" | "None" -> true,
+        "unsafe" | "alloc" | "embed" | "asm" | "None" -> true,
         _ -> false
     }
 }

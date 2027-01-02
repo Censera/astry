@@ -10,7 +10,7 @@ use common/diagnostics { Place, Position, Problem }
 use common/map { Maybe }
 use common/reasons
 use common/text { joined }
-use syntax/ast { ItemKind, MaybeName, Name, OverflowMode, Path }
+use syntax/ast { Assembly, ItemKind, MaybeName, Name, OverflowMode, Path }
 
 const MAX_DEPTH usize = 400
 
@@ -91,7 +91,9 @@ pub struct Checker {
     narrowed Place<>,
     calls CallPlace<>,
     walks Walk<>,
-    context Context
+    context Context,
+    assemblies Assembly<>,
+    mud typed::Mud<>
 }
 
 pub fn empty_context(unit usize) Context {
@@ -115,7 +117,7 @@ apply Checker {
             globals = <>, signatures = <>,
             lambdas = <>, parts = <>, measures = <>, first_parts = <>, open = <>,
             depth = 0, before_doubt = FAILED, reordered = 0, idle = <>, narrowed = <>, calls = <>,
-            walks = <>, context = empty_context(0)
+            walks = <>, assemblies = <>, mud = <>, context = empty_context(0)
         }
         for _ in 0..c.names.locals.len() {
             c.add_local(FAILED, false, false)
@@ -151,6 +153,13 @@ apply Checker {
         self^.captured.push(is_captured)
         self^.changed.push(false)
         self^.homes.push(0)
+    }
+
+    fn is_muddy(self ^Checker, position Position, kind typed::MudKind) bool {
+        if not self^.context.in_unsafe { return false }
+        let place = Place { self^.context.unit, position }
+        self^.mud.push(typed::Mud { place, kind })
+        true
     }
 
     fn capture_in(self ^const Checker, at usize) usize {

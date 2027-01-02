@@ -11,6 +11,7 @@ pub const LOOP_OVERFLOW = "loop_overflow"
 pub const ROUND_OVERFLOW = "round_overflow"
 pub const FLOAT_SUM = "float_sum"
 pub const WHILE_INDEX = "while_index"
+pub const MUDDY = "muddy"
 
 pub fn all_advice() Advice<> {
     <
@@ -60,6 +61,12 @@ pub fn all_advice() Advice<> {
             "A `while` can change its variable in any way, so the program checks the index in " ..
             "every round. In a `for` with a range, the indexes are known before the loop, " ..
             "and the program checks them once."
+        },
+        Advice {
+            MUDDY,
+            "Astry cannot look into these places, so it has to trust the code there. A mistake " ..
+            "can damage any value of the program. The error can then show up far away, in code " ..
+            "that looks right."
         }
     >
 }

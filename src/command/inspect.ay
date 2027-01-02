@@ -1,4 +1,4 @@
-use check/advice { advice }
+use check/advice { advice, muddy }
 use check/analyze { Analysis, analyze }
 use command/feedback { Feedback }
 use command/report { advise, counted, report }
@@ -26,10 +26,12 @@ pub fn check(file str, cpu str, silent str<>) i32 {
         },
         Analysis::Fine { program, declarations } -> {
             let found = advice(program.copy(), declarations)
+            let mud = muddy(program, declarations)
             let names str<> = <>
             for unit in declarations.units { names.push(unit.file.copy()) }
             let missed = missed_speed(program, declarations, cpu.copy())
             for next in speed_advice(missed, names) { found.push(next.copy()) }
+            for next in mud { found.push(next.copy()) }
             feedback.clear()
             advise(not_silent(found, silent))
             feedback.finish("Checked", files)
@@ -91,6 +93,7 @@ fn shown(kind Kind) str {
         Kind::Text(value) -> "text " .. value,
         Kind::Keyword(word) -> "keyword " .. word,
         Kind::Symbol(symbol) -> "symbol " .. symbol,
+        Kind::Assembly(symbol) -> "symbol " .. symbol,
         Kind::End -> "end",
         Kind::Bad -> "bad"
     }

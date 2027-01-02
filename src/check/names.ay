@@ -288,6 +288,9 @@ apply Resolver {
                 self.expr(place)
                 self.expr(count)
             },
+            ExprKind::Assembly(assembly) -> {
+                for operand in assembly.operands { self.maybe(operand.value) }
+            },
             ExprKind::Release(value) -> self.expr(value),
             ExprKind::Taking(value) -> self.expr(value),
             ExprKind::RangeIndex { base, start, end } -> {

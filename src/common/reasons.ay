@@ -91,6 +91,18 @@ pub const RESERVED =
     "Astry keeps these names for words that work directly with the processor. A new one " ..
     "can then never clash with a name in your code."
 
+pub const ASSEMBLY_NAME =
+    "Names with `_` in front belong to words that work directly with the processor, so " ..
+    "every call shows that assembly runs here."
+
+pub const REGISTERS =
+    "The compiler keeps other values of the program in registers. When nothing says that " ..
+    "the assembly overwrites one, the value in it is lost."
+
+pub const ASSEMBLY_SIZE =
+    "A register has a fixed size. With another size, a part of the value would be lost or " ..
+    "filled with what was there before."
+
 pub const DIRECTIONS =
     "`ext fn` declares a function that another library contains, so its body is there. " ..
     "`out fn` is written in Astry and offered to other libraries."

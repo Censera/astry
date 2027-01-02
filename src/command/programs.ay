@@ -7,10 +7,10 @@ use check/declarations { Declarations }
 use command/feedback { Feedback, accepts_color, format_duration }
 use command/options { Options }
 use command/report { report, stop }
-use common/diagnostics { FileProblem, Problem }
+use common/diagnostics { FileProblem, Position, Problem }
 use common/display { GREEN, RED, painted }
 use common/map { Maybe }
-use common/text { contains, ends_with, last_of, part }
+use common/text { contains, ends_with, last_of, part, starts_with }
 use output/generate { generate }
 use output/writer { Profile }
 use project/libraries { linker_words, missing_files, not_installed, where_searched }
@@ -19,6 +19,7 @@ use std/fs
 use std/process
 use std/time
 use syntax/ast { ItemKind }
+use syntax/index { holds }
 use syntax/load
 
 struct Running {
@@ -35,7 +36,8 @@ struct External {
 struct Program {
     lines str<>,
     tests str<>,
-    externals External<>
+    externals External<>,
+    files str<>
 }
 
 enum Compiled {
@@ -142,6 +144,7 @@ fn linked(
             contains(errors, "undefined symbol: " .. external.name .. "\n")
         if is_missing { missing.push(external.problem.copy()) }
     }
+    for refused in refused_assembly(errors, program.files) { missing.push(refused.copy()) }
     if missing.len() > 0 {
         _ = report(missing, ", nothing was built")
     } else if options.libraries.len() > 0 and contains(errors, "undefined ") {
@@ -154,6 +157,59 @@ fn linked(
         _ = stop(message)
     }
     false
+}
+
+fn refused_assembly(errors str, files str<>) FileProblem<> {
+    let found FileProblem<> = <>
+    let seen str<> = <>
+    let message = ""
+    let start usize = 0
+    for i in 0..errors.len() {
+        if errors.<i> != '\n' as u8 { continue }
+        let line = part(errors, start, i)
+        start = i + 1
+        if starts_with(line, "<inline asm>") {
+            message = ""
+            let at = after(line, ": error: ")
+            if at > 0 { message = part(line, at, line.len()) }
+            continue
+        }
+        let at = after(line, "#@")
+        if message == "" or at == 0 { continue }
+        let place = numbers_in(part(line, at, line.len()))
+        let mark = part(line, at, line.len())
+        if place.len() == 3 and place.<0> < files.len() and not holds(seen, mark) {
+            let position = Position { place.<1> as i32, place.<2> as i32 }
+            let problem = Problem::new(position, "the assembler refuses this: " .. message)
+            found.push(FileProblem { files.<place.<0>>.copy(), problem })
+            seen.push(mark)
+        }
+        message = ""
+    }
+    found
+}
+
+fn after(line str, wanted str) usize {
+    for i in 0..line.len() {
+        if starts_with(part(line, i, line.len()), wanted) { return i + wanted.len() }
+    }
+    0
+}
+
+fn numbers_in(text str) usize<> {
+    let found usize<> = <0>
+    for i in 0..text.len() {
+        let byte = text.<i>
+        let last = found.len() - 1
+        if byte == ':' as u8 {
+            found.push(0)
+        } else if byte >= '0' as u8 and byte <= '9' as u8 and found.<last> < 10000000 {
+            found.<last> = found.<last> * 10 + (byte - '0' as u8) as usize
+        } else {
+            return <>
+        }
+    }
+    found
 }
 
 fn externals(declarations Declarations, libraries Library<>) External<> {
@@ -200,8 +256,10 @@ fn compile(feedback ^const Feedback, options Options, is_testing bool) Compiled 
             }
             let tests = if is_testing { test_names(declarations) } else { <> }
             let externals = self::externals(declarations, options.libraries)
+            let files str<> = <>
+            for unit in declarations.units { files.push(unit.file.copy()) }
             Compiled::Program(
-                Program { generate(program, declarations, profile), tests, externals }
+                Program { generate(program, declarations, profile), tests, externals, files }
             )
         }
     }

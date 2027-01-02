@@ -1,0 +1,92 @@
+use std/random
+
+fn expect(ok bool)
+    require { ok }
+{ }
+
+![test]
+fn splitmix_sequence() {
+    let rng = random::Generator::new(0)
+    expect(rng.next() == 0xE220A8397B1DCDAF)
+    expect(rng.next() == 0x6E789E6AA1B965F4)
+    expect(rng.next() == 0x06C45D188009454F)
+    rng.seed(0)
+    expect(rng.next() == 0xE220A8397B1DCDAF)
+}
+
+![test]
+fn default_and_local_sequences_match() {
+    random::seed(42)
+    let rng = random::Generator::new(42)
+    expect(random::next() == rng.next())
+    expect(random::int(-20, 30) == rng.int(-20, 30))
+    expect(random::float(-1.0, 2.0) == rng.float(-1.0, 2.0))
+    expect(random::coin() == rng.coin())
+    expect(random::chance(0.25) == rng.chance(0.25))
+    random::seed(42)
+    rng.seed(42)
+    expect(random::next() == rng.next())
+}
+
+![test]
+fn inclusive_integers() {
+    let rng = random::Generator::new(u64::max)
+    expect(rng.int(i64::min, i64::min) == i64::min)
+    expect(rng.int(i64::max, i64::max) == i64::max)
+    let low = false
+    let high = false
+    for _ in 0..1000 {
+        let value = rng.int(-2, 2)
+        expect(value >= -2 and value <= 2)
+        low = low or value == -2
+        high = high or value == 2
+        expect(rng.int(i64::min, 0) <= 0)
+        expect(rng.int(0, i64::max) >= 0)
+        _ = rng.int(i64::min, i64::max)
+    }
+    expect(low and high)
+}
+
+![test]
+fn floating_ranges_and_probabilities() {
+    let rng = random::Generator::new(7)
+    for _ in 0..1000 {
+        let value = rng.float(-1.7e308, 1.7e308)
+        expect(value >= -1.7e308 and value < 1.7e308)
+        expect(rng.float(1.0, 1.0000000000000002) == 1.0)
+        expect(not rng.chance(0.0))
+        expect(rng.chance(1.0))
+    }
+}
+
+type Work = raw fn(data raw ^u8) raw ^u8
+
+ext fn pthread_create(thread ^u64, how raw ^u8, start Work, data raw ^u8) i32
+ext fn pthread_join(thread u64, result raw ^raw ^u8) i32
+
+out fn draw(_ raw ^u8) raw ^u8 {
+    for _ in 0..20000 { _ = random::next() }
+    None
+}
+
+![test]
+fn shared_sequence_loses_nothing_between_threads() {
+    random::seed(0)
+    let thread u64 = 0
+    expect(unsafe { pthread_create(&thread, None, draw, None) } == 0)
+    _ = draw(None)
+    expect(unsafe { pthread_join(thread, None) } == 0)
+    let rng = random::Generator::new(0)
+    for _ in 0..40000 { _ = rng.next() }
+    expect(random::next() == rng.next())
+}
+
+![test]
+fn default_generator_starts_without_a_seed() {
+    let roll = random::int(1, 6)
+    expect(roll >= 1 and roll <= 6)
+    let value = random::float(0.0, 1.0)
+    expect(value >= 0.0 and value < 1.0)
+    expect(not random::chance(0.0))
+    expect(random::chance(1.0))
+}

@@ -78,7 +78,7 @@
           "match": "\\b(?:true|false|None)\\b"
         },
         {
-          "match": "\\b((?:ext|out)\\s+)?(fn)\\s+([A-Za-z_]\\w*)",
+          "match": "\\b((?:ext|out|asm)\\s+)?(fn)\\s+([A-Za-z_]\\w*)",
           "captures": {
             "1": {
               "name": "keyword.control.astry"
@@ -113,11 +113,15 @@
         },
         {
           "name": "keyword.control.astry",
+          "match": "\\b(?:in|out|changes)(?=\\s*\\{)"
+        },
+        {
+          "name": "keyword.control.astry",
           "match": "\\btype(?=\\s+[A-Za-z_]\\w*\\s*=)"
         },
         {
           "name": "keyword.control.astry",
-          "match": "\\b(?:use|mod|let|const|fn|ext|own|return|if|else|loop|while|for|in|break|continue|match|enum|struct|apply|pub|pri|hid|as|and|or|xor|not|AND|OR|XOR|NOT|SHL|SHR|wrap|saturate|checked|trusted|require|ensure|from|unsafe|raw|alloc|embed)\\b"
+          "match": "\\b(?:use|mod|let|const|fn|ext|own|return|if|else|loop|while|for|in|break|continue|match|enum|struct|apply|pub|pri|hid|as|and|or|xor|not|AND|OR|XOR|NOT|SHL|SHR|wrap|saturate|checked|trusted|require|ensure|from|unsafe|raw|alloc|embed|asm)\\b"
         },
         {
           "name": "variable.language.astry",

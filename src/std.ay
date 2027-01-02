@@ -6,6 +6,7 @@ pub const IO str = embed("../std/io.ay")
 pub const MATH str = embed("../std/math.ay")
 pub const MEM str = embed("../std/mem.ay")
 pub const PROCESS str = embed("../std/process.ay")
+pub const RANDOM str = embed("../std/random.ay")
 pub const RUNTIME str = embed("../std/runtime.ay")
 pub const STACK str = embed("../std/stack.ay")
 pub const TEXT str = embed("../std/text.ay")
@@ -23,6 +24,7 @@ pub fn source(name str) Module {
         "math" -> Module::Found(MATH),
         "mem" -> Module::Found(MEM),
         "process" -> Module::Found(PROCESS),
+        "random" -> Module::Found(RANDOM),
         "text" -> Module::Found(TEXT),
         "time" -> Module::Found(TIME),
         "utf8" -> Module::Found(UTF8),

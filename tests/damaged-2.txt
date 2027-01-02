@@ -425,7 +425,7 @@ E [main.ay][12][7] expected a pattern, found `{`
 === 2 178
 E [main.ay][26][35] expected a value, found `}`
 === 2 179
-E [main.ay][10][4] `_match` does not exist, names with `_` in front belong to the language
+E [main.ay][11][26] expected a value, found `->`
 E [main.ay][18][45] expected a value, found `=`
 === 2 180
 E [main.ay][13][12] expected `->`, found `>`
@@ -2091,7 +2091,6 @@ E [main.ay][4][12] expected `{`, found `=`
 E [main.ay][20][13] expected a type, found `>`
 === 2 868
 E [main.ay][6][58] expected a value, found `}`
-E [main.ay][16][14] `_str` does not exist, names with `_` in front belong to the language
 === 2 869
 E [main.ay][21][55] this text has no closing `"`
 E [main.ay][26][39] this text has no closing `"`

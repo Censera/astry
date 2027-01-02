@@ -1616,7 +1616,7 @@ E [main.ay][9][32] expected `,` or `)`, found `i32`
 E [main.ay][16][14] expected a type, found `{`
 === 3 673
 E [main.ay][13][11] expected a pattern, found `->`
-E [main.ay][21][43] `_6` does not exist, names with `_` in front belong to the language
+E [main.ay][24][47] expected a value, found `)`
 === 3 674
 E [main.ay][18][21] expected `->`, found `)`
 E [main.ay][24][44] expected a field, a method, or `<` after `.`, found `not`

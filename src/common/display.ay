@@ -57,6 +57,11 @@ pub fn drawn(
     if is_first and problem.why != "" {
         draw_section(&lines, "why", BLUE, problem.why, has_color)
     }
+    if problem.dangers.len() > 0 {
+        lines.push("")
+        lines.push("  " .. painted("unsafe now", RED, has_color))
+        for danger in problem.dangers { draw_text(&lines, danger) }
+    }
     let fix = "fix"
     for help in problem.helps {
         let changed str<> = <>
@@ -102,6 +107,10 @@ fn draw_section(
 ) {
     lines^.push("")
     lines^.push("  " .. painted(title, color, has_color))
+    draw_text(lines, text)
+}
+
+fn draw_text(lines ^str<>, text str) {
     let line = ""
     for word in words_of(text) {
         if line != "" and characters_of(line).len() + characters_of(word).len() >= TEXT_WIDTH {

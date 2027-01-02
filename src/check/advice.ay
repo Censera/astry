@@ -1,9 +1,10 @@
 use check/declarations { Declarations }
-use check/typed { Builtin, ExprKind, Function, Program, StatementKind }
+use check/typed { Builtin, ExprKind, Function, Mud, MudKind, Program, StatementKind }
 use check/types { Type }
-use common/advices { EXACT_F32, FUNCTION_ARRAYS, IDLE_REORDER, ONLY_READ }
+use common/advices { EXACT_F32, FUNCTION_ARRAYS, IDLE_REORDER, MUDDY, ONLY_READ }
 use common/diagnostics { FileProblem, Fix, Position, Problem }
 use common/map { Maybe }
+use common/text { joined, starts_with }
 use syntax/ast { Tree, TypeKind }
 
 struct Reads {
@@ -87,6 +88,75 @@ pub fn advice(program own Program, declarations Declarations) FileProblem<> {
         }
     }
     found
+}
+
+const MOST_PLACES usize = 4
+
+pub fn muddy(program Program, declarations Declarations) FileProblem<> {
+    let places Mud<> = <>
+    for mud in program.mud {
+        let module = declarations.units.<mud.place.unit>.module.copy()
+        if not starts_with(module, "std/") and not is_known(places, mud) { places.push(mud) }
+    }
+    if places.len() == 0 { return <> }
+    let count = places.len()
+    let amount = if count == 1 { "1 place" } else { count.to_str() .. " places" }
+    let first = places.<0>.place
+    let problem = Problem::advice(
+        first.position, MUDDY, "this program is muddy, Astry cannot check " .. amount .. " in it"
+    )
+    for kind in [
+        MudKind::Assembly, MudKind::Foreign, MudKind::Raw, MudKind::Memory, MudKind::Overflow
+    ] {
+        let shown str<> = <>
+        let hidden usize = 0
+        for mud in places {
+            if number_of(mud.kind) != number_of(kind) { continue }
+            if shown.len() == MOST_PLACES {
+                hidden += 1
+                continue
+            }
+            let line = mud.place.position.line.to_str()
+            shown.push("`" .. declarations.units.<mud.place.unit>.file .. ":" .. line .. "`")
+        }
+        if shown.len() == 0 { continue }
+        let rest = if hidden > 0 { ", and " .. hidden.to_str() .. " more" } else { "" }
+        problem = problem.with_danger(danger_of(kind) .. ": " .. joined(shown, ", ") .. rest .. ".")
+    }
+    <FileProblem { declarations.units.<first.unit>.file.copy(), problem }>
+}
+
+fn is_known(all Mud<>, mud Mud) bool {
+    let position = mud.place.position
+    for next in all {
+        let is_same = next.place.unit == mud.place.unit and
+            next.place.position.line == position.line and
+            next.place.position.column == position.column
+        if is_same and number_of(next.kind) == number_of(mud.kind) { return true }
+    }
+    false
+}
+
+fn number_of(kind MudKind) i32 {
+    match kind {
+        MudKind::Assembly -> 0,
+        MudKind::Foreign -> 1,
+        MudKind::Raw -> 2,
+        MudKind::Memory -> 3,
+        MudKind::Overflow -> 4
+    }
+}
+
+fn danger_of(kind MudKind) str {
+    match kind {
+        MudKind::Assembly -> "Assembly can overwrite any register and any memory",
+        MudKind::Foreign -> "C can keep, change, or free what a `raw` pointer points to",
+        MudKind::Raw -> "A `raw` pointer can point to memory that does not exist any more",
+        MudKind::Memory ->
+            "Memory managed by hand can be freed too early, twice, or never, and only debug " ..
+            "programs look for it",
+        MudKind::Overflow -> "`trusted` gives a wrong result without a message in release"
+    }
 }
 
 fn is_hard_to_read(tree ^const Tree, kind TypeKind) bool {

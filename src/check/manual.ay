@@ -1,13 +1,15 @@
 use check/checker { Checker }
-use check/typed { Builtin, Constant, ExprKind, Overflow }
+use check/typed { Builtin, Constant, ExprKind, MudKind, Overflow }
 use check/types { FAILED, ISIZE, NOTHING, Type, USIZE }
 use common/diagnostics { Position, Problem }
 use common/numbers { whole }
 use common/reasons
 use syntax/ast { Name }
 
-pub fn is_unsafe(c ^Checker, position Position, message str, help str) bool {
-    if c^.context.in_unsafe { return true }
+pub fn is_unsafe(
+    c ^Checker, position Position, kind MudKind, message str, help str
+) bool {
+    if c.is_muddy(position, kind) { return true }
     c^.errors.add_problem(
         c^.context.unit,
         Problem::new(position, message.copy()).with_why(reasons::UNCHECKED)
@@ -17,9 +19,9 @@ pub fn is_unsafe(c ^Checker, position Position, message str, help str) bool {
 }
 
 pub fn gives_raw_to_c(c ^Checker, parameters usize<>, arguments usize<>) bool {
-    if c^.context.in_unsafe { return true }
     for i in 0..parameters.len() {
         if c.raw_target(parameters.<i>) != parameters.<i> {
+            if c.is_muddy(c.position_of(arguments.<i>), MudKind::Foreign) { return true }
             let message = "Astry cannot check what C does with a `raw` pointer"
             c^.errors.add_problem(
                 c^.context.unit,
@@ -37,14 +39,14 @@ pub fn manages(c ^Checker, position Position, word str) bool {
         return false
     }
     is_unsafe(
-        c, position, "`" .. word .. "` is for memory that Astry does not check",
+        c, position, MudKind::Memory, "`" .. word .. "` is for memory that Astry does not check",
         "a dynamic array, such as `i32<>`, grows and frees its memory by itself"
     )
 }
 
 pub fn uses_raw(c ^Checker, position Position) bool {
     is_unsafe(
-        c, position, "Astry cannot check what a `raw` pointer points to",
+        c, position, MudKind::Raw, "Astry cannot check what a `raw` pointer points to",
         "use a `^T`, which always points to a value that exists"
     )
 }

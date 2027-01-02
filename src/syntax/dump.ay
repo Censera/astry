@@ -98,6 +98,7 @@ fn show_item(tree ^const Tree, item Item) {
         print(if is_offered(item.kind) { "out " } else { "ext " })
     }
     if item.is_hidden { print("hidden ") }
+    if item.is_assembly { print("asm ") }
     position(item.position)
     visibility(item.visibility)
     match item.kind {
@@ -372,6 +373,49 @@ fn exprs(tree ^const Tree, shown usize<>) {
     print("]")
 }
 
+fn register(shown ast::Register) {
+    text(shown.name)
+    position(shown.position)
+}
+
+fn assembly(tree ^const Tree, shown ast::Assembly) {
+    print("(Assembly ")
+    for operand in shown.operands {
+        print(match operand.role {
+            ast::OperandRole::Given -> "(Given ",
+            ast::OperandRole::Changed -> "(Changed ",
+            ast::OperandRole::Filled -> "(Filled ",
+            ast::OperandRole::Part -> "(Part "
+        })
+        name(operand.name)
+        register(operand.register)
+        match operand.value {
+            Maybe::Some(value) -> expr(tree, value),
+            Maybe::Nothing -> { }
+        }
+        print(")")
+    }
+    match shown.result {
+        ast::AssemblyResult::Nothing -> { },
+        ast::AssemblyResult::Chosen(at) -> {
+            print("(Result ")
+            position(at)
+            print(")")
+        },
+        ast::AssemblyResult::In(held) -> {
+            print("(Result ")
+            register(held)
+            print(")")
+        }
+    }
+    for change in shown.changes {
+        print("(Changes ")
+        register(change)
+        print(")")
+    }
+    for line in shown.lines { text(line.text) }
+}
+
 fn expr(tree ^const Tree, at usize) {
     let shown = tree^.exprs.<at>.copy()
     print("(Expr ")
@@ -436,6 +480,7 @@ fn expr(tree ^const Tree, at usize) {
             print("(Unsafe ")
             block(tree, value)
         },
+        ExprKind::Assembly(value) -> assembly(tree, value),
         ExprKind::Nowhere -> print("(None"),
         ExprKind::Allocation { element, count } -> {
             print("(Alloc ")

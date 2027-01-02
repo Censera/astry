@@ -2,7 +2,7 @@ use check/types { FunctionType, NOTHING, Type, Types }
 use common/diagnostics { Place, Position }
 use common/map { Maybe }
 use common/numbers { Number }
-use syntax/ast { BinaryOperator, Compound, ConditionKind, UnaryOperator }
+use syntax/ast { Assembly, BinaryOperator, Compound, ConditionKind, UnaryOperator }
 
 pub enum Overflow {
     Nothing,
@@ -55,7 +55,22 @@ pub struct Program {
     uses ValueUse<>,
     marks Mark<>,
     owning bool<>,
-    dropping bool<>
+    dropping bool<>,
+    assemblies Assembly<>,
+    mud Mud<>
+}
+
+pub enum MudKind {
+    Assembly,
+    Foreign,
+    Raw,
+    Memory,
+    Overflow
+}
+
+pub struct Mud {
+    place Place,
+    kind MudKind
 }
 
 pub struct Loop {
@@ -265,7 +280,8 @@ pub enum Builtin {
     Ceil,
     Round,
     Narrow,
-    Distance
+    Distance,
+    Assembly(usize)
 }
 
 pub struct Arm {

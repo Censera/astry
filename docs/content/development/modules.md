@@ -12,6 +12,7 @@ The standard library and the runtime are written in Astry. Their files are in `s
 | `std/env` | Arguments and environment variables | `use` | C library |
 | `std/fs` | Files and folders | `use` | C library, POSIX |
 | `std/process` | Starting other programs | `use` | Linux, glibc |
+| `std/random` | Random numbers | `use` | Linux, glibc |
 | `std/time` | Clocks and sleep | `use` | Linux |
 | `std/math` | Mathematical functions | `use` | C library |
 | `std/mem` | Memory of texts and dynamic arrays, and functions for byte arrays | Built-in operations, `use` | C library, Linux for the tracker |

@@ -13,7 +13,7 @@ use common/diagnostics { Fix, Position, Problem }
 use common/map { Maybe }
 use common/reasons
 use common/text { starts_with }
-use syntax/ast { BinaryOperator, Compound, ConditionKind }
+use syntax/ast { BinaryOperator, Compound, ConditionKind, OperandRole }
 use syntax/load { IO_UNIT }
 
 enum Reach {
@@ -413,6 +413,24 @@ apply Owners {
             }
         }
         break_loans(&self^.state.loans, loans, holder, writes, broken)
+    }
+
+    pri fn assembly(self ^Owners, number usize, arguments usize<>) {
+        self.look_all(arguments)
+        let at usize = 0
+        for operand in self^.program.assemblies.<number>.operands.copy() {
+            match operand.role {
+                OperandRole::Given -> { at += 1 },
+                _ -> {
+                    match self^.program.exprs.<arguments.<at>>.kind {
+                        ExprKind::AddressOf(place) -> self.change(place),
+                        _ -> { }
+                    }
+                    at += 1
+                }
+            }
+        }
+        for argument in arguments { self.release(argument) }
     }
 
     pri fn change(self ^Owners, at usize) {
@@ -1518,6 +1536,7 @@ apply Owners {
                     self.visit(arguments.<0>)
                     self.change(arguments.<0>)
                 },
+                Builtin::Assembly(number) -> self.assembly(number, arguments),
                 _ -> {
                     self.look_all(arguments)
                     for argument in arguments { self.release(argument) }
