@@ -1,8 +1,6 @@
 use check/declarations { Declarations, Entity, Errors, name_of }
 use check/names { LocalKind, Names }
-use check/typed {
-    Constant, ExprKind, Function, Global, Loop, Measure, Overflow, Part, Signature
-}
+use check/typed { Constant, ExprKind, Function, Global, Loop, Measure, Overflow, Part, Signature }
 use check/types {
     CHAR, FAILED, NEVER, NOTHING, STR, STRING, Type, Types, U8, builtin_name, is_float
 }
@@ -91,7 +89,8 @@ pub struct Checker {
 
 pub fn empty_context(unit usize) Context {
     Context {
-        unit = unit, namespace = unit, overflow = Overflow::none, is_reordered = false, result = FAILED,
+        unit = unit, namespace = unit, overflow = Overflow::none, is_reordered = false,
+        result = FAILED,
         in_condition = false, is_open = false, in_unsafe = false, loops = <>, loop_count = 0,
         doubted = NO_DOUBT
     }
@@ -108,7 +107,8 @@ apply Checker {
             demanded = <>, loops = <>, locals = <>, lent = <>, constants = <>,
             captured = <>, changed = <>, homes = <>, frames = <>,
             globals = <>, signatures = <>,
-            functions = <>, instances = Map::new(), parts = <>, measures = <>, first_parts = <>, open = <>,
+            functions = <>, instances = Map::new(), parts = <>, measures = <>, first_parts = <>,
+            open = <>,
             depth = 0, before_doubt = FAILED, reordered = 0, idle = <>, context = empty_context(0)
         }
         for _ in 0..c.names.locals.len() {
@@ -118,20 +118,24 @@ apply Checker {
             c.reserve_function()
         }
         for at in 0..c.declarations.items.len() {
-            c.globals.push(
-                Global { is_known = false, mutable = false, ty = FAILED, value = FAILED }
-            )
-            c.first_parts.push(c.parts.len())
-            let count usize = match c.declarations.kind(at) {
-                ItemKind::structure { _, _ } -> 1,
-                ItemKind::enumeration { _, variants } -> variants.len(),
-                _ -> 0
-            }
-            for _ in 0..count {
-                c.parts.push(Part { is_known = false, is_failed = false, fields = <> })
-            }
+            c.reserve_item(at)
         }
         c
+    }
+
+    fn reserve_item(self ^Checker, at usize) {
+        self^.globals.push(
+            Global { is_known = false, mutable = false, ty = FAILED, value = FAILED }
+        )
+        self^.first_parts.push(self^.parts.len())
+        let count usize = match self^.declarations.kind(at) {
+            ItemKind::structure { _, _ } -> 1,
+            ItemKind::enumeration { _, variants } -> variants.len(),
+            _ -> 0
+        }
+        for _ in 0..count {
+            self^.parts.push(Part { is_known = false, is_failed = false, fields = <> })
+        }
     }
 
     fn reserve_function(self ^Checker) {
@@ -485,6 +489,16 @@ apply Checker {
 
     pri fn item_name(self ^const Checker, item usize, full bool) str {
         let name = self^.declarations.name(item).text
+        let instance = self^.declarations.items.<item>.instance
+        let arguments = self^.declarations.arguments.<instance>.copy()
+        if arguments.len() > 0 {
+            name = name .. "["
+            for i in 0..arguments.len() {
+                if i > 0 { name = name .. ", " }
+                name = name .. self.describe(arguments.<i>, full)
+            }
+            name = name .. "]"
+        }
         if not full { return name }
         self^.declarations.units.<self^.declarations.unit_of(item)>.module .. "::" .. name
     }

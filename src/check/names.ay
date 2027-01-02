@@ -44,13 +44,16 @@ pub fn resolve(declarations ^Declarations, errors ^Errors) Names {
         declared = PlaceMap::new(), locals = <>
     }
     let r = Resolver {
-        unit = 0, namespace = 0, bindings = Map::new(), declarations = declarations^, errors = errors^, names = names, scope = <>,
+        unit = 0, namespace = 0, bindings = Map::new(), declarations = declarations^,
+        errors = errors^, names = names, scope = <>,
         loops = <>, is_quiet = false
     }
     for unit in 0..r.declarations.units.len() {
         r.unit = unit
         r.namespace = unit
-        for item in r.declarations.units.<unit>.items.copy() { r.item(item.kind) }
+        for item in r.declarations.units.<unit>.items.copy() {
+            if item.type_parameters.len() == 0 { r.item(item.kind) }
+        }
     }
     declarations^ = r.declarations
     errors^ = r.errors
@@ -64,12 +67,14 @@ pub fn resolve_instance(
     let unit = declarations.unit_of(item)
     let written = match declarations.kind(item) {
         ItemKind::function(written) -> written,
+        ItemKind::methods { _, _, _ } -> declarations.method(function).function,
         _ -> { return }
     }
-    let namespace = declarations^.units.len() + declarations^.functions.len()
+    let parameters = declarations.signature(function).type_parameters
+    let namespace = declarations.function_namespace(declarations^.functions.len())
     let bindings = Map::new()
     for i in 0..arguments.len() {
-        bindings.set(written.signature.type_parameters.<i>.text.copy(), arguments.<i>)
+        bindings.set(parameters.<i>.text.copy(), arguments.<i>)
     }
     let r = Resolver {
         unit = unit, namespace = namespace, bindings = bindings,
@@ -77,6 +82,27 @@ pub fn resolve_instance(
         scope = <>, loops = <>, is_quiet = false
     }
     r.function(written)
+    declarations^ = r.declarations
+    errors^ = r.errors
+    names^ = r.names
+}
+
+pub fn resolve_item(declarations ^Declarations, errors ^Errors, names ^Names, at usize) {
+    let written = declarations.item(at)
+    let instance = declarations^.items.<at>.instance
+    let bindings = Map::new()
+    for i in 0..written.type_parameters.len() {
+        bindings.set(
+            written.type_parameters.<i>.text.copy(), declarations^.arguments.<instance>.<i>
+        )
+    }
+    let r = Resolver {
+        unit = declarations.unit_of(at), namespace = declarations.namespace(at),
+        bindings = bindings,
+        declarations = declarations^, errors = errors^, names = names^,
+        scope = <>, loops = <>, is_quiet = false
+    }
+    r.item(written.kind)
     declarations^ = r.declarations
     errors^ = r.errors
     names^ = r.names
@@ -125,7 +151,7 @@ apply Resolver {
                     }
                 }
             },
-            ItemKind::methods { _, functions } -> {
+            ItemKind::methods { _, functions, _ } -> {
                 for method in functions { self.function(method.function) }
             },
             ItemKind::binding(binding) -> self.binding_parts(binding)
@@ -476,11 +502,6 @@ apply Resolver {
     }
 
     pri fn value_path(self ^Resolver, path Path) {
-        for arguments in path.arguments {
-            for ty in arguments.types {
-                self.ty(ty)
-            }
-        }
         if path.segments.len() == 1 {
             let name = path.segments.<0>.copy()
             let at = self^.scope.len()
@@ -508,6 +529,11 @@ apply Resolver {
     }
 
     pri fn path(self ^Resolver, path Path) Lookup {
+        for arguments in path.arguments {
+            for ty in arguments.types {
+                self.ty(ty)
+            }
+        }
         let found = self^.declarations.find(self^.unit, path)
         match found {
             Lookup::found(entity) -> self.record(path, entity),
@@ -517,17 +543,6 @@ apply Resolver {
     }
 
     pri fn record(self ^Resolver, path Path, entity Entity) {
-        if path.arguments.len() > 0 {
-            let function = match entity {
-                Entity::function(_) -> true,
-                _ -> false
-            }
-            if not function or path.arguments.len() != 1 or
-                path.arguments.<0>.segment + 1 != path.segments.len() {
-                self.fail(path.position(), "only functions accept type arguments here")
-                return
-            }
-        }
         self.record_at(path.position(), entity)
     }
 
@@ -541,7 +556,7 @@ apply Resolver {
 fn is_type(entity Entity) bool {
     match entity {
         Entity::structure(_) | Entity::enumeration(_) | Entity::builtin(_) |
-            Entity::second_name(_) -> true,
+        Entity::second_name(_) -> true,
         _ -> false
     }
 }

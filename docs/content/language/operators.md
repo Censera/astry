@@ -77,7 +77,7 @@ $ astry run main.ay
 
 ## Comparison
 
-`==` `!=` `<` `<=` `>` `>=` compare two values of the same type. `==` and `!=` also compare text. They do not work on structs, enums, and arrays.
+`==` `!=` `<` `<=` `>` `>=` compare two values of the same type. `==` and `!=` also compare text. Structs and enums can define [equality and ordering](#operators-for-a-type). Arrays have no equality operator.
 
 Comparisons do not chain. Write `a < b and b < c`.
 
@@ -137,9 +137,11 @@ $ astry run main.ay
 ```
 
 - `+`, `-`, `*`, `/`, and `%` between two values can be written, and `-` before one value.
+- `operator ==` takes two values of the same type and must return `bool`. Astry uses its negation for `!=`. See [custom collection keys](@/language/collections.md#hashing-and-equality).
+- `operator <` takes two values of the same type and returns `bool`. For `a > b`, Astry evaluates `a` first, then `b`, and calls `<` with the values in reverse order. This also supports [heaps](@/language/collections.md). It does not define `<=` or `>=`.
 - One operator can exist several times for different types. At least one of the values must have the type of the `apply` block.
 - `a += b` uses `operator +` and stores the result in `a`. The other assigning forms work in the same way.
-- The sides are never exchanged. `2.0 * v` needs an operator with the number first.
+- Arithmetic operators keep the written operand order. `2.0 * v` needs an operator with the number first.
 - An operator reads its values and gives a new one. Its parameters cannot be pointers and cannot take `own`.
 - The order of operators stays the same.
 

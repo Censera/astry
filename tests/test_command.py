@@ -682,7 +682,7 @@ def generic_results(compiler):
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         source = root / "main.ay"
-        (root / "values.ay").write_text("pub fn first[A, B](a A, b B) A { a }\n")
+        (root / "values.ay").write_text("pub fn first[A, B](a own A, b B) A { a }\n")
         source.write_text("""use values
 fn identity[T](value T) T { value }
 fn shadow(identity i32[2]) i32 { identity[0] }
@@ -693,11 +693,11 @@ apply Box[T] {
 }
 fn main() {
     let a i32[2] = [1, 2]
-    let b = identity[i64](a[1])
+    let b = identity[i32](a[1])
     let c = Box[Box[i32]]::new(Box[i32] { 1 })
     let d = Result[i32, str]::other { value = 1 }
     let x = values::first[str, i32]("text", 1)
-    let items Box[i32][4] = []
+    let items Box[i32][4, c.value]
 }
 """)
         code, tree, error = run(compiler, folder, "parse", "main.ay")
@@ -706,8 +706,102 @@ fn main() {
                             ("TypeArguments 1", 1), ("ArrayIndex", 2)):
             found.append((f"generic AST {node}", count, tree.count("(" + node + " ")))
         code, _, error = run(compiler, folder, "check", "main.ay")
-        found.append(("generic types deferred", (1, True),
-                      (code, "only ordinary functions support type parameters" in error)))
+        found.append(("generic types", (0, "Checked 2 files in TIME\n"), (code, error)))
+        (root / "bags.ay").write_text("""pub enum Option[T] { some(T), none }
+pub struct Bag[T] { items T<> }
+
+apply Bag[U] {
+    fn new() Bag[U] { Bag[U] { <> } }
+    fn add(self ^Bag[U], value own U) { self^.items.push(value) }
+    fn take(self ^Bag[U]) Option[U] {
+        if self^.items.len() == 0 { return Option[U]::none }
+        Option[U]::some(self^.items.pop())
+    }
+}
+
+apply Option[T] {
+    fn present(self Option[T]) bool {
+        match self {
+            Option[T]::some(_) -> true,
+            Option[T]::none -> false
+        }
+    }
+}
+""")
+        source.write_text("""use bags
+fn single[T](value own T) bags::Bag[T] {
+    let bag = bags::Bag[T]::new()
+    bag.add(value)
+    bag
+}
+fn main() {
+    let a = single[i32](7)
+    let b = single[str]("hello")
+    let c = single[bags::Bag[i32]](a)
+    match c.take() {
+        bags::Option[bags::Bag[i32]]::some(inner) -> println("{}", inner.items.<0>),
+        _ -> { }
+    }
+    match b.take() {
+        bags::Option[str]::some(text) -> println("{}", text),
+        _ -> { }
+    }
+    println("{}", b.take().present())
+}
+""")
+        for mode in ([], ["--release"]):
+            result = run(compiler, folder, "run", "main.ay", *mode)
+            found.append((f"generic collections {mode}", (0, "7\nhello\nfalse\n", ""), result))
+        code, _, error = run(compiler, folder, "format", "bags.ay")
+        found.append(("format generic declarations", (0, True),
+                      (code, "apply Bag[U]" in (root / "bags.ay").read_text())))
+        source.write_text("""struct Cell[T] { value T }
+enum Choice[T] { yes { value T }, no }
+apply Cell[T] {
+    fn new(value own T) Cell[T] { Cell[T] { value } }
+}
+apply Cell[X] {
+    fn set(self ^Cell[X], value own X) { self^.value = value }
+}
+fn main() {
+    let make = Cell[str]::new
+    let x = make("hello")
+    x.set("test")
+    let y = Choice[str]::yes { value = x.value }
+    match y {
+        Choice[str]::yes { value } -> println("{}", value),
+        _ -> { }
+    }
+    println("{} {}", Cell[str]::size, Cell[i32]::size)
+}
+""")
+        result = run(compiler, folder, "run", "main.ay")
+        found.append(("generic record, layouts and constructor value",
+                      (0, "test\n16 4\n", ""), result))
+        for methods, message in (
+            ("operator ==(a Key, b Key) bool { true }", "has no `hash`"),
+            ("fn hash(self Key) u64 { 0 }", "`==` does not work on `Key`"),
+            ("fn hash(self Key) i32 { 0 } operator ==(a Key, b Key) bool { true }",
+             "expected `u64`, found `i32`"),
+            ("operator ==(a Key, b Key) i32 { 0 }", "equality must return `bool`"),
+            ("operator ==(a Key, b i32) bool { true }", "equality takes two values of the same type"),
+        ):
+            source.write_text("use std/collections { Set }\npub struct Key { id i32 }\n"
+                              f"apply Key {{ {methods} }}\nfn main() {{ _ = Set[Key]::new() }}\n")
+            code, _, error = run(compiler, folder, "check", "main.ay")
+            found.append((methods, (1, True), (code, message in error)))
+        for text, message in (
+            ("struct Box[T] { x T } fn main() { _ = Box { 1 } }", "write explicit type arguments"),
+            ("enum O[T] { some(T) } fn main() { _ = O[i32, str]::some(1) }", "expected 1 type argument"),
+            ("struct Box[T] { x T } apply Box[A, B] {}", "expected 1 type parameter"),
+            ("struct Box[T] { x T } fn main() { let x Box[str] = Box[i32] { 1 } }",
+             "expected `Box[str]`, found `Box[i32]`"),
+            ("struct Loop[T] { x Loop[T] } fn main() { let x Loop[i32] }", "would contain itself"),
+        ):
+            source.write_text(text)
+            code, _, error = run(compiler, folder, "check", "main.ay")
+            found.append((text, (1, True), (code, message in error)))
+
         for text, message in (
             ("fn f[]() {}", "expected a type parameter"),
             ("enum Choice[A B] {}", "expected `,` or `]`"),
@@ -1144,6 +1238,132 @@ fn main() i32 {
     return found
 
 
+def array_method_results(compiler):
+    found = []
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder, "main.ay")
+        module = Path(folder, "extras.ay")
+        module.write_text("""apply E<> {
+    pub fn add(self ^E<>, value own E) { self^.push(value) }
+    fn hidden(self E<>) bool { self.len() == 0 }
+}
+""")
+        source.write_text("""use extras
+use std/sort
+fn main() {
+    let a = <3, 1>
+    a.add(2)
+    a.sort()
+    println("{} {}", a.is_sorted(), sort::is_sorted[i32](a))
+    let b = <"one">
+    b.add("two")
+    b.reverse()
+    println("{}", b.<0>)
+}
+""")
+        for mode in ([], ["--release"]):
+            result = run(compiler, folder, "run", "main.ay", *mode)
+            found.append((f"imported array methods {mode}", (0, "true true\ntwo\n", ""), result))
+        code, tree, _ = run(compiler, folder, "parse", "extras.ay")
+        found.append(("array apply AST", (0, True), (code, "(ArrayApply " in tree)))
+        code, _, _ = run(compiler, folder, "format", "extras.ay")
+        found.append(("array apply formatting", (0, True), (code, "apply E<>" in module.read_text())))
+        for kind, constructor, method in (
+            ("Deque", "new", "shift"), ("Deque", "new", "pop"), ("Heap", "min", "pop")
+        ):
+            source.write_text(
+                f"use std/collections {{ {kind} }}\n"
+                f"fn main() {{ let q = {kind}[i32]::{constructor}() _ = q.{method}() }}\n"
+            )
+            for mode in ([], ["--release"]):
+                code, _, error = run(compiler, folder, "run", "main.ay", *mode)
+                found.append((f"empty {kind}.{method} {mode}", (True, True),
+                              (code != 0, "breaks the `require`" in error)))
+        for statement in ("a.insert(3, 9)", "_ = a.remove(2)", "a.clear() _ = a.remove(0)"):
+            source.write_text(f"fn main() {{ let a = <1, 2> {statement} }}\n")
+            for mode in ([], ["--release"]):
+                code, _, error = run(compiler, folder, "run", "main.ay", *mode)
+                found.append((f"array bounds {statement} {mode}", (True, True),
+                              (code != 0, "breaks the `require`" in error)))
+        for text, message in (
+            ('fn f() { let a = <1> let p = a.min() a.clear() if p != None { println("{}", p^) } }',
+             "`a` cannot change here"),
+            ("fn f() { let a = <1> let p = a.first() if p != None { p^ = 2 } }", "read-only"),
+            ('fn f() { let a = <"hi"> _ = a.max() }', "`<` does not work on `str`"),
+            ('fn f() { let a = <1, 2> _ = a.index("a") }', "expected `i32`, found `str`"),
+            ('fn f(a i32<>) { _ = a.contains("x") }', "expected `i32`, found `str`"),
+            ("struct X { n i32 } fn f(a X<>) { _ = a.index(X { 1 }) }",
+             "`==` does not work on `X`"),
+            ('fn f() { let a = <1> a.insert(0, "x") }', "expected `i32`, found `str`"),
+            ("fn f() { let a = <1> a.extend(a) }", "`a` cannot change here"),
+            ("fn f(a ^const i32<>) { _ = a^.remove(0) }", "read-only"),
+            ("fn f(a i32<>) { _ = a.empty() }", "has no `empty`"),
+            ("fn f(a i32<>) { _ = a.any(x |-> x) }", "expected `bool`, found `i32`"),
+            ("fn f(a i32<>) { _ = a.all(x |-> x) }", "expected `bool`, found `i32`"),
+            ("fn f(a i32<>) { _ = a.fold(0) }", "expected 2 arguments"),
+            ("fn f(a i32<>) { _ = a.fold(0, (s, x) |-> x > s) }", "expected `i32`, found `bool`"),
+            ("fn f(a i32<>) { _ = a.filter(x |-> x + 1) }", "expected `bool`, found `i32`"),
+            ("fn f(a i32<>) { _ = a.map() }", "expected 1 argument, found 0"),
+            ("fn f(a i32<>) { _ = a.map(2) }", "expected a function"),
+            ("fn f(a i32<>) { _ = a.map((x, y) |-> x) }", "callback must take one array item"),
+            ('fn f(a i32<>) { _ = a.map(x |-> println("{}", x)) }', "callback must return a value"),
+            ("fn f(a i32<>) { _ = a.map((x str) |-> x.len()) }", "expected `fn(i32) usize`"),
+            ("apply T<> { fn wrong[U](self T<>, f fn(T) bool) {} }", "infer one new type"),
+            ("apply T<> { fn bad(self T) {} }", "an array method needs"),
+            ("apply T<> { fn missing() {} }", "an array method needs"),
+            ("apply i32<> { fn f(self i32<>) {} }", "write a type parameter"),
+            ("apply T<> { fn push(self T<>) {} }", "reserved for dynamic arrays"),
+            ("apply T<> { fn sort(self ^T<>) {} }", "`sort` is already declared"),
+            ("apply T<> { fn f(self T<>) {} } apply U<> { fn f(self U<>) {} }",
+             "`f` is already declared"),
+            ("fn f(a ^const i32<>) { a^.reverse() }", "read-only"),
+            ('fn f() { let a = <1> let p = &a.<0> a.sort() println("{}", p^) }',
+             "`a` cannot change here"),
+            ('fn f() { let a = <"text"> a.sort() }', "`<` does not work on `str`"),
+            ("use std/collections { Set }\nfn f() { let s = Set[i32]::new() for _ in s { s.clear() } }",
+             "`s` cannot change here"),
+            ("use std/collections { Map }\nfn f(m Map[str, i32]) { for e in m { _ = e.hash } }",
+             "`hash` is private"),
+            ("use std/collections { Deque }\nfn f(q Deque[i32]) { _ = q.next() }",
+             "`next` is private"),
+            ("use extras\nfn f(a i32<>) { _ = a.hidden() }", "`hidden` is private"),
+        ):
+            source.write_text(text + "\nfn main() {}\n")
+            code, _, error = run(compiler, folder, "check", "main.ay")
+            found.append((text, (1, True), (code, message in error)))
+    return found
+
+
+def ordering_results(compiler):
+    found = []
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder, "main.ay")
+        for text, message in (
+            ("struct X {} apply X { operator <(a X, b X) i32 { 1 } }",
+             "ordering must return `bool`"),
+            ("struct X {} apply X { operator <(a X, b i32) bool { true } }",
+             "ordering takes two values of the same type"),
+            ("use std/collections { Heap }\npub struct X {} fn f() { _ = Heap[X]::min() }",
+             "`<` does not work on `X`"),
+            ("fn f(items ^const i32<>) { items^.swap(0, 1) }", "read-only"),
+            ("fn f() { let a = <1> a.swap(0) }", "expected 2 arguments"),
+            ("fn f() { let a = <1> a.swap(0, true) }", "an index is an integer"),
+            ("fn f() { let a = <1, 2> let x = &a.<0> a.swap(0, 1) println(\"{}\", x^) }",
+             "`a` cannot change here"),
+        ):
+            source.write_text(text + "\nfn main() {}\n")
+            code, _, error = run(compiler, folder, "check", "main.ay")
+            found.append((text, (1, True), (code, message in error)))
+        for indices in ("0, 2", "2, 0", "2, 2", "negative, 0"):
+            source.write_text("fn main() { let a = <1, 2> let negative i32 = -1 "
+                              f"a.swap({indices}) }}\n")
+            for mode in ([], ["--release"]):
+                code, _, error = run(compiler, folder, "run", "main.ay", *mode)
+                found.append((f"swap bounds {indices} {mode}", (101, True),
+                              (code, "this index is outside this dynamic array" in error)))
+    return found
+
+
 def heap_results(compiler):
     found = []
     cases = {
@@ -1186,7 +1406,8 @@ def main():
     compiler = str(Path(sys.argv[1]).resolve())
     results = results_of(compiler) + memory_results(compiler) + feedback_results(compiler)
     results += project_results(compiler) + library_results(compiler) + fix_results(compiler)
-    results += generic_results(compiler)
+    results += generic_results(compiler) + ordering_results(compiler)
+    results += array_method_results(compiler)
     results += apply_results(compiler) + callback_results(compiler) + io_results(compiler)
     results += fs_results(compiler) + process_results(compiler) + argument_results(compiler)
     results += text_overflow_results(compiler) + heap_results(compiler) + storage_results(compiler)

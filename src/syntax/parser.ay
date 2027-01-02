@@ -18,9 +18,11 @@ pub struct Context {
 }
 
 const PLAIN Context = Context { false, false, false, false }
+
 pub const ENCLOSED Context = Context {
     header = false, angle = false, enclosed = true, range = false
 }
+
 const HEADER Context = Context { header = true, angle = false, enclosed = true, range = false }
 const FOR_HEADER Context = Context { header = true, angle = false, enclosed = true, range = true }
 const ANGLE Context = Context { header = false, angle = true, enclosed = true, range = false }
@@ -255,7 +257,8 @@ apply Parser {
         let arguments TypeArguments<> = <>
         loop {
             if self.is("[") and self^.types.takes_types(segments) {
-                let local = not in_type and segments.len() == 1 and holds(self^.locals, segments.<0>.text)
+                let local = not in_type and segments.len() == 1 and
+                    holds(self^.locals, segments.<0>.text)
                 if not local {
                     let types = self.type_arguments()
                     arguments.push(TypeArguments { segments.len() - 1, types })
@@ -270,6 +273,7 @@ apply Parser {
     }
 
     pri fn type_arguments(self ^Parser) usize<> {
+        self.mark(Role::postfix)
         let beside = self.enter()
         self.expect("[")
         let types usize<> = <>
@@ -480,7 +484,9 @@ apply Parser {
         } else {
             if self.is("<") and not self^.context.enclosed and self.starts_line() {
                 let problem = Problem::new(self.position(), "this belongs to the `resize` above")
-                self.fail_with(problem.with_fix("write it on one line", self.one_line("<", Around::none)))
+                self.fail_with(
+                    problem.with_fix("write it on one line", self.one_line("<", Around::none))
+                )
             }
             self.mark(Role::postfix)
             self.mark(Role::open_angle)
@@ -888,7 +894,9 @@ apply Parser {
         let operator = match spelling(self.kind()) {
             "-" -> {
                 let literal = match self.kind_after(1) {
-                    Kind::integer(magnitude) -> ExprKind::integer { negative = true, magnitude = magnitude },
+                    Kind::integer(magnitude) -> ExprKind::integer {
+                        negative = true, magnitude = magnitude
+                    },
                     Kind::float(value) -> ExprKind::float(-value),
                     _ -> { return self.unary(UnaryOperator::negate) }
                 }
@@ -1006,7 +1014,9 @@ apply Parser {
     pri fn primary(self ^Parser) usize {
         let position = self.position()
         let literal = match self.kind() {
-            Kind::integer(magnitude) -> ExprKind::integer { negative = false, magnitude = magnitude },
+            Kind::integer(magnitude) -> ExprKind::integer {
+                negative = false, magnitude = magnitude
+            },
             Kind::float(value) -> ExprKind::float(value),
             Kind::character(value) -> ExprKind::character(value),
             Kind::text(value) -> ExprKind::text(value),
@@ -1309,7 +1319,9 @@ apply Parser {
         let kind = match self.kind() {
             Kind::character(value) -> PatternKind::character(value),
             Kind::text(value) -> PatternKind::text(value),
-            Kind::integer(magnitude) -> PatternKind::integer { negative = false, magnitude = magnitude },
+            Kind::integer(magnitude) -> PatternKind::integer {
+                negative = false, magnitude = magnitude
+            },
             Kind::identifier(_) -> { return self.variant_pattern() },
             _ -> match word {
                 "_" -> PatternKind::wildcard,
@@ -1588,7 +1600,7 @@ apply Parser {
 
     fn begins_type(self ^const Parser) bool {
         self.is_name_after(0) or self.is("^") or self.is("?") or self.is("self") or
-            self.begins_function_type()
+        self.begins_function_type()
     }
 
     fn begins_result(self ^const Parser) bool {
@@ -1607,7 +1619,7 @@ apply Parser {
     fn begins_other_item(self ^const Parser) bool {
         let next = spelling(self.kind_after(1))
         self.word() == "ext" and (next == "fn" or next == "struct") or
-            self.begins_apply() or self.begins_second_name()
+        self.begins_apply() or self.begins_second_name()
     }
 
     fn begins_second_name(self ^const Parser) bool {
@@ -1719,7 +1731,7 @@ apply Parser {
     pri fn begins_function_type(self ^const Parser) bool {
         let next = spelling(self.kind_after(1))
         self.word() == "raw" and next == "fn" or self.is("fn") and
-            (next == "(" or next == "<" or next == "[")
+        (next == "(" or next == "<" or next == "[")
     }
 
     pri fn names_parameter(self ^const Parser) bool {

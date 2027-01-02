@@ -523,7 +523,7 @@ fn main() { for i in 5 { } }
 --- lib.ay
 pub struct Q { x i32 }
 --- answer
-E [main.ay][1][22] `for` goes over a range or an array, not `i32`
+E [main.ay][1][22] `for` goes over a range, array or collection, not `i32`
 ===
 --- main.ay
 mod main use a fn main() { }
@@ -9942,7 +9942,7 @@ struct P { n i32, s str }
 fn change(p ^i32) { }
 fn main() { unsafe { let p = alloc i32<1> for x in p { } } }
 --- answer
-E [main.ay][5][52] `for` goes over a range or an array, not `raw ^i32`
+E [main.ay][5][52] `for` goes over a range, array or collection, not `raw ^i32`
 ===
 --- main.ay
 use lib/mod
@@ -10207,7 +10207,7 @@ E [main.ay][1][12] `String` cannot cross to C, only integers, `bool`, `f32`, `f6
 --- main.ay
 fn main() { let a = String::new() for c in a { } }
 --- answer
-E [main.ay][1][44] `for` goes over a range or an array, not `String`
+E [main.ay][1][44] `for` goes over a range, array or collection, not `String`
   help: `s.chars()` gives the characters of a text, `s.bytes()` its bytes
 ===
 --- main.ay
@@ -11492,14 +11492,14 @@ struct Vec2 { x f32, y f32 }
 apply Vec2 { operator ==(a Vec2, b Vec2) bool { true } }
 fn main() { }
 --- answer
-E [main.ay][2][23] only `+`, `-`, `*`, `/`, and `%` can be written for a type
+accepted
 ===
 --- main.ay
 struct Vec2 { x f32, y f32 }
 apply Vec2 { operator (a Vec2, b Vec2) bool { true } }
 fn main() { }
 --- answer
-E [main.ay][2][23] only `+`, `-`, `*`, `/`, and `%` can be written for a type
+E [main.ay][2][23] only `+`, `-`, `*`, `/`, `%`, `==`, and `<` can be written for a type
 ===
 --- main.ay
 struct Vec2 { x f32, y f32 }
@@ -11919,7 +11919,7 @@ E [main.ay][1][99] this pattern cannot match `u8`
   help: a `u8` is one byte, `s.chars()` gives the whole characters of a text
 E [main.ay][1][130] `str` cannot be indexed
   help: `s.<i>` gives a byte of a text, `s.chars().<i>` a whole character
-E [main.ay][1][144] `for` goes over a range or an array, not `str`
+E [main.ay][1][144] `for` goes over a range, array or collection, not `str`
   help: `s.chars()` gives the characters of a text, `s.bytes()` its bytes
 E [main.ay][1][179] expected `char`, found `u8`
   help: a `u8` is one byte, `s.chars()` gives the whole characters of a text
@@ -11929,9 +11929,9 @@ fn main() { let s = String::new() _ = s[0] for e in s { } for i in 5 { } _ = 5[0
 --- answer
 E [main.ay][1][39] `String` cannot be indexed
   help: `s.<i>` gives a byte of a text, `s.chars().<i>` a whole character
-E [main.ay][1][53] `for` goes over a range or an array, not `String`
+E [main.ay][1][53] `for` goes over a range, array or collection, not `String`
   help: `s.chars()` gives the characters of a text, `s.bytes()` its bytes
-E [main.ay][1][68] `for` goes over a range or an array, not `i32`
+E [main.ay][1][68] `for` goes over a range, array or collection, not `i32`
 E [main.ay][1][78] `i32` cannot be indexed
 E [main.ay][1][94] expected `u8`, found `char`
 E [main.ay][1][104] expected 0 arguments, found 1

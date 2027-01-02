@@ -1,0 +1,535 @@
+use std/collections { Deque, Entry, Heap, Map, Set }
+
+fn expect(ok bool)
+    require { ok }
+{ }
+
+![test]
+fn empty_and_single_item() {
+    let q = Deque[i32]::new()
+    expect(q.len() == 0)
+    expect(q.front() == None and q.back() == None)
+    q.push(7)
+    expect(q.shift() == 7)
+    q.prepend(8)
+    expect(q.pop() == 8)
+    expect(q.len() == 0)
+}
+
+fn ends(q ^const Deque[i32], first i32, last i32) {
+    let a = q.front()
+    let b = q.back()
+    expect(a != None and a^ == first)
+    expect(b != None and b^ == last)
+}
+
+![test]
+fn mixed_ends_preserve_order() {
+    let q = Deque[i32]::new()
+    q.prepend(2)
+    ends(&q, 2, 2)
+    q.prepend(1)
+    ends(&q, 1, 2)
+    q.push(3)
+    q.push(4)
+    ends(&q, 1, 4)
+    expect(q.len() == 4)
+    expect(q.shift() == 1)
+    expect(q.pop() == 4)
+    ends(&q, 2, 3)
+    expect(q.shift() == 2)
+    ends(&q, 3, 3)
+    expect(q.pop() == 3)
+    expect(q.len() == 0)
+}
+
+![test]
+fn refill_in_both_directions() {
+    let q = Deque[i32]::new()
+    for i in 0..257 {
+        q.push(i as i32)
+    }
+    ends(&q, 0, 256)
+    for i in 0..257 {
+        expect(q.shift() == i as i32)
+    }
+    for i in 0..256 {
+        q.prepend(i as i32)
+    }
+    ends(&q, 255, 0)
+    for i in 0..256 {
+        expect(q.pop() == i as i32)
+    }
+    expect(q.len() == 0)
+}
+
+![test]
+fn alternating_pops_meet_in_the_middle() {
+    let q = Deque[i32]::new()
+    for i in 0..101 {
+        q.push(i as i32)
+    }
+    for i in 0..50 {
+        expect(q.shift() == i as i32)
+        expect(q.pop() == 100 - i as i32)
+    }
+    expect(q.len() == 1)
+    ends(&q, 50, 50)
+    expect(q.pop() == 50)
+    expect(q.len() == 0)
+}
+
+![test]
+fn owned_strings_survive_refill_and_clear() {
+    let q = Deque[str]::new()
+    for i in 0..9 {
+        q.push("item " .. i.to_str())
+    }
+    let taken = q.shift()
+    q.clear()
+    expect(q.len() == 0 and q.front() == None and q.back() == None)
+    expect(taken == "item 0")
+    q.prepend("again")
+    expect(q.pop() == "again")
+}
+
+![test]
+fn map_replaces_and_removes() {
+    let users = Map[str, i32]::new()
+    expect(users.len() == 0 and users.get("Ann") == None)
+    expect(users.set("Ann", 7))
+    expect(users.contains("Ann"))
+    expect(not users.set("Ann", 8))
+    let found = users.get("Ann")
+    expect(found != None and found^ == 8)
+    expect(users.len() == 1)
+    expect(users.remove("Ann"))
+    expect(not users.contains("Ann") and not users.remove("Ann"))
+    expect(users.len() == 0)
+}
+
+pub struct Key { id i32, label str }
+
+apply Key {
+    fn hash(self Key) u64 {
+        1
+    }
+    operator ==(a Key, b Key) bool {
+        a.id == b.id
+    }
+}
+
+![test]
+fn collisions_preserve_other_owned_entries() {
+    let m = Map[Key, str]::new()
+    for i in 0..40 {
+        expect(m.set(Key { i as i32, i.to_str() }, "v" .. i.to_str()))
+    }
+    let key = Key { 5, "another label" }
+    expect(key == Key { 5, "old" } and key != Key { 6, "old" })
+    let old = m.get(key)
+    expect(old != None and old^ == "v5")
+    expect(not m.set(key, "updated"))
+    expect(m.len() == 40)
+    let current = m.get(Key { 5, "" })
+    expect(current != None and current^ == "updated")
+    expect(m.remove(Key { 5, "" }))
+    expect(not m.contains(Key { 5, "missing" }))
+    for i in 0..40 {
+        if i == 5 {
+            continue
+        }
+        let v = m.get(Key { i as i32, "" })
+        expect(v != None and v^ == "v" .. i.to_str())
+    }
+    m.clear()
+    expect(m.len() == 0)
+}
+
+![test]
+fn set_grows_and_reuses_storage() {
+    let s = Set[i32]::new()
+    expect(s.len() == 0 and not s.remove(0))
+    for i in 0..513 {
+        let key = i as i32 - 300
+        expect(s.add(key))
+        expect(not s.add(key))
+    }
+    expect(s.len() == 513)
+    for i in 0..513 {
+        let key = i as i32 - 300
+        expect(s.contains(key))
+        if i % 2 == 0 {
+            expect(s.remove(key))
+            expect(not s.remove(key))
+        }
+    }
+    expect(s.len() == 256)
+    for i in 0..513 {
+        expect(s.contains(i as i32 - 300) == (i % 2 == 1))
+    }
+    s.clear()
+    expect(s.len() == 0 and not s.contains(1))
+    expect(s.add(1) and s.contains(1))
+}
+
+![test]
+fn builtin_hashes() {
+    let text = String::new()
+    text.push("A😀")
+    expect(text.hash() == "A😀".hash())
+    expect("".hash() == String::new().hash())
+    let names = Set[String]::new()
+    expect(names.add(text))
+    let same = String::new()
+    same.push("A")
+    same.push("😀")
+    expect(names.contains(same))
+    let flags = Map[bool, char]::new()
+    _ = flags.set(false, 'a')
+    _ = flags.set(true, 'b')
+    let v = flags.get(false)
+    expect(v != None and v^ == 'a')
+    let letters = Set[char]::new()
+    expect(letters.add('😀') and letters.contains('😀'))
+    let small i8 = -1
+    let large i64 = -1
+    expect(small.hash() == large.hash())
+    let unsigned u8 = 255
+    let wide u64 = 255
+    expect(unsigned.hash() == wide.hash())
+}
+
+![test]
+fn values_need_no_hash_or_equality() {
+    let m = Map[str, Deque[str]]::new()
+    let q = Deque[str]::new()
+    q.push("payload")
+    _ = m.set("a", q)
+    let items = m.get("a")
+    expect(items != None and items^.len() == 1)
+    expect(m.remove("a"))
+}
+
+![test]
+fn heap_orders_both_ways() {
+    let low = Heap[i32]::min()
+    let high = Heap[i32]::max()
+    expect(low.peek() == None and low.len() == 0)
+    expect(high.len() == 0 and high.peek() == None)
+    for i in 0..257 {
+        let n = ((i * 73) % 257) as i32 - 128
+        low.push(n)
+        high.push(n)
+    }
+    expect(low.len() == 257 and high.len() == 257)
+    for i in 0..257 {
+        let first = low.peek()
+        let last = high.peek()
+        let n = i as i32 - 128
+        expect(first != None and first^ == n)
+        expect(last != None and last^ == -n)
+        expect(low.pop() == n)
+        expect(high.pop() == -n)
+    }
+    expect(low.len() == 0 and high.len() == 0)
+}
+
+![test]
+fn heap_interleaves_pushes_and_pops() {
+    let heap = Heap[i32]::min()
+    heap.push(4)
+    heap.push(2)
+    heap.push(2)
+    expect(heap.pop() == 2)
+    heap.push(1)
+    expect(heap.pop() == 1)
+    expect(heap.pop() == 2)
+    expect(heap.pop() == 4)
+    expect(heap.len() == 0)
+}
+
+pub struct Job { priority i32, title str }
+
+apply Job {
+    operator <(a Job, b Job) bool {
+        a.priority < b.priority
+    }
+}
+
+![test]
+fn heap_owns_custom_values() {
+    let jobs = Heap[Job]::max()
+    jobs.push(Job { 2, "second" })
+    jobs.push(Job { 1, "third" })
+    jobs.push(Job { 3, "first" })
+    let top = jobs.pop()
+    let next = jobs.peek()
+    expect(next != None and next^.title == "second")
+    jobs.clear()
+    expect(jobs.peek() == None and jobs.len() == 0)
+    expect(top.title == "first")
+    jobs.push(Job { 0, "again" })
+    expect(jobs.pop().title == "again" and jobs.len() == 0)
+}
+
+![test]
+fn array_index_returns_first_match() {
+    let names = <"Ada", "Jo", "Ada", "Sam">
+    let query = "A" .. "da"
+    let i = names.index(query)
+    expect(i == 0 and names.<i> == query)
+    expect(names.index("Sam") == 3)
+    expect(names.index("missing") == names.len())
+    expect(names.len() == 4)
+}
+
+![test]
+fn empty_loops_skip_the_body() {
+    let q = Deque[i32]::new()
+    let m = Map[str, str]::new()
+    let s = Set[i32]::new()
+    let h = Heap[i32]::max()
+    for _ in q {
+        expect(false)
+    }
+    for _ in m {
+        expect(false)
+    }
+    for _ in s {
+        expect(false)
+    }
+    for _ in h {
+        expect(false)
+    }
+}
+
+![test]
+fn deque_iteration_follows_both_ends() {
+    let q = Deque[str]::new()
+    q.prepend("b")
+    q.prepend("a")
+    q.push("c")
+    q.push("d")
+    let text = ""
+    for item in q {
+        text = text .. item
+    }
+    expect(text == "abcd")
+    for item in q {
+        if item == "a" {
+            continue
+        }
+        text = text .. item
+        break
+    }
+    expect(text == "abcdb" and q.len() == 4)
+    q.clear()
+    expect(text == "abcdb")
+}
+
+![test]
+fn map_iteration_visits_live_entries_once() {
+    let m = Map[Key, str]::new()
+    for i in 0..32 {
+        _ = m.set(Key { i as i32, i.to_str() }, i.to_str())
+    }
+    _ = m.remove(Key { 3, "" })
+    let seen = Set[i32]::new()
+    for entry in m {
+        expect(entry.key.label == entry.value)
+        expect(entry.key.id != 3 and seen.add(entry.key.id))
+    }
+    expect(seen.len() == 31 and m.len() == 31)
+    m.clear()
+    for _ in m {
+        expect(false)
+    }
+}
+
+![test]
+fn set_loops_have_independent_positions() {
+    let s = Set[i32]::new()
+    for i in 0..64 {
+        _ = s.add(i as i32)
+    }
+    _ = s.remove(7)
+    let matches = 0
+    let pairs = 0
+    for a in s {
+        expect(a != 7)
+        for b in s {
+            pairs += 1
+            if a == b {
+                matches += 1
+            }
+        }
+    }
+    expect(matches == 63 and pairs == 63 * 63)
+}
+
+![test]
+fn heap_iteration_preserves_duplicates_and_priority() {
+    let h = Heap[i32]::max()
+    h.push(2)
+    h.push(1)
+    h.push(2)
+    let total = 0
+    for value in h {
+        total += value
+    }
+    expect(total == 5 and h.len() == 3)
+    expect(h.pop() == 2 and h.pop() == 2 and h.pop() == 1)
+}
+
+fn first_key(scores Map[str, i32]) str {
+    for entry in scores {
+        return entry.key.copy()
+    }
+    ""
+}
+
+![test]
+fn copied_keys_survive_early_return() {
+    let scores = Map[str, i32]::new()
+    _ = scores.set("Ada", 12)
+    let name = first_key(scores)
+    for entry in scores.copy() {
+        expect(scores.remove(entry.key))
+    }
+    expect(name == "Ada" and scores.len() == 0)
+}
+
+![test]
+fn empty_map_returns_empty_arrays() {
+    let m = Map[str, i32]::new()
+    expect(m.keys().len() == 0)
+    expect(m.values().len() == 0)
+    expect(m.entries().len() == 0)
+}
+
+![test]
+fn map_arrays_follow_iteration_order() {
+    let m = Map[Key, str]::new()
+    for i in 0..32 {
+        _ = m.set(Key { i as i32, i.to_str() }, "same")
+    }
+    _ = m.remove(Key { 3, "" })
+    _ = m.set(Key { 5, "five" }, "updated")
+    let keys Key<> = m.keys()
+    let values str<> = m.values()
+    let entries Entry[Key, str]<> = m.entries()
+    expect(keys.len() == 31 and values.len() == 31 and entries.len() == 31)
+    let i usize = 0
+    for entry in m {
+        expect(keys.<i> == entry.key and values.<i> == entry.value)
+        expect(entries.<i>.key == entry.key and entries.<i>.value == entry.value)
+        i += 1
+    }
+    expect(i == 31)
+    m.clear()
+    expect(not keys.contains(Key { 3, "" }))
+    let changed = keys.index(Key { 5, "" })
+    expect(changed < keys.len() and keys.<changed>.label == "five")
+    expect(values.<changed> == "updated" and entries.<changed>.value == "updated")
+}
+
+![test]
+fn map_arrays_own_nested_data() {
+    let m = Map[str, i32<>]::new()
+    _ = m.set("row", <1, 2>)
+    let keys = m.keys()
+    let values = m.values()
+    let entries = m.entries()
+    keys.<0> = "changed"
+    values.<0>.<0> = 7
+    entries.<0>.value.<1> = 9
+    let row = m.get("row")
+    expect(row != None and row^.<0> == 1 and row^.<1> == 2)
+    m.clear()
+    expect(entries.<0>.key == "row" and entries.<0>.value.<0> == 1)
+    expect(entries.<0>.value.<1> == 9)
+    expect(values.<0>.<0> == 7 and values.<0>.<1> == 2)
+}
+
+![test]
+fn set_operations_preserve_both_inputs() {
+    let a = Set[i32]::new()
+    let b = Set[i32]::new()
+    _ = a.add(1)
+    _ = a.add(2)
+    _ = b.add(2)
+    _ = b.add(3)
+
+    let either = a.union(b)
+    let both = a.intersection(b)
+    let left = a.difference(b)
+    let right = b.difference(a)
+    expect(either.len() == 3 and either.contains(1) and either.contains(2) and either.contains(3))
+    expect(both.len() == 1 and both.contains(2))
+    expect(left.len() == 1 and left.contains(1))
+    expect(right.len() == 1 and right.contains(3))
+
+    either.clear()
+    both.clear()
+    expect(a.len() == 2 and a.contains(1) and a.contains(2))
+    expect(b.len() == 2 and b.contains(2) and b.contains(3))
+}
+
+![test]
+fn empty_disjoint_and_identical_sets() {
+    let a = Set[str]::new()
+    let b = Set[str]::new()
+    let empty = a.union(b)
+    expect(empty.len() == 0)
+
+    _ = a.add("one")
+    let either = b.union(a)
+    let both = a.intersection(b)
+    let left = a.difference(b)
+    let right = b.difference(a)
+    expect(either.contains("one") and both.len() == 0)
+    expect(left.contains("one") and right.len() == 0)
+
+    let same = a.union(a)
+    let common = a.intersection(a)
+    let removed = a.difference(a)
+    expect(same.len() == 1 and common.contains("one") and removed.len() == 0)
+
+    _ = b.add("two")
+    let joined = a.union(b)
+    let shared = a.intersection(b)
+    let remaining = a.difference(b)
+    expect(joined.len() == 2 and shared.len() == 0 and remaining.contains("one"))
+}
+
+![test]
+fn set_operations_copy_colliding_keys() {
+    let a = Set[Key]::new()
+    let b = Set[Key]::new()
+    _ = a.add(Key { 1, "first" })
+    _ = a.add(Key { 2, "left" })
+    _ = b.add(Key { 2, "right" })
+    _ = b.add(Key { 3, "third" })
+    let either = a.union(b)
+    let both = a.intersection(b)
+    let left = a.difference(b)
+    a.clear()
+    b.clear()
+
+    expect(either.len() == 3 and both.len() == 1 and left.len() == 1)
+    for item in either {
+        if item.id == 2 {
+            expect(item.label == "left")
+        }
+        if item.id == 3 {
+            expect(item.label == "third")
+        }
+    }
+    for item in both {
+        expect(item.id == 2 and item.label == "left")
+    }
+    for item in left {
+        expect(item.id == 1 and item.label == "first")
+    }
+}

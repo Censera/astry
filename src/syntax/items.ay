@@ -188,7 +188,7 @@ fn is_c_name(text str) bool {
 
 fn is_letter(byte u8) bool {
     byte >= 'a' as u8 and byte <= 'z' as u8 or byte >= 'A' as u8 and byte <= 'Z' as u8 or
-        byte == '_' as u8
+    byte == '_' as u8
 }
 
 fn check_test(p ^Parser, kind ItemKind, position Position) {
@@ -266,8 +266,17 @@ fn item(p ^Parser) Item {
             }
             p.advance()
             let target = p.name("a type name")
-            type_parameters = type_parameters_of(p)
-            methods(p, target)
+            let is_array = p.is("<")
+            if is_array {
+                p.mark(Role::postfix)
+                p.mark(Role::open_angle)
+                p.advance()
+                p.expect(">")
+                type_parameters.push(target.copy())
+            } else {
+                type_parameters = type_parameters_of(p)
+            }
+            methods(p, target, is_array)
         },
         "let" | "const" -> {
             let outer = p^.context
@@ -355,6 +364,7 @@ fn is_function(kind ItemKind) bool {
 }
 
 fn type_parameters_of(p ^Parser) Name<> {
+    if p.is("[") { p.mark(Role::postfix) }
     let names Name<> = <>
     if not p.eat("[") {
         return names
@@ -376,7 +386,7 @@ fn type_parameters_of(p ^Parser) Name<> {
     names
 }
 
-fn methods(p ^Parser, target own Name) ItemKind {
+fn methods(p ^Parser, target own Name, is_array bool) ItemKind {
     p.expect("{")
     let functions Method<> = <>
     while not p.eat("}") and not p^.failed {
@@ -386,7 +396,7 @@ fn methods(p ^Parser, target own Name) ItemKind {
         if not p.is("fn") and p.word() != "operator" { p.fail_expected("`fn` or `}`") }
         functions.push(Method { visibility = visibility, function = function(p, true) })
     }
-    ItemKind::methods { target, functions }
+    ItemKind::methods { target, functions, is_array }
 }
 
 fn function(p ^Parser, in_apply bool) Function {
@@ -469,10 +479,10 @@ fn signature(p ^Parser, in_apply bool) Signature {
 
 fn operator_name(p ^Parser) Name {
     let position = p.position()
-    for symbol in ["+", "-", "*", "/", "%"] {
+    for symbol in ["+", "-", "*", "/", "%", "==", "<"] {
         if p.eat(symbol) { return Name { ast::operator_name(symbol), position } }
     }
-    p.fail("only `+`, `-`, `*`, `/`, and `%` can be written for a type")
+    p.fail("only `+`, `-`, `*`, `/`, `%`, `==`, and `<` can be written for a type")
     Name { "", position }
 }
 

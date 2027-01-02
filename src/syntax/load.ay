@@ -1,9 +1,9 @@
 use common/diagnostics { FileProblem, Position, Problem }
 use common/map { Map, Maybe }
 use common/text { contains, last_of, part, starts_with }
+use std { COLLECTIONS, DEBUG, ENV, FMT, IO, MEM, RUNTIME, SORT, STACK, TEXT, THREAD, UTF8 }
 use std/fs
 use std/utf8 { is_utf8 }
-use std { DEBUG, ENV, FMT, IO, MEM, RUNTIME, STACK, TEXT, THREAD, UTF8 }
 use syntax/ast { ExprKind, Header, Item, ItemKind, Module, Tree }
 use syntax/index { TypeIndex, VisibleTypes, follow_names, scan_types }
 use syntax/items { parse_header, parse_items }
@@ -13,7 +13,8 @@ pub const IO_UNIT usize = 1
 pub const STACK_UNIT usize = 6
 pub const RUNTIME_UNIT usize = 7
 pub const THREAD_UNIT usize = 8
-pub const IMPLICIT_UNITS usize = THREAD_UNIT
+pub const COLLECTIONS_UNIT usize = THREAD_UNIT + 2
+pub const IMPLICIT_UNITS usize = COLLECTIONS_UNIT
 
 pub struct Unit {
     is_tracker bool,
@@ -148,6 +149,8 @@ fn load_units(files Files, root str, entry own Waiting, library Library) Loaded 
         waiting.push(Waiting { "std/stack.ay", "std/stack", STACK })
         waiting.push(Waiting { "std/runtime.ay", "std/runtime", RUNTIME })
         waiting.push(Waiting { "std/thread.ay", "std/thread", THREAD })
+        waiting.push(Waiting { "std/sort.ay", "std/sort", SORT })
+        waiting.push(Waiting { "std/collections.ay", "std/collections", COLLECTIONS })
     }
     let tracker = waiting.len()
     if checks { waiting.push(Waiting { "std/debug.ay", "std/debug", DEBUG }) }
@@ -168,7 +171,9 @@ fn load_units(files Files, root str, entry own Waiting, library Library) Loaded 
             let wanted = line.module.module()
             let internal = wanted == "std/runtime" and not (checks and next - 1 == tracker)
             if wanted == "std/debug" or wanted == "std/stack" or internal {
-                let problem = Problem::new(line.module.position(), "`" .. wanted .. "` is reserved for the compiler")
+                let problem = Problem::new(
+                    line.module.position(), "`" .. wanted .. "` is reserved for the compiler"
+                )
                 problems.push(FileProblem { file.file.copy(), problem })
                 continue
             }

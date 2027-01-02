@@ -1,0 +1,502 @@
+mod std/collections
+
+apply T<> {
+    pub fn insert(self ^T<>, index usize, value own T)
+    require { index <= self^.len() }
+    {
+        let i = self^.len()
+        self^.push(value)
+        while i > index {
+            self^.swap(i, i - 1)
+            i -= 1
+        }
+    }
+
+    pub fn remove(self ^T<>, index usize) T
+    require { index < self^.len() }
+    {
+        for i in index + 1..self^.len() {
+            self^.swap(i - 1, i)
+        }
+        self^.pop()
+    }
+
+    pub fn extend(self ^T<>, other T<>) {
+        for item in other {
+            self^.push(item.copy())
+        }
+    }
+
+    pub fn first(self ^const T<>) ?^const T {
+        if self^.len() == 0 {
+            return None
+        }
+        &self^.<0>
+    }
+
+    pub fn last(self ^const T<>) ?^const T {
+        if self^.len() == 0 {
+            return None
+        }
+        &self^.<self^.len() - 1>
+    }
+
+    pub fn min(self ^const T<>) ?^const T {
+        if self^.len() == 0 {
+            return None
+        }
+        let best usize = 0
+        for i in 1..self^.len() {
+            if self^.<i> < self^.<best> {
+                best = i
+            }
+        }
+        &self^.<best>
+    }
+
+    pub fn max(self ^const T<>) ?^const T {
+        if self^.len() == 0 {
+            return None
+        }
+        let best usize = 0
+        for i in 1..self^.len() {
+            if self^.<best> < self^.<i> {
+                best = i
+            }
+        }
+        &self^.<best>
+    }
+
+    pub fn any(self T<>, predicate fn(T) bool) bool {
+        for item in self {
+            if predicate(item) {
+                return true
+            }
+        }
+        false
+    }
+
+    pub fn all(self T<>, predicate fn(T) bool) bool {
+        for item in self {
+            if not predicate(item) {
+                return false
+            }
+        }
+        true
+    }
+
+    pub fn fold[U](self T<>, initial own U, combine fn(U, T) U) U {
+        let result = initial
+        for item in self {
+            result = combine(result, item)
+        }
+        result
+    }
+
+    pub fn filter(self T<>, keep fn(T) bool) T<> {
+        let result T<> = <>
+        for item in self {
+            if keep(item) {
+                result.push(item.copy())
+            }
+        }
+        result
+    }
+
+    pub fn map[U](self T<>, transform fn(T) U) U<> {
+        let result U<self.len()>
+        for item in self {
+            result.push(transform(item))
+        }
+        result
+    }
+
+    pub fn contains(self T<>, value T) bool {
+        self.index(value) < self.len()
+    }
+
+    pub fn index(self T<>, value T) usize {
+        for i in 0..self.len() {
+            if self.<i> == value {
+                return i
+            }
+        }
+        self.len()
+    }
+}
+
+struct Cursor {
+    index usize,
+    offset usize
+}
+
+pub struct Deque[T] {
+    pri left T<>,
+    pri right T<>
+}
+
+fn take[T](side ^T<>, other ^T<>) T {
+    if side^.len() > 0 {
+        return side^.pop()
+    }
+    if other^.len() == 1 {
+        return other^.pop()
+    }
+
+    let keep = other^.len() / 2
+    other^.reverse()
+    while other^.len() > keep {
+        side^.push(other^.pop())
+    }
+    other^.reverse()
+    side^.reverse()
+    side^.pop()
+}
+
+apply Deque[T] {
+    fn new() Deque[T] {
+        Deque[T] { <>, <> }
+    }
+
+    fn len(self ^const Deque[T]) usize {
+        self^.left.len() + self^.right.len()
+    }
+
+    pri fn next(self ^const Deque[T], cursor ^Cursor) ?^const T {
+        let index = cursor^.index
+        if index >= self.len() {
+            return None
+        }
+        cursor^.index += 1
+        let left = self^.left.len()
+        if index < left {
+            return &self^.left.<left - index - 1>
+        }
+        &self^.right.<index - left>
+    }
+
+    fn prepend(self ^Deque[T], value own T) {
+        self^.left.push(value)
+    }
+
+    fn push(self ^Deque[T], value own T) {
+        self^.right.push(value)
+    }
+
+    fn shift(self ^Deque[T]) T
+    require { self.len() > 0 }
+    {
+        take[T](&self^.left, &self^.right)
+    }
+
+    fn pop(self ^Deque[T]) T
+    require { self.len() > 0 }
+    {
+        take[T](&self^.right, &self^.left)
+    }
+
+    fn front(self ^const Deque[T]) ?^const T {
+        if self^.left.len() > 0 {
+            return self^.left.last()
+        }
+        self^.right.first()
+    }
+
+    fn back(self ^const Deque[T]) ?^const T {
+        if self^.right.len() > 0 {
+            return self^.right.last()
+        }
+        self^.left.first()
+    }
+
+    fn clear(self ^Deque[T]) {
+        self^.left.clear()
+        self^.right.clear()
+    }
+}
+
+pub struct Entry[K, V] {
+    key K,
+    value V,
+    pri hash u64
+}
+
+fn locate[K, V](items Entry[K, V]<>, key K, hash u64) usize {
+    for i in 0..items.len() {
+        if items.<i>.hash == hash and items.<i>.key == key {
+            return i
+        }
+    }
+    items.len()
+}
+
+pub struct Map[K, V] {
+    pri groups Entry[K, V]<><>,
+    pri count usize
+}
+
+apply Map[K, V] {
+    fn new() Map[K, V] {
+        Map[K, V] { <>, 0 }
+    }
+
+    fn len(self ^const Map[K, V]) usize {
+        self^.count
+    }
+
+    fn keys(self ^const Map[K, V]) K<> {
+        let result K<self.len()>
+        for entry in self^ {
+            result.push(entry.key.copy())
+        }
+        result
+    }
+
+    fn values(self ^const Map[K, V]) V<> {
+        let result V<self.len()>
+        for entry in self^ {
+            result.push(entry.value.copy())
+        }
+        result
+    }
+
+    fn entries(self ^const Map[K, V]) Entry[K, V]<> {
+        let result Entry[K, V]<self.len()>
+        for entry in self^ {
+            result.push(entry.copy())
+        }
+        result
+    }
+
+    pri fn next(self ^const Map[K, V], cursor ^Cursor) ?^const Entry[K, V] {
+        while cursor^.index < self^.groups.len() {
+            let group = cursor^.index
+            let offset = cursor^.offset
+            if offset < self^.groups.<group>.len() {
+                cursor^.offset += 1
+                return &self^.groups.<group>.<offset>
+            }
+            cursor^.index += 1
+            cursor^.offset = 0
+        }
+        None
+    }
+
+    pri fn grow(self ^Map[K, V]) {
+        let size = if self^.groups.len() == 0 { 8usize } else { self^.groups.len() * 2 }
+        let next Entry[K, V]<><size, <>>
+        for i in 0..self^.groups.len() {
+            while self^.groups.<i>.len() > 0 {
+                let entry = self^.groups.<i>.pop()
+                let dest = entry.hash as usize % size
+                next.<dest>.push(entry)
+            }
+        }
+        self^.groups = next
+    }
+
+    fn get(self ^const Map[K, V], key K) ?^const V {
+        if self.len() == 0 {
+            return None
+        }
+        let hash u64 = key.hash()
+        let group = hash as usize % self^.groups.len()
+        let at = locate[K, V](self^.groups.<group>, key, hash)
+        if at == self^.groups.<group>.len() {
+            return None
+        }
+        &self^.groups.<group>.<at>.value
+    }
+
+    fn contains(self ^const Map[K, V], key K) bool {
+        self.get(key) != None
+    }
+
+    fn set(self ^Map[K, V], key own K, value own V) bool {
+        let hash u64 = key.hash()
+        if self^.groups.len() == 0 {
+            self.grow()
+        }
+        let group = hash as usize % self^.groups.len()
+        let at = locate[K, V](self^.groups.<group>, key, hash)
+        if at < self^.groups.<group>.len() {
+            self^.groups.<group>.<at> = Entry[K, V] { key, value, hash }
+            return false
+        }
+        if self^.count == self^.groups.len() {
+            self.grow()
+            group = hash as usize % self^.groups.len()
+        }
+        self^.groups.<group>.push(Entry[K, V] { key, value, hash })
+        self^.count += 1
+        true
+    }
+
+    fn remove(self ^Map[K, V], key K) bool {
+        if self.len() == 0 {
+            return false
+        }
+        let hash u64 = key.hash()
+        let group = hash as usize % self^.groups.len()
+        let at = locate[K, V](self^.groups.<group>, key, hash)
+        let size = self^.groups.<group>.len()
+        if at == size {
+            return false
+        }
+        self^.groups.<group>.swap(at, size - 1)
+        _ = self^.groups.<group>.pop()
+        self^.count -= 1
+        true
+    }
+
+    fn clear(self ^Map[K, V]) {
+        for i in 0..self^.groups.len() {
+            self^.groups.<i>.clear()
+        }
+        self^.count = 0
+    }
+}
+
+pub struct Set[T] { pri items Map[T, bool] }
+
+apply Set[T] {
+    fn new() Set[T] {
+        Set[T] { Map[T, bool]::new() }
+    }
+
+    fn len(self ^const Set[T]) usize {
+        self^.items.len()
+    }
+
+    pri fn next(self ^const Set[T], cursor ^Cursor) ?^const T {
+        let entry = self^.items.next(cursor)
+        if entry == None {
+            return None
+        }
+        &entry^.key
+    }
+
+    fn contains(self ^const Set[T], value T) bool {
+        self^.items.contains(value)
+    }
+
+    fn add(self ^Set[T], value own T) bool {
+        self^.items.set(value, true)
+    }
+
+    fn remove(self ^Set[T], value T) bool {
+        self^.items.remove(value)
+    }
+
+    fn union(self ^const Set[T], other Set[T]) Set[T] {
+        let result = self^.copy()
+        for item in other {
+            if not self.contains(item) {
+                _ = result.add(item.copy())
+            }
+        }
+        result
+    }
+
+    fn intersection(self ^const Set[T], other Set[T]) Set[T] {
+        let result = Set[T]::new()
+        for item in self^ {
+            if other.contains(item) {
+                _ = result.add(item.copy())
+            }
+        }
+        result
+    }
+
+    fn difference(self ^const Set[T], other Set[T]) Set[T] {
+        let result = Set[T]::new()
+        for item in self^ {
+            if not other.contains(item) {
+                _ = result.add(item.copy())
+            }
+        }
+        result
+    }
+
+    fn clear(self ^Set[T]) {
+        self^.items.clear()
+    }
+}
+
+pub struct Heap[T] {
+    pri items T<>,
+    pri is_max bool
+}
+
+apply Heap[T] {
+    fn min() Heap[T] {
+        Heap[T] { <>, false }
+    }
+
+    fn max() Heap[T] {
+        Heap[T] { <>, true }
+    }
+
+    fn len(self ^const Heap[T]) usize {
+        self^.items.len()
+    }
+
+    pri fn next(self ^const Heap[T], cursor ^Cursor) ?^const T {
+        let index = cursor^.index
+        if index >= self.len() {
+            return None
+        }
+        cursor^.index += 1
+        &self^.items.<index>
+    }
+
+    fn peek(self ^const Heap[T]) ?^const T {
+        self^.items.first()
+    }
+
+    pri fn precedes(self ^const Heap[T], a usize, b usize) bool {
+        if self^.is_max {
+            self^.items.<a> > self^.items.<b>
+        } else {
+            self^.items.<a> < self^.items.<b>
+        }
+    }
+
+    fn push(self ^Heap[T], value own T) {
+        let child = self^.items.len()
+        self^.items.push(value)
+        while child > 0 {
+            let parent = (child - 1) / 2
+            if not self.precedes(child, parent) {
+                break
+            }
+            self^.items.swap(child, parent)
+            child = parent
+        }
+    }
+
+    fn pop(self ^Heap[T]) T
+    require { self.len() > 0 }
+    {
+        let last = self^.items.len() - 1
+        self^.items.swap(0, last)
+        let top = self^.items.pop()
+        let parent usize = 0
+        while parent < last / 2 {
+            let child = parent * 2 + 1
+            if child + 1 < last and self.precedes(child + 1, child) {
+                child += 1
+            }
+            if not self.precedes(child, parent) {
+                break
+            }
+            self^.items.swap(parent, child)
+            parent = child
+        }
+        top
+    }
+
+    fn clear(self ^Heap[T]) {
+        self^.items.clear()
+    }
+}

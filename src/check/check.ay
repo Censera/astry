@@ -1,11 +1,10 @@
 use check/checker {
-    Capture, Checker, Frame, NO_POINTER_TO_POINTER, NO_STORED_POINTER, OpenLoop,
-    WHOLE_CHARACTER
+    Capture, Checker, Frame, NO_POINTER_TO_POINTER, NO_STORED_POINTER, OpenLoop, WHOLE_CHARACTER
 }
 use check/constants { Calculated, integer }
 use check/crossing { is_safe_for_c }
 use check/declarations { Entity, Lookup, inherited, is_open }
-use check/generics { specialize }
+use check/generics { specialize, specialize_type }
 use check/manual {
     allocation, distance, first_place, is_unsafe, is_whole_place, manages, nowhere, pointer_cast,
     raw_place, release, resizing, takes_filling, taking, uses_raw
@@ -13,21 +12,21 @@ use check/manual {
 use check/names { Local, LocalKind }
 use check/placeholders { Piece, pieces }
 use check/typed {
-    BoundField, Builtin, Constant, ExprKind, FieldInfo, Loop, Measure, Overflow, Part, Pattern,
-    Signature, StatementKind
+    BoundField, Builtin, Constant, ExprKind, FieldInfo, Iteration, Loop, Measure, Overflow, Part,
+    Pattern, Signature, StatementKind
 }
 use check/types {
-    BOOL, CHAR, F32, F64, FAILED, FunctionType, I32, ISIZE, NEVER, NOTHING, STR, STRING,
-    Type, U32, U8, USIZE, bits, builtin_name, is_builtin, is_float, is_integer, is_signed
+    BOOL, CHAR, F32, F64, FAILED, FunctionType, I32, ISIZE, NEVER, NOTHING, STR, STRING, Type, U32,
+    U64, U8, USIZE, bits, builtin_name, is_builtin, is_float, is_integer, is_signed
 }
 use common/diagnostics { Place, Position, Problem }
 use common/map { Maybe }
 use common/numbers { largest, number, smallest, whole }
 use common/text
 use syntax/ast {
-    BinaryOperator, Compound, Doubt, FieldValue, MaybeDoubt, Name, OverflowMode, Path,
-    UnaryOperator
+    BinaryOperator, Compound, Doubt, FieldValue, MaybeDoubt, Name, OverflowMode, Path, UnaryOperator
 }
+use syntax/load { COLLECTIONS_UNIT }
 
 const DECLARATION_DEPTH usize = 4
 const MAX_SIZE u64 = 1 SHL 20
@@ -191,7 +190,7 @@ fn infer_kind(c ^Checker, at usize, expected usize) usize {
         ast::ExprKind::condition { _, _, _ } -> if_expression(c, at, wants(expected)),
         ast::ExprKind::choice { _, _ } -> match_expression(c, at, wants(expected)),
         ast::ExprKind::lambda { parameters, body } ->
-            lambda(c, position, parameters, body, expected, true),
+            lambda(c, position, parameters, body, expected, true, FAILED),
         ast::ExprKind::call { callee, arguments } -> call(c, position, callee, arguments),
         ast::ExprKind::method_call { receiver, name, arguments } ->
             method_call(c, position, receiver, name, arguments),
@@ -352,9 +351,49 @@ fn join(c ^Checker, found usize, usage Usage, joined ^usize) usize {
     coerced
 }
 
+fn concrete_entity(c ^Checker, path Path) Entity {
+    let entity = c.entity(path)
+    let source = match entity {
+        Entity::structure(at) -> at,
+        Entity::enumeration(at) -> at,
+        Entity::variant { owner, _ } -> owner,
+        Entity::measure { _, is_builtin, at } -> if is_builtin { return entity } else { at },
+        Entity::function(function) -> {
+            let item = c^.declarations.functions.<function>.item
+            match c^.declarations.owner_of(item) {
+                Maybe::some(owner) -> owner,
+                Maybe::none -> { return entity }
+            }
+        },
+        _ -> { return entity }
+    }
+    if not c^.declarations.is_template(source) { return entity }
+    let count = c^.declarations.item(source).type_parameters.len()
+    let types = type_arguments(c, path, count)
+    if types.len() == 0 { return Entity::invalid }
+    let owner = specialize_type(c, source, types, path.position())
+    if owner == FAILED { return Entity::invalid }
+    match entity {
+        Entity::structure(_) -> Entity::structure(owner),
+        Entity::enumeration(_) -> Entity::enumeration(owner),
+        Entity::variant { _, variant } -> Entity::variant { owner, variant },
+        Entity::measure { is_align, _, _ } -> Entity::measure { is_align, false, owner },
+        _ -> match c^.declarations.member_of(
+            c^.context.unit, owner, path.segments.<path.segments.len() - 1>
+        ) {
+            Lookup::found(found) -> found,
+            Lookup::failed(problem) -> {
+                _ = c.fail(problem.position, problem.message.copy())
+                Entity::invalid
+            }
+        }
+    }
+}
+
 fn path_value(c ^Checker, path Path) usize {
     let position = path.position()
-    match c.entity(path) {
+    match concrete_entity(c, path) {
+        Entity::invalid -> FAILED,
         Entity::local(local) -> {
             if c^.locals.<local> == FAILED { return FAILED }
             seen_from(c, local, position, c^.frames.len())
@@ -393,30 +432,37 @@ fn path_value(c ^Checker, path Path) usize {
     }
 }
 
-fn explicit_function(c ^Checker, path Path, function usize) Maybe {
-    let count = c^.declarations.type_parameter_count(function)
-    if count == 0 and path.arguments.len() == 0 {
-        return Maybe::some(function)
-    }
+fn type_arguments(c ^Checker, path Path, count usize) usize<> {
     if path.arguments.len() == 0 {
         _ = c.fail(path.position(), "write explicit type arguments for `" .. path.text() .. "`")
-        return Maybe::none
+        return <>
     }
     let written = path.arguments.<0>.types.copy()
     if written.len() != count {
         let noun = if count == 1 { "type argument" } else { "type arguments" }
-        _ = c.fail(path.position(), "expected " .. count.to_str() .. " " .. noun ..
-            " for `" .. path.text() .. "`, found " .. written.len().to_str())
-        return Maybe::none
+        _ = c.fail(
+            path.position(), "expected " .. count.to_str() .. " " .. noun ..
+            " for `" .. path.text() .. "`, found " .. written.len().to_str()
+        )
+        return <>
     }
     let types usize<> = <>
     for at in written {
         let ty = resolve_type(c, at)
-        if ty == FAILED {
-            return Maybe::none
-        }
+        if ty == FAILED { return <> }
         types.push(ty)
     }
+    types
+}
+
+fn explicit_function(c ^Checker, path Path, function usize) Maybe {
+    let count = c^.declarations.type_parameter_count(function)
+    if count == 0 and (path.arguments.len() == 0 or
+        c^.declarations.items.<c^.declarations.functions.<function>.item>.instance != 0) {
+        return Maybe::some(function)
+    }
+    let types = type_arguments(c, path, count)
+    if types.len() == 0 { return Maybe::none }
     specialize(c, function, types, path.position())
 }
 
@@ -458,8 +504,11 @@ fn function_value(c ^Checker, position Position, path Path, original usize) usiz
 
 fn lambda(
     c ^Checker, position Position, written ast::LambdaParameter<>, body usize, expected usize,
-    is_kept bool
+    is_kept bool, input usize
 ) usize {
+    if input != FAILED and written.len() != 1 {
+        return c.fail(position, "the callback must take one array item")
+    }
     let wanted FunctionType<> = match c^.types.kinds.<c^.types.inside(expected)> {
         Type::function(at) -> <c^.types.functions.<at>.copy()>,
         _ -> <>
@@ -495,6 +544,8 @@ fn lambda(
             Maybe::none -> if is_wanted {
                 keeps = wanted.<0>.kept.<i>
                 wanted.<0>.parameters.<i>
+            } else if input != FAILED {
+                input
             } else {
                 c.fail_with(
                     name.position, "nothing here shows the type of `" .. name.text .. "`",
@@ -549,7 +600,8 @@ fn lambda(
         parameters.push(ast::Parameter { name = next.name.copy(), is_kept = next.is_kept, ty = 0 })
     }
     let function = c^.declarations.add_lambda(c^.context.unit, ast::Signature {
-        name = Name { "lambda", position }, type_parameters = <>, has_receiver = false, is_operator = false,
+        name = Name { "lambda", position }, type_parameters = <>, has_receiver = false,
+        is_operator = false,
         parameters = parameters, result = Maybe::none, sources = <>
     })
     c^.signatures.push(signature.copy())
@@ -938,6 +990,27 @@ fn binary(
         left = c.demand(left)
         right = c.demand(right)
     }
+    if family == ORDER and is_own(c, c.ty_of(left)) and c.ty_of(left) == c.ty_of(right) {
+        match operator {
+            BinaryOperator::less | BinaryOperator::greater -> {
+                return own_operator(c, position, ast::binary_symbol(operator), <left, right>)
+            },
+            _ -> { }
+        }
+    }
+    if family == EQUALITY and is_own(c, c.ty_of(left)) and c.ty_of(left) == c.ty_of(right) {
+        let same = own_operator(c, position, "==", <left, right>)
+        if same == FAILED { return FAILED }
+        match operator {
+            BinaryOperator::not_equal -> {
+                return c.add(BOOL, position, ExprKind::unary {
+                    operator = UnaryOperator::logic_not, overflow = c^.context.overflow,
+                    operand = same
+                })
+            },
+            _ -> { return same }
+        }
+    }
     if family == ARITHMETIC and (is_own(c, c.ty_of(left)) or is_own(c, c.ty_of(right))) {
         return own_operator(c, position, ast::binary_symbol(operator), <left, right>)
     }
@@ -1005,7 +1078,8 @@ fn hint(c ^Checker, operator BinaryOperator, ty usize, is_left bool, other usize
 }
 
 fn own_operator(c ^Checker, position Position, symbol str, operands own usize<>) usize {
-    let name = ast::operator_name(symbol)
+    let reverse = symbol == ">"
+    let name = ast::operator_name(if reverse { "<" } else { symbol.copy() })
     let is_known = true
     for function in c^.declarations.operators.copy() {
         if c^.declarations.signature(function).name.text != name { continue }
@@ -1020,7 +1094,7 @@ fn own_operator(c ^Checker, position Position, symbol str, operands own usize<>)
         if not c^.declarations.is_usable(function, c^.context.unit) {
             return c.fail(position, "`" .. name .. "` is private")
         }
-        let kind = ExprKind::call { function = function, arguments = operands }
+        let kind = ExprKind::call { function = function, arguments = operands, reverse = reverse }
         return c.add(signature.result, position, kind)
     }
     if not is_known { return FAILED }
@@ -1057,6 +1131,15 @@ fn check_operator(c ^Checker, written ast::Signature, found Signature, owner usi
     }
     if problem == "" and not has_owner {
         problem = "one of the values must be a `" .. c.type_name(owner) .. "`"
+    }
+    let ordering = written.name.text == ast::operator_name("<")
+    if problem == "" and (ordering or written.name.text == ast::operator_name("==")) {
+        let operation = if ordering { "ordering" } else { "equality" }
+        if found.parameters.<0> != found.parameters.<1> {
+            problem = operation .. " takes two values of the same type"
+        } else if found.result != BOOL {
+            problem = operation .. " must return `bool`"
+        }
     }
     if problem == "" and found.result == NOTHING {
         problem = "an operator must give a value, write its type after `)`"
@@ -1336,7 +1419,7 @@ fn call(c ^Checker, position Position, callee usize, written usize<>) usize {
         _ -> { return pointer_call(c, position, callee, "only a function can be called", written) }
     }
     let all usize<> = <>
-    let function = match c.entity(path) {
+    let function = match concrete_entity(c, path) {
         Entity::function(function) -> match explicit_function(c, path, function) {
             Maybe::some(at) -> at,
             Maybe::none -> { return FAILED }
@@ -1345,6 +1428,7 @@ fn call(c ^Checker, position Position, callee usize, written usize<>) usize {
             if not has_form(c, path, owner, variant, TUPLE) { return FAILED }
             return build(c, position, owner, Maybe::some(variant), written)
         },
+        Entity::invalid -> { return FAILED },
         Entity::new_string -> {
             if not arguments(c, position, <>, <>, 0, written, &all) { return FAILED }
             return c.add(STRING, position, ExprKind::dynamic_array(<>))
@@ -1385,7 +1469,10 @@ fn call(c ^Checker, position Position, callee usize, written usize<>) usize {
     ) {
         return FAILED
     }
-    c.add(signature.result, position, ExprKind::call { function = function, arguments = all })
+    c.add(
+        signature.result, position,
+        ExprKind::call { function = function, arguments = all, reverse = false }
+    )
 }
 
 fn pieces_of(c ^Checker, written usize<>, user str) Parts {
@@ -1416,7 +1503,9 @@ fn pieces_of(c ^Checker, written usize<>, user str) Parts {
         let part = match piece {
             Piece::text(plain) -> c.constant(STR, first.position, Constant::text(plain.copy())),
             Piece::name(name) ->
-                shown(c, has_value(c, c.known_value(path_value(c, Path { <name.copy()>, <> }))), user),
+                shown(
+                    c, has_value(c, c.known_value(path_value(c, Path { <name.copy()>, <> }))), user
+                ),
             Piece::next(position) -> {
                 if next == written.len() {
                     _ = c.fail(position, "this `{}` has no value after the text")
@@ -1480,7 +1569,7 @@ fn lent_argument(c ^Checker, at usize, ty usize) usize {
         ast::ExprKind::lambda { parameters, body } -> {
             let position = c.written(at).position
             if not c.enter(1, position) { return FAILED }
-            let found = lambda(c, position, parameters, body, ty, false)
+            let found = lambda(c, position, parameters, body, ty, false, FAILED)
             c^.depth -= 1
             c.coerce(found, ty)
         },
@@ -1534,7 +1623,21 @@ fn method_call(
     if place == FAILED { return FAILED }
     let ty = c.ty_of(place)
     match c^.types.kinds.<ty> {
-        Type::dynamic_array(element) -> if text == "push" or text == "pop" or text == "clear" {
+        Type::dynamic_array(element) -> if text == "swap" {
+            if not c.require_writable(place) { return FAILED }
+            if values.len() != 2 {
+                return c.fail(
+                    name.position, "expected 2 arguments, found " .. values.len().to_str()
+                )
+            }
+            let all = <place>
+            for written_index in values {
+                let index = value(c, written_index, USIZE)
+                if index == FAILED or not is_index(c, index) { return FAILED }
+                all.push(index)
+            }
+            return builtin(c, position, Builtin::dynamic_array_swap, NOTHING, all)
+        } else if text == "push" or text == "pop" or text == "clear" {
             if not c.require_writable(place) { return FAILED }
             let all = <place>
             let is_push = text == "push"
@@ -1550,6 +1653,51 @@ fn method_call(
     }
     if ty == STRING and (text == "push" or text == "pop" or text == "clear") {
         return string_change(c, position, place, name, values)
+    }
+    match c^.types.kinds.<c.target_of(ty)> {
+        Type::dynamic_array(element) -> match c^.declarations.array_methods.find(text) {
+            Maybe::some(method) -> {
+                if not c^.declarations.is_usable(method, c^.context.unit) {
+                    return c.fail(name.position, "`" .. text .. "` is private")
+                }
+                let types = <element>
+                let first = FAILED
+                let declaration = c^.declarations.signature(method)
+                if declaration.type_parameters.len() > 1 {
+                    let wanted = declaration.parameters.len() - 1
+                    if values.len() != wanted {
+                        return c.fail(
+                            name.position,
+                            "expected " .. count(wanted, "argument") .. ", found " ..
+                            values.len().to_str()
+                        )
+                    }
+                    if wanted == 2 {
+                        first = value(c, values.<0>, FAILED)
+                        if first == FAILED { return FAILED }
+                        types.push(c.ty_of(first))
+                    } else {
+                        first = array_callback(c, values.<0>, element)
+                        if first == FAILED { return FAILED }
+                        let result = match c.type_of(first) {
+                            Type::function(at) -> c^.types.functions.<at>.result,
+                            _ -> { return c.fail(c.position_of(first), "expected a function") }
+                        }
+                        if result == NOTHING or result == NEVER {
+                            return c.fail(c.position_of(first), "the callback must return a value")
+                        }
+                        types.push(result)
+                    }
+                }
+                let function = match specialize(c, method, types, name.position) {
+                    Maybe::some(at) -> at,
+                    Maybe::none -> { return FAILED }
+                }
+                return call_method(c, position, function, place, name, values, first)
+            },
+            Maybe::none -> { }
+        },
+        _ -> { }
     }
     let owner = match c^.types.kinds.<c.target_of(ty)> {
         Type::structure(owner) -> Maybe::some(owner),
@@ -1589,10 +1737,13 @@ fn method_call(
     if ty == STRING and text != "copy" { receiver = c.viewed(receiver) }
     let result = ty
     let function = Builtin::copy
-    if c.is_dynamic_array(ty) and text == "len" {
+    if text == "hash" and (is_text or is_integer(ty) or ty == BOOL or ty == CHAR) {
+        function = Builtin::hash
+        result = U64
+    } else if c.is_dynamic_array(ty) and text == "len" {
         function = Builtin::dynamic_array_length
         result = USIZE
-    } else if text == "copy" and ty >= STR {
+    } else if text == "copy" and (ty >= STR or is_builtin(ty)) {
         match dropping(c, ty, <>) {
             Maybe::some(item) -> {
                 return c.fail(
@@ -1711,17 +1862,49 @@ fn own_method(
             "this has no `self`, call it as `" .. type_name .. "::" .. name.text .. "`"
         )
     }
+    call_method(c, position, function, place, name, values, FAILED)
+}
+
+fn array_callback(c ^Checker, at usize, element usize) usize {
+    let written = c.written(at)
+    match written.kind {
+        ast::ExprKind::lambda { parameters, body } -> {
+            if not c.enter(1, written.position) { return FAILED }
+            let found = lambda(c, written.position, parameters, body, FAILED, false, element)
+            c^.depth -= 1
+            found
+        },
+        _ -> value(c, at, FAILED)
+    }
+}
+
+fn call_method(
+    c ^Checker, position Position, function usize, place usize, name Name, values usize<>,
+    first usize
+) usize {
     let signature = signature(c, function)
     if signature.result == FAILED { return FAILED }
     let receiver = receiver(c, place, signature.parameters.<0>, name)
     if receiver == FAILED { return FAILED }
     let all = <receiver>
-    if not arguments(
+    if first != FAILED {
+        let checked_first = c.coerce(first, signature.parameters.<1>)
+        if checked_first == FAILED { return FAILED }
+        all.push(checked_first)
+        if values.len() == 2 and not arguments(
+            c, name.position, signature.parameters, signature.kept, 2, <values.<1>>, &all
+        ) {
+            return FAILED
+        }
+    } else if not arguments(
         c, name.position, signature.parameters, signature.kept, 1, values, &all
     ) {
         return FAILED
     }
-    c.add(signature.result, position, ExprKind::call { function = function, arguments = all })
+    c.add(
+        signature.result, position,
+        ExprKind::call { function = function, arguments = all, reverse = false }
+    )
 }
 
 fn receiver(c ^Checker, place usize, wanted usize, name Name) usize {
@@ -1805,7 +1988,7 @@ fn count(number usize, noun str) str {
 fn needs_dereference(name Name) str { "this is a pointer, write `^." .. name.text .. "`" }
 
 fn literal_target(c ^Checker, path Path) Target {
-    match c.entity(path) {
+    match concrete_entity(c, path) {
         Entity::structure(owner) -> {
             let is_hidden = c^.declarations.is_hidden(owner)
             if is_hidden { _ = c.fail_hidden(path.position(), c^.types.structure(owner)) }
@@ -1988,7 +2171,7 @@ fn ignored_kind(c ^Checker, at usize) usize {
         _ -> { }
     }
     match c^.exprs.<found>.kind {
-        ExprKind::call { _, _ } | ExprKind::call_pointer { _, _ } | ExprKind::builtin { _, _ } |
+        ExprKind::call { _, _, _ } | ExprKind::call_pointer { _, _ } | ExprKind::builtin { _, _ } |
         ExprKind::assign { _, _, _, _ } | ExprKind::update { _, _ } |
         ExprKind::filling { _, _, _, _ } |
         ExprKind::release(_) | ExprKind::resizing { _, _ } -> found,
@@ -2102,16 +2285,28 @@ fn statement(c ^Checker, written ast::Statement) Checked {
             })
         },
         ast::StatementKind::each { variable, items, body } -> {
-            let items = self::items(c, items)
-            let variable = match c.type_of(items) {
-                Type::array { element, _ } -> c.declare(variable, element),
-                Type::dynamic_array(element) -> c.declare(variable, element),
-                _ -> Maybe::none
+            let items = place(c, items)
+            let iterator = Iteration::array
+            let element = match collection_iterator(c, items) {
+                Maybe::some(function) -> {
+                    let method = signature(c, function)
+                    if method.result == FAILED { return not_fine() }
+                    let cursor = c.target_of(method.parameters.<1>)
+                    iterator = Iteration::collection { function, cursor }
+                    c.target_of(c^.types.inside(method.result))
+                },
+                Maybe::none -> element_type(c, items)
+            }
+            let variable = if element == FAILED {
+                Maybe::none
+            } else {
+                c.declare(variable, element)
             }
             let done = loop_body(c, c^.exprs.len(), ast::MaybeName::none, body)
-            if done.body == FAILED or items == FAILED { return not_fine() }
+            if done.body == FAILED or element == FAILED { return not_fine() }
             fine(StatementKind::each {
-                id = done.id, variable = variable, items = items, body = done.body
+                id = done.id, variable = variable, items = items, iterator = iterator,
+                body = done.body
             })
         },
         ast::StatementKind::leave(value) -> returned(c, written.position, value),
@@ -2138,14 +2333,35 @@ fn bounds(c ^Checker, start usize, end usize) Pair {
     Pair { false, FAILED, FAILED }
 }
 
-fn items(c ^Checker, written usize) usize {
-    let items = place(c, written)
+fn collection_iterator(c ^const Checker, items usize) Maybe {
+    if items == FAILED { return Maybe::none }
+    let owner = match c.type_of(items) {
+        Type::structure(owner) -> owner,
+        _ -> { return Maybe::none }
+    }
+    if c^.declarations.unit_of(owner) != COLLECTIONS_UNIT { return Maybe::none }
+    let name = Name { "next", c.position_of(items) }
+    match c^.declarations.member_of(COLLECTIONS_UNIT, owner, name) {
+        Lookup::found(entity) -> match entity {
+            Entity::function(function) -> {
+                let item = c^.declarations.functions.<function>.item
+                if c^.declarations.unit_of(item) != COLLECTIONS_UNIT { return Maybe::none }
+                Maybe::some(function)
+            },
+            _ -> Maybe::none
+        },
+        _ -> Maybe::none
+    }
+}
+
+fn element_type(c ^Checker, items usize) usize {
     if items == FAILED { return FAILED }
     match c.type_of(items) {
-        Type::array { _, _ } | Type::dynamic_array(_) -> items,
+        Type::array { element, _ } -> element,
+        Type::dynamic_array(element) -> element,
         _ -> c.fail_with(
             c.position_of(items),
-            "`for` goes over a range or an array, not `" .. c.name_of_type(items) .. "`",
+            "`for` goes over a range, array or collection, not `" .. c.name_of_type(items) .. "`",
             if c.is_text(c.ty_of(items)) {
                 "`s.chars()` gives the characters of a text, `s.bytes()` its bytes"
             } else { "" }
@@ -2506,7 +2722,7 @@ fn variant_pattern(
 ) Patterns {
     let failed = Patterns { false, <> }
     let position = path.position()
-    match c.entity(path) {
+    match concrete_entity(c, path) {
         Entity::variant { owner, variant } -> {
             if owner != expected {
                 let wanted = c.type_name(c^.types.enumeration(expected))
@@ -2630,12 +2846,17 @@ pub fn signature(c ^Checker, function usize) Signature {
     let outer = c^.context
     c^.context = checker::empty_context(c^.declarations.unit_of(item))
     let found = Signature { true, <>, <>, FAILED, <> }
+    c^.context.namespace = c^.declarations.namespace(item)
     if written.type_parameters.len() > 0 {
-        c^.context.namespace = c^.declarations.units.len() + function
+        c^.context.namespace = c^.declarations.function_namespace(function)
     }
     if open(c, function * 3, written.name.position) {
+        if c^.declarations.items.<item>.instance != 0 {
+            written.type_parameters = c^.declarations.item(item).type_parameters
+        }
         found = resolve_signature(c, written)
-        if found.result != FAILED and written.has_receiver {
+        if found.result != FAILED and written.has_receiver and
+            not c^.declarations.is_array_apply(item) {
             let owner = owner_type(c, item)
             let position = c.written_type(written.parameters.<0>.ty).position
             if c.is_hidden(owner) {
@@ -2823,10 +3044,10 @@ pub fn owns(c ^Checker, ty usize, open usize<>) bool {
         Type::array { element, _ } -> owns(c, element, open),
         Type::structure(owner) -> c^.declarations.has_drop(owner) or
             not is_open_type(open, owner) and {
-            let inner = open.copy()
-            inner.push(owner)
-            part_owns(c, fields(c, owner, Maybe::none), inner)
-        },
+                let inner = open.copy()
+                inner.push(owner)
+                part_owns(c, fields(c, owner, Maybe::none), inner)
+            },
         Type::enumeration(owner) -> {
             if c^.declarations.has_drop(owner) { return true }
             if is_open_type(open, owner) { return false }
@@ -2861,6 +3082,7 @@ pub fn fields(c ^Checker, owner usize, variant Maybe) Part {
     if c^.parts.<at>.is_known { return c^.parts.<at>.copy() }
     let outer = c^.context
     c^.context = checker::empty_context(c^.declarations.unit_of(owner))
+    c^.context.namespace = c^.declarations.namespace(owner)
     let part = Part { is_known = true, is_failed = true, fields = <> }
     if open(c, at * 3 + 1, c^.declarations.position(owner)) {
         part = resolve_part(c, owner, variant)
@@ -2993,7 +3215,7 @@ fn any_type(c ^Checker, at usize) usize {
     let written = c.written_type(at)
     if not c.enter(1, written.position) { return FAILED }
     let ty = match written.kind {
-        ast::TypeKind::named(path) -> match c.entity(path) {
+        ast::TypeKind::named(path) -> match concrete_entity(c, path) {
             Entity::builtin(ty) -> ty,
             Entity::structure(item) -> c^.types.structure(item),
             Entity::enumeration(item) -> c^.types.enumeration(item),

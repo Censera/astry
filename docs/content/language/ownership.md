@@ -28,6 +28,8 @@ a.push(4)
 b.push(5)
 ```
 
+For numbers, booleans and characters, `copy()` returns the value itself. This lets generic code copy an item in the same way for scalar and owned types.
+
 A name that was handed on can get a new value and is usable again.
 
 ## Lending to a function

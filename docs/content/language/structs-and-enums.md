@@ -26,7 +26,7 @@ A value names all fields, or lists all values in order. The two forms do not mix
 
 ## Functions of a type
 
-`apply` adds functions to a struct or an enum.
+`apply` adds functions to a struct or an enum. You can also [add methods to dynamic arrays](@/language/arrays.md#methods-on-dynamic-arrays).
 
 ```astry
 struct Counter { count i32 }
@@ -125,6 +125,40 @@ $ astry run main.ay
 - A pattern for a variant with named fields lists every field, or `_` in its place.
 - The names cannot change, and exist only in their arm.
 - A `match` that misses a variant is an error.
+
+## Generic types
+
+Write type parameters after the name of a struct or enum. An `apply` block declares the same number of parameters in the same order. Its methods can use them in parameter types, results and expressions.
+
+```astry
+enum Option[T] { some(T), none }
+
+struct Bag[T] { items T<> }
+
+apply Bag[T] {
+    fn new() Bag[T] { Bag[T] { <> } }
+
+    fn add(self ^Bag[T], value own T) { self^.items.push(value) }
+
+    fn take(self ^Bag[T]) Option[T] {
+        if self^.items.len() == 0 { return Option[T]::none }
+        Option[T]::some(self^.items.pop())
+    }
+}
+
+fn main() {
+    let names = Bag[str]::new()
+    names.add("Sam")
+    match names.take() {
+        Option[str]::some(name) -> println("Hello, {name}!"),
+        Option[str]::none -> println("Empty")
+    }
+}
+```
+
+Write the arguments on the type in a constructor, variant or pattern. In `names.add("Sam")`, the receiver already determines `T`. The parameter `own T` lets the bag keep a string. For an integer, the same method copies the value.
+
+Each distinct set of type arguments gets its own fields and methods. Astry checks all the methods of a type when you use that type. Methods on structs and enums cannot declare additional type parameters of their own.
 
 ## Visibility
 

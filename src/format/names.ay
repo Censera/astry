@@ -72,7 +72,7 @@ apply Checker {
                 for variant in variants { self.variant(variant) }
             },
             ItemKind::second_name { name, _ } -> self.name("a type", name, Style::pascal),
-            ItemKind::methods { _, functions } -> {
+            ItemKind::methods { _, functions, _ } -> {
                 for method in functions { self.function(method.function, false) }
             },
             ItemKind::binding(binding) -> self.binding(binding, "a constant", Style::large)

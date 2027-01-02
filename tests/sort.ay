@@ -1,0 +1,147 @@
+use std/sort
+
+fn expect(ok bool) require {
+    ok
+} { }
+
+fn descending(a i32, b i32) bool {
+    a > b
+}
+
+![test]
+fn empty_and_single() {
+    let items i32<> = <>
+    sort::asc[i32](&items)
+    sort::desc[i32](&items)
+    sort::reverse[i32](&items)
+    expect(sort::is_sorted[i32](items))
+    items.push(9)
+    sort::by[i32](&items, descending)
+    sort::reverse[i32](&items)
+    expect(sort::is_sorted[i32](items) and items.len() == 1 and items.<0> == 9)
+}
+
+![test]
+fn both_orders() {
+    let items i32<> = <>
+    for i in 0..1021 {
+        items.push(((i * 53) % 1021) as i32)
+    }
+    expect(not sort::is_sorted[i32](items))
+    sort::asc[i32](&items)
+    for i in 0..1021 {
+        expect(items.<i> == i as i32)
+    }
+    expect(sort::is_sorted[i32](items))
+    sort::desc[i32](&items)
+    expect(not sort::is_sorted[i32](items))
+    for i in 0..1021 {
+        expect(items.<i> == 1020 - i as i32)
+    }
+    sort::reverse[i32](&items)
+    expect(sort::is_sorted[i32](items))
+}
+
+![test]
+fn small_partitions_and_duplicates() {
+    for size in 0..66 {
+        let items i32<> = <>
+        for i in 0..size {
+            items.push(((size - i - 1) % 5) as i32)
+        }
+        sort::asc[i32](&items)
+        let at usize = 0
+        for value in 0..5 {
+            let i = value
+            while i < size {
+                expect(items.<at> == value as i32)
+                at += 1
+                i += 5
+            }
+        }
+        expect(at == items.len())
+    }
+    let same i32<4096, 7>
+    sort::desc[i32](&same)
+    expect(same.len() == 4096 and sort::is_sorted[i32](same))
+}
+
+![test]
+fn rising_and_falling_runs() {
+    let items usize<> = <>
+    for i in 0..4096usize {
+        items.push(i)
+    }
+    for i in 0..4096usize {
+        items.push(4095 - i)
+    }
+    sort::asc[usize](&items)
+    for i in 0..8192usize {
+        expect(items.<i> == i / 2)
+    }
+    sort::asc[usize](&items)
+    sort::desc[usize](&items)
+    for i in 0..8192usize {
+        expect(items.<i> == 4095 - i / 2)
+    }
+}
+
+struct Record { id i32, name str }
+
+fn by_id(a Record, b Record) bool {
+    a.id < b.id
+}
+
+![test]
+fn comparator_without_an_operator() {
+    let records Record<> = <>
+    for i in 0..101 {
+        let id = (i * 37) % 101
+        records.push(Record { id, "name " .. id.to_str() })
+    }
+    sort::by[Record](&records, by_id)
+    for i in 0..101 {
+        expect(records.<i>.id == i and records.<i>.name == "name " .. i.to_str())
+    }
+}
+
+pub struct Priority { value i32 }
+
+apply Priority {
+    operator <(a Priority, b Priority) bool {
+        a.value < b.value
+    }
+}
+
+![test]
+fn natural_order_uses_less() {
+    let items = <Priority { 2 }, Priority { -1 }, Priority { 0 }>
+    sort::asc[Priority](&items)
+    expect(sort::is_sorted[Priority](items) and items.<0>.value == -1)
+    sort::desc[Priority](&items)
+    expect(items.<0>.value == 2 and items.<2>.value == -1)
+}
+
+![test]
+fn reverse_does_not_need_comparisons() {
+    let words = <"a", "b", "c", "d">
+    sort::reverse[str](&words)
+    expect(words.<0> == "d" and words.<1> == "c")
+    expect(words.<2> == "b" and words.<3> == "a")
+}
+
+![test]
+fn sorted_preserves_the_source() {
+    let items i32<> = <>
+    expect(sort::sorted[i32](items).len() == 0)
+    items.push(3)
+    let single = sort::sorted[i32](items)
+    single.<0> = 0
+    expect(items.<0> == 3)
+    items.push(1)
+    items.push(1)
+    let ordered = sort::sorted[i32](items)
+    expect(sort::is_sorted[i32](ordered) and not sort::is_sorted[i32](items))
+    expect(ordered.len() == 3 and ordered.<0> == 1 and ordered.<1> == 1 and ordered.<2> == 3)
+    expect(items.<0> == 3 and items.<1> == 1 and items.<2> == 1)
+}

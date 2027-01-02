@@ -73,7 +73,7 @@ fn main() {
 
 Astry checks the body for each combination of types you use. Repeated calls with the same types share one compiled function. Here `own T` transfers ownership of a string and copies an integer. A plain `T` follows the usual lending rules.
 
-Only ordinary functions support type parameters. Type arguments are required, even when the argument values make the types clear.
+Type arguments are required, even when the argument values make the types clear. [Structs, enums and their methods](@/language/structs-and-enums.md#generic-types) can also use type parameters.
 
 ## Functions as values
 

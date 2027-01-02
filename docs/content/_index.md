@@ -48,7 +48,7 @@ Astry is before `v1.0.0`. Later versions can change the language.
 | Systems | Linux on x86-64 | Windows, macOS, other processors |
 | Tools | `clang` is needed to build programs | Building without other tools |
 | Libraries | Built-in functions, and functions and structs of C libraries | A standard library, packages |
-| Language | The features on these pages | Generics, closures, threads |
+| Language | The features on these pages | General type argument inference, closures |
 
 ## Links
 

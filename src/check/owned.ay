@@ -1,19 +1,19 @@
 use check/declarations { Declarations, Errors }
 use check/loans {
-    Broken, Loan, break_loans, can_move, end_loans, extended, inside_of, is_broken,
-    joined_loans, overlaps, without_holder, without_pointer
+    Broken, Loan, break_loans, can_move, end_loans, extended, inside_of, is_broken, joined_loans,
+    overlaps, without_holder, without_pointer
 }
 use check/names { LocalKind, Names }
 use check/typed {
-    Arm, BoundField, Builtin, ExprKind, FieldValue, Function, Mark, Pattern, Program,
-    Statement, StatementKind, ValueUse
+    Arm, BoundField, Builtin, ExprKind, FieldValue, Function, Mark, Pattern, Program, Statement,
+    StatementKind, ValueUse
 }
 use check/types { NOTHING, STR, STRING, Type }
 use common/diagnostics { Fix, Position, Problem }
 use common/map { Maybe }
 use common/text { starts_with }
-use syntax/load { IO_UNIT, THREAD_UNIT }
 use syntax/ast { BinaryOperator, Compound, ConditionKind }
+use syntax/load { IO_UNIT, THREAD_UNIT }
 
 enum Reach {
     held,
@@ -258,7 +258,7 @@ apply Owners {
     pri fn is_captured(self ^const Owners, root usize) bool {
         if root < self.first_global() { return self^.program.captured.<root> }
         root >= self.first_origin() and root < self.first_expr() and
-            self^.program.captured.<root - self.first_origin()>
+        self^.program.captured.<root - self.first_origin()>
     }
 
     pri fn loans_at(self ^const Owners, place Place) Loan<> {
@@ -293,7 +293,7 @@ apply Owners {
             ExprKind::address_of(place) -> self.loans_at(self.place(place)),
             ExprKind::assign { _, _, place, _ } -> self.loans_of(place),
             ExprKind::update { place, _ } -> self.loans_of(place),
-            ExprKind::call { function, arguments } -> {
+            ExprKind::call { function, arguments, _ } -> {
                 let all Loan<> = <>
                 for source in self^.program.functions.<function>.signature.sources {
                     all = joined_loans(all, self.loans_of(arguments.<source>))
@@ -1030,7 +1030,7 @@ apply Owners {
                 self^.state = joined(self^.state, self^.rounds.pop().exit)
                 self.close(depth)
             },
-            StatementKind::each { id, variable, items, body } -> {
+            StatementKind::each { id, variable, items, _, body } -> {
                 self.look(items)
                 let holder = self.first_expr() + body
                 let loans Loan<> = <>
@@ -1376,7 +1376,8 @@ apply Owners {
         match place.reach {
             Reach::ended -> {
                 let name = self.name_of(place.root)
-                self.report(position,
+                self.report(
+                    position,
                     "`" .. name .. "` belongs to the function, so it can be gone when " ..
                     "`ensure` is checked"
                 )
@@ -1452,7 +1453,7 @@ apply Owners {
                 self.look_all(values)
                 for value in values { self.release(value) }
             },
-            ExprKind::call { function, arguments } -> {
+            ExprKind::call { function, arguments, _ } -> {
                 let signature = self^.program.functions.<function>.signature.copy()
                 self.arguments(at, function, signature.parameters, signature.kept, arguments)
             },
@@ -1484,7 +1485,7 @@ apply Owners {
                     self.release(arguments.<0>)
                     self.change(arguments.<0>)
                 },
-                Builtin::string_push -> {
+                Builtin::dynamic_array_swap | Builtin::string_push -> {
                     self.visit(arguments.<0>)
                     self.hold_place(arguments.<0>)
                     for i in 1..arguments.len() {
@@ -1711,7 +1712,8 @@ apply Owners {
     pri fn fill(self ^Owners, value usize) {
         self.look(value)
         if self.can_repeat(value) { return }
-        self.report(self^.program.exprs.<value>.position,
+        self.report(
+            self^.program.exprs.<value>.position,
             "all items would share this value, give each one its own in a loop"
         )
     }

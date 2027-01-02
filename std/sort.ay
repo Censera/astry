@@ -1,0 +1,155 @@
+mod std/sort
+
+const CUTOFF usize = 16
+
+fn less[T](a T, b T) bool {
+    a < b
+}
+
+fn greater[T](a T, b T) bool {
+    b < a
+}
+
+pub fn asc[T](items ^T<>) {
+    by[T](items, less[T])
+}
+
+pub fn desc[T](items ^T<>) {
+    by[T](items, greater[T])
+}
+
+pub fn by[T](items ^T<>, before fn(T, T) bool) {
+    let n = items^.len()
+    let depth usize = 0
+    while n > 1 {
+        n /= 2
+        depth += 2
+    }
+    introsort[T](items, 0, items^.len(), depth, before)
+}
+
+pub fn sorted[T](items T<>) T<> {
+    let result = items.copy()
+    asc[T](&result)
+    result
+}
+
+pub fn is_sorted[T](items T<>) bool {
+    for i in 1..items.len() {
+        if items.<i> < items.<i - 1> {
+            return false
+        }
+    }
+    true
+}
+
+pub fn reverse[T](items ^T<>) {
+    let n = items^.len()
+    for i in 0..n / 2 {
+        items^.swap(i, n - 1 - i)
+    }
+}
+
+fn introsort[T](items ^T<>, start usize, end usize, depth usize, before fn(T, T) bool) {
+    while end - start > CUTOFF {
+        if depth == 0 {
+            heapsort[T](items, start, end - start, before)
+            return
+        }
+        depth -= 1
+        let mid = start + (end - start) / 2
+        let last = end - 1
+        if before(items^.<mid>, items^.<start>) {
+            items^.swap(mid, start)
+        }
+        if before(items^.<last>, items^.<start>) {
+            items^.swap(last, start)
+        }
+        if before(items^.<mid>, items^.<last>) {
+            items^.swap(mid, last)
+        }
+
+        let low = start
+        let i = start
+        let high = last
+        while i < high {
+            if before(items^.<i>, items^.<last>) {
+                if i != low {
+                    items^.swap(i, low)
+                }
+                low += 1
+                i += 1
+            } else if before(items^.<last>, items^.<i>) {
+                high -= 1
+                if i != high {
+                    items^.swap(i, high)
+                }
+            } else {
+                i += 1
+            }
+        }
+        if high != last {
+            items^.swap(high, last)
+        }
+        high += 1
+        if low - start < end - high {
+            introsort[T](items, start, low, depth, before)
+            start = high
+        } else {
+            introsort[T](items, high, end, depth, before)
+            end = low
+        }
+    }
+    for i in start..end {
+        let j = i
+        while j > start and before(items^.<j>, items^.<j - 1>) {
+            items^.swap(j, j - 1)
+            j -= 1
+        }
+    }
+}
+
+fn heapsort[T](items ^T<>, start usize, size usize, before fn(T, T) bool) {
+    let parent = size / 2
+    while parent > 0 {
+        parent -= 1
+        sift[T](items, start, parent, size, before)
+    }
+    while size > 1 {
+        size -= 1
+        items^.swap(start, start + size)
+        sift[T](items, start, 0, size, before)
+    }
+}
+
+fn sift[T](items ^T<>, start usize, parent usize, size usize, before fn(T, T) bool) {
+    while parent < size / 2 {
+        let child = parent * 2 + 1
+        if child + 1 < size and before(items^.<start + child>, items^.<start + child + 1>) {
+            child += 1
+        }
+        if not before(items^.<start + parent>, items^.<start + child>) {
+            break
+        }
+        items^.swap(start + parent, start + child)
+        parent = child
+    }
+}
+
+apply T<> {
+    pub fn sort(self ^T<>) {
+        asc[T](self)
+    }
+
+    pub fn reverse(self ^T<>) {
+        reverse[T](self)
+    }
+
+    pub fn sorted(self T<>) T<> {
+        sorted[T](self)
+    }
+
+    pub fn is_sorted(self T<>) bool {
+        is_sorted[T](self)
+    }
+}

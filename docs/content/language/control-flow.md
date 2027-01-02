@@ -33,7 +33,7 @@ let size = if n > 3 { "large" } else { "small" }
 | `while condition { }` | As long as the condition is true |
 | `for i in 0..10 { }` | For 0 to 9 |
 | `for i in 0..=10 { }` | For 0 to 10 |
-| `for item in items { }` | For each item of a fixed or dynamic array |
+| `for item in items { }` | For each item of an array or [collection](@/language/collections.md#iteration) |
 
 `break` leaves a loop, and `continue` starts its next round. A label names an outer loop:
 
@@ -55,7 +55,7 @@ $ astry run main.ay
 5
 ```
 
-The variable of a `for` cannot change. A `for` reads the array until its last round, so the body cannot change that array:
+The variable of a `for` cannot change. A `for` borrows its array or collection until the loop ends. Changing it inside the loop gives an error.
 
 ```astry
 let numbers = <1, 2, 3>

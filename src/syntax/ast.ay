@@ -131,7 +131,7 @@ pub enum ItemKind {
     structure { name Name, fields Field<> },
     enumeration { name Name, variants Variant<> },
     second_name { name Name, ty usize },
-    methods { target Name, functions Method<> },
+    methods { target Name, functions Method<>, is_array bool },
     binding(Binding)
 }
 

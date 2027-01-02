@@ -202,7 +202,7 @@ pub enum ExprKind {
     choice { value usize, arms Arm<> },
     function(usize),
     lambda { function usize, values usize<>, is_kept bool },
-    call { function usize, arguments usize<> },
+    call { function usize, arguments usize<>, reverse bool },
     call_pointer { callee usize, arguments usize<> },
     builtin { function Builtin, arguments usize<> },
     field { base usize, field usize },
@@ -229,6 +229,7 @@ pub enum Builtin {
     text_from_bytes,
     text_from_c,
     text_length,
+    hash,
     text_byte,
     text_bytes,
     text_chars,
@@ -238,6 +239,7 @@ pub enum Builtin {
     copy,
     dynamic_array_push,
     dynamic_array_pop,
+    dynamic_array_swap,
     dynamic_array_clear,
     string_push,
     string_pop,
@@ -271,6 +273,11 @@ pub struct Statement {
     kind StatementKind
 }
 
+pub enum Iteration {
+    array,
+    collection { function usize, cursor usize }
+}
+
 pub enum StatementKind {
     declare { local usize, value Maybe },
     expr(usize),
@@ -278,7 +285,7 @@ pub enum StatementKind {
     endless { id usize, body usize },
     repeat { id usize, condition usize, body usize },
     range { id usize, variable Maybe, start usize, end usize, inclusive bool, body usize },
-    each { id usize, variable Maybe, items usize, body usize },
+    each { id usize, variable Maybe, items usize, iterator Iteration, body usize },
     leave(Maybe),
     stop(usize),
     next(usize)

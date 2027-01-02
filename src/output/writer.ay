@@ -128,7 +128,7 @@ apply Writer {
                         w.modules.<w.declarations.unit_of(item)> == "std/math"
                     if is_square_root { "@llvm.sqrt.f64" } else { "@" .. name }
                 },
-                ItemKind::methods { target, _ } ->
+                ItemKind::methods { target, _, _ } ->
                     "@" .. w.item_name(item, target.text .. "." .. name),
                 _ -> "@" .. w.item_name(item, name)
             })
@@ -144,7 +144,7 @@ apply Writer {
     fn tracks_memory(self ^const Writer) bool {
         let unit = self^.code.unit
         self^.profile.is_debug and not self.in_runtime() and
-            not self^.declarations.units.<unit>.is_tracker
+        not self^.declarations.units.<unit>.is_tracker
     }
 
     pri fn has_trusted_pointer(self ^const Writer) bool {
@@ -170,7 +170,10 @@ apply Writer {
     }
 
     pri fn item_name(self ^const Writer, item usize, name str) str {
-        "\"" .. self^.modules.<self^.declarations.unit_of(item)> .. "::" .. name .. "\""
+        let suffix = if self^.declarations.items.<item>.instance != 0 {
+            "#" .. item.to_str()
+        } else { "" }
+        "\"" .. self^.modules.<self^.declarations.unit_of(item)> .. "::" .. name .. suffix .. "\""
     }
 
     fn foreign_name(self ^const Writer, function usize) str {
@@ -430,6 +433,7 @@ apply Writer {
 
     fn define_types(self ^Writer) {
         for item in 0..self^.declarations.items.len() {
+            if self^.declarations.is_template(item) { continue }
             match self^.declarations.kind(item) {
                 ItemKind::structure { _, _ } ->
                     self.define_fields(self.type_name(item), self.part_of(item, 0)),
@@ -443,6 +447,7 @@ apply Writer {
             }
         }
         for item in 0..self^.declarations.items.len() {
+            if self^.declarations.is_template(item) { continue }
             match self^.declarations.kind(item) {
                 ItemKind::enumeration { _, _ } -> {
                     let room = self.item_layout(item).size / 8 - 1

@@ -1,0 +1,50 @@
+use std/collections { Map, Set }
+
+fn expect(ok bool) require {
+    ok
+} { }
+
+pub struct Cell { sheet str, row u32, column u32 }
+
+apply Cell {
+    fn hash(self Cell) u64 {
+        let address = (self.row as u64 SHL 32) OR self.column as u64
+        self.sheet.hash() XOR address.hash()
+    }
+
+    operator ==(a Cell, b Cell) bool {
+        a.sheet == b.sheet and a.row == b.row and a.column == b.column
+    }
+}
+
+![test]
+fn builtin_hashes_match_across_text_representations() {
+    let text = String::new()
+    text.push("April")
+    let value u64 = "April".hash()
+    expect(value == text.hash())
+    expect(value == ("Ap" .. "ril").hash())
+}
+
+![test]
+fn composite_keys_work_in_maps_and_sets() {
+    let original = Cell { "April", 3, 7 }
+    let equal = Cell { "Ap" .. "ril", 3, 7 }
+    let reversed = Cell { "April", 7, 3 }
+    let other = Cell { "May", 3, 7 }
+    expect(original == equal and original.hash() == equal.hash())
+    let values = Map[Cell, i32]::new()
+    _ = values.set(original.copy(), 10)
+    _ = values.set(reversed.copy(), 20)
+    _ = values.set(other.copy(), 30)
+    expect(not values.set(equal.copy(), 40))
+    expect(values.len() == 3)
+    let value = values.get(original)
+    expect(value != None and value^ == 40)
+    let seen = Set[Cell]::new()
+    expect(seen.add(original))
+    expect(not seen.add(equal))
+    expect(seen.add(reversed))
+    expect(seen.add(other))
+    expect(seen.len() == 3)
+}

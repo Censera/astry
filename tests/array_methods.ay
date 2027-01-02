@@ -1,0 +1,336 @@
+fn expect(ok bool) require {
+    ok
+} { }
+
+apply E<> {
+    fn append(self ^E<>, value own E) {
+        self^.push(value)
+    }
+
+    fn pair(self ^const E<>) bool {
+        self^.len() == 2
+    }
+}
+
+apply T<> {
+    fn order(self ^T<>) {
+        if not self^.is_sorted() {
+            self^.sort()
+        }
+    }
+}
+
+![test]
+fn methods_infer_the_element_type() {
+    let numbers i32<> = <>
+    expect(numbers.is_sorted())
+    numbers.sort()
+    numbers.reverse()
+    numbers.append(4)
+    numbers.append(1)
+    expect(numbers.pair() and not numbers.is_sorted())
+    numbers.order()
+    let high = numbers.last()
+    expect(numbers.is_sorted() and high != None and high^ == 4)
+    numbers.reverse()
+    let low = numbers.last()
+    expect(low != None and low^ == 1)
+    let other = <9u64, 7u64, 9u64>
+    other.order()
+    let end = other.last()
+    expect(other.is_sorted() and other.<0> == 7 and end != None and end^ == 9)
+}
+
+![test]
+fn reverse_needs_no_ordering() {
+    let names = <"one">
+    names.append("two")
+    names.reverse()
+    expect(names.pair() and names.<0> == "two" and names.<1> == "one")
+    let nested = <<1>, <2, 3>>
+    nested.reverse()
+    expect(nested.<0>.len() == 2 and nested.<1>.<0> == 1)
+}
+
+pub struct Ticket { id i32, name str }
+
+apply Ticket {
+    operator <(a Ticket, b Ticket) bool {
+        a.id < b.id
+    }
+}
+
+![test]
+fn sorting_preserves_owned_fields() {
+    let tickets Ticket<> = <>
+    for i in 0..100 {
+        tickets.push(Ticket { 99 - i, (99 - i).to_str() })
+    }
+    tickets.sort()
+    expect(tickets.is_sorted())
+    tickets.reverse()
+    expect(not tickets.is_sorted())
+    for i in 0..100 {
+        expect(tickets.<i>.name == (99 - i).to_str())
+    }
+}
+
+![test]
+fn nested_lengths_after_push_and_clear() {
+    let nested i32<><> = <>
+    expect(nested.len() == 0)
+    nested.push(<>)
+    expect(nested.len() > 0 and nested.<0>.len() == 0)
+    nested.clear()
+    expect(nested.len() == 0)
+}
+
+![test]
+fn search_without_imports() {
+    let items i32<> = <>
+    expect(not items.contains(0) and items.index(0) == items.len())
+    items.push(0)
+    expect(items.contains(0) and items.index(0) == 0)
+    expect(not items.contains(1) and items.index(1) == items.len())
+    expect(items.pop() == 0 and items.len() == 0)
+}
+
+pub struct Contact { id i32, name str }
+
+apply Contact {
+    operator ==(a Contact, b Contact) bool {
+        a.id == b.id
+    }
+}
+
+![test]
+fn search_borrows_both_operands() {
+    let contacts = <Contact { 1, "Ada" }, Contact { 2, "Jo" }>
+    let query = Contact { 2, "another name" }
+    expect(contacts.contains(query) and contacts.index(query) == 1)
+    expect(query.name == "another name" and contacts.<1>.name == "Jo")
+    expect(contacts.index(Contact { 3, "Jo" }) == contacts.len())
+}
+
+fn even(n i32) bool {
+    n % 2 == 0
+}
+
+fn as_text(n i32) str {
+    n.to_str()
+}
+
+![test]
+fn filter_preserves_order_and_duplicates() {
+    let numbers = <5, 4, 2, 4, 1>
+    let kept = numbers.filter(even)
+    expect(kept.len() == 3 and kept.<0> == 4 and kept.<1> == 2 and kept.<2> == 4)
+    kept.<0> = 0
+    expect(numbers.len() == 5 and numbers.<1> == 4)
+    expect(numbers.filter(_ |-> false).len() == 0)
+    expect(numbers.filter(_ |-> true).len() == 5)
+}
+
+![test]
+fn map_infers_output_per_call() {
+    let numbers = <3, 1, 2>
+    let labels str<> = numbers.map(as_text)
+    let doubled i32<> = numbers.map(n |-> n * 2)
+    let sizes usize<> = labels.map(s |-> s.len())
+    expect(labels.<0> == "3" and labels.<1> == "1" and labels.<2> == "2")
+    expect(doubled.<0> == 6 and doubled.<1> == 2 and doubled.<2> == 4)
+    expect(sizes.len() == 3 and sizes.<0> == 1)
+    expect(numbers.len() == 3 and numbers.<0> == 3)
+}
+
+![test]
+fn empty_arrays_skip_callbacks() {
+    let items i32<> = <>
+    let calls = 0
+    let kept = items.filter(n |-> {
+        calls += 1
+        n > 0
+    })
+    let mapped str<> = items.map(n |-> {
+        calls += 1
+        n.to_str()
+    })
+    expect(calls == 0 and kept.len() == 0 and mapped.len() == 0)
+}
+
+![test]
+fn chained_callbacks_borrow_captures() {
+    let items = <3, 2, 1, 4>
+    let limit = 2
+    let prefix = "item "
+    let calls = 0
+    let labels = items.filter(x |-> x >= limit).map(x |-> {
+        calls += 1
+        prefix .. x.to_str()
+    })
+    expect(calls == 3 and labels.len() == 3)
+    expect(labels.<0> == "item 3" and labels.<1> == "item 2" and labels.<2> == "item 4")
+    expect(prefix == "item " and items.len() == 4)
+}
+
+![test]
+fn filtered_items_have_independent_storage() {
+    let source = <<1, 2>, <3>, <4, 5>>
+    let pairs = source.filter(row |-> row.len() == 2)
+    pairs.<0>.<0> = 9
+    expect(source.<0>.<0> == 1)
+    source.clear()
+    expect(pairs.len() == 2 and pairs.<1>.<1> == 5)
+    let tickets = pairs.map(row |-> Ticket { row.<0>, row.<1>.to_str() })
+    expect(tickets.<0>.id == 9 and tickets.<1>.name == "5")
+}
+
+![test]
+fn predicates_stop_at_the_first_decisive_item() {
+    let numbers = <1, 2, 3>
+    let calls = 0
+    expect(numbers.any(n |-> {
+        calls += 1
+        even(n)
+    }))
+    expect(calls == 2)
+    calls = 0
+    expect(not numbers.all(n |-> {
+        calls += 1
+        n < 2
+    }))
+    expect(calls == 2)
+    let pairs = <2, 4>
+    expect(pairs.all(even) and not pairs.any(n |-> n < 0))
+}
+
+![test]
+fn empty_predicates_and_fold_skip_callbacks() {
+    let items i32<> = <>
+    let calls = 0
+    expect(not items.any(_ |-> {
+        calls += 1
+        true
+    }))
+    expect(items.all(_ |-> {
+        calls += 1
+        false
+    }))
+    expect(items.fold("start", (s, n) |-> {
+        calls += 1
+        s .. n.to_str()
+    }) == "start")
+    expect(calls == 0)
+}
+
+fn subtract(total i32, item i32) i32 {
+    total - item
+}
+
+![test]
+fn fold_uses_the_initial_type_and_visits_in_order() {
+    let numbers = <3, 1, 2>
+    expect(numbers.fold(10, subtract) == 4)
+    let separator = "-"
+    let label = numbers.fold("x", (s, n) |-> s .. separator .. n.to_str())
+    expect(label == "x-3-1-2")
+    let names = <"Ada", "Jo">
+    expect(names.fold(0usize, (total, name) |-> total + name.len()) == 5)
+    expect(names.<0> == "Ada" and numbers.<0> == 3)
+}
+
+![test]
+fn sorted_copy_owns_its_items() {
+    let tickets = <Ticket { 2, "second" }, Ticket { 1, "first" }>
+    let ordered = tickets.sorted()
+    expect(ordered.is_sorted() and not tickets.is_sorted())
+    expect(tickets.<0>.name == "second" and ordered.<0>.name == "first")
+    ordered.<0>.id = 0
+    expect(tickets.<1>.id == 1)
+    tickets.clear()
+    expect(ordered.<1>.name == "second")
+}
+
+![test]
+fn insert_and_remove_preserve_order() {
+    let items i32<> = <>
+    items.insert(0, 2)
+    items.insert(0, 1)
+    items.insert(items.len(), 4)
+    items.insert(2, 3)
+    expect(items.len() == 4 and items.<0> == 1 and items.<1> == 2)
+    expect(items.<2> == 3 and items.<3> == 4)
+    expect(items.remove(1) == 2)
+    expect(items.len() == 3 and items.<0> == 1 and items.<1> == 3 and items.<2> == 4)
+    expect(items.remove(0) == 1)
+    expect(items.remove(items.len() - 1) == 4)
+    expect(items.remove(0) == 3 and items.len() == 0)
+}
+
+![test]
+fn insert_and_remove_transfer_owned_items() {
+    let tickets = <Ticket { 1, "first" }, Ticket { 3, "last" }>
+    let middle = Ticket { 2, "middle" }
+    tickets.insert(1, middle)
+    let taken = tickets.remove(1)
+    expect(tickets.<0>.name == "first" and tickets.<1>.name == "last")
+    tickets.clear()
+    expect(taken.id == 2 and taken.name == "middle")
+}
+
+![test]
+fn extend_copies_items_in_order() {
+    let rows i32<><> = <>
+    let empty i32<><> = <>
+    let more = <<1>, <2, 3>>
+    rows.extend(empty)
+    expect(rows.len() == 0)
+    rows.extend(more)
+    rows.extend(empty)
+    rows.extend(more)
+    expect(rows.len() == 4 and rows.<0>.<0> == 1 and rows.<1>.<1> == 3)
+    rows.<0>.<0> = 9
+    expect(more.<0>.<0> == 1 and rows.<2>.<0> == 1)
+    more.clear()
+    expect(rows.<3>.<0> == 2 and rows.<3>.<1> == 3)
+}
+
+![test]
+fn empty_and_single_item_borrows() {
+    let items i32<> = <>
+    expect(items.first() == None and items.last() == None)
+    expect(items.min() == None and items.max() == None)
+    items.push(0)
+    let first = items.first()
+    let last = items.last()
+    let low = items.min()
+    let high = items.max()
+    expect(first != None and first^ == 0 and last != None and last^ == 0)
+    expect(low != None and low^ == 0 and high != None and high^ == 0)
+    items.clear()
+    expect(items.min() == None and items.max() == None)
+}
+
+![test]
+fn endpoints_need_no_ordering() {
+    let names = <"Jo", "Ada", "Lin">
+    let first = names.first()
+    let last = names.last()
+    expect(first != None and first^ == "Jo")
+    expect(last != None and last^ == "Lin")
+    names.reverse()
+    let next = names.first()
+    expect(next != None and next^ == "Lin")
+}
+
+![test]
+fn extrema_borrow_the_first_tied_item() {
+    let items = <Ticket { 2, "middle" }, Ticket { 3, "high" }, Ticket { 1, "low" }>
+    items.push(Ticket { 1, "later low" })
+    items.push(Ticket { 3, "later high" })
+    let low = items.min()
+    let high = items.max()
+    expect(low != None and low^.name == "low")
+    expect(high != None and high^.name == "high")
+    expect(items.len() == 5 and items.<0>.id == 2 and items.<4>.name == "later high")
+}

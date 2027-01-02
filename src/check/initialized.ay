@@ -132,7 +132,7 @@ apply Flow {
                 self.expr(end)
                 self.repeated(id, body)
             },
-            StatementKind::each { id, _, items, body } -> {
+            StatementKind::each { id, _, items, _, body } -> {
                 self.expr(items)
                 self.repeated(id, body)
             },
@@ -363,7 +363,7 @@ apply Flow {
             ExprKind::dynamic_array(values) -> self.exprs(values),
             ExprKind::join(values) -> self.exprs(values),
             ExprKind::lambda { _, values, _ } -> self.exprs(values),
-            ExprKind::call { _, arguments } -> self.exprs(arguments),
+            ExprKind::call { _, arguments, _ } -> self.exprs(arguments),
             ExprKind::call_pointer { callee, arguments } -> {
                 self.expr(callee)
                 self.exprs(arguments)

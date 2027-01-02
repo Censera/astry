@@ -1397,7 +1397,7 @@ E [main.ay][27][81] expected a value, found `)`
 E [main.ay][11][26] expected a value, found `->`
 === 1 590
 E [main.ay][2][1] expected a value, found `struct`
-E [main.ay][5][11] expected `(`, found `[`
+E [main.ay][5][12] expected a type parameter, found `)`
 E [main.ay][16][19] expected `,` or `)`, found `list`
 E [main.ay][21][18] expected `)`, found `]`
 === 1 591
@@ -3285,7 +3285,7 @@ E [main.ay][26][56] this text has no closing `"`
 === 2 384
 E [main.ay][21][35] expected a value, found `,`
 === 2 385
-E [main.ay][8][11] expected `(`, found `[`
+E [main.ay][8][14] expected `,` or `]`, found `i32`
 E [main.ay][21][28] expected `)`, found `,`
 === 2 386
 E [main.ay][5][30] expected a value, found `?`
@@ -6988,7 +6988,7 @@ E [main.ay][26][53] `:` has no meaning here
 === 3 932
 E [main.ay][12][43] expected `,` or `}`, found `return`
 === 3 933
-E [main.ay][2][14] expected `{`, found `[`
+E [main.ay][2][18] expected `,` or `]`, found `i32`
 E [main.ay][2][27] expected a function, a type, `apply`, `let`, or `const`, found `y`
 E [main.ay][21][39] expected `,` or `]`, found `}`
 E [main.ay][23][5] expected a function, a type, `apply`, `let`, or `const`, found `items`

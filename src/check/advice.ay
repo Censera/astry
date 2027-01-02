@@ -94,7 +94,7 @@ apply Reads {
     pri fn is_only_read(self ^const Reads, function Function, parameter usize) bool {
         let local = function.parameters.<parameter>
         self.points(self^.program.locals.<local>, false) and self^.uses.<local> > 0 and
-            self^.risks.<local> == 0 and not self^.changed.<local>
+        self^.risks.<local> == 0 and not self^.changed.<local>
     }
 
     pri fn points(self ^const Reads, ty usize, reads bool) bool {
@@ -122,7 +122,7 @@ apply Reads {
             ExprKind::update { place, _ } -> self.change(place),
             ExprKind::taking(place) -> self.change(place),
             ExprKind::resizing { place, _ } -> self.change(place),
-            ExprKind::call { function, arguments } -> {
+            ExprKind::call { function, arguments, _ } -> {
                 let wanted = self^.program.functions.<function>.signature.parameters.copy()
                 for i in 0..arguments.len() { self.give(arguments.<i>, wanted.<i>) }
             },
@@ -136,7 +136,8 @@ apply Reads {
                 },
             ExprKind::builtin { function, arguments } -> match function {
                 Builtin::dynamic_array_push | Builtin::dynamic_array_pop |
-                Builtin::dynamic_array_clear | Builtin::string_push | Builtin::string_pop |
+                Builtin::dynamic_array_swap | Builtin::dynamic_array_clear |
+                Builtin::string_push | Builtin::string_pop |
                 Builtin::string_clear -> self.change(arguments.<0>),
                 _ -> { }
             },

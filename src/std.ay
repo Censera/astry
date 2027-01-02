@@ -1,3 +1,4 @@
+pub const COLLECTIONS str = embed("../std/collections.ay")
 pub const DEBUG str = embed("../std/debug.ay")
 pub const ENV str = embed("../std/env.ay")
 pub const FMT str = embed("../std/fmt.ay")
@@ -8,6 +9,7 @@ pub const MEM str = embed("../std/mem.ay")
 pub const PROCESS str = embed("../std/process.ay")
 pub const RANDOM str = embed("../std/random.ay")
 pub const RUNTIME str = embed("../std/runtime.ay")
+pub const SORT str = embed("../std/sort.ay")
 pub const STACK str = embed("../std/stack.ay")
 pub const TEXT str = embed("../std/text.ay")
 pub const THREAD str = embed("../std/thread.ay")
@@ -18,6 +20,7 @@ pub enum Module { found(str), missing }
 
 pub fn source(name str) Module {
     match name {
+        "collections" -> Module::found(COLLECTIONS),
         "env" -> Module::found(ENV),
         "fmt" -> Module::found(FMT),
         "fs" -> Module::found(FS),
@@ -26,6 +29,7 @@ pub fn source(name str) Module {
         "mem" -> Module::found(MEM),
         "process" -> Module::found(PROCESS),
         "random" -> Module::found(RANDOM),
+        "sort" -> Module::found(SORT),
         "text" -> Module::found(TEXT),
         "thread" -> Module::found(THREAD),
         "time" -> Module::found(TIME),

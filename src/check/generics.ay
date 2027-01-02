@@ -1,5 +1,5 @@
 use check/checker { Checker }
-use check/names { resolve_instance }
+use check/names { resolve_instance, resolve_item }
 use check/types { FAILED }
 use common/diagnostics { Position }
 use common/map { Maybe }
@@ -33,4 +33,37 @@ pub fn specialize(c ^Checker, function usize, types usize<>, position Position) 
     c.reserve_function()
     c^.instances.set(key, at)
     Maybe::some(at)
+}
+
+pub fn specialize_type(c ^Checker, source usize, types usize<>, position Position) usize {
+    let key = "type:" .. source.to_str()
+    for ty in types { key = key .. ":" .. ty.to_str() }
+    match c^.instances.find(key) {
+        Maybe::some(at) -> { return at },
+        Maybe::none -> { }
+    }
+    if c^.instances.keys.len() >= MAX_INSTANCES {
+        return c.fail(position, "too many generic specializations")
+    }
+
+    let first = c^.declarations.items.len()
+    c^.instances.set(key, first)
+    let instance = c^.declarations.arguments.len()
+    c^.declarations.arguments.push(types.copy())
+    c^.declarations.add_instance(source, instance, Maybe::none, &c^.errors)
+    for item in 0..first {
+        match c^.declarations.owners.<item> {
+            Maybe::some(owner) -> if owner == source {
+                c^.declarations.add_instance(item, instance, Maybe::some(first), &c^.errors)
+            },
+            Maybe::none -> { }
+        }
+    }
+    for item in first..c^.declarations.items.len() {
+        c.reserve_item(item)
+        resolve_item(&c^.declarations, &c^.errors, &c^.names, item)
+    }
+    while c^.functions.len() < c^.declarations.functions.len() { c.reserve_function() }
+    while c^.locals.len() < c^.names.locals.len() { c.add_local(FAILED, false, false) }
+    first
 }

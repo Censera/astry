@@ -23,14 +23,15 @@ pub enum Analysis {
 }
 
 fn unsupported_generic(item Item) bool {
-    if item.type_parameters.len() > 0 {
+    if item.is_foreign and item.type_parameters.len() > 0 {
         return true
     }
     match item.kind {
         ItemKind::function(f) -> f.signature.type_parameters.len() > 0 and
             (item.is_foreign or item.is_test or f.signature.name.text == "main"),
         ItemKind::external(signature) -> signature.type_parameters.len() > 0,
-        ItemKind::methods { _, functions } -> {
+        ItemKind::methods { _, functions, is_array } -> {
+            if is_array { return false }
             for method in functions {
                 if method.function.signature.type_parameters.len() > 0 {
                     return true
@@ -46,7 +47,10 @@ pub fn analyze(units own Unit<>, needs_main bool) Analysis {
     for unit in units {
         for item in unit.items {
             if unsupported_generic(item) {
-                let problem = Problem::new(item.position, "only ordinary functions support type parameters for now")
+                let problem = Problem::new(
+                    item.position,
+                    "type parameters are supported on ordinary functions, structs, enums and apply blocks"
+                )
                 return Analysis::failed(<FileProblem { unit.file.copy(), problem }>)
             }
         }
@@ -98,11 +102,13 @@ fn require_main(unit Unit, errors ^Errors) {
 fn check_program(c ^Checker) bool {
     let is_fine = true
     let first = c^.functions.len()
+    let items = c^.declarations.items.len()
     for at in 0..c^.declarations.items.len() {
+        if c^.declarations.is_template(at) { continue }
         c^.context = empty_context(c^.declarations.unit_of(at))
         if not check_item(c, at) { is_fine = false }
     }
-    if not check_instances(c, first) { return false }
+    if not check_instances(c, first, items) { return false }
     if not check_main(c) { is_fine = false }
     if not compare_externals(c) { is_fine = false }
     if not is_fine or not check_sizes(c) { return false }
@@ -110,10 +116,22 @@ fn check_program(c ^Checker) bool {
     has_stated_sizes(c)
 }
 
-fn check_instances(c ^Checker, first usize) bool {
+fn check_instances(c ^Checker, first usize, items usize) bool {
     let next = first
     let depth = 0
-    while next < c^.functions.len() {
+    while next < c^.functions.len() or items < c^.declarations.items.len() {
+        let last = c^.declarations.items.len()
+        for item in items..last {
+            if c^.errors.found.len() > 0 { return false }
+            c^.context = empty_context(c^.declarations.unit_of(item))
+            c^.context.namespace = c^.declarations.namespace(item)
+            if depth >= 64 {
+                _ = c.fail(c^.declarations.position(item), "generic types are nested too deeply")
+                return false
+            }
+            if not check_item(c, item) { return false }
+        }
+        items = last
         let end = c^.functions.len()
         for at in next..end {
             if c^.declarations.is_lambda(at) {
@@ -121,21 +139,22 @@ fn check_instances(c ^Checker, first usize) bool {
             }
             if c^.errors.found.len() > 0 { return false }
             let item = c^.declarations.functions.<at>.item
+            if c^.declarations.items.<item>.instance != 0 { continue }
             let unit = c^.declarations.unit_of(item)
             c^.context = empty_context(unit)
-            c^.context.namespace = c^.declarations.units.len() + at
+            c^.context.namespace = c^.declarations.function_namespace(at)
             if depth >= 64 {
-                _ = c.fail(c^.declarations.position(item), "generic functions are nested too deeply")
+                _ = c.fail(
+                    c^.declarations.position(item), "generic functions are nested too deeply"
+                )
                 return false
             }
-            match c^.declarations.kind(item) {
-                ItemKind::function(written) -> {
-                    if not check_function(c, at, written) {
-                        return false
-                    }
-                },
-                _ -> { }
+            let written = match c^.declarations.kind(item) {
+                ItemKind::function(written) -> written,
+                ItemKind::methods { _, _, _ } -> c^.declarations.method(at).function,
+                _ -> { continue }
             }
+            if not check_function(c, at, written) { return false }
         }
         next = end
         depth += 1
@@ -169,7 +188,7 @@ fn check_item(c ^Checker, at usize) bool {
             }
             is_fine
         },
-        ItemKind::methods { _, _ } -> check_methods(c, at),
+        ItemKind::methods { _, _, _ } -> check_methods(c, at),
         ItemKind::binding(binding) -> global(c, at, binding.name.position) != FAILED,
         ItemKind::second_name { name, _ } -> global(c, at, name.position) != FAILED
     }
@@ -336,7 +355,7 @@ fn check_main(c ^Checker) bool {
             found.result == NOTHING or found.result == I32
         } else {
             count == 1 and found.parameters.<0> == c^.types.dynamic_array(STR) and
-                found.result == I32
+            found.result == I32
         }
         if not is_valid {
             _ = c.fail(

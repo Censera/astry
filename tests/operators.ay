@@ -125,3 +125,35 @@ fn numbers_have_suffixes_and_other_bases() {
     for i in 0u64..4 { total += i }
     expect(total == 6)
 }
+
+struct Rank { n usize }
+
+apply Rank {
+    operator <(a Rank, b Rank) bool {
+        a.n < b.n
+    }
+}
+
+![test]
+fn derived_greater_preserves_evaluation_order() {
+    let count usize = 0
+    expect(Rank { 1 } < Rank { 2 })
+    expect(Rank { 2 } > Rank { 1 })
+    expect(not (Rank { 2 } > Rank { 2 }))
+    expect(not (Rank { next(&count) } > Rank { next(&count) }))
+    expect(count == 2)
+}
+
+![test]
+fn swap_checks_indices_and_moves_owned_items() {
+    let count usize = 0
+    let items = <"first", "second">
+    items.swap(next(&count), next(&count))
+    expect(count == 2 and items.<0> == "second" and items.<1> == "first")
+    let at i32 = 1
+    items.swap(at, at)
+    expect(items.pop() == "first" and items.pop() == "second")
+    let nested = <<1, 2>, <3>>
+    nested.swap(0, 1)
+    expect(nested.<0>.pop() == 3 and nested.<1>.pop() == 2)
+}

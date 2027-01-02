@@ -18,6 +18,8 @@ weight = 3
 
 `isize` and `usize` have the size of a pointer. Lengths and indexes are `usize`. Astry supports 64-bit systems.
 
+Integers, booleans, characters and both text types have a `hash()` method that returns `u64`. It needs no import. See [hashing and equality](@/language/collections.md#hashing-and-equality).
+
 These types combine into others:
 
 | Form | Description | Page |

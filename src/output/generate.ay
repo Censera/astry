@@ -1,11 +1,9 @@
 use check/declarations { Declarations }
 use check/typed {
-    Arm, BoundField, Builtin, Condition, Constant, ExprKind, FieldValue, Function, Overflow,
-    Pattern, Program, Signature, Statement, StatementKind, ValueUse
+    Arm, BoundField, Builtin, Condition, Constant, ExprKind, FieldValue, Function, Iteration,
+    Overflow, Pattern, Program, Signature, Statement, StatementKind, ValueUse
 }
-use check/types {
-    BOOL, CHAR, F32, I32, NEVER, NOTHING, STR, Type, U8, USIZE, is_float, is_signed
-}
+use check/types { BOOL, CHAR, F32, I32, NEVER, NOTHING, STR, Type, U8, USIZE, is_float, is_signed }
 use common/diagnostics { Position }
 use common/map { Maybe }
 use common/text { joined }
@@ -20,15 +18,16 @@ use output/manual {
     raw_target, resize_raw
 }
 use output/memory {
-    allocate, clear, copier, copy_bytes, copy_from, drop_at, empty, field_address, fill, item_address, load,
-    new_dynamic_array, payload, push, set_length, store, dynamic_array_at, dynamic_array_parts, text_buffer
+    allocate, clear, copier, copy_bytes, copy_from, drop_at, dynamic_array_at, dynamic_array_parts,
+    empty, field_address, fill, item_address, load, new_dynamic_array, payload, push, set_length,
+    store, text_buffer
 }
 use output/values {
     captures_type, new_value, offer_values, part_address, pass_place, shape_name, write_start
 }
 use output/writer {
-    DYNAMIC_ARRAY_TYPE, LOCATION, LoopBlocks, Profile, TEXT_TYPE, Writer, debug_call, empty_code, has_no_value,
-    local_name, related_name, std_call
+    DYNAMIC_ARRAY_TYPE, LOCATION, LoopBlocks, Profile, TEXT_TYPE, Writer, debug_call, empty_code,
+    has_no_value, local_name, related_name, std_call
 }
 use syntax/ast { BinaryOperator, Compound, ConditionKind, ItemKind }
 
@@ -321,8 +320,10 @@ fn startup(w ^Writer) {
     w.emit("call void @\"std/runtime::init\"(ptr " .. output .. ")")
     w.emit("call void @\"std/io::init\"(ptr " .. output .. ")")
     w.enter_stack()
-    w.emit("call void @\"std/stack::watch\"(ptr @astry_signal_stack, i64 65536, " ..
-        "ptr @\"std/stack::fault\")")
+    w.emit(
+        "call void @\"std/stack::watch\"(ptr @astry_signal_stack, i64 65536, " ..
+        "ptr @\"std/stack::fault\")"
+    )
 
     for module in w^.modules {
         if module == "std/env" {
@@ -553,8 +554,8 @@ fn value(w ^Writer, at usize) str {
         ExprKind::condition { condition, then, otherwise } ->
             if_expression(w, ty, condition, then, otherwise, ""),
         ExprKind::choice { value, arms } -> match_expression(w, ty, value, arms, ""),
-        ExprKind::call { function, arguments } ->
-            call(w, position_of(w, at), function, arguments, "", ""),
+        ExprKind::call { function, arguments, reverse } ->
+            call(w, position_of(w, at), function, arguments, reverse, "", ""),
         ExprKind::call_pointer { callee, arguments } -> call_pointer(w, at, callee, arguments, ""),
         ExprKind::builtin { function, arguments } ->
             builtin(w, position_of(w, at), function, arguments),
@@ -669,8 +670,8 @@ fn value_into(w ^Writer, at usize, memory str) {
         ExprKind::choice { value, arms } -> {
             _ = match_expression(w, ty, value, arms, memory)
         },
-        ExprKind::call { function, arguments } -> {
-            _ = call(w, position_of(w, at), function, arguments, memory, "")
+        ExprKind::call { function, arguments, reverse } -> {
+            _ = call(w, position_of(w, at), function, arguments, reverse, memory, "")
         },
         ExprKind::call_pointer { callee, arguments } -> {
             _ = call_pointer(w, at, callee, arguments, memory)
@@ -861,8 +862,8 @@ fn update(w ^Writer, target usize, value usize) str {
     }
     let position = position_of(w, value)
     let result = match w^.program.exprs.<value>.kind.copy() {
-        ExprKind::call { function, arguments } ->
-            call(w, position, function, arguments, memory, old),
+        ExprKind::call { function, arguments, reverse } ->
+            call(w, position, function, arguments, reverse, memory, old),
         _ -> ""
     }
     replace(w, target, place, if memory == "" { result } else { memory })
@@ -1079,7 +1080,8 @@ fn pop(w ^Writer, position Position, dynamic_array usize) str {
 }
 
 fn call(
-    w ^Writer, position Position, function usize, arguments usize<>, memory str, first str
+    w ^Writer, position Position, function usize, arguments usize<>, reverse bool, memory str,
+    first str
 ) str {
     let called_function = w^.program.functions.<function>.copy()
     let signature = called_function.signature.copy()
@@ -1093,6 +1095,12 @@ fn call(
         Maybe::none -> true
     }
     let given = given_values(w, signature, arguments, first)
+    if reverse {
+        let right = given.values.pop()
+        let left = given.values.pop()
+        given.values.push(right)
+        given.values.push(left)
+    }
     if is_external {
         return foreign_call(w, position, name, signature, true, given.values, memory)
     }
@@ -1282,6 +1290,54 @@ fn ends_before(w ^Writer, first Passed, second Passed) str {
 fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) str {
     let receiver = arguments.<0>
     match function {
+        Builtin::hash -> {
+            let ty = ty_of(w, receiver)
+            let value = expr(w, receiver)
+            if ty == STR {
+                let bytes = w.text_part(value, 0)
+                let length = w.text_part(value, 1)
+                let start = w^.code.block.copy()
+                if start == "" { return "" }
+                let test = w.new_block()
+                let body = w.new_block()
+                let done = w.new_block()
+                let next = "%next." .. body
+                let updated = "%hash." .. body
+                w.jump(test)
+                w.begin(test)
+                let i = phi(
+                    w, "i64",
+                    <Incoming { "0", start.copy() }, Incoming { next.copy(), body.copy() }>
+                )
+                value = phi(w, "i64", <
+                    Incoming { "14695981039346656037", start },
+                    Incoming { updated.copy(), body.copy() }
+                >)
+                w.branch(w.result("icmp ult i64 " .. i .. ", " .. length), body, done)
+                w.begin(body)
+                let byte = load(w, U8, item_address(w, U8, bytes, i))
+                let wide = w.result("zext i8 " .. byte .. " to i64")
+                let mixed = w.result("xor i64 " .. value .. ", " .. wide)
+                w.emit(updated .. " = mul i64 " .. mixed .. ", 1099511628211")
+                w.emit(next .. " = add i64 " .. i .. ", 1")
+                w.jump(test)
+                w.begin(done)
+            } else {
+                let width = w.type_text(ty)
+                if width != "i64" {
+                    let extend = if is_signed(ty) { "sext " } else { "zext " }
+                    value = w.result(extend .. width .. " " .. value .. " to i64")
+                }
+            }
+            let shifted = w.result("lshr i64 " .. value .. ", 30")
+            value = w.result("xor i64 " .. value .. ", " .. shifted)
+            value = w.result("mul i64 " .. value .. ", 13787848793156543929")
+            shifted = w.result("lshr i64 " .. value .. ", 27")
+            value = w.result("xor i64 " .. value .. ", " .. shifted)
+            value = w.result("mul i64 " .. value .. ", 10723151780598845931")
+            shifted = w.result("lshr i64 " .. value .. ", 31")
+            w.result("xor i64 " .. value .. ", " .. shifted)
+        },
         Builtin::text_length -> {
             let text = expr(w, receiver)
             _ = w.text_part(text, 0)
@@ -1305,6 +1361,24 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
             push(w, ty_of(w, arguments.<1>), value, address(w, place))
             ""
         },
+        Builtin::dynamic_array_swap -> {
+            let array = place(w, receiver)
+            let i = wide_index(w, ty_of(w, arguments.<1>), expr(w, arguments.<1>))
+            let j = wide_index(w, ty_of(w, arguments.<2>), expr(w, arguments.<2>))
+            let parts = dynamic_array_at(w, address(w, array))
+            let element = w.element_of(ty_of(w, receiver))
+            let first = w.result("icmp ult i64 " .. i .. ", " .. parts.length)
+            let second = w.result("icmp ult i64 " .. j .. ", " .. parts.length)
+            let valid = w.result("and i1 " .. first .. ", " .. second)
+            w.demand(valid, position, "this index is outside this dynamic array")
+            let a = item_address(w, element, parts.items, i)
+            let b = item_address(w, element, parts.items, j)
+            let x = load(w, element, a)
+            let y = load(w, element, b)
+            store(w, element, y, a)
+            store(w, element, x, b)
+            ""
+        },
         Builtin::dynamic_array_pop -> {
             let item = pop(w, position, receiver)
             load(w, w.element_of(ty_of(w, receiver)), item)
@@ -1324,7 +1398,9 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
             w.demand(has_text, position, "this text is empty")
             let text = text_value(w, bytes.items, bytes.length)
             let length = field_address(w, DYNAMIC_ARRAY_TYPE, address, 1)
-            std_call(w, position, "utf8::pop", "i32", TEXT_TYPE .. " " .. text .. ", ptr " .. length)
+            std_call(
+                w, position, "utf8::pop", "i32", TEXT_TYPE .. " " .. text .. ", ptr " .. length
+            )
         },
         Builtin::string_clear -> {
             set_length(w, address(w, place(w, receiver)), "0")
@@ -1429,7 +1505,9 @@ fn add_texts(w ^Writer, position Position, arguments usize<>) {
     let capacity = dynamic_array_at(w, out).capacity
     let function = "@\"std/text::append\""
     w.require_stack(function, position)
-    w.emit("call void " .. function .. "(ptr " .. out .. ", i64 " .. capacity .. ", " .. parts .. ")")
+    w.emit(
+        "call void " .. function .. "(ptr " .. out .. ", i64 " .. capacity .. ", " .. parts .. ")"
+    )
 }
 
 fn short_text(w ^Writer, at usize) str {
@@ -1585,8 +1663,11 @@ fn run_statement(w ^Writer, statement Statement) {
         },
         StatementKind::range { id, variable, start, end, inclusive, body } ->
             count(w, Counting { id, variable, start, end, inclusive, body }),
-        StatementKind::each { id, variable, items, body } ->
-            each(w, id, variable, items, body),
+        StatementKind::each { id, variable, items, iterator, body } -> match iterator {
+            Iteration::collection { function, cursor } ->
+                collection(w, id, variable, items, function, cursor, body),
+            Iteration::array -> each(w, id, variable, items, body)
+        },
         StatementKind::leave(value) -> match value {
             Maybe::none -> {
                 free_down_to(w, 0)
@@ -1678,6 +1759,34 @@ fn count(w ^Writer, counting Counting) {
 
     w.begin(inside)
     loop_body(w, counting.id, next, exit, counting.body)
+}
+
+fn collection(
+    w ^Writer, id usize, variable Maybe, items usize, function usize, cursor usize, body usize
+) {
+    let source = address(w, place(w, items))
+    let signature = w^.program.functions.<function>.signature.copy()
+    let state = w.reserve(cursor)
+    w.emit("store " .. w.type_text(cursor) .. " zeroinitializer, ptr " .. state)
+    let check = w.new_block()
+    let inside = w.new_block()
+    let exit = w.new_block()
+    w.jump(check)
+    w.begin(check)
+    let name = w^.function_names.<function>.copy()
+    w.require_stack(name, w^.program.exprs.<items>.position)
+    let item = own_call(w, name, signature, "", <source, state>, "")
+    let more = w.result("icmp ne ptr " .. item .. ", null")
+    w.branch(more, inside, exit)
+    w.begin(inside)
+    match variable {
+        Maybe::some(local) -> {
+            w.reserve_local(local)
+            copy_from(w, w^.program.locals.<local>, item, local_name(local))
+        },
+        Maybe::none -> { }
+    }
+    loop_body(w, id, check, exit, body)
 }
 
 fn each(w ^Writer, id usize, variable Maybe, items usize, body usize) {
@@ -1776,7 +1885,10 @@ fn match_expression(w ^Writer, ty usize, value usize, arms Arm<>, memory str) st
     for _ in arms {
         blocks.push(w.new_block())
     }
-    switch(w, position_of(w, value), if is_enum { "i64" } else { w.type_text(from) }, from, switched, arms, blocks)
+    switch(
+        w, position_of(w, value), if is_enum { "i64" } else { w.type_text(from) }, from, switched,
+        arms, blocks
+    )
     for i in 0..arms.len() {
         w.begin(blocks.<i>)
         let depth = w^.code.cleanups.len()
