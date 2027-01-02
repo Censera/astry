@@ -49,7 +49,7 @@ fn global(n usize) usize { G[n % 2] = "n" .. G[n % 2] H = H .. "h" H.len() }
 fn shrink() { H = "" .. "s" G[0] = "" .. "r" }
 fn show(s str) { print("{}\\n", s) }
 ext fn pthread_once(done ^i32, call raw fn()) i32
-ext fn called() { H = H .. "c" G[1] = "c" .. G[1] }
+out fn called() { H = H .. "c" G[1] = "c" .. G[1] }
 fn ends(s str, x own Item) { eat(x) show(s) }
 fn late(s str) { shrink() show(s) }
 fn run(s str, f fn()) { f() show(s) }
@@ -428,7 +428,7 @@ def accepted_lines(compiler, folder, maker, head, end, longest):
 
 
 def every_program():
-    text = (PROJECT / "tests/programs.txt").read_text()
+    text = "".join((PROJECT / f"tests/programs-{n}.txt").read_text() for n in range(1, 5))
     for at, case in enumerate(re.split(r"^===\n", text, flags=re.M)):
         parts = re.findall(r"^--- (\S+)\n(.*?)(?=^--- |\Z)", case, re.M | re.S)
         files = {name: body for name, body in parts if name != "answer"}

@@ -62,7 +62,7 @@ fn take(data raw ^u8) Work {
     }
 }
 
-ext fn start(data raw ^u8) raw ^u8 {
+out fn start(data raw ^u8) raw ^u8 {
     let work = take(data)
     work()
     None
@@ -75,7 +75,7 @@ pub fn spawn(work own fn()) Thread {
         slot as raw ^u8
     }
     let handle u64 = 0
-    if pthread_create(&handle, None, start, data) != 0 {
+    if unsafe { pthread_create(&handle, None, start, data) } != 0 {
         _ = take(data)
         return Thread { 0, false }
     }
@@ -86,7 +86,7 @@ pub fn join(worker own Thread) bool {
     if not worker.active {
         return false
     }
-    if pthread_join(worker.handle, None) != 0 {
+    if unsafe { pthread_join(worker.handle, None) } != 0 {
         return false
     }
     worker.active = false

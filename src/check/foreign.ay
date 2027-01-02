@@ -7,7 +7,7 @@ use syntax/ast { ItemKind, StatedSize }
 
 pub fn has_c_fields(c ^Checker, item usize) bool {
     if c^.declarations.is_hidden(item) { return true }
-    let part = fields(c, item, Maybe::none)
+    let part = fields(c, item, Maybe::Nothing)
     if part.is_failed { return false }
     let name = c^.declarations.name(item)
     if part.fields.len() == 0 {
@@ -16,15 +16,15 @@ pub fn has_c_fields(c ^Checker, item usize) bool {
     }
     let is_fine = true
     match c^.declarations.drops.<item> {
-        Maybe::some(function) -> {
+        Maybe::Some(function) -> {
             let position = c^.declarations.signature(function).name.position
             _ = c.fail(position, "an `ext struct` cannot have `drop`, put it in another struct")
             is_fine = false
         },
-        Maybe::none -> { }
+        Maybe::Nothing -> { }
     }
     let written = match c^.declarations.kind(item) {
-        ItemKind::structure { _, fields } -> fields,
+        ItemKind::Structure { _, fields } -> fields,
         _ -> <>
     }
     for at in 0..part.fields.len() {
@@ -47,15 +47,15 @@ pub fn has_c_fields(c ^Checker, item usize) bool {
 
 fn has_no_items(c ^const Checker, ty usize) bool {
     match c^.types.kinds.<ty> {
-        Type::array { element, length } -> length == 0 or has_no_items(c, element),
+        Type::Array { element, length } -> length == 0 or has_no_items(c, element),
         _ -> false
     }
 }
 
 fn fits_in_c(c ^const Checker, ty usize) bool {
     match c^.types.kinds.<ty> {
-        Type::array { element, length } -> length > 0 and fits_in_c(c, element),
-        Type::untracked { _, target } -> {
+        Type::Array { element, length } -> length > 0 and fits_in_c(c, element),
+        Type::Untracked { _, target } -> {
             let inner = target
             while c.is_raw(inner) { inner = c.raw_target(inner) }
             is_shared(c, inner)
@@ -68,7 +68,7 @@ pub fn has_stated_sizes(c ^Checker) bool {
     let is_fine = true
     for item in 0..c^.declarations.items.len() {
         match c^.declarations.stated_size(item) {
-            StatedSize::stated { position, size } -> {
+            StatedSize::Stated { position, size } -> {
                 let ty = c^.types.structure(item)
                 let found = measured(c, position, ty).size
                 if found == size { continue }
@@ -79,10 +79,12 @@ pub fn has_stated_sizes(c ^Checker) bool {
                 )
                 is_fine = false
             },
-            StatedSize::none -> { }
+            StatedSize::Nothing -> { }
         }
     }
     is_fine
 }
 
-fn counted(size u64) str { size.to_str() .. if size == 1 { " byte" } else { " bytes" } }
+fn counted(size u64) str {
+    size.to_str() .. if size == 1 { " byte" } else { " bytes" }
+}

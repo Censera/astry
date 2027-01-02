@@ -109,68 +109,6 @@
       "settings": {
         "foreground": "#b6ab99"
       }
-    },
-    {
-      "scope": [
-        "terminal.prompt"
-      ],
-      "settings": {
-        "foreground": "#9b9285"
-      }
-    },
-    {
-      "scope": [
-        "terminal.command"
-      ],
-      "settings": {
-        "foreground": "#e5dec9",
-        "fontStyle": "bold"
-      }
-    },
-    {
-      "scope": [
-        "terminal.message"
-      ],
-      "settings": {
-        "foreground": "#e5dec9",
-        "fontStyle": "bold"
-      }
-    },
-    {
-      "scope": [
-        "terminal.error"
-      ],
-      "settings": {
-        "foreground": "#F07F72",
-        "fontStyle": "bold"
-      }
-    },
-    {
-      "scope": [
-        "terminal.advice"
-      ],
-      "settings": {
-        "foreground": "#F0B16B",
-        "fontStyle": "bold"
-      }
-    },
-    {
-      "scope": [
-        "terminal.good"
-      ],
-      "settings": {
-        "foreground": "#A8D77F",
-        "fontStyle": "bold"
-      }
-    },
-    {
-      "scope": [
-        "terminal.place"
-      ],
-      "settings": {
-        "foreground": "#98C6DA",
-        "fontStyle": "bold"
-      }
     }
   ]
 }

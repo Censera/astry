@@ -1,17 +1,36 @@
 use check/checker { Checker }
-use check/typed { Builtin, Constant, ExprKind, Overflow }
+use check/typed { Builtin, Constant, ExprKind, MudKind, Overflow }
 use check/types { FAILED, ISIZE, NOTHING, Type, USIZE }
 use common/diagnostics { Position, Problem }
 use common/numbers { whole }
+use common/reasons
 use syntax/ast { Name }
 
-pub fn is_unsafe(c ^Checker, position Position, message str) bool {
-    if c^.context.in_unsafe { return true }
+pub fn is_unsafe(
+    c ^Checker, position Position, kind MudKind, message str, help str
+) bool {
+    if c.is_muddy(position, kind) { return true }
     c^.errors.add_problem(
         c^.context.unit,
-        Problem::new(position, message.copy()).with_help("put this in an `unsafe { }` block")
+        Problem::new(position, message.copy()).with_why(reasons::UNCHECKED)
+            .with_help(help.copy())
     )
     false
+}
+
+pub fn gives_raw_to_c(c ^Checker, parameters usize<>, arguments usize<>) bool {
+    for i in 0..parameters.len() {
+        if c.raw_target(parameters.<i>) != parameters.<i> {
+            if c.is_muddy(c.position_of(arguments.<i>), MudKind::Foreign) { return true }
+            let message = "Astry cannot check what C does with a `raw` pointer"
+            c^.errors.add_problem(
+                c^.context.unit,
+                Problem::new(c.position_of(arguments.<i>), message).with_why(reasons::GIVEN_TO_C)
+            )
+            return false
+        }
+    }
+    true
 }
 
 pub fn manages(c ^Checker, position Position, word str) bool {
@@ -19,27 +38,33 @@ pub fn manages(c ^Checker, position Position, word str) bool {
         _ = c.fail(position, "a condition can only look, so it cannot use `" .. word .. "`")
         return false
     }
-    is_unsafe(c, position, "`" .. word .. "` works only inside `unsafe`")
+    is_unsafe(
+        c, position, MudKind::Memory, "`" .. word .. "` is for memory that Astry does not check",
+        "a dynamic array, such as `i32<>`, grows and frees its memory by itself"
+    )
 }
 
 pub fn uses_raw(c ^Checker, position Position) bool {
-    is_unsafe(c, position, "a `raw` pointer is used only inside `unsafe`")
+    is_unsafe(
+        c, position, MudKind::Raw, "Astry cannot check what a `raw` pointer points to",
+        "use a `^T`, which always points to a value that exists"
+    )
 }
 
 pub fn raw_place(c ^Checker, position Position, base usize, index usize) usize {
     if not uses_raw(c, position) { return FAILED }
     let target = c.raw_target(c.ty_of(base))
     if c.is_hidden(target) { return c.fail_hidden(position, target) }
-    c.add(c.raw_target(c.ty_of(base)), position, ExprKind::raw_index { base, index })
+    c.add(c.raw_target(c.ty_of(base)), position, ExprKind::RawIndex { base, index })
 }
 
 pub fn first_place(c ^Checker, position Position, base usize) usize {
-    raw_place(c, position, base, c.constant(USIZE, position, Constant::integer(whole(0))))
+    raw_place(c, position, base, c.constant(USIZE, position, Constant::Integer(whole(0))))
 }
 
 pub fn nowhere(c ^Checker, position Position, expected usize) usize {
     if c.is_raw(expected) or c.is_raw_function(expected) or c.is_optional(expected) {
-        return c.add(expected, position, ExprKind::nowhere)
+        return c.add(expected, position, ExprKind::Nowhere)
     }
     if expected != FAILED {
         let name = c.type_name(expected)
@@ -56,7 +81,7 @@ pub fn nowhere(c ^Checker, position Position, expected usize) usize {
 fn is_managed(c ^Checker, at usize, word str) bool {
     let ty = c.ty_of(at)
     match c^.types.kinds.<ty> {
-        Type::untracked { read_only, _ } -> {
+        Type::Untracked { read_only, _ } -> {
             if read_only {
                 _ = c.fail(
                     c.position_of(at),
@@ -77,12 +102,12 @@ fn is_managed(c ^Checker, at usize, word str) bool {
 
 pub fn allocation(c ^Checker, position Position, element usize, count usize) usize {
     if element == FAILED or count == FAILED { return FAILED }
-    c.add(c^.types.untracked(false, element), position, ExprKind::allocation(count))
+    c.add(c^.types.untracked(false, element), position, ExprKind::Allocation(count))
 }
 
 pub fn release(c ^Checker, position Position, memory usize) usize {
     if memory == FAILED or not is_managed(c, memory, "free") { return FAILED }
-    c.add(NOTHING, position, ExprKind::release(memory))
+    c.add(NOTHING, position, ExprKind::Release(memory))
 }
 
 pub fn resizing(c ^Checker, position Position, place usize, count usize) usize {
@@ -90,19 +115,19 @@ pub fn resizing(c ^Checker, position Position, place usize, count usize) usize {
         not c.require_writable(place) {
         return FAILED
     }
-    c.add(NOTHING, position, ExprKind::resizing { place, count })
+    c.add(NOTHING, position, ExprKind::Resizing { place, count })
 }
 
 pub fn taking(c ^Checker, position Position, place usize) usize {
     let message = "`own` takes a value out of memory from `alloc`, as in `own p.<0>`"
     if not is_whole_place(c, place, message) { return FAILED }
-    c.add(c.ty_of(place), position, ExprKind::taking(place))
+    c.add(c.ty_of(place), position, ExprKind::Taking(place))
 }
 
 pub fn is_whole_place(c ^Checker, place usize, message str) bool {
     if place == FAILED { return false }
     match c^.exprs.<place>.kind {
-        ExprKind::raw_index { _, _ } -> c.require_writable(place),
+        ExprKind::RawIndex { _, _ } -> c.require_writable(place),
         _ -> {
             _ = c.fail(c.position_of(place), message.copy())
             false
@@ -134,12 +159,12 @@ pub fn distance(c ^Checker, position Position, from usize, to usize, name Name) 
         )
     }
     if c.is_hidden(c.raw_target(ty)) { return c.fail_hidden(name.position, c.raw_target(ty)) }
-    let kind = ExprKind::builtin { function = Builtin::distance, arguments = <from, to> }
+    let kind = ExprKind::Builtin { function = Builtin::Distance, arguments = <from, to> }
     c.add(ISIZE, name.position, kind)
 }
 
 fn cast_of(value usize) ExprKind {
-    ExprKind::cast { value = value, overflow = Overflow::none }
+    ExprKind::Cast { value = value, overflow = Overflow::Nothing }
 }
 
 pub fn pointer_cast(c ^Checker, position Position, value usize, ty usize) usize {
@@ -149,7 +174,7 @@ pub fn pointer_cast(c ^Checker, position Position, value usize, ty usize) usize 
         (c.is_raw(ty) or c.is_raw_function(ty)) and
         (c.is_raw_function(from) or c.is_raw_function(ty))
     if is_between { return c.add(ty, position, cast_of(value)) }
-    let is_possible = c.is_raw(from) or c.is_pointer(from) and c.is_raw(ty)
+    let is_possible = c.is_raw(from) or (c.is_pointer(from) and c.is_raw(ty))
     let has_target = c.is_raw(ty) or c.raw_target(from) == c.target_of(ty)
     if not is_possible or not has_target {
         return c.fail(
@@ -166,8 +191,8 @@ pub fn pointer_cast(c ^Checker, position Position, value usize, ty usize) usize 
 
 fn only_reads(c ^const Checker, ty usize) bool {
     match c^.types.kinds.<ty> {
-        Type::untracked { read_only, _ } -> read_only,
-        Type::pointer { read_only, _ } -> read_only,
+        Type::Untracked { read_only, _ } -> read_only,
+        Type::Pointer { read_only, _ } -> read_only,
         _ -> false
     }
 }

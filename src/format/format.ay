@@ -3,65 +3,67 @@ use common/map { Map }
 use format/layout { Layout }
 use format/pieces { Piece, pieces_of }
 use format/uses { sort_uses }
-use syntax/ast { Header, Mark, Module }
+use syntax/ast { Expr, ExprKind, Header, Mark, Module }
 use syntax/index { TypeIndex, VisibleTypes }
 use syntax/items { parse_header }
 use syntax/lexer { lex }
-use syntax/load { Files, Library, Loaded, SourceFile, Unit, parsed }
+use syntax/load { Files, Library, Loaded, SourceFile, Unit, parsed_in }
 
 pub enum Formatted {
-    files(SourceFile<>),
-    wrong(FileProblem<>),
-    failed(str)
+    Files(SourceFile<>),
+    Wrong(FileProblem<>),
+    Failed(str)
 }
 
-pub fn formatted(files SourceFile<>, main str) Formatted {
-    let loaded = parsed(Files::memory(files.copy()), main, Library::names)
-    if loaded.problems.len() > 0 { return Formatted::wrong(loaded.problems) }
+pub fn formatted(files SourceFile<>, root str, main str) Formatted {
+    let loaded = parsed_in(Files::Memory(files.copy()), root, main, Library::Names)
+    if loaded.problems.len() > 0 { return Formatted::Wrong(loaded.problems) }
     let found SourceFile<> = <>
     for file in files {
         let text = match unit_of(loaded.units, file.path) {
-            Known::unit(unit) -> rewritten(file.source, unit.tree.marks, false),
-            Known::nothing -> file.source.copy()
+            Known::Unit(unit) -> rewritten(file.source, unit.tree.marks, false),
+            Known::Nothing -> file.source.copy()
         }
         found.push(SourceFile { file.path.copy(), text })
     }
-    let again = parsed(Files::memory(found.copy()), main, Library::names)
+    let again = parsed_in(Files::Memory(found.copy()), root, main, Library::Names)
     let has_changed = false
     for i in 0..files.len() {
         if is_same_unit(files.<i>, loaded, found.<i>, again) { continue }
         match unit_of(loaded.units, files.<i>.path) {
-            Known::unit(unit) -> {
+            Known::Unit(unit) -> {
                 found.<i>.source = rewritten(files.<i>.source, unit.tree.marks, true)
                 has_changed = true
             },
-            Known::nothing -> { }
+            Known::Nothing -> { }
         }
     }
     if has_changed {
-        again = parsed(Files::memory(found.copy()), main, Library::names)
+        again = parsed_in(Files::Memory(found.copy()), root, main, Library::Names)
         for i in 0..files.len() {
             if not is_same_unit(files.<i>, loaded, found.<i>, again) {
-                return Formatted::failed(files.<i>.path.copy())
+                return Formatted::Failed(files.<i>.path.copy())
             }
         }
     }
-    Formatted::files(found)
+    Formatted::Files(found)
 }
 
 enum Known {
-    unit(Unit),
-    nothing
+    Unit(Unit),
+    Nothing
 }
 
 fn unit_of(units Unit<>, file str) Known {
-    for unit in units { if unit.file == file { return Known::unit(unit.copy()) } }
-    Known::nothing
+    for unit in units {
+        if unit.file == file { return Known::Unit(unit.copy()) }
+    }
+    Known::Nothing
 }
 
 fn sorted_pieces(source str, marks Mark<>, has_all_ends bool) Piece<> {
     let tokens = lex(source).tokens
-    let nothing = Header { module = Module::unnamed, uses = <> }
+    let nothing = Header { module = Module::Unnamed, uses = <> }
     let places = Map::new()
     let types = VisibleTypes::new(TypeIndex::new(), nothing, &places, <>)
     let header = parse_header(tokens.copy(), types)
@@ -77,24 +79,53 @@ fn rewritten(source str, marks Mark<>, has_all_ends bool) str {
     layout.written()
 }
 
+fn has_same_operands(before Expr<>, after Expr<>) bool {
+    for i in 0..before.len() {
+        let is_same = match before.<i>.kind {
+            ExprKind::Binary { _, left, right } -> has_operands(after.<i>, left, right),
+            _ -> not is_binary(after.<i>)
+        }
+        if not is_same { return false }
+    }
+    true
+}
+
+fn has_operands(expr Expr, wanted_left usize, wanted_right usize) bool {
+    match expr.kind {
+        ExprKind::Binary { _, left, right } -> left == wanted_left and right == wanted_right,
+        _ -> false
+    }
+}
+
+fn is_binary(expr Expr) bool {
+    match expr.kind {
+        ExprKind::Binary { _, _, _ } -> true,
+        _ -> false
+    }
+}
+
 fn is_same_unit(before SourceFile, loaded Loaded, after SourceFile, again Loaded) bool {
     if again.problems.len() > 0 {
-        for found in again.problems { if found.file == after.path { return false } }
+        for found in again.problems {
+            if found.file == after.path { return false }
+        }
         return true
     }
     let first = match unit_of(loaded.units, before.path) {
-        Known::unit(unit) -> unit,
-        Known::nothing -> { return true }
+        Known::Unit(unit) -> unit,
+        Known::Nothing -> { return true }
     }
     let second = match unit_of(again.units, after.path) {
-        Known::unit(unit) -> unit,
-        Known::nothing -> { return false }
+        Known::Unit(unit) -> unit,
+        Known::Nothing -> { return false }
     }
     let is_same_size = first.items.len() == second.items.len() and
         first.tree.exprs.len() == second.tree.exprs.len() and
         first.tree.types.len() == second.tree.types.len() and
         first.tree.marks.len() == second.tree.marks.len()
-    if not is_same_size { return false }
+    if not is_same_size or not has_same_operands(first.tree.exprs, second.tree.exprs) {
+        return false
+    }
     let old = sorted_pieces(before.source, first.tree.marks, false)
     let new = sorted_pieces(after.source, second.tree.marks, false)
     if old.len() != new.len() { return false }

@@ -10,9 +10,9 @@ pub fn last_of(text str, byte u8) Maybe {
     let at = text.len()
     while at > 0 {
         at -= 1
-        if text.<at> == byte { return Maybe::some(at) }
+        if text.<at> == byte { return Maybe::Some(at) }
     }
-    Maybe::none
+    Maybe::Nothing
 }
 
 pub fn ends_with(text str, end str) bool {
@@ -76,6 +76,6 @@ pub fn filled(text str, count usize) str {
 }
 
 pub fn is_word_byte(byte u8) bool {
-    byte >= '0' as u8 and byte <= '9' as u8 or byte >= 'a' as u8 and byte <= 'z' as u8 or
-    byte >= 'A' as u8 and byte <= 'Z' as u8 or byte == '_' as u8
+    (byte >= '0' as u8 and byte <= '9' as u8) or (byte >= 'a' as u8 and byte <= 'z' as u8) or
+    (byte >= 'A' as u8 and byte <= 'Z' as u8) or byte == '_' as u8
 }

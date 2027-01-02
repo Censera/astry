@@ -1,7 +1,12 @@
 use common/diagnostics { FileProblem, Fix, Position, Problem }
 use common/text { character_end, part }
+use format/layout { WIDTH }
 
-const WIDEST usize = 100
+const ONE_STYLE = "All Astry code has one style, so code from others is as easy to read as your own. " ..
+    "`astry format` makes this change for you."
+const PAIRS = "`and` is calculated before `or`. The `( )` show this, so nobody has to remember it. " ..
+    "`astry format` makes this change for you."
+const PARENTHESES = "`and` and `or` together need `( )` around each `and`"
 const NO_LINE = "no empty line belongs here"
 const ONE_END = "a file ends with one line break"
 
@@ -29,9 +34,9 @@ pub fn changes(file str, source str, wanted str) FileProblem<> {
         let new_from = j
         let is_old_empty = i < old.len() and length(old.<i>) == 0
         let is_new_empty = j < new.len() and length(new.<j>) == 0
-        if j == new.len() or is_old_empty and not is_new_empty {
+        if j == new.len() or (is_old_empty and not is_new_empty) {
             i += 1
-        } else if i == old.len() or is_new_empty and not is_old_empty {
+        } else if i == old.len() or (is_new_empty and not is_old_empty) {
             j += 1
         } else {
             let before = length(old.<i>)
@@ -69,7 +74,7 @@ pub fn changes(file str, source str, wanted str) FileProblem<> {
     if found.len() == 0 and source != wanted {
         let position = Position { 1, 1 }
         let message = "a line ends with a line break alone, without a carriage return"
-        found.push(FileProblem { file.copy(), Problem::new(position, message) })
+        found.push(FileProblem { file.copy(), Problem::new(position, message).with_why(ONE_STYLE) })
     }
     found
 }
@@ -86,16 +91,18 @@ fn problem_of(old str<>, new str<>, change Change) Problem {
         column = first_difference(before.<0>, after.<0>)
     }
     let help = if before.len() == 0 {
-        "add it"
+        "Add it:"
     } else if after.len() == 0 {
-        "remove it"
+        "Remove it:"
     } else {
-        "write it this way"
+        "Write it this way:"
     }
     let start = change.old_from as i32 + 1
     let position = Position { line as i32 + 1, column }
+    let why = if change.message == PARENTHESES { PAIRS } else { ONE_STYLE }
     Problem::new(position, change.message.copy())
-        .with_fix(help, Fix::replace { start, before, after })
+        .with_why(why)
+        .with_fix(help, Fix::Replace { start, before, after })
 }
 
 fn message_of(old str<>, new str<>, change Change) str {
@@ -104,14 +111,19 @@ fn message_of(old str<>, new str<>, change Change) str {
     if olds == 0 {
         return if change.old_from == old.len() { ONE_END } else { "an empty line is missing here" }
     }
-    if news == 0 { return if change.new_from == new.len() { ONE_END } else { NO_LINE } }
+    if news == 0 {
+        return if change.new_from == new.len() { ONE_END } else { NO_LINE }
+    }
     let before = lines_between(old, change.old_from, change.old_end)
     let after = lines_between(new, change.new_from, change.new_end)
     if letters(before, true) != letters(after, true) {
         return "`use` lines and the names inside `{ }` are sorted"
     }
+    if parentheses(before) != parentheses(after) {
+        return PARENTHESES
+    }
     for line in before {
-        if count(line) > WIDEST { return "a line has up to 100 characters" }
+        if count(line) > WIDTH and olds < news { return "a line has up to 100 characters" }
     }
     if olds != news { return "the line breaks here do not follow the style" }
     if letters(before, false) != letters(after, false) {
@@ -146,11 +158,15 @@ fn lines_between(lines str<>, start usize, end usize) str<> {
 
 fn is_blank(byte u8) bool { byte == ' ' as u8 or byte == '\t' as u8 }
 
-fn is_extra(byte u8) bool { byte == ',' as u8 or byte == ';' as u8 }
+fn is_extra(byte u8) bool {
+    byte == ',' as u8 or byte == ';' as u8 or byte == '(' as u8 or byte == ')' as u8
+}
 
 fn length(line str) usize {
     let found usize = 0
-    for byte in line.bytes() { if not is_blank(byte) and not is_extra(byte) { found += 1 } }
+    for byte in line.bytes() {
+        if not is_blank(byte) and not is_extra(byte) { found += 1 }
+    }
     found
 }
 
@@ -158,11 +174,21 @@ fn letters(lines str<>, skips_extra bool) str {
     let bytes u8<> = <>
     for line in lines {
         for byte in line.bytes() {
-            if is_blank(byte) or skips_extra and is_extra(byte) { continue }
+            if is_blank(byte) or (skips_extra and is_extra(byte)) { continue }
             bytes.push(byte)
         }
     }
     str::from(bytes)
+}
+
+fn parentheses(lines str<>) usize {
+    let found usize = 0
+    for line in lines {
+        for byte in line.bytes() {
+            if byte == '(' as u8 or byte == ')' as u8 { found += 1 }
+        }
+    }
+    found
 }
 
 fn trimmed(line str) str {

@@ -1,0 +1,17 @@
+.picker { display: inline-flex; align-items: center; gap: 0.8em; color: var(--secondary); font-size: 0.875em; }
+.picker select { padding: 0.4em 0.7em; background: var(--surface); border: 1px solid var(--border); border-radius: 3px; color: var(--text); font: inherit; cursor: pointer; }
+
+.text .chart { margin-top: 1.2em; padding: 0; list-style: none; font-size: 0.9em; }
+.text .chart li { display: grid; grid-template-columns: 6em minmax(0, 1fr); align-items: center; margin: 0; padding: 0.3em 0; color: var(--muted); }
+.text .chart .own { color: var(--heading); font-weight: 600; }
+.chart .track { display: flex; align-items: center; gap: 0.7em; font-variant-numeric: tabular-nums; }
+.chart .bar { flex: none; height: 1.3em; background: repeating-linear-gradient(-60deg, var(--other) 0 1.5px, transparent 1.5px 7px); border-radius: 0 3px 3px 0; }
+.chart .own .bar { background: var(--own); }
+.chart :is(.ratio, .value) { white-space: nowrap; }
+.chart .value, .chart li:hover .ratio:not(:last-child) { display: none; }
+.chart li:hover .value { display: inline; }
+
+@media print {
+  .picker { display: none; }
+  .chart .bar { print-color-adjust: exact; }
+}

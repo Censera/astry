@@ -1,7 +1,7 @@
 +++
 title = "Releases"
 description = "How a release is made and checked."
-weight = 5
+weight = 9
 +++
 
 A release is a Git tag, such as `v0.1.5`, with one file: `astry-linux-x86_64`. The version is `VERSION` in `src/command/help.ay`.

@@ -1,0 +1,429 @@
+use check/typed { Constant, ExprKind, Overflow, StatementKind }
+use check/types { NEVER, bits, is_integer, is_signed }
+use common/map { Maybe }
+use output/arithmetic { stops }
+use output/plain { is_scalar }
+use output/writer { Writer }
+use syntax/ast { BinaryOperator, UnaryOperator }
+
+const MOST i64 = 1073741824
+
+pub struct Gathered {
+    is_found bool,
+    addition usize,
+    starts usize<>,
+    wide str
+}
+
+struct Lowest {
+    is_known bool,
+    value i64
+}
+
+struct Fact {
+    local usize,
+    value i64
+}
+
+struct Search {
+    function usize,
+    parameters usize<>,
+    steady bool<>,
+    falling bool<>,
+    addition Maybe,
+    fails bool,
+    has_negative bool
+}
+
+pub fn gathered(w ^const Writer, at usize) Gathered {
+    let none = Gathered { false, 0, <>, "" }
+    if w^.profile.is_debug or w^.profile.keeps_small or w^.profile.checks_stack { return none }
+    let function = w^.program.functions.<at>.copy()
+    let result = function.signature.result
+    if function.conditions.len() > 0 or not is_integer(result) { return none }
+    let body = match function.body {
+        Maybe::Some(body) -> body,
+        Maybe::Nothing -> { return none }
+    }
+    let steady bool<> = <>
+    for ty in function.signature.parameters {
+        if not is_scalar(ty) { return none }
+        steady.push(is_integer(ty))
+    }
+    loop {
+        let falling bool<> = <>
+        for ty in function.signature.parameters { falling.push(is_integer(ty)) }
+        let search = Search {
+            function = at, parameters = function.parameters.copy(), steady = steady.copy(),
+            falling = falling, addition = Maybe::Nothing, fails = false, has_negative = false
+        }
+        let facts Fact<> = <>
+        for i in 0..steady.len() {
+            if steady.<i> { facts.push(Fact { function.parameters.<i>, 0 }) }
+        }
+        _ = search.walk(w, body, facts, true)
+        if search.fails { return none }
+        let addition = match search.addition {
+            Maybe::Some(addition) -> addition,
+            Maybe::Nothing -> { return none }
+        }
+        let is_same = true
+        for i in 0..steady.len() {
+            if steady.<i> != search.steady.<i> { is_same = false }
+        }
+        if not is_same {
+            steady = search.steady.copy()
+            continue
+        }
+        if search.has_negative { return none }
+        for i in 0..steady.len() {
+            if not search.falling.<i> { continue }
+            let ty = function.signature.parameters.<i>
+            let wide = if bits(ty) + bits(result) <= 64 { "i64" } else { "i128" }
+            return Gathered { true, addition, starts(w, at, steady), wide }
+        }
+        return none
+    }
+}
+
+fn starts(w ^const Writer, at usize, steady bool<>) usize<> {
+    let found usize<> = <>
+    for i in 0..steady.len() {
+        let ty = w^.program.functions.<at>.signature.parameters.<i>
+        if steady.<i> and is_signed(ty) { found.push(i) }
+    }
+    found
+}
+
+pub fn calls_itself(w ^const Writer, at usize, wanted usize) bool {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::Call { function, _, _ } -> function == wanted,
+        _ -> false
+    }
+}
+
+apply Search {
+    pri fn walk(
+        self ^Search, w ^const Writer, at usize, facts Fact<>, is_last bool
+    ) Lowest {
+        if self^.fails { return unknown() }
+        let expr = w^.program.exprs.<at>.copy()
+        let found = match expr.kind {
+            ExprKind::Block { statements, value } -> {
+                let inner = facts.copy()
+                for statement in statements {
+                    match statement.kind {
+                        StatementKind::Declare { local, value } -> match value {
+                            Maybe::Some(value) -> {
+                                let lowest = self.walk(w, value, inner, false)
+                                if lowest.is_known { inner.push(Fact { local, lowest.value }) }
+                            },
+                            Maybe::Nothing -> self^.fails = true
+                        },
+                        StatementKind::Expr(value) -> {
+                            _ = self.walk(w, value, inner, false)
+                            learn_after(w, value, &inner)
+                        },
+                        StatementKind::Leave(value) -> match value {
+                            Maybe::Some(value) -> {
+                                _ = self.walk(w, value, inner, true)
+                            },
+                            Maybe::Nothing -> self^.fails = true
+                        },
+                        _ -> self^.fails = true
+                    }
+                }
+                return match value {
+                    Maybe::Some(value) -> self.walk(w, value, inner, is_last),
+                    Maybe::Nothing -> unknown()
+                }
+            },
+            ExprKind::Condition { condition, then, otherwise } -> {
+                _ = self.walk(w, condition, facts, false)
+                let yes = facts.copy()
+                let no = facts.copy()
+                learn(w, condition, true, &yes)
+                learn(w, condition, false, &no)
+                let first = self.walk(w, then, yes, is_last)
+                let second = match otherwise {
+                    Maybe::Some(otherwise) -> {
+                        let second = self.walk(w, otherwise, no, is_last)
+                        if w^.program.exprs.<otherwise>.ty == NEVER { return first }
+                        second
+                    },
+                    Maybe::Nothing -> unknown()
+                }
+                if w^.program.exprs.<then>.ty == NEVER { return second }
+                return lower_of(first, second)
+            },
+            ExprKind::Constant(constant) -> match constant {
+                Constant::Integer(_) -> fixed(w, at),
+                Constant::Boolean(_) | Constant::Character(_) -> unknown(),
+                _ -> self.failed()
+            },
+            ExprKind::Local(local) -> lowest_of(w, local, expr.ty, facts),
+            ExprKind::Cast { value, overflow } -> {
+                let lowest = self.walk(w, value, facts, false)
+                let is_kept = is_integer(w^.program.exprs.<value>.ty) and is_integer(expr.ty)
+                if is_kept and stops(w, overflow) { lowest } else { by_type(expr.ty) }
+            },
+            ExprKind::Unary { operator, _, operand } -> {
+                _ = self.walk(w, operand, facts, false)
+                match operator {
+                    UnaryOperator::AddressOf -> self.failed(),
+                    _ -> by_type(expr.ty)
+                }
+            },
+            ExprKind::Binary { operator, overflow, left, right } -> {
+                if is_last and is_addition(w, operator, overflow) {
+                    if calls_itself(w, right, self^.function) {
+                        return self.add(w, at, left, right, facts)
+                    }
+                    if calls_itself(w, left, self^.function) and is_simple(w, right) {
+                        return self.add(w, at, right, left, facts)
+                    }
+                }
+                let first = self.walk(w, left, facts, false)
+                let second = self.walk(w, right, facts, false)
+                combined(w, at, operator, overflow, right, first, second)
+            },
+            ExprKind::Call { function, arguments, _ } -> {
+                if function != self^.function { return self.failed() }
+                for i in 0..arguments.len() {
+                    let lowest = self.walk(w, arguments.<i>, facts, false)
+                    if not is_positive(lowest) { self^.steady.<i> = false }
+                    if is_last and not falls(w, arguments.<i>, self^.parameters.<i>) {
+                        self^.falling.<i> = false
+                    }
+                }
+                Lowest { true, 0 }
+            },
+            _ -> self.failed()
+        }
+        if is_last and not is_positive(found) { self^.has_negative = true }
+        found
+    }
+
+    pri fn failed(self ^Search) Lowest {
+        self^.fails = true
+        unknown()
+    }
+
+    pri fn add(
+        self ^Search, w ^const Writer, at usize, part usize, last usize, facts Fact<>
+    ) Lowest {
+        match self^.addition {
+            Maybe::Some(known) -> if known != at { return self.failed() },
+            Maybe::Nothing -> self^.addition = Maybe::Some(at)
+        }
+        if not is_positive(self.walk(w, part, facts, false)) { self^.has_negative = true }
+        self.walk(w, last, facts, true)
+    }
+}
+
+fn unknown() Lowest { Lowest { false, 0 } }
+
+fn is_positive(lowest Lowest) bool { lowest.is_known and lowest.value >= 0 }
+
+fn known(value i64) Lowest {
+    if value < -MOST { unknown() } else {
+        Lowest { true, if value > MOST { MOST } else { value } }
+    }
+}
+
+fn by_type(ty usize) Lowest {
+    if is_integer(ty) and not is_signed(ty) { Lowest { true, 0 } } else { unknown() }
+}
+
+fn lower_of(first Lowest, second Lowest) Lowest {
+    if not first.is_known or not second.is_known { return unknown() }
+    if first.value < second.value { first.copy() } else { second.copy() }
+}
+
+fn lowest_of(w ^const Writer, local usize, ty usize, facts Fact<>) Lowest {
+    let best = by_type(ty)
+    if not is_integer(ty) { return best }
+    for fact in facts {
+        if fact.local != local { continue }
+        if not best.is_known or fact.value > best.value { best = known(fact.value) }
+    }
+    best
+}
+
+fn fixed(w ^const Writer, at usize) Lowest {
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Constant(constant) -> match constant {
+            Constant::Integer(number) -> if number.magnitude > MOST as u64 {
+                by_type(w^.program.exprs.<at>.ty)
+            } else {
+                let size = number.magnitude as i64
+                known(if number.negative { 0 - size } else { size })
+            },
+            _ -> unknown()
+        },
+        _ -> unknown()
+    }
+}
+
+fn exactly(w ^const Writer, at usize) Lowest {
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Constant(constant) -> match constant {
+            Constant::Integer(number) -> if number.magnitude < MOST as u64 {
+                fixed(w, at)
+            } else {
+                unknown()
+            },
+            _ -> unknown()
+        },
+        _ -> unknown()
+    }
+}
+
+fn is_simple(w ^const Writer, at usize) bool {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::Local(_) | ExprKind::Constant(_) -> true,
+        _ -> false
+    }
+}
+
+fn is_addition(w ^const Writer, operator BinaryOperator, overflow Overflow) bool {
+    match operator {
+        BinaryOperator::Add -> stops(w, overflow),
+        _ -> false
+    }
+}
+
+fn combined(
+    w ^const Writer, at usize, operator BinaryOperator, overflow Overflow, right usize,
+    first Lowest, second Lowest
+) Lowest {
+    let usual = by_type(w^.program.exprs.<at>.ty)
+    if not is_integer(w^.program.exprs.<at>.ty) { return usual }
+    let are_positive = is_positive(first) and is_positive(second)
+    let amount = exactly(w, right)
+    match operator {
+        BinaryOperator::Add -> if stops(w, overflow) and first.is_known and second.is_known {
+            known(first.value + second.value)
+        } else {
+            usual
+        },
+        BinaryOperator::Subtract -> if stops(w, overflow) and first.is_known and amount.is_known {
+            let lowest = known(first.value - amount.value)
+            if is_positive(usual) and not is_positive(lowest) { usual } else { lowest }
+        } else {
+            usual
+        },
+        BinaryOperator::Multiply -> if stops(w, overflow) and are_positive {
+            known(first.value * second.value)
+        } else {
+            usual
+        },
+        BinaryOperator::Divide | BinaryOperator::Remainder ->
+            if is_positive(first) and amount.is_known and amount.value > 0 {
+                known(0)
+            } else {
+                usual
+            },
+        BinaryOperator::ShiftRight -> if is_positive(first) { known(0) } else { usual },
+        BinaryOperator::BitAnd -> if is_positive(first) or is_positive(second) { known(0) } else { usual },
+        BinaryOperator::BitOr | BinaryOperator::BitXor -> if are_positive { known(0) } else { usual },
+        _ -> usual
+    }
+}
+
+fn falls(w ^const Writer, at usize, parameter usize) bool {
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Binary { operator, overflow, left, right } -> match operator {
+            BinaryOperator::Subtract -> {
+                let amount = exactly(w, right)
+                let is_same = match w^.program.exprs.<left>.kind {
+                    ExprKind::Local(local) -> local == parameter,
+                    _ -> false
+                }
+                is_same and stops(w, overflow) and amount.is_known and amount.value > 0
+            },
+            _ -> false
+        },
+        _ -> false
+    }
+}
+
+fn learn_after(w ^const Writer, at usize, facts ^Fact<>) {
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Condition { condition, then, otherwise } -> match otherwise {
+            Maybe::Nothing -> if w^.program.exprs.<then>.ty == NEVER {
+                learn(w, condition, false, facts)
+            },
+            Maybe::Some(_) -> { }
+        },
+        _ -> { }
+    }
+}
+
+fn learn(w ^const Writer, at usize, is_true bool, facts ^Fact<>) {
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Block { statements, value } -> match value {
+            Maybe::Some(value) -> if statements.len() == 0 { learn(w, value, is_true, facts) },
+            Maybe::Nothing -> { }
+        },
+        ExprKind::Unary { operator, _, operand } -> match operator {
+            UnaryOperator::LogicNot -> learn(w, operand, not is_true, facts),
+            _ -> { }
+        },
+        ExprKind::Binary { operator, _, left, right } -> match operator {
+            BinaryOperator::LogicAnd -> if is_true {
+                learn(w, left, true, facts)
+                learn(w, right, true, facts)
+            },
+            BinaryOperator::LogicOr -> if not is_true {
+                learn(w, left, false, facts)
+                learn(w, right, false, facts)
+            },
+            BinaryOperator::Less -> ordered(w, left, right, is_true, 1, facts),
+            BinaryOperator::LessEqual -> ordered(w, left, right, is_true, 0, facts),
+            BinaryOperator::Greater -> ordered(w, right, left, is_true, 1, facts),
+            BinaryOperator::GreaterEqual -> ordered(w, right, left, is_true, 0, facts),
+            BinaryOperator::Equal -> compared(w, left, right, is_true, facts),
+            BinaryOperator::NotEqual -> compared(w, left, right, not is_true, facts),
+            _ -> { }
+        },
+        _ -> { }
+    }
+}
+
+fn ordered(
+    w ^const Writer, low usize, high usize, is_true bool, step i64, facts ^Fact<>
+) {
+    if is_true {
+        add_fact(w, high, low, step, facts)
+    } else {
+        add_fact(w, low, high, 1 - step, facts)
+    }
+}
+
+fn add_fact(w ^const Writer, at usize, bound usize, step i64, facts ^Fact<>) {
+    let value = exactly(w, bound)
+    if not value.is_known { return }
+    match w^.program.exprs.<at>.kind {
+        ExprKind::Local(local) -> facts^.push(Fact { local, value.value + step }),
+        _ -> { }
+    }
+}
+
+fn compared(w ^const Writer, left usize, right usize, is_same bool, facts ^Fact<>) {
+    let value = exactly(w, right)
+    if not value.is_known { return }
+    match w^.program.exprs.<left>.kind {
+        ExprKind::Local(local) -> {
+            if is_same {
+                facts^.push(Fact { local = local, value = value.value })
+                return
+            }
+            let lowest = lowest_of(w, local, w^.program.exprs.<left>.ty, facts^)
+            if lowest.is_known and lowest.value == value.value {
+                facts^.push(Fact { local = local, value = value.value + 1 })
+            }
+        },
+        _ -> { }
+    }
+}

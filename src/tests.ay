@@ -1,7 +1,7 @@
 use build { bytes_of }
 use check/analyze { Analysis, analyze }
 use common/diagnostics { FileProblem, Position, Problem }
-use common/display { drawn }
+use common/display { Importance, drawn }
 use common/text { character_end, ends_with, joined, part, starts_with }
 use format/format { Formatted, formatted }
 use output/generate { generate }
@@ -28,8 +28,8 @@ fn expect(ok bool) require { ok } { }
 
 fn text_of(file str) str {
     match read_source(file) {
-        Source::text(text) -> text,
-        Source::failed(why) -> {
+        Source::Text(text) -> text,
+        Source::Failed(why) -> {
             print("{}: {}, run the tests from the folder of the project\n", file, why)
             expect(false)
             ""
@@ -53,16 +53,18 @@ fn lines_of(text str) str<> {
 fn program(source str) SourceFile<> { <SourceFile { "main.ay", source.copy() }> }
 
 fn answer_to(files SourceFile<>) str {
-    let loaded = load_from(Files::memory(files.copy()), "main.ay")
+    let loaded = load_from(Files::Memory(files.copy()), "main.ay")
     if loaded.problems.len() > 0 { return shown(loaded.problems, files) }
     match analyze(loaded.units, true) {
-        Analysis::failed(problems) -> if problems.len() == 0 {
+        Analysis::Failed(problems) -> if problems.len() == 0 {
             "failed without an error"
         } else {
             shown(problems, files)
         },
-        Analysis::fine { program, declarations } -> {
-            expect(generate(program, declarations, Profile { true, true, false }).len() > 0)
+        Analysis::Fine { program, declarations } -> {
+            expect(
+                generate(program, declarations, Profile { true, true, false, false, "" }).len() > 0
+            )
             "accepted"
         }
     }
@@ -78,22 +80,26 @@ fn line_of(found FileProblem) str {
 }
 
 fn drawing_of(files SourceFile<>) str {
-    let loaded = load_from(Files::memory(files.copy()), "main.ay")
+    let loaded = load_from(Files::Memory(files.copy()), "main.ay")
     let problems = loaded.problems.copy()
     if problems.len() == 0 {
         match analyze(loaded.units, true) {
-            Analysis::failed(found) -> { problems = found },
+            Analysis::Failed(found) -> { problems = found },
             _ -> { }
         }
     }
     drawn_all(problems, files)
 }
 
+fn error_of(problem FileProblem, source str, has_color bool) str {
+    drawn(problem, source, Importance::Error, true, has_color)
+}
+
 fn drawn_all(problems FileProblem<>, files SourceFile<>) str {
     let all str<> = <>
     for problem in problems {
         for file in files {
-            if file.path == problem.file { all.push(drawn(problem, file.source, false)) }
+            if file.path == problem.file { all.push(error_of(problem, file.source, false)) }
         }
     }
     joined(all, "")
@@ -135,7 +141,16 @@ apply Report {
 }
 
 ![test]
-fn programs_get_the_saved_answers() { compare_saved("tests/programs.txt", false) }
+fn saved_programs_1() { compare_saved("tests/programs-1.txt", false) }
+
+![test]
+fn saved_programs_2() { compare_saved("tests/programs-2.txt", false) }
+
+![test]
+fn saved_programs_3() { compare_saved("tests/programs-3.txt", false) }
+
+![test]
+fn saved_programs_4() { compare_saved("tests/programs-4.txt", false) }
 
 ![test]
 fn errors_are_shown_as_saved() { compare_saved("tests/display.txt", true) }
@@ -166,13 +181,26 @@ fn compare_saved(file str, is_drawn bool) {
 }
 
 ![test]
-fn programs_keep_their_meaning_when_formatted() {
-    let lines = lines_of(text_of("tests/programs.txt"))
+fn formatted_programs_1() { format_saved("tests/programs-1.txt") }
+
+![test]
+fn formatted_programs_2() { format_saved("tests/programs-2.txt") }
+
+![test]
+fn formatted_programs_3() { format_saved("tests/programs-3.txt") }
+
+![test]
+fn formatted_programs_4() { format_saved("tests/programs-4.txt") }
+
+fn format_saved(file str) {
+    let lines = lines_of(text_of(file))
     let random u64 = 7
     let at usize = 0
     let count usize = 0
+    let tried usize = 0
     while at < lines.len() {
         at += 1
+        tried += 3
         let files SourceFile<> = <>
         while lines.<at> != "--- answer" {
             let path = part(lines.<at>, "--- ".len(), lines.<at>.len())
@@ -191,17 +219,17 @@ fn programs_keep_their_meaning_when_formatted() {
             if formats(spread, false) { count += 1 }
         }
     }
-    expect(count > 3000)
+    expect(count * 4 > tried * 3)
 }
 
 fn formats(files SourceFile<>, is_accepted bool) bool {
-    let first = match formatted(files, "main.ay") {
-        Formatted::files(found) -> found,
-        Formatted::wrong(_) -> { return false },
-        Formatted::failed(_) -> <>
+    let first = match formatted(files, "", "main.ay") {
+        Formatted::Files(found) -> found,
+        Formatted::Wrong(_) -> { return false },
+        Formatted::Failed(_) -> <>
     }
-    let second = match formatted(first, "main.ay") {
-        Formatted::files(found) -> found,
+    let second = match formatted(first, "", "main.ay") {
+        Formatted::Files(found) -> found,
         _ -> <>
     }
     let is_right = first.len() == files.len() and second.len() == files.len() and
@@ -250,33 +278,58 @@ fn section(lines str<>, start usize) str<> {
 }
 
 ![test]
-fn damaged_programs_get_the_saved_answers() {
-    let file = "tests/damaged.txt"
-    let sample = text_of("tests/sample.ay")
-    let shading = text_of("tests/shading.ay")
-    expect(answer_to(program(sample)) == "accepted")
+fn undamaged_programs_are_accepted() {
+    for file in ["tests/sample.ay", "tests/shading.ay"] {
+        expect(answer_to(with_math(as_main(text_of(file)))) == "accepted")
+    }
+}
+
+![test]
+fn damaged_programs_1() { compare_damaged(1, "tests/sample.ay") }
+
+![test]
+fn damaged_programs_2() { compare_damaged(2, "tests/sample.ay") }
+
+![test]
+fn damaged_programs_3() { compare_damaged(3, "tests/sample.ay") }
+
+![test]
+fn damaged_programs_4() { compare_damaged(4, "tests/shading.ay") }
+
+fn compare_damaged(seed i32, source str) {
+    let file = "tests/damaged-" .. seed.to_str() .. ".txt"
+    let pieces = pieces_of(as_main(text_of(source)))
     let answers = lines_of(text_of(file))
     let report = Report::new()
     let at usize = 0
-    for seed in 1..=4 {
-        let pieces = pieces_of(if seed == 4 { shading.copy() } else { sample.copy() })
-        let random = seed as u64
-        for number in 1..=1000 {
-            let title = "=== " .. seed.to_str() .. " " .. number.to_str()
-            let answer str<> = <>
-            if at < answers.len() and answers.<at> == title {
-                answer = section(answers, at + 1)
-                at += 1 + answer.len()
-            }
-            let files = program(damaged(pieces, &random))
-            files.push(SourceFile { "math.ay", MATH })
-            report.lines.push(title .. "\n")
-            let found = answer_to(files)
-            let answer = joined(answer, "\n")
-            report.check(Case { title = title, files = files, answer = answer }, found)
+    let random = seed as u64
+    for number in 1..=1000 {
+        let title = "=== " .. seed.to_str() .. " " .. number.to_str()
+        let answer str<> = <>
+        if at < answers.len() and answers.<at> == title {
+            answer = section(answers, at + 1)
+            at += 1 + answer.len()
         }
+        let files = with_math(damaged(pieces, &random))
+        report.lines.push(title .. "\n")
+        let found = answer_to(files)
+        let answer = joined(answer, "\n")
+        report.check(Case { title = title, files = files, answer = answer }, found)
     }
     report.finish(file)
+}
+
+fn as_main(source str) str {
+    if not starts_with(source, "mod ") { return source.copy() }
+    let end usize = 0
+    while source.<end> != '\n' as u8 { end += 1 }
+    part(source, end + 1, source.len()) .. "\nfn main() { }\n"
+}
+
+fn with_math(source str) SourceFile<> {
+    let files = program(source)
+    files.push(SourceFile { "math.ay", MATH })
+    files
 }
 
 fn below(random ^u64, limit usize) usize {
@@ -301,8 +354,8 @@ fn pieces_of(source str) str<> {
 }
 
 fn is_word(c u8) bool {
-    c >= 'a' as u8 and c <= 'z' as u8 or c >= 'A' as u8 and c <= 'Z' as u8 or
-        c >= '0' as u8 and c <= '9' as u8 or c == '_' as u8
+    (c >= 'a' as u8 and c <= 'z' as u8) or (c >= 'A' as u8 and c <= 'Z' as u8) or
+    (c >= '0' as u8 and c <= '9' as u8) or c == '_' as u8
 }
 
 fn damaged(original str<>, random ^u64) str {
@@ -404,8 +457,8 @@ fn color_only_where_it_is_wanted() {
     let red = escape .. "[1;31m"
     let end = escape .. "[0m"
     let start = red .. "error" .. end .. escape .. "[1m: no" .. end
-    expect(starts_with(drawn(found, "x", true), start))
-    expect(starts_with(drawn(found, "x", false), "error: no\n  a.ay:1:1\n  1 | x\n    | ^\n"))
+    expect(starts_with(error_of(found, "x", true), start))
+    expect(starts_with(error_of(found, "x", false), "error: no\n\n  a.ay:1:1\n  1 | x\n    | ^\n"))
 }
 
 ![test]
@@ -431,11 +484,11 @@ fn words_of(source str) str {
     let words = String::new()
     for token in output.tokens {
         words.push("{} ", match token.kind {
-            Kind::identifier(text) -> text.copy(),
-            Kind::keyword(text) -> text.copy(),
-            Kind::symbol(text) -> text.copy(),
-            Kind::text(text) -> text.copy(),
-            Kind::integer(number) -> number.to_str(),
+            Kind::Identifier(text) -> text.copy(),
+            Kind::Keyword(text) -> text.copy(),
+            Kind::Symbol(text) -> text.copy(),
+            Kind::Text(text) -> text.copy(),
+            Kind::Integer(number) -> number.to_str(),
             _ -> "?"
         })
     }
@@ -443,18 +496,21 @@ fn words_of(source str) str {
 }
 
 ![test]
-fn only_changed_characters_have_color() {
+fn changed_characters_stand_out() {
     let escape = str::from(<27>)
     let end = escape .. "[0m"
     let changed = escape .. "[7;32m"
+    let green = escape .. "[1;32m"
     let source = "fn f(n i32) i32 {\nlet m = n m = 5\n-1\n}"
     let files = <SourceFile { "main.ay", source.copy() }>
-    let shown = match analyze(load_from(Files::memory(files), "main.ay").units, false) {
-        Analysis::failed(found) -> drawn(found.<0>, source, true),
+    let shown = match analyze(load_from(Files::Memory(files), "main.ay").units, false) {
+        Analysis::Failed(found) -> error_of(found.<0>, source, true),
         _ -> ""
     }
-    let added = escape .. "[1;32m  2 +" .. end .. " let m = n m = " .. changed .. "(" .. end ..
-        "5" .. changed .. " - 1)" .. end .. "\n"
-    let removed = escape .. "[1;31m  3 -" .. end .. " " .. escape .. "[7;31m-1" .. end .. "\n"
+    let added = "  " .. green .. "  2 +" .. end .. " " .. green .. "let m = n m = " .. end ..
+        changed ..
+        "(" .. end .. green .. "5" .. end .. changed .. " - 1)" .. end .. "\n"
+    let removed = "  " .. escape .. "[1;31m  3 -" .. end .. " " .. escape .. "[7;31m-1" .. end ..
+        "\n"
     expect(ends_with(shown, removed .. added))
 }

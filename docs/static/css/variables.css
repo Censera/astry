@@ -27,5 +27,23 @@
   --code: #f28b7d;
   --link: #98c6da;
   --accent: #f07f72;
+  --own: #c83e52;
+  --other: color-mix(in srgb, var(--own) 60%, var(--background));
+  --ansi-black: #48413d;
+  --ansi-red: #fb7479;
+  --ansi-green: #8ee56f;
+  --ansi-yellow: #e5aa06;
+  --ansi-blue: #6db7fc;
+  --ansi-magenta: #f352ff;
+  --ansi-cyan: #06c1d1;
+  --ansi-white: #b6ab99;
+  --ansi-bright-black: #9b9285;
+  --ansi-bright-red: #fa878c;
+  --ansi-bright-green: #acf194;
+  --ansi-bright-yellow: #fed404;
+  --ansi-bright-blue: #91d0fc;
+  --ansi-bright-magenta: #ff91dd;
+  --ansi-bright-cyan: #b1f3ff;
+  --ansi-bright-white: #ffffff;
   --header-height: 3.5em;
 }

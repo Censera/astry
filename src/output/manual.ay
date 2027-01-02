@@ -4,31 +4,31 @@ use output/memory { allocate, heap, item_address, release }
 use output/writer { Writer, debug_call }
 
 pub enum Access {
-    look,
-    put,
-    replace,
-    take,
-    point,
-    point_inside
+    Look,
+    Put,
+    Replace,
+    Take,
+    Point,
+    PointInside
 }
 
 pub fn raw_target(w ^const Writer, ty usize) usize {
     match w^.program.types.kinds.<ty> {
-        Type::untracked { _, target } -> target,
+        Type::Untracked { _, target } -> target,
         _ -> ty
     }
 }
 
 pub fn is_raw(w ^const Writer, ty usize) bool {
     match w^.program.types.kinds.<ty> {
-        Type::untracked { _, _ } -> true,
+        Type::Untracked { _, _ } -> true,
         _ -> false
     }
 }
 
 pub fn is_function(w ^const Writer, ty usize) bool {
     match w^.program.types.kinds.<ty> {
-        Type::function(_) -> true,
+        Type::Function(_) -> true,
         _ -> false
     }
 }
@@ -37,12 +37,12 @@ pub fn raw_place(
     w ^Writer, element usize, base str, index str, access Access, position Position
 ) str {
     let code = match access {
-        Access::look -> "0",
-        Access::put -> "1",
-        Access::replace -> "2",
-        Access::take -> "3",
-        Access::point -> "false",
-        Access::point_inside -> "true"
+        Access::Look -> "0",
+        Access::Put -> "1",
+        Access::Replace -> "2",
+        Access::Take -> "3",
+        Access::Point -> "false",
+        Access::PointInside -> "true"
     }
     if not w.tracks_memory() {
         return item_address(w, element, base, index)

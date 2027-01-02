@@ -1,21 +1,22 @@
 use check/declarations { Declarations, Entity, Errors, name_of }
 use check/names { LocalKind, Names }
-use check/typed { Constant, ExprKind, Function, Global, Loop, Measure, Overflow, Part, Signature }
+use check/typed {
+    CallPlace, Constant, ExprKind, Function, Global, Loop, Measure, Overflow, Part, Signature
+}
 use check/types {
     CHAR, FAILED, NEVER, NOTHING, STR, STRING, Type, Types, U8, builtin_name, is_float
 }
 use common/diagnostics { Place, Position, Problem }
 use common/map { Map, Maybe }
+use common/reasons
 use common/text { joined }
-use syntax/ast { ItemKind, MaybeName, Name, OverflowMode, Path }
+use syntax/ast { Assembly, ItemKind, MaybeName, Name, OverflowMode, Path }
 
 const MAX_DEPTH usize = 400
 
 pub const NO_POINTER_TO_POINTER = "there are no pointers to pointers"
-pub const WHOLE_CHARACTER =
-    "a `u8` is one byte, `s.chars()` gives the whole characters of a text"
-pub const NO_STORED_POINTER =
-    "a pointer cannot be stored here, store the position of an item in a dynamic array"
+pub const WHOLE_CHARACTER = "a `u8` is one byte, `s.chars()` gives the whole characters of a text"
+pub const NO_STORED_POINTER = "a pointer cannot be stored here, store the position of an item in a dynamic array"
 
 const NO_DOUBT usize = usize::max
 
@@ -44,6 +45,11 @@ pub struct Frame {
     captures Capture<>
 }
 
+pub struct Walk {
+    local usize,
+    items usize
+}
+
 pub struct OpenLoop {
     id usize,
     label MaybeName,
@@ -51,9 +57,9 @@ pub struct OpenLoop {
 }
 
 pub enum Access {
-    write,
-    read_only,
-    none
+    Write,
+    ReadOnly,
+    Nothing
 }
 
 pub struct Checker {
@@ -84,12 +90,17 @@ pub struct Checker {
     before_doubt usize,
     reordered usize,
     idle Place<>,
-    context Context
+    narrowed Place<>,
+    calls CallPlace<>,
+    walks Walk<>,
+    context Context,
+    assemblies Assembly<>,
+    mud typed::Mud<>
 }
 
 pub fn empty_context(unit usize) Context {
     Context {
-        unit = unit, namespace = unit, overflow = Overflow::none, is_reordered = false,
+        unit = unit, namespace = unit, overflow = Overflow::Nothing, is_reordered = false,
         result = FAILED,
         in_condition = false, is_open = false, in_unsafe = false, loops = <>, loop_count = 0,
         doubted = NO_DOUBT
@@ -99,7 +110,7 @@ pub fn empty_context(unit usize) Context {
 apply Checker {
     fn new(declarations own Declarations, names own Names, errors own Errors) Checker {
         let failed = typed::Expr {
-            ty = FAILED, position = Position { 0, 0 }, kind = ExprKind::failed
+            ty = FAILED, position = Position { 0, 0 }, kind = ExprKind::Failed
         }
         let c = Checker {
             declarations = declarations, names = names, errors = errors,
@@ -107,9 +118,9 @@ apply Checker {
             demanded = <>, loops = <>, locals = <>, lent = <>, constants = <>,
             captured = <>, changed = <>, homes = <>, frames = <>,
             globals = <>, signatures = <>,
-            functions = <>, instances = Map::new(), parts = <>, measures = <>, first_parts = <>,
-            open = <>,
-            depth = 0, before_doubt = FAILED, reordered = 0, idle = <>, context = empty_context(0)
+            functions = <>, instances = Map::new(), parts = <>, measures = <>, first_parts = <>, open = <>,
+            depth = 0, before_doubt = FAILED, reordered = 0, idle = <>, narrowed = <>, calls = <>,
+            walks = <>, assemblies = <>, mud = <>, context = empty_context(0)
         }
         for _ in 0..c.names.locals.len() {
             c.add_local(FAILED, false, false)
@@ -129,8 +140,8 @@ apply Checker {
         )
         self^.first_parts.push(self^.parts.len())
         let count usize = match self^.declarations.kind(at) {
-            ItemKind::structure { _, _ } -> 1,
-            ItemKind::enumeration { _, variants } -> variants.len(),
+            ItemKind::Structure { _, _ } -> 1,
+            ItemKind::Enumeration { _, variants } -> variants.len(),
             _ -> 0
         }
         for _ in 0..count {
@@ -143,7 +154,7 @@ apply Checker {
         self^.signatures.push(signature.copy())
         self^.functions.push(Function {
             is_checked = false, signature = signature, parameters = <>,
-            conditions = <>, body = Maybe::none
+            conditions = <>, body = Maybe::Nothing
         })
     }
 
@@ -156,15 +167,22 @@ apply Checker {
         self^.homes.push(0)
     }
 
+    fn is_muddy(self ^Checker, position Position, kind typed::MudKind) bool {
+        if not self^.context.in_unsafe { return false }
+        let place = Place { self^.context.unit, position }
+        self^.mud.push(typed::Mud { place, kind })
+        true
+    }
+
     fn capture_in(self ^const Checker, at usize) usize {
         match self^.exprs.<at>.kind {
-            ExprKind::field { base, _ } -> self.capture_in(base),
-            ExprKind::array_index { base, _ } -> self.capture_in(base),
-            ExprKind::dynamic_array_index { base, _ } -> self.capture_in(base),
-            ExprKind::viewed(base) -> self.capture_in(base),
-            ExprKind::local(local) -> self.if_captured(local),
-            ExprKind::dereference(pointer) -> match self^.exprs.<pointer>.kind {
-                ExprKind::local(local) -> self.if_captured(local),
+            ExprKind::Field { base, _ } -> self.capture_in(base),
+            ExprKind::ArrayIndex { base, _ } -> self.capture_in(base),
+            ExprKind::DynamicArrayIndex { base, _ } -> self.capture_in(base),
+            ExprKind::Viewed(base) -> self.capture_in(base),
+            ExprKind::Local(local) -> self.if_captured(local),
+            ExprKind::Dereference(pointer) -> match self^.exprs.<pointer>.kind {
+                ExprKind::Local(local) -> self.if_captured(local),
                 _ -> FAILED
             },
             _ -> FAILED
@@ -178,8 +196,8 @@ apply Checker {
     fn is_lent_function(self ^const Checker, at usize) bool {
         if not self.is_function(self^.types.inside(self.ty_of(at))) { return false }
         match self^.exprs.<at>.kind {
-            ExprKind::local(local) -> self^.lent.<local>,
-            ExprKind::dereference(_) -> {
+            ExprKind::Local(local) -> self^.lent.<local>,
+            ExprKind::Dereference(_) -> {
                 let hidden = self.capture_in(at)
                 hidden != FAILED and self^.lent.<hidden>
             },
@@ -193,7 +211,7 @@ apply Checker {
 
     fn is_hidden(self ^const Checker, ty usize) bool {
         match self^.types.kinds.<ty> {
-            Type::structure(item) -> self^.declarations.is_hidden(item),
+            Type::Structure(item) -> self^.declarations.is_hidden(item),
             _ -> false
         }
     }
@@ -214,8 +232,18 @@ apply Checker {
         self^.exprs.len() - 1
     }
 
+    fn add_call(
+        self ^Checker, ty usize, position Position, function usize, arguments own usize<>, reverse bool
+    ) usize {
+        let at = self.add(
+            ty, position, ExprKind::Call { function = function, arguments = arguments, reverse = reverse }
+        )
+        self^.calls.push(CallPlace { self^.context.unit, at })
+        at
+    }
+
     fn constant(self ^Checker, ty usize, position Position, value own Constant) usize {
-        self.add(ty, position, ExprKind::constant(value))
+        self.add(ty, position, ExprKind::Constant(value))
     }
 
     fn ty_of(self ^const Checker, at usize) usize { self^.exprs.<at>.ty }
@@ -230,64 +258,64 @@ apply Checker {
 
     fn is_pointer(self ^const Checker, ty usize) bool {
         match self^.types.kinds.<ty> {
-            Type::pointer { _, _ } -> true,
+            Type::Pointer { _, _ } -> true,
             _ -> false
         }
     }
 
     fn is_raw(self ^const Checker, ty usize) bool {
         match self^.types.kinds.<ty> {
-            Type::untracked { _, _ } -> true,
+            Type::Untracked { _, _ } -> true,
             _ -> false
         }
     }
 
     fn is_function(self ^const Checker, ty usize) bool {
         match self^.types.kinds.<ty> {
-            Type::function(_) -> true,
+            Type::Function(_) -> true,
             _ -> false
         }
     }
 
     fn holds_functions(self ^const Checker, ty usize) bool {
         match self^.types.kinds.<ty> {
-            Type::array { element, _ } -> self.holds_functions(element),
-            Type::dynamic_array(element) -> self.holds_functions(element),
+            Type::Array { element, _ } -> self.holds_functions(element),
+            Type::DynamicArray(element) -> self.holds_functions(element),
             _ -> self.is_function(ty)
         }
     }
 
     pri fn names_function(self ^const Checker, at usize) bool {
         match self^.exprs.<at>.kind {
-            ExprKind::function(_) -> true,
+            ExprKind::Function(_) -> true,
             _ -> false
         }
     }
 
     fn is_raw_function(self ^const Checker, ty usize) bool {
         match self^.types.kinds.<ty> {
-            Type::function(at) -> self^.types.functions.<at>.is_raw,
+            Type::Function(at) -> self^.types.functions.<at>.is_raw,
             _ -> false
         }
     }
 
     fn raw_target(self ^const Checker, ty usize) usize {
         match self^.types.kinds.<ty> {
-            Type::untracked { _, target } -> target,
+            Type::Untracked { _, target } -> target,
             _ -> ty
         }
     }
 
     fn is_dynamic_array(self ^const Checker, ty usize) bool {
         match self^.types.kinds.<ty> {
-            Type::dynamic_array(_) -> true,
+            Type::DynamicArray(_) -> true,
             _ -> false
         }
     }
 
     fn target_of(self ^const Checker, ty usize) usize {
         match self^.types.kinds.<ty> {
-            Type::pointer { _, target } -> target,
+            Type::Pointer { _, target } -> target,
             _ -> ty
         }
     }
@@ -299,7 +327,16 @@ apply Checker {
     fn fail_with(
         self ^Checker, position Position, message own str, help own str
     ) usize {
-        let problem = Problem::new(position, message).with_help(help)
+        self.fail_problem(Problem::new(position, message).with_help(help))
+    }
+
+    fn fail_because(
+        self ^Checker, position Position, message own str, why own str
+    ) usize {
+        self.fail_problem(Problem::new(position, message).with_why(why))
+    }
+
+    fn fail_problem(self ^Checker, problem own Problem) usize {
         self^.errors.add_problem(self^.context.unit, problem)
         FAILED
     }
@@ -327,20 +364,20 @@ apply Checker {
     fn declare(self ^Checker, name Name, ty usize) Maybe {
         let found = self^.names.declared.find(Place { self^.context.namespace, name.position })
         match found {
-            Maybe::some(local) -> {
+            Maybe::Some(local) -> {
                 self^.locals.<local> = ty
                 self^.homes.<local> = self^.frames.len()
             },
-            Maybe::none -> { }
+            Maybe::Nothing -> { }
         }
         found
     }
 
     fn value_position(self ^const Checker, at usize) Position {
         match self^.exprs.<at>.kind {
-            ExprKind::block { _, value } -> match value {
-                Maybe::some(value) -> self.value_position(value),
-                Maybe::none -> self.position_of(at)
+            ExprKind::Block { _, value } -> match value {
+                Maybe::Some(value) -> self.value_position(value),
+                Maybe::Nothing -> self.position_of(at)
             },
             _ -> self.position_of(at)
         }
@@ -356,16 +393,16 @@ apply Checker {
             return self.turned(at, ty)
         }
         match self^.types.kinds.<self^.types.inside(found)> {
-            Type::pointer { read_only, target } ->
+            Type::Pointer { read_only, target } ->
                 if not read_only and wanted == self^.types.pointer(true, target) {
                     return self.turned(at, ty)
                 },
-            Type::untracked { read_only, target } ->
+            Type::Untracked { read_only, target } ->
                 if not read_only and wanted == self^.types.untracked(true, target) {
                     return self.turned(at, ty)
                 },
-            Type::function(found) -> match self^.types.kinds.<wanted> {
-                Type::function(wanted) -> {
+            Type::Function(found) -> match self^.types.kinds.<wanted> {
+                Type::Function(wanted) -> {
                     let shape = self^.types.functions.<found>.copy()
                     let place = self^.types.functions.<wanted>.copy()
                     if shape.fits(place) { return self.turned(at, ty) }
@@ -401,11 +438,11 @@ apply Checker {
             position,
             "expected `" .. self.describe(ty, is_full) .. "`, found `" ..
             self.describe(found, is_full) .. "`"
-        )
+        ).with_why(reasons::TYPES)
         let is_for_c = self.is_raw_function(ty) and self.is_function(found) and
             not self.is_raw_function(found)
         if is_for_c {
-            problem = problem.with_help("to give a function to C, declare it with `ext fn`")
+            problem = problem.with_help("to give a function to C, declare it with `out fn`")
         }
         if found == U8 and ty == CHAR { problem = problem.with_help(WHOLE_CHARACTER) }
         if self.names_function(at) and not self.is_function(wanted) {
@@ -435,7 +472,7 @@ apply Checker {
 
     fn viewed(self ^Checker, at usize) usize {
         if at == FAILED or self.ty_of(at) != STRING { return at }
-        self.add(STR, self.value_position(at), ExprKind::viewed(at))
+        self.add(STR, self.value_position(at), ExprKind::Viewed(at))
     }
 
     fn type_name(self ^const Checker, ty usize) str { self.describe(ty, false) }
@@ -444,32 +481,31 @@ apply Checker {
 
     pri fn describe(self ^const Checker, ty usize, full bool) str {
         match self^.types.kinds.<ty> {
-            Type::failed -> "",
-            Type::nothing -> "nothing",
-            Type::never -> "never",
-            Type::builtin -> builtin_name(ty),
-            Type::structure(item) -> self.item_name(item, full),
-            Type::enumeration(item) -> self.item_name(item, full),
-            Type::pointer { read_only, target } ->
+            Type::Failed -> "",
+            Type::Nothing -> "nothing",
+            Type::Never -> "never",
+            Type::Builtin -> builtin_name(ty),
+            Type::Structure(item) -> self.item_name(item, full),
+            Type::Enumeration(item) -> self.item_name(item, full),
+            Type::Pointer { read_only, target } ->
                 (if read_only { "^const " } else { "^" }) .. self.describe(target, full),
-            Type::untracked { read_only, target } ->
+            Type::Untracked { read_only, target } ->
                 (if read_only { "raw ^const " } else { "raw ^" }) .. self.describe(target, full),
-            Type::array { element, length } ->
-                self.describe_array(element, "[" .. length.to_str() .. "]", full),
-            Type::dynamic_array(element) -> self.describe_array(element, "<>", full),
-            Type::optional(target) -> "?" .. self.describe(target, full),
-            Type::function(_) -> self.describe_array(ty, "", full)
+            Type::Array { element, length } -> self.describe_array(element, "[" .. length.to_str() .. "]", full),
+            Type::DynamicArray(element) -> self.describe_array(element, "<>", full),
+            Type::Optional(target) -> "?" .. self.describe(target, full),
+            Type::Function(_) -> self.describe_array(ty, "", full)
         }
     }
 
     pri fn describe_array(self ^const Checker, element usize, marks own str, full bool) str {
         match self^.types.kinds.<element> {
-            Type::array { element, length } -> self.describe_array(
+            Type::Array { element, length } -> self.describe_array(
                 element, "[" .. length.to_str() .. "]" .. marks, full
             ),
-            Type::dynamic_array(inner) -> self.describe_array(inner, "<>" .. marks, full),
-            Type::optional(_) -> "(" .. self.describe(element, full) .. ")" .. marks,
-            Type::function(at) -> {
+            Type::DynamicArray(inner) -> self.describe_array(inner, "<>" .. marks, full),
+            Type::Optional(_) -> "(" .. self.describe(element, full) .. ")" .. marks,
+            Type::Function(at) -> {
                 let shape = self^.types.functions.<at>.copy()
                 let names str<> = <>
                 for i in 0..shape.parameters.len() {
@@ -512,8 +548,8 @@ apply Checker {
 
     fn known_value(self ^Checker, at usize) usize {
         let known = match self^.exprs.<at>.kind {
-            ExprKind::local(local) -> self^.constants.<local>,
-            ExprKind::global(item) -> if self.is_readable_global(item) {
+            ExprKind::Local(local) -> self^.constants.<local>,
+            ExprKind::Global(item) -> if self.is_readable_global(item) {
                 self^.globals.<item>.value
             } else {
                 FAILED
@@ -521,7 +557,7 @@ apply Checker {
             _ -> FAILED
         }
         match self^.exprs.<known>.kind {
-            ExprKind::constant(_) -> { self^.exprs.<at>.kind = self^.exprs.<known>.kind.copy() },
+            ExprKind::Constant(_) -> { self^.exprs.<at>.kind = self^.exprs.<known>.kind.copy() },
             _ -> { }
         }
         at
@@ -530,11 +566,11 @@ apply Checker {
     fn overflow_in(self ^Checker, mode OverflowMode) Overflow {
         let outer = self^.context.overflow
         self^.context.overflow = match mode {
-            OverflowMode::wrapping -> Overflow::wrapping,
-            OverflowMode::saturating -> Overflow::saturating,
-            OverflowMode::trusting -> Overflow::trusting,
-            OverflowMode::checking -> Overflow::checking,
-            OverflowMode::reordering -> outer
+            OverflowMode::Wrapping -> Overflow::Wrapping,
+            OverflowMode::Saturating -> Overflow::Saturating,
+            OverflowMode::Trusting -> Overflow::Trusting,
+            OverflowMode::Checking -> Overflow::Checking,
+            OverflowMode::Reordering -> outer
         }
         outer
     }
@@ -543,10 +579,10 @@ apply Checker {
         let overflow = self^.context.overflow
         if not self^.context.is_reordered or not is_float(ty) { return overflow }
         match overflow {
-            Overflow::checking -> overflow,
+            Overflow::Checking -> overflow,
             _ -> {
                 self^.reordered += 1
-                Overflow::reordering
+                Overflow::Reordering
             }
         }
     }
@@ -554,15 +590,15 @@ apply Checker {
     fn access(self ^const Checker, at usize) Access {
         let access = self.lasting_access(at)
         match access {
-            Access::none -> { return access },
+            Access::Nothing -> { return access },
             _ -> { }
         }
         if not self^.context.in_condition { return access }
         let ty = self.ty_of(at)
-        if self.is_dynamic_array(ty) or ty == STRING { return Access::read_only }
+        if self.is_dynamic_array(ty) or ty == STRING { return Access::ReadOnly }
         match self^.exprs.<at>.kind {
-            ExprKind::dynamic_array_index { _, _ } | ExprKind::dereference(_) |
-            ExprKind::raw_index { _, _ } -> Access::read_only,
+            ExprKind::DynamicArrayIndex { _, _ } | ExprKind::Dereference(_) |
+            ExprKind::RawIndex { _, _ } -> Access::ReadOnly,
             _ -> access
         }
     }
@@ -570,38 +606,38 @@ apply Checker {
     pri fn lasting_access(self ^const Checker, at usize) Access {
         let in_condition = self^.context.in_condition
         match self^.exprs.<at>.kind {
-            ExprKind::local(local) -> match self^.names.locals.<local>.kind {
-                LocalKind::changing -> Access::write,
-                LocalKind::parameter -> access_if(not in_condition and not self^.lent.<local>),
-                _ -> Access::read_only
+            ExprKind::Local(local) -> match self^.names.locals.<local>.kind {
+                LocalKind::Changing -> Access::Write,
+                LocalKind::Parameter -> access_if(not in_condition and not self^.lent.<local>),
+                _ -> Access::ReadOnly
             },
-            ExprKind::global(item) -> {
+            ExprKind::Global(item) -> {
                 let global = self^.globals.<item>
                 access_if(global.ty != FAILED and global.mutable and not in_condition)
             },
-            ExprKind::field { base, _ } -> self.access(base),
-            ExprKind::array_index { base, _ } -> self.access(base),
-            ExprKind::dynamic_array_index { base, _ } -> self.access(base),
-            ExprKind::dereference(pointer) -> match self.type_of(pointer) {
-                Type::pointer { read_only, _ } -> access_if(not read_only),
-                _ -> Access::read_only
+            ExprKind::Field { base, _ } -> self.access(base),
+            ExprKind::ArrayIndex { base, _ } -> self.access(base),
+            ExprKind::DynamicArrayIndex { base, _ } -> self.access(base),
+            ExprKind::Dereference(pointer) -> match self.type_of(pointer) {
+                Type::Pointer { read_only, _ } -> access_if(not read_only),
+                _ -> Access::ReadOnly
             },
-            ExprKind::raw_index { base, _ } -> match self.type_of(base) {
-                Type::untracked { read_only, _ } -> access_if(not read_only),
-                _ -> Access::read_only
+            ExprKind::RawIndex { base, _ } -> match self.type_of(base) {
+                Type::Untracked { read_only, _ } -> access_if(not read_only),
+                _ -> Access::ReadOnly
             },
-            _ -> Access::none
+            _ -> Access::Nothing
         }
     }
 
     fn require_writable(self ^Checker, at usize) bool {
         let hidden = self.capture_in(at)
         let message = match self.access(at) {
-            Access::write -> {
+            Access::Write -> {
                 if hidden != FAILED { self^.changed.<hidden> = true }
                 return true
             },
-            Access::read_only -> if self^.context.in_condition {
+            Access::ReadOnly -> if self^.context.in_condition {
                 "a condition cannot change this, it can only look"
             } else if hidden != FAILED {
                 self.fail_captured(at, hidden)
@@ -609,16 +645,128 @@ apply Checker {
             } else if self.is_in_lent(at) {
                 let problem = Problem::new(
                     self.position_of(at), "this is only lent to this function, so it cannot change"
-                ).with_help("to change it, write `own` or `^` before its type")
+                ).with_why(reasons::LENT_TO_READ)
+                    .with_help("to change it, write `own` or `^` before its type")
                 self^.errors.add_problem(self^.context.unit, problem)
                 return false
             } else {
-                "this is read-only and cannot change"
+                _ = self.fail_problem(self.read_only_problem(at))
+                return false
             },
-            Access::none -> "this is a value, not a place that can change"
+            Access::Nothing -> "this is a value, not a place that can change"
         }
         _ = self.fail(self.position_of(at), message)
         false
+    }
+
+    pri fn read_only_problem(self ^const Checker, at usize) Problem {
+        let position = self.position_of(at)
+        let other = Problem::new(position, "this is read-only and cannot change")
+        let root = self.root_of(at)
+        match self^.exprs.<root>.kind {
+            ExprKind::Local(local) -> {
+                let name = "`" .. self^.names.locals.<local>.name .. "`"
+                match self^.names.locals.<local>.kind {
+                    LocalKind::Constant -> Problem::new(
+                        position, name .. " is a `const`, so it cannot change"
+                    ).with_why(reasons::CONSTANT).with_help("to change it, declare it with `let`"),
+                    LocalKind::LoopVariable -> self.looped_problem(at, local, name),
+                    LocalKind::Pattern -> Problem::new(
+                        position, name .. " only reads what the pattern found, so it cannot change"
+                    ),
+                    _ -> other
+                }
+            },
+            ExprKind::Global(item) -> {
+                let name = self^.declarations.type_name(item)
+                Problem::new(position, "`" .. name .. "` is a `const`, so it cannot change")
+                    .with_why(reasons::CONSTANT)
+            },
+            ExprKind::Dereference(pointer) -> self.pointed_problem(position, pointer),
+            ExprKind::RawIndex { base, _ } -> self.pointed_problem(position, base),
+            _ -> other
+        }
+    }
+
+    pri fn pointed_problem(self ^const Checker, position Position, pointer usize) Problem {
+        let help = match self^.exprs.<pointer>.kind {
+            ExprKind::Local(local) -> match self^.names.locals.<local>.kind {
+                LocalKind::Parameter -> "to change it, leave out `const` in the type of `" ..
+                    self^.names.locals.<local>.name .. "`",
+                _ -> ""
+            },
+            _ -> ""
+        }
+        Problem::new(
+            position, "this pointer only reads, so what it points to cannot change"
+        ).with_why(reasons::READS_ONLY).with_help(help)
+    }
+
+    pri fn looped_problem(self ^const Checker, at usize, local usize, name str) Problem {
+        let position = self.position_of(at)
+        for walk in self^.walks {
+            if walk.local != local { continue }
+            let problem = Problem::new(
+                position, "the loop only lends " .. name .. ", so it cannot change"
+            ).with_why(reasons::LOOP_READS)
+            let items = self.place_text(walk.items, "")
+            if items == "" { return problem }
+            let item = "the item"
+            let range = ""
+            match self.type_of(walk.items) {
+                Type::Array { _, length } -> {
+                    item = items .. "[i]"
+                    range = length.to_str()
+                },
+                _ -> {
+                    item = items .. ".<i>"
+                    range = items .. ".len()"
+                }
+            }
+            return problem.with_help(
+                "to change the array, write `for i in 0.." .. range .. "` and change `" ..
+                self.place_text(at, item) .. "`"
+            )
+        }
+        Problem::new(position, "the loop sets " .. name .. ", so it cannot change").with_help(
+            "to choose each step, write a `while` loop"
+        )
+    }
+
+    pri fn root_of(self ^const Checker, at usize) usize {
+        match self^.exprs.<at>.kind {
+            ExprKind::Field { base, _ } -> self.root_of(base),
+            ExprKind::ArrayIndex { base, _ } -> self.root_of(base),
+            ExprKind::DynamicArrayIndex { base, _ } -> self.root_of(base),
+            _ -> at
+        }
+    }
+
+    pri fn place_text(self ^const Checker, at usize, root str) str {
+        match self^.exprs.<at>.kind {
+            ExprKind::Local(local) -> if root == "" {
+                self^.names.locals.<local>.name.copy()
+            } else {
+                root.copy()
+            },
+            ExprKind::Dereference(pointer) -> {
+                let name = self.place_text(pointer, root)
+                if name == "" { "" } else { name .. "^" }
+            },
+            ExprKind::Field { base, field } -> {
+                let name = self.place_text(base, root)
+                match self.type_of(base) {
+                    Type::Structure(item) -> if name == "" { "" } else {
+                        let part = self^.first_parts.<item>
+                        name .. "." .. self^.parts.<part>.fields.<field>.name
+                    },
+                    _ -> ""
+                }
+            },
+            ExprKind::ArrayIndex { base, _ } -> self.place_text(base, root),
+            ExprKind::DynamicArrayIndex { base, _ } -> self.place_text(base, root),
+            _ -> root.copy()
+        }
     }
 
     pri fn fail_captured(self ^Checker, at usize, hidden usize) {
@@ -642,10 +790,10 @@ apply Checker {
 
     pri fn is_in_lent(self ^const Checker, at usize) bool {
         match self^.exprs.<at>.kind {
-            ExprKind::local(local) -> self^.lent.<local>,
-            ExprKind::field { base, _ } -> self.is_in_lent(base),
-            ExprKind::array_index { base, _ } -> self.is_in_lent(base),
-            ExprKind::dynamic_array_index { base, _ } -> self.is_in_lent(base),
+            ExprKind::Local(local) -> self^.lent.<local>,
+            ExprKind::Field { base, _ } -> self.is_in_lent(base),
+            ExprKind::ArrayIndex { base, _ } -> self.is_in_lent(base),
+            ExprKind::DynamicArrayIndex { base, _ } -> self.is_in_lent(base),
             _ -> false
         }
     }
@@ -653,9 +801,9 @@ apply Checker {
     fn address_of_place(self ^Checker, position Position, place usize) usize {
         if place == FAILED { return FAILED }
         let read_only = match self.access(place) {
-            Access::write -> false,
-            Access::read_only -> true,
-            Access::none -> {
+            Access::Write -> false,
+            Access::ReadOnly -> true,
+            Access::Nothing -> {
                 return self.fail(
                     self.position_of(place), "this is a value and has no address"
                 )
@@ -674,13 +822,13 @@ apply Checker {
         } else {
             self^.types.pointer(read_only, self.ty_of(place))
         }
-        self.add(ty, position, ExprKind::address_of(place))
+        self.add(ty, position, ExprKind::AddressOf(place))
     }
 
     fn lent_address(self ^Checker, place usize) usize {
         let address = self.address_of_place(self.position_of(place), place)
         match self.type_of(address) {
-            Type::untracked { read_only, target } -> {
+            Type::Untracked { read_only, target } -> {
                 self^.exprs.<address>.ty = self^.types.pointer(read_only, target)
             },
             _ -> { }
@@ -690,10 +838,10 @@ apply Checker {
 
     pri fn is_behind_raw(self ^const Checker, at usize) bool {
         match self^.exprs.<at>.kind {
-            ExprKind::raw_index { _, _ } -> true,
-            ExprKind::field { base, _ } -> self.is_behind_raw(base),
-            ExprKind::array_index { base, _ } -> self.is_behind_raw(base),
-            ExprKind::dynamic_array_index { base, _ } -> self.is_behind_raw(base),
+            ExprKind::RawIndex { _, _ } -> true,
+            ExprKind::Field { base, _ } -> self.is_behind_raw(base),
+            ExprKind::ArrayIndex { base, _ } -> self.is_behind_raw(base),
+            ExprKind::DynamicArrayIndex { base, _ } -> self.is_behind_raw(base),
             _ -> false
         }
     }
@@ -702,18 +850,18 @@ apply Checker {
         let joined usize<> = <>
         for part in parts {
             match self^.exprs.<part>.kind.copy() {
-                ExprKind::join(inner) -> {
+                ExprKind::Join(inner) -> {
                     for next in inner { self.join_one(&joined, next) }
                 },
                 _ -> self.join_one(&joined, part)
             }
         }
         let kind = if joined.len() == 0 {
-            ExprKind::constant(Constant::text(""))
+            ExprKind::Constant(Constant::Text(""))
         } else if joined.len() == 1 {
             self^.exprs.<joined.<0>>.kind.copy()
         } else {
-            ExprKind::join(joined)
+            ExprKind::Join(joined)
         }
         self.add(STR, position, kind)
     }
@@ -722,10 +870,10 @@ apply Checker {
         if joined^.len() > 0 {
             let last = joined^.<joined^.len() - 1>
             match self^.exprs.<last>.kind {
-                ExprKind::constant(before) -> match self^.exprs.<part>.kind {
-                    ExprKind::constant(after) -> {
+                ExprKind::Constant(before) -> match self^.exprs.<part>.kind {
+                    ExprKind::Constant(after) -> {
                         let position = self.position_of(last)
-                        let both = Constant::text(text_in(before) .. text_in(after))
+                        let both = Constant::Text(text_in(before) .. text_in(after))
                         joined^.<joined^.len() - 1> =
                             self.constant(STR, position, both)
                         return
@@ -741,11 +889,11 @@ apply Checker {
 
 fn text_in(value Constant) str {
     match value {
-        Constant::text(text) -> text.copy(),
+        Constant::Text(text) -> text.copy(),
         _ -> ""
     }
 }
 
 fn access_if(can_write bool) Access {
-    if can_write { Access::write } else { Access::read_only }
+    if can_write { Access::Write } else { Access::ReadOnly }
 }

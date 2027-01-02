@@ -14,7 +14,7 @@ let ratio f64 = 0.5
 const LIMIT u32 = 100
 
 count = count + 1
-LIMIT = 5       // error: this is read-only and cannot change
+LIMIT = 5       // error: `LIMIT` is a `const`, so it cannot change
 ```
 
 ## Without a first value
@@ -30,6 +30,8 @@ fn sign(n i32) i32 {
 ```
 
 ## Scope
+
+A name consists of English letters, digits, and `_`. It cannot begin with a digit or with `_`. Names with `_` in front are reserved for the language.
 
 A variable exists until the end of its block. A second `let` with the same name creates a new variable, which hides the first one.
 

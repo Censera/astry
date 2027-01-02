@@ -8,19 +8,22 @@ pub struct Options {
     building Building,
     emits_llvm bool,
     output str,
+    jobs usize,
     libraries Library<>,
     settings str
 }
 
+const MOST_JOBS usize = 256
+
 pub enum Parsed {
-    options(Options),
-    failed(str)
+    Options(Options),
+    Failed(str)
 }
 
 pub fn parse_options(words str<>) Parsed {
     let options = Options {
         main = "", is_release = false, checks_stack = true, building = usual_building(false),
-        emits_llvm = false, output = "", libraries = <>, settings = ""
+        emits_llvm = false, output = "", jobs = 1, libraries = <>, settings = ""
     }
     let i usize = 1
     while i < words.len() {
@@ -32,20 +35,40 @@ pub fn parse_options(words str<>) Parsed {
             "--emit-llvm" -> { options.emits_llvm = true },
             "-o" -> {
                 if i == words.len() or words.<i> == "" {
-                    return Parsed::failed("`-o` needs a name after it")
+                    return Parsed::Failed("`-o` needs a name after it")
                 }
                 options.output = words.<i>.copy()
                 i += 1
             },
+            "--jobs" -> {
+                options.jobs = if i < words.len() { count_from(words.<i>) } else { 0 }
+                if options.jobs == 0 {
+                    return Parsed::Failed(
+                        "`--jobs` needs a number from 1 to " .. MOST_JOBS.to_str() .. " after it"
+                    )
+                }
+                i += 1
+            },
             _ -> if starts_with(word, "-") {
-                return Parsed::failed("`" .. word .. "` is not an option\nsee `astry --help`")
+                return Parsed::Failed("`" .. word .. "` is not an option\nsee `astry --help`")
             } else if options.main != "" {
-                return Parsed::failed("`" .. word .. "` is one file too many\nsee `astry --help`")
+                return Parsed::Failed("`" .. word .. "` is one file too many\nsee `astry --help`")
             } else {
                 options.main = word
             }
         }
     }
     options.building = usual_building(options.is_release)
-    Parsed::options(options)
+    Parsed::Options(options)
+}
+
+fn count_from(word str) usize {
+    let count usize = 0
+    for i in 0..word.len() {
+        let c = word.<i>
+        if c < '0' as u8 or c > '9' as u8 { return 0 }
+        count = count * 10 + (c - '0' as u8) as usize
+        if count > MOST_JOBS { return 0 }
+    }
+    count
 }

@@ -3,7 +3,7 @@ use command/report { stop }
 use common/display { CYAN, GREEN, painted }
 
 const VERSION = "0.1.5"
-const RELEASE_NAME = "Powdered Bread"
+const RELEASE_NAME = "Powdered Rocket"
 const LEFT_WIDTH usize = 18
 
 struct Entry {
@@ -35,12 +35,13 @@ fn help_text(has_color bool) str {
         Entry { "build", "build the program" },
         Entry { "run", "build the program and start it" },
         Entry { "test", "run the tests" },
-        Entry { "format", "write every file in the one style of Astry" }
+        Entry { "format [<path>]", "write files and folders in the one style of Astry" }
     >
     let options = <
         Entry { "--check", "show what is not in the style and change nothing, for `format`" },
         Entry { "--release", "build a fast program, for `build`, `run`, and `test`" },
         Entry { "--no-stack-check", "do not stop when calls go too deep" },
+        Entry { "--jobs <n>", "run up to <n> tests at the same time, for `test`" },
         Entry { "-o <name>", "choose the file to write, for `build`" },
         Entry { "--emit-llvm", "also write the LLVM code, for `build`" },
         Entry { "-- <words>", "give words to the program, for `run`" },

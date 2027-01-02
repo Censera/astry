@@ -12,12 +12,12 @@ pub fn specialize(c ^Checker, function usize, types usize<>, position Position) 
         key = key .. ":" .. ty.to_str()
     }
     match c^.instances.find(key) {
-        Maybe::some(at) -> { return Maybe::some(at) },
-        Maybe::none -> { }
+        Maybe::Some(at) -> { return Maybe::Some(at) },
+        Maybe::Nothing -> { }
     }
     if c^.instances.keys.len() >= MAX_INSTANCES {
         _ = c.fail(position, "too many generic function specializations")
-        return Maybe::none
+        return Maybe::Nothing
     }
 
     let at = c^.declarations.functions.len()
@@ -26,13 +26,13 @@ pub fn specialize(c ^Checker, function usize, types usize<>, position Position) 
     while c^.locals.len() < c^.names.locals.len() {
         c.add_local(FAILED, false, false)
     }
-    if c^.errors.found.len() > before { return Maybe::none }
+    if c^.errors.found.len() > before { return Maybe::Nothing }
 
     let place = c^.declarations.functions.<function>
     c^.declarations.functions.push(place)
     c.reserve_function()
     c^.instances.set(key, at)
-    Maybe::some(at)
+    Maybe::Some(at)
 }
 
 pub fn specialize_type(c ^Checker, source usize, types usize<>, position Position) usize {
@@ -41,10 +41,10 @@ pub fn specialize_type(c ^Checker, source usize, types usize<>, position Positio
         key = key .. ":" .. ty.to_str()
     }
     match c^.instances.find(key) {
-        Maybe::some(at) -> {
+        Maybe::Some(at) -> {
             return at
         },
-        Maybe::none -> { }
+        Maybe::Nothing -> { }
     }
     if c^.instances.keys.len() >= MAX_INSTANCES {
         return c.fail(position, "too many generic specializations")
@@ -54,13 +54,13 @@ pub fn specialize_type(c ^Checker, source usize, types usize<>, position Positio
     c^.instances.set(key, first)
     let instance = c^.declarations.arguments.len()
     c^.declarations.arguments.push(types.copy())
-    c^.declarations.add_instance(source, instance, Maybe::none, &c^.errors)
+    c^.declarations.add_instance(source, instance, Maybe::Nothing, &c^.errors)
     for item in 0..first {
         match c^.declarations.owners.<item> {
-            Maybe::some(owner) -> if owner == source {
-                c^.declarations.add_instance(item, instance, Maybe::some(first), &c^.errors)
+            Maybe::Some(owner) -> if owner == source {
+                c^.declarations.add_instance(item, instance, Maybe::Some(first), &c^.errors)
             },
-            Maybe::none -> { }
+            Maybe::Nothing -> { }
         }
     }
     for item in first..c^.declarations.items.len() {

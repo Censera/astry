@@ -2,7 +2,8 @@ mod std/runtime
 
 ext fn fflush(stream raw ^u8) i32
 ext fn write(fd i32, buffer ^const u8, count usize) isize
-ext fn _Exit(code i32)
+![name("_Exit")]
+ext fn exit_now(code i32)
 
 let output raw ^u8 = None
 
@@ -53,7 +54,7 @@ fn number(value u32) {
 
 pub fn stop(file raw ^const u8, length usize, line u32, column u32,
     message raw ^const u8, size usize) {
-    _ = fflush(output)
+    _ = unsafe { fflush(output) }
     print("error: ")
     send(message, size)
     print("\n  ")
@@ -61,11 +62,11 @@ pub fn stop(file raw ^const u8, length usize, line u32, column u32,
     number(line)
     number(column)
     print("\n")
-    _Exit(101)
+    exit_now(101)
 }
 
 pub fn oom() {
-    _ = fflush(output)
+    _ = unsafe { fflush(output) }
     print("error: out of memory\n")
-    _Exit(101)
+    exit_now(101)
 }

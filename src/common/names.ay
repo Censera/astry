@@ -14,7 +14,7 @@ pub fn snake(name str) str {
         let next u8 = if i + 1 < name.len() { name.<i + 1> } else { 0 }
         if not is_word_byte(byte) { byte = '_' as u8 }
         let starts_word = is_upper(byte) and
-            (is_lower(last) or (is_upper(last) or is_digit(last)) and is_lower(next))
+            (is_lower(last) or ((is_upper(last) or is_digit(last)) and is_lower(next)))
         if starts_word { found.push("_") }
         if byte != '_' as u8 or last != '_' as u8 { found.push("{}", lower(byte) as char) }
         last = byte
@@ -22,7 +22,9 @@ pub fn snake(name str) str {
     found.to_str()
 }
 
-fn lower(byte u8) u8 { if is_upper(byte) { byte + 32 } else { byte } }
+fn lower(byte u8) u8 {
+    if is_upper(byte) { byte + 32 } else { byte }
+}
 
 fn expect(ok bool) require { ok } { }
 

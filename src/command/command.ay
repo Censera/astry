@@ -1,4 +1,4 @@
-use command/format { format, format_file }
+use command/format { format_files, format_project }
 use command/help { help, misused, version }
 use command/inspect { check, parse, tokens }
 use command/options { Options, Parsed, parse_options }
@@ -6,7 +6,7 @@ use command/programs { build, start, test }
 use command/projects { Opened, init, new, open_project }
 use command/report { stop }
 use common/text { starts_with }
-use project/project { output_of }
+use project/project { Found, find_project, output_of }
 
 pub fn fire(args str<>) i32 {
     let words str<> = <>
@@ -22,7 +22,9 @@ pub fn fire(args str<>) i32 {
         }
     }
     if words.len() == 0 { return help() }
-    for word in words { if word == "--help" or word == "-h" { return help() } }
+    for word in words {
+        if word == "--help" or word == "-h" { return help() }
+    }
     let command = words.<0>.copy()
     if is_split and command != "run" {
         return stop("only `run` accepts words after `--`")
@@ -30,8 +32,8 @@ pub fn fire(args str<>) i32 {
     let given = words.len() - 1
     match command {
         "build" | "run" | "test" -> match parse_options(words) {
-            Parsed::failed(message) -> stop(message),
-            Parsed::options(options) -> with_options(command, options, for_program)
+            Parsed::Failed(message) -> stop(message),
+            Parsed::Options(options) -> with_options(command, options, for_program)
         },
         "new" -> if given == 1 {
             new(words.<1>)
@@ -45,11 +47,11 @@ pub fn fire(args str<>) i32 {
         },
         "check" -> if given == 0 {
             match open_project() {
-                Opened::project(project) -> check(project.main),
-                Opened::failed -> 1
+                Opened::Project(project) -> check(project.main, project.release.cpu, project.silent),
+                Opened::Failed -> 1
             }
         } else if given == 1 {
-            check(words.<1>)
+            check_file(words.<1>)
         } else {
             misused("`check` takes at most one file")
         },
@@ -66,6 +68,13 @@ pub fn fire(args str<>) i32 {
     }
 }
 
+fn check_file(file str) i32 {
+    match find_project() {
+        Found::Project(project) -> check(file, project.release.cpu, project.silent),
+        _ -> check(file, "", <>)
+    }
+}
+
 fn format_with(words str<>) i32 {
     let files str<> = <>
     let only_checks = false
@@ -78,11 +87,10 @@ fn format_with(words str<>) i32 {
             files.push(words.<i>.copy())
         }
     }
-    if files.len() > 1 { return misused("`format` takes at most one file") }
-    if files.len() == 1 { return format_file(files.<0>, only_checks) }
+    if files.len() > 0 { return format_files(files, only_checks) }
     match open_project() {
-        Opened::project(project) -> format(project.main, "", only_checks),
-        Opened::failed -> 1
+        Opened::Project(project) -> format_project(project.main, only_checks),
+        Opened::Failed -> 1
     }
 }
 
@@ -93,13 +101,18 @@ fn with_options(command str, given Options, for_program str<>) i32 {
             "`" .. command .. "` does not keep files, use `build` for `-o` and `--emit-llvm`"
         )
     }
+    if command != "test" and options.jobs != 1 { return stop("`--jobs` is only for `test`") }
     if options.main == "" {
         let project = match open_project() {
-            Opened::project(project) -> project,
-            Opened::failed -> { return 1 }
+            Opened::Project(project) -> project,
+            Opened::Failed -> { return 1 }
         }
         options.main = project.main.copy()
-        options.building = if options.is_release { project.release } else { project.debug }
+        options.building = if options.is_release {
+            project.release.copy()
+        } else {
+            project.debug.copy()
+        }
         options.libraries = project.libraries.copy()
         options.settings = project.settings.copy()
         if command == "build" and options.output == "" {

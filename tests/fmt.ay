@@ -36,7 +36,7 @@ fn floats_keep_their_shortest_precision() {
     expect((0.9999999999999999).to_str() == "0.9999999999999999")
     let out = String::new()
     out.push("{} {} {} {} {}", -0.0, 10.0, 0.0001, 0.00001, 0.0000123)
-    expect(out == "-0.0 1e+01 0.0001 1e-05 1.23e-05")
+    expect(out == "-0.0 10.0 0.0001 1e-5 1.23e-5")
 }
 
 ![test]
@@ -44,10 +44,10 @@ fn floats_cover_the_exponent_range() {
     let low f32 = 1e-45
     let high f32 = 3.4028235e38
     expect(low.to_str() == "1e-45")
-    expect(high.to_str() == "3.4028235e+38")
+    expect(high.to_str() == "3.4028235e38")
     expect((5e-324).to_str() == "5e-324")
     expect((2.2250738585072014e-308).to_str() == "2.2250738585072014e-308")
-    expect((1.7976931348623157e308).to_str() == "1.7976931348623157e+308")
+    expect((1.7976931348623157e308).to_str() == "1.7976931348623157e308")
 }
 
 ![test]
@@ -87,4 +87,202 @@ fn characters_keep_their_utf8_bytes() {
     expect('é'.to_str() == "é")
     expect('🌍'.to_str() == "🌍")
     expect('\0'.to_str() == "\0")
+}
+
+fn same(found str, wanted str) {
+    if found != wanted { println("found  {found}\nwanted {wanted}") }
+    expect(found == wanted)
+}
+
+![test]
+fn floats_become_scientific_as_in_rust() {
+    let out = String::new()
+    out.push("{} {} {}", 120.0, 1e15, 1e16)
+    out.push(" {} {} {}", 123456789.125, 0.00012, 0.000099)
+    same(out, "120.0 1000000000000000.0 1e16 123456789.125 0.00012 9.9e-5")
+}
+
+![test]
+fn width_and_fill_place_a_value() {
+    let out = String::new()
+    let name = "Ada"
+    out.push("[{name:6}] [{name:>6}] [{name:^6}] [{name:é<6}] [{name:2}]")
+    same(out, "[Ada   ] [   Ada] [ Ada  ] [Adaééé] [Ada]")
+    out.clear()
+    out.push("[{:5}] [{:<5}] [{:*^5}] [{:3}] [{:>6}]", 42, 42, 42, 'é', true)
+    same(out, "[   42] [42   ] [*42**] [é  ] [  true]")
+}
+
+![test]
+fn signs_and_zeros_belong_to_numbers() {
+    let out = String::new()
+    out.push("{:+} {:05} {:05} {:+06.1} {:06}", 7, 7, -7, 2.5, -0.0)
+    same(out, "+7 00007 -0007 +002.5 -000.0")
+}
+
+![test]
+fn whole_numbers_have_bases() {
+    let out = String::new()
+    out.push("{:x} {:X} {:#o} {:#010b}", 255, 255, 8, 5)
+    out.push(" {:x} {:b} {:#x}", -1 as i8, i8::min, i64::min)
+    same(out, "ff FF 0o10 0b00000101 ff 10000000 0x8000000000000000")
+    out.clear()
+    out.push("{:e} {:.1e} {:E} {:e}", 1500, 1250, u64::max, 0)
+    same(out, "1.5e3 1.2e3 1.8446744073709551615E19 0e0")
+}
+
+![test]
+fn precision_rounds_the_exact_value() {
+    let out = String::new()
+    out.push("{:.2} {:.0} {:.0} {:.0} {:.1}", 120.0, 0.5, 1.5, 2.5, 0.25)
+    out.push(" {:.1} {:.2} {:.3}", 0.05, 9.995, 999.9996)
+    same(out, "120.00 0 2 2 0.2 0.1 9.99 1000.000")
+    out.clear()
+    let tenth f32 = 0.1
+    out.push("{:.20} {tenth:.20} {:.2e} {:e}", 0.1, 120.0, 0.000123)
+    same(out, "0.10000000000000000555 0.10000000149011611938 1.20e2 1.23e-4")
+    out.clear()
+    out.push("{:.3} {:.2} {:.0}|", "aé😀x", "a", "abc")
+    same(out, "aé😀 a |")
+}
+
+![test]
+fn smallest_float_is_shown_exactly() {
+    let out = String::new()
+    out.push("{:.1074}", 5e-324)
+    expect(out.len() == 1076)
+    let end = String::new()
+    for c in out.to_str().chars() {
+        end.push("{c}")
+        if end.len() > 12 { break }
+    }
+    same(end, "0.00000000000")
+    out.clear()
+    out.push("{:.0}", 1.7976931348623157e308)
+    expect(out.len() == 309 and out.to_str().<308> == '8' as u8)
+}
+
+![test]
+fn values_can_be_chosen_by_number_and_name() {
+    let out = String::new()
+    let width usize = 7
+    let digits usize = 1
+    out.push("{1}{0}{1} [{2:width$.digits$}] [{2:.3$}]", "a", "b", 2.55, 0 as usize)
+    same(out, "bab [    2.5] [3]")
+}
+
+![test]
+fn values_without_a_number_are_padded() {
+    let bits u64 = 0x7FF0000000000000
+    let infinity = unsafe { ((&bits) as raw ^const f64)^ }
+    let out = String::new()
+    out.push("[{infinity:6}] [{infinity:+}] [{:06.2}] [{infinity:e}]", -infinity)
+    same(out, "[   inf] [+inf] [  -inf] [inf]")
+}
+
+struct Player { name str, health f64 }
+
+apply Player {
+    fn shown(self Player) str { format("{} has {:.1}", self.name, self.health) }
+}
+
+![test]
+fn format_makes_a_new_text() {
+    let name = "Ada"
+    let copy = format("{name}")
+    let same_copy = format(name)
+    same(copy .. same_copy .. name, "AdaAdaAda")
+    let out = String::new()
+    out.push("a")
+    let before = format("{out}")
+    out.push("b")
+    same(format("{before} {out} {}{{}}", format("{:03}", 7)), "a ab 007{}")
+    same(Player { "Bo", 1.25 }.shown(), "Bo has 1.2")
+    let all = <format("first")>
+    for i in 0..3 { all.push(format("{i}")) }
+    same(all.<0> .. all.<3>, "first2")
+    same(io::format("{}", true), "true")
+}
+
+![test]
+fn every_power_of_two_is_shortest() {
+    let hash u64 = 14695981039346656037
+    let steps u64[4] = [0, 1, 0xFFFFFFFFFFFFF, 0x5555555555555]
+    for exponent in 0 as u64..2047 {
+        for step in steps {
+            let bits = (exponent SHL 52) + step
+            let value = unsafe { ((&bits) as raw ^const f64)^ }
+            let text = value.to_str()
+            for at in 0..text.len() {
+                hash = wrap { (hash XOR text.<at> as u64) * 1099511628211 }
+            }
+        }
+    }
+    expect(hash == 11800465846033352099)
+}
+
+![test]
+fn a_tie_ends_on_an_even_digit() {
+    same(format("{}", 2.9802322387695312e-8), "2.9802322387695312e-8")
+    same(format("{}", 70368744177664.125), "70368744177664.12")
+    same(format("{}", 7.120236347223045e-307), "7.120236347223045e-307")
+}
+
+![test]
+fn rounding_carries_into_the_whole_number() {
+    same(format("{:.2} {:.0} {:.1}", 9.999, 99.5, 0.96), "10.00 100 1.0")
+    same(format("{:.17} {:.18}", 0.5, 0.5), "0.50000000000000000 0.500000000000000000")
+    same(format("{:.3} {:.2}", 0.0005, 1e-30), "0.001 0.00")
+    same(format("{:.1}", 9007199254740991.0), "9007199254740991.0")
+    same(format("{:.1}", 1e19), "10000000000000000000.0")
+}
+
+fn reads_back(number u64) bool {
+    let text = number.to_str()
+    let read u64 = 0
+    for i in 0..text.len() { read = read * 10 + (text.<i> - '0' as u8) as u64 }
+    read == number and (text.len() == 1 or text.<0> != '0' as u8)
+}
+
+![test]
+fn numbers_of_every_length_read_back() {
+    let ten u64 = 1
+    for size in 1 as usize..=20 {
+        let nines = if size == 20 { u64::max } else { ten * 10 - 1 }
+        expect(ten.to_str().len() == size and nines.to_str().len() == size)
+        for number in [ten, ten + 7, nines, nines / 3] { expect(reads_back(number)) }
+        if size < 20 { ten *= 10 }
+    }
+    for number in 0 as u64..20000 { expect(reads_back(number)) }
+}
+
+const COLUMN usize = 6
+
+fn spaces(count usize) str {
+    let out = String::new()
+    for _ in 0..count { out.push(" ") }
+    out.to_str()
+}
+
+![test]
+fn a_known_width_is_the_same_as_an_unknown_one() {
+    let bits u64 = 0x7FF0000000000000
+    let infinity = unsafe { ((&bits) as raw ^const f64)^ }
+    let long = spaces(90)
+    for width in [0, 1, 5, 71, 72, 73, 96, 97, 300] {
+        let wide = width as usize
+        let out = String::new()
+        out.push("[{:>wide$}] [{:<wide$}] [{:0wide$}] [{:^wide$b}]", 42, "é😀", -7, u64::max)
+        out.push(" [{:>wide$.2}] [{infinity:0wide$}] [{long:wide$}]", 1e300)
+        let lines = <
+            format("{:>wide$}", 42), format("{:<wide$}", "é😀"), format("{:0wide$}", -7),
+            format("{:^wide$b}", u64::max), format("{:>wide$.2}", 1e300),
+            format("{infinity:0wide$}"), format("{long:wide$}")
+        >
+        let wanted = String::new()
+        for line in lines { wanted.push("[{line}] ") }
+        same(out .. " ", wanted.to_str())
+    }
+    same(format("{:>COLUMN$}|{:>72}|", 5, 5), "     5|" .. spaces(71) .. "5|")
+    same(format("{:>73}|", 5), spaces(72) .. "5|")
 }

@@ -1,10 +1,10 @@
 +++
 title = "Random numbers"
 description = "Generate random numbers and repeatable sequences with std/random."
-weight = 21
+weight = 22
 +++
 
-Use `std/random` for games, simulations and tests. SplitMix64 is predictable. Never use it for passwords, tokens or cryptographic keys.
+`std/random` generates random numbers for games, simulations, and tests. The numbers come from SplitMix64, which is predictable, so they are not suitable for passwords, tokens, or cryptographic keys.
 
 ```astry
 use std/random
@@ -20,15 +20,17 @@ $ astry run main.ay
 16294208416658607535
 ```
 
-A local generator stores one `u64`. Every seed is valid, including zero. Two generators with the same seed and the same calls produce the same sequence. Use a separate generator for each worker when the sequence must be repeatable.
+A generator stores one `u64`. Every seed is valid, also 0. Two generators with the same seed and the same calls give the same sequence.
 
-| Local generator | Shared generator | Result |
+The module also has one shared generator, which needs no variable:
+
+| A generator | The shared one | Result |
 | --- | --- | --- |
-| `rng.seed(value)` | `random::seed(value)` | Restart from a `u64` seed |
+| `rng.seed(value)` | `random::seed(value)` | Starts again from a `u64` seed |
 | `rng.next()` | `random::next()` | A `u64` |
-| `rng.int(min, max)` | `random::int(min, max)` | An `i64` including both endpoints, with `min <= max` |
-| `rng.float(min, max)` | `random::float(min, max)` | An `f64` from `min` inclusive to `max` exclusive, with finite bounds and `min < max` |
-| `rng.coin()` | `random::coin()` | A random `bool` |
-| `rng.chance(p)` | `random::chance(p)` | A `bool` with probability `p` of being true, where `0.0 <= p <= 1.0` |
+| `rng.int(min, max)` | `random::int(min, max)` | An `i64` from `min` to `max`, including both. `min` must not be larger than `max` |
+| `rng.float(min, max)` | `random::float(min, max)` | An `f64` from `min` up to, not including, `max`. `min` must be smaller than `max` |
+| `rng.coin()` | `random::coin()` | `true` or `false` |
+| `rng.chance(p)` | `random::chance(p)` | `true` with the probability `p`, from 0.0 to 1.0 |
 
-The shared generator uses the monotonic clock and process ID on its first draw unless you seed it first. A mutex protects each call. Thread scheduling determines which worker gets each result.
+Without a seed, the shared generator starts from the clock and the number of the process, so each run gives other numbers. C functions that call Astry from several threads can use it at the same time.

@@ -1,13 +1,15 @@
-use check/advice { advice }
+use check/advice { advice, muddy }
 use check/analyze { Analysis, analyze }
 use command/feedback { Feedback }
 use command/report { advise, counted, report }
+use command/speed { speed_advice }
 use common/diagnostics { FileProblem, Position, Problem }
+use output/generate { missed_speed }
 use syntax/dump { show_unit }
 use syntax/lexer { Kind }
 use syntax/load { IMPLICIT_UNITS, Source, read_source }
 
-pub fn check(file str) i32 {
+pub fn check(file str, cpu str, silent str<>) i32 {
     let feedback = Feedback::new()
     feedback.step("Checking", file)
     let loaded = load::load(file)
@@ -17,19 +19,37 @@ pub fn check(file str) i32 {
     }
     let files = counted(loaded.units.len() - IMPLICIT_UNITS, "file")
     match analyze(loaded.units, true) {
-        Analysis::failed(problems) -> {
+        Analysis::Failed(problems) -> {
             feedback.clear()
             _ = report(problems, "")
             1
         },
-        Analysis::fine { program, declarations } -> {
-            let found = advice(program, declarations)
+        Analysis::Fine { program, declarations } -> {
+            let found = advice(program.copy(), declarations)
+            let mud = muddy(program, declarations)
+            let names str<> = <>
+            for unit in declarations.units { names.push(unit.file.copy()) }
+            let missed = missed_speed(program, declarations, cpu.copy())
+            for next in speed_advice(missed, names) { found.push(next.copy()) }
+            for next in mud { found.push(next.copy()) }
             feedback.clear()
-            advise(found)
+            advise(not_silent(found, silent))
             feedback.finish("Checked", files)
             0
         }
     }
+}
+
+fn not_silent(found FileProblem<>, silent str<>) FileProblem<> {
+    let kept FileProblem<> = <>
+    for next in found {
+        let is_silent = false
+        for name in silent {
+            if name == next.problem.name { is_silent = true }
+        }
+        if not is_silent { kept.push(next.copy()) }
+    }
+    kept
 }
 
 pub fn parse(file str) i32 {
@@ -45,11 +65,11 @@ pub fn parse(file str) i32 {
 pub fn tokens(file str) i32 {
     let problems FileProblem<> = <>
     match read_source(file) {
-        Source::failed(why) -> {
+        Source::Failed(why) -> {
             let problem = Problem::new(Position { 1, 1 }, "cannot read this file: " .. why)
             problems.push(FileProblem { file.copy(), problem })
         },
-        Source::text(source) -> {
+        Source::Text(source) -> {
             let output = lexer::lex(source)
             for token in output.tokens {
                 print("{}:{} {}\n", token.position.line, token.position.column, shown(token.kind))
@@ -64,16 +84,17 @@ pub fn tokens(file str) i32 {
 
 fn shown(kind Kind) str {
     match kind {
-        Kind::identifier(name) -> "identifier " .. name,
-        Kind::label(name) -> "label " .. name,
-        Kind::integer(value) -> "integer " .. value.to_str(),
-        Kind::float(value) -> "float " .. value.to_str(),
-        Kind::suffix(name) -> "suffix " .. name,
-        Kind::character(value) -> "character " .. value.to_str(),
-        Kind::text(value) -> "text " .. value,
-        Kind::keyword(word) -> "keyword " .. word,
-        Kind::symbol(symbol) -> "symbol " .. symbol,
-        Kind::end -> "end",
-        Kind::bad -> "bad"
+        Kind::Identifier(name) -> "identifier " .. name,
+        Kind::Label(name) -> "label " .. name,
+        Kind::Integer(value) -> "integer " .. value.to_str(),
+        Kind::Float(value) -> "float " .. value.to_str(),
+        Kind::Suffix(name) -> "suffix " .. name,
+        Kind::Character(value) -> "character " .. value.to_str(),
+        Kind::Text(value) -> "text " .. value,
+        Kind::Keyword(word) -> "keyword " .. word,
+        Kind::Symbol(symbol) -> "symbol " .. symbol,
+        Kind::Assembly(symbol) -> "symbol " .. symbol,
+        Kind::End -> "end",
+        Kind::Bad -> "bad"
     }
 }

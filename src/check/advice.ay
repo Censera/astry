@@ -1,8 +1,10 @@
 use check/declarations { Declarations }
-use check/typed { Builtin, ExprKind, Function, Program, StatementKind }
+use check/typed { Builtin, ExprKind, Function, Mud, MudKind, Program, StatementKind }
 use check/types { Type }
-use common/diagnostics { FileProblem, Problem }
+use common/advices { EXACT_F32, FUNCTION_ARRAYS, IDLE_REORDER, MUDDY, ONLY_READ }
+use common/diagnostics { FileProblem, Fix, Position, Problem }
 use common/map { Maybe }
+use common/text { joined, starts_with }
 use syntax/ast { Tree, TypeKind }
 
 struct Reads {
@@ -29,62 +31,150 @@ pub fn advice(program own Program, declarations Declarations) FileProblem<> {
         let function = r.program.functions.<at>.copy()
         let unit = declarations.unit_of(declarations.functions.<at>.item)
         for i in 0..function.parameters.len() {
-            if not r.is_only_read(function, i) { continue }
             let name = written.parameters.<i>.name.copy()
-            let problem = Problem::new(
-                name.position, "`" .. name.text .. "` is only read, so `^const` is enough"
+            if name.text == "_" or not r.is_only_read(function, i) { continue }
+            let problem = Problem::advice(
+                name.position, ONLY_READ,
+                "`" .. name.text .. "` is only read, so `^const` is enough"
             )
+            let ty = declarations.units.<unit>.tree.types.<written.parameters.<i>.ty>.copy()
+            let fix = match ty.kind {
+                TypeKind::Pointer { _, _, _ } -> Fix::Insert {
+                    at = Position { ty.position.line, ty.position.column + 1 }, text = "const "
+                },
+                _ -> Fix::Nothing
+            }
             found.push(FileProblem {
                 declarations.units.<unit>.file.copy(),
-                problem.with_help("with `^const`, others can read the value at the same time")
+                problem.with_fix("Write `^const` in the type:", fix)
             })
         }
     }
     for place in r.program.idle {
-        let problem = Problem::new(
-            place.position, "`reorder` does nothing here, the block has no `f32` or `f64` math"
+        let problem = Problem::advice(
+            place.position, IDLE_REORDER,
+            "`reorder` does nothing here, the block has no `f32` or `f64` math"
         )
         found.push(FileProblem {
             declarations.units.<place.unit>.file.copy(),
-            problem.with_help("it covers math written inside the block, not the functions it calls")
+            problem.with_help("Remove `reorder`, or put it directly around the math.")
+        })
+    }
+    for place in r.program.narrowed {
+        let problem = Problem::advice(
+            place.position, EXACT_F32,
+            "this `as` stops the program when `f32` cannot hold the value exactly"
+        )
+        found.push(FileProblem {
+            declarations.units.<place.unit>.file.copy(),
+            problem.with_help("To round to the nearest `f32`, write `.to_f32()`.")
         })
     }
     for unit in declarations.units {
         for ty in unit.tree.types {
             if not is_hard_to_read(&unit.tree, ty.kind) { continue }
-            let problem = Problem::new(
-                ty.position,
+            let problem = Problem::advice(
+                ty.position, FUNCTION_ARRAYS,
                 "an array of functions that return arrays is easier to read with a name"
             )
             let help = match ty.kind {
-                TypeKind::array { _, _, _ } -> "`Name[..]`",
+                TypeKind::Array { _, _, _ } -> "`Name[..]`",
                 _ -> "`Name<>`"
             }
             found.push(FileProblem {
                 unit.file.copy(),
-                problem.with_help("write `type Name = fn(..) ..` and then " .. help)
+                problem.with_help("Write `type Name = fn(..) ..`, and then " .. help .. ".")
             })
         }
     }
     found
 }
 
+const MOST_PLACES usize = 4
+
+pub fn muddy(program Program, declarations Declarations) FileProblem<> {
+    let places Mud<> = <>
+    for mud in program.mud {
+        let module = declarations.units.<mud.place.unit>.module.copy()
+        if not starts_with(module, "std/") and not is_known(places, mud) { places.push(mud) }
+    }
+    if places.len() == 0 { return <> }
+    let count = places.len()
+    let amount = if count == 1 { "1 place" } else { count.to_str() .. " places" }
+    let first = places.<0>.place
+    let problem = Problem::advice(
+        first.position, MUDDY, "this program is muddy, Astry cannot check " .. amount .. " in it"
+    )
+    for kind in [
+        MudKind::Assembly, MudKind::Foreign, MudKind::Raw, MudKind::Memory, MudKind::Overflow
+    ] {
+        let shown str<> = <>
+        let hidden usize = 0
+        for mud in places {
+            if number_of(mud.kind) != number_of(kind) { continue }
+            if shown.len() == MOST_PLACES {
+                hidden += 1
+                continue
+            }
+            let line = mud.place.position.line.to_str()
+            shown.push("`" .. declarations.units.<mud.place.unit>.file .. ":" .. line .. "`")
+        }
+        if shown.len() == 0 { continue }
+        let rest = if hidden > 0 { ", and " .. hidden.to_str() .. " more" } else { "" }
+        problem = problem.with_danger(danger_of(kind) .. ": " .. joined(shown, ", ") .. rest .. ".")
+    }
+    <FileProblem { declarations.units.<first.unit>.file.copy(), problem }>
+}
+
+fn is_known(all Mud<>, mud Mud) bool {
+    let position = mud.place.position
+    for next in all {
+        let is_same = next.place.unit == mud.place.unit and
+            next.place.position.line == position.line and
+            next.place.position.column == position.column
+        if is_same and number_of(next.kind) == number_of(mud.kind) { return true }
+    }
+    false
+}
+
+fn number_of(kind MudKind) i32 {
+    match kind {
+        MudKind::Assembly -> 0,
+        MudKind::Foreign -> 1,
+        MudKind::Raw -> 2,
+        MudKind::Memory -> 3,
+        MudKind::Overflow -> 4
+    }
+}
+
+fn danger_of(kind MudKind) str {
+    match kind {
+        MudKind::Assembly -> "Assembly can overwrite any register and any memory",
+        MudKind::Foreign -> "C can keep, change, or free what a `raw` pointer points to",
+        MudKind::Raw -> "A `raw` pointer can point to memory that does not exist any more",
+        MudKind::Memory ->
+            "Memory managed by hand can be freed too early, twice, or never, and only debug " ..
+            "programs look for it",
+        MudKind::Overflow -> "`trusted` gives a wrong result without a message in release"
+    }
+}
+
 fn is_hard_to_read(tree ^const Tree, kind TypeKind) bool {
     match kind {
-        TypeKind::array { element, _, _ } -> returns_array(tree, element),
-        TypeKind::dynamic_array { element, _, _ } -> returns_array(tree, element),
+        TypeKind::Array { element, _, _ } -> returns_array(tree, element),
+        TypeKind::DynamicArray { element, _, _ } -> returns_array(tree, element),
         _ -> false
     }
 }
 
 fn returns_array(tree ^const Tree, ty usize) bool {
     match tree^.types.<ty>.kind {
-        TypeKind::function { result, _, _, _ } -> match result {
-            Maybe::some(result) -> match tree^.types.<result>.kind {
-                TypeKind::array { _, _, _ } | TypeKind::dynamic_array { _, _, _ } -> true,
+        TypeKind::Function { result, _, _, _ } -> match result {
+            Maybe::Some(result) -> match tree^.types.<result>.kind {
+                TypeKind::Array { _, _, _ } | TypeKind::DynamicArray { _, _, _ } -> true,
                 _ -> false
             },
-            Maybe::none -> false
+            Maybe::Nothing -> false
         },
         _ -> false
     }
@@ -99,7 +189,7 @@ apply Reads {
 
     pri fn points(self ^const Reads, ty usize, reads bool) bool {
         match self^.program.types.kinds.<ty> {
-            Type::pointer { read_only, _ } -> read_only == reads,
+            Type::Pointer { read_only, _ } -> read_only == reads,
             _ -> false
         }
     }
@@ -107,41 +197,41 @@ apply Reads {
     pri fn note(self ^Reads, at usize) {
         if self^.program.uses.<at>.is_moved { self.change(at) }
         match self^.program.exprs.<at>.kind.copy() {
-            ExprKind::local(local) -> {
+            ExprKind::Local(local) -> {
                 self^.uses.<local> += 1
                 self^.risks.<local> += 1
             },
-            ExprKind::dereference(pointer) -> match self^.program.exprs.<pointer>.kind {
-                ExprKind::local(local) -> { self^.risks.<local> -= 1 },
+            ExprKind::Dereference(pointer) -> match self^.program.exprs.<pointer>.kind {
+                ExprKind::Local(local) -> { self^.risks.<local> -= 1 },
                 _ -> { }
             },
-            ExprKind::address_of(place) -> if self.points(self^.program.exprs.<at>.ty, false) {
+            ExprKind::AddressOf(place) -> if self.points(self^.program.exprs.<at>.ty, false) {
                 self.risk(place, 1)
             },
-            ExprKind::assign { _, _, place, _ } -> self.change(place),
-            ExprKind::update { place, _ } -> self.change(place),
-            ExprKind::taking(place) -> self.change(place),
-            ExprKind::resizing { place, _ } -> self.change(place),
-            ExprKind::call { function, arguments, _ } -> {
+            ExprKind::Assign { _, _, place, _ } -> self.change(place),
+            ExprKind::Update { place, _ } -> self.change(place),
+            ExprKind::Taking(place) -> self.change(place),
+            ExprKind::Resizing { place, _ } -> self.change(place),
+            ExprKind::Call { function, arguments, _ } -> {
                 let wanted = self^.program.functions.<function>.signature.parameters.copy()
                 for i in 0..arguments.len() { self.give(arguments.<i>, wanted.<i>) }
             },
-            ExprKind::call_pointer { callee, arguments } ->
+            ExprKind::CallPointer { callee, arguments } ->
                 match self^.program.types.kinds.<self^.program.exprs.<callee>.ty> {
-                    Type::function(shape) -> {
+                    Type::Function(shape) -> {
                         let wanted = self^.program.types.functions.<shape>.parameters.copy()
                         for i in 0..arguments.len() { self.give(arguments.<i>, wanted.<i>) }
                     },
                     _ -> { }
                 },
-            ExprKind::builtin { function, arguments } -> match function {
-                Builtin::dynamic_array_push | Builtin::dynamic_array_pop |
-                Builtin::dynamic_array_swap | Builtin::dynamic_array_clear |
-                Builtin::string_push | Builtin::string_pop |
-                Builtin::string_clear -> self.change(arguments.<0>),
+            ExprKind::Builtin { function, arguments } -> match function {
+                Builtin::DynamicArrayPush | Builtin::DynamicArrayPop |
+                Builtin::DynamicArraySwap | Builtin::DynamicArrayClear |
+                Builtin::StringPush | Builtin::StringPop |
+                Builtin::StringClear -> self.change(arguments.<0>),
                 _ -> { }
             },
-            ExprKind::block { statements, _ } -> {
+            ExprKind::Block { statements, _ } -> {
                 for statement in statements { self.statement(statement.kind) }
             },
             _ -> { }
@@ -150,10 +240,10 @@ apply Reads {
 
     pri fn statement(self ^Reads, kind StatementKind) {
         match kind {
-            StatementKind::put { place, _ } -> self.change(place),
-            StatementKind::declare { local, value } -> match value {
-                Maybe::some(value) -> self.give(value, self^.program.locals.<local>),
-                Maybe::none -> { }
+            StatementKind::Put { place, _ } -> self.change(place),
+            StatementKind::Declare { local, value } -> match value {
+                Maybe::Some(value) -> self.give(value, self^.program.locals.<local>),
+                Maybe::Nothing -> { }
             },
             _ -> { }
         }
@@ -164,37 +254,37 @@ apply Reads {
             return
         }
         match self^.program.exprs.<value>.kind.copy() {
-            ExprKind::local(local) -> { self^.risks.<local> -= 1 },
-            ExprKind::address_of(place) -> self.risk(place, -1),
+            ExprKind::Local(local) -> { self^.risks.<local> -= 1 },
+            ExprKind::AddressOf(place) -> self.risk(place, -1),
             _ -> { }
         }
     }
 
     pri fn risk(self ^Reads, place usize, amount i32) {
         match self.pointer_of(place) {
-            Maybe::some(local) -> { self^.risks.<local> += amount },
-            Maybe::none -> { }
+            Maybe::Some(local) -> { self^.risks.<local> += amount },
+            Maybe::Nothing -> { }
         }
     }
 
     pri fn change(self ^Reads, place usize) {
         match self.pointer_of(place) {
-            Maybe::some(local) -> { self^.changed.<local> = true },
-            Maybe::none -> { }
+            Maybe::Some(local) -> { self^.changed.<local> = true },
+            Maybe::Nothing -> { }
         }
     }
 
     pri fn pointer_of(self ^const Reads, place usize) Maybe {
         match self^.program.exprs.<place>.kind {
-            ExprKind::field { base, _ } -> self.pointer_of(base),
-            ExprKind::array_index { base, _ } -> self.pointer_of(base),
-            ExprKind::dynamic_array_index { base, _ } -> self.pointer_of(base),
-            ExprKind::viewed(base) -> self.pointer_of(base),
-            ExprKind::dereference(pointer) -> match self^.program.exprs.<pointer>.kind {
-                ExprKind::local(local) -> Maybe::some(local),
-                _ -> Maybe::none
+            ExprKind::Field { base, _ } -> self.pointer_of(base),
+            ExprKind::ArrayIndex { base, _ } -> self.pointer_of(base),
+            ExprKind::DynamicArrayIndex { base, _ } -> self.pointer_of(base),
+            ExprKind::Viewed(base) -> self.pointer_of(base),
+            ExprKind::Dereference(pointer) -> match self^.program.exprs.<pointer>.kind {
+                ExprKind::Local(local) -> Maybe::Some(local),
+                _ -> Maybe::Nothing
             },
-            _ -> Maybe::none
+            _ -> Maybe::Nothing
         }
     }
 }

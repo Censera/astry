@@ -1,7 +1,7 @@
 +++
 title = "Math"
 description = "Scalar and integer calculations with the standard math module."
-weight = 16
+weight = 17
 +++
 
 Write `use std/math` to use the standard math module. You can select individual names and still qualify the rest with `math::`.

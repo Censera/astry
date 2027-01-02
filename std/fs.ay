@@ -227,7 +227,7 @@ fn entries(directory raw ^u8) ListResult {
         unsafe {
             error^ = 0
         }
-        let entry = readdir(directory)
+        let entry = unsafe { readdir(directory) }
         if entry == None {
             let code = unsafe {
                 error^
@@ -270,7 +270,7 @@ pub fn list(path str) ListResult {
         return ListResult::failed
     }
     let result = entries(directory)
-    if closedir(directory) != 0 {
+    if unsafe { closedir(directory) } != 0 {
         return ListResult::failed
     }
     result

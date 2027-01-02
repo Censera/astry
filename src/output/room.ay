@@ -1,0 +1,84 @@
+use check/typed { Constant, ExprKind, Overflow }
+use check/types { bits, is_integer, is_signed }
+use common/map { Maybe }
+use output/arithmetic { stops }
+use output/writer { Writer }
+use syntax/ast { BinaryOperator }
+
+pub fn always_fits(w ^const Writer, at usize) bool {
+    let expr = w^.program.exprs.<at>.copy()
+    if not is_integer(expr.ty) { return false }
+    match expr.kind {
+        ExprKind::Binary { operator, _, left, right } -> match size_of(w, operator, left, right) {
+            Maybe::Some(size) -> if is_signed(expr.ty) {
+                size <= bits(expr.ty) as usize - 2
+            } else {
+                not is_subtraction(operator) and size < bits(expr.ty) as usize
+            },
+            Maybe::Nothing -> false
+        },
+        _ -> false
+    }
+}
+
+pub fn most_bits(w ^const Writer, at usize) usize {
+    let expr = w^.program.exprs.<at>.copy()
+    let usual = by_type(expr.ty)
+    let found = match expr.kind {
+        ExprKind::Cast { value, overflow } -> if is_integer(w^.program.exprs.<value>.ty) and
+            stops(w, overflow) {
+            most_bits(w, value)
+        } else {
+            usual
+        },
+        ExprKind::Constant(constant) -> match constant {
+            Constant::Integer(number) -> bits_in(number.magnitude),
+            _ -> usual
+        },
+        ExprKind::Binary { operator, overflow, left, right } -> if stops(w, overflow) {
+            match size_of(w, operator, left, right) {
+                Maybe::Some(size) -> size,
+                Maybe::Nothing -> usual
+            }
+        } else {
+            usual
+        },
+        _ -> usual
+    }
+    if found < usual { found } else { usual }
+}
+
+fn size_of(
+    w ^const Writer, operator BinaryOperator, left usize, right usize
+) Maybe {
+    let first = most_bits(w, left)
+    let second = most_bits(w, right)
+    match operator {
+        BinaryOperator::Add | BinaryOperator::Subtract ->
+            Maybe::Some(if first > second { first + 1 } else { second + 1 }),
+        BinaryOperator::Multiply -> Maybe::Some(first + second),
+        _ -> Maybe::Nothing
+    }
+}
+
+fn is_subtraction(operator BinaryOperator) bool {
+    match operator {
+        BinaryOperator::Subtract -> true,
+        _ -> false
+    }
+}
+
+fn by_type(ty usize) usize {
+    if not is_integer(ty) { return 64 }
+    if is_signed(ty) { bits(ty) as usize - 1 } else { bits(ty) as usize }
+}
+
+fn bits_in(magnitude u64) usize {
+    let count usize = 0
+    let rest = magnitude
+    while rest > 0 {
+        rest /= 2
+        count += 1
+    }
+    count
+}

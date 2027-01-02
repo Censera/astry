@@ -1,6 +1,6 @@
 const box = document.querySelector(".search");
 const input = document.getElementById("search");
-const results = document.getElementById("results");
+const results = document.getElementById("search-results");
 const state = document.getElementById("search-state");
 const MOST = 8;
 let index = null;

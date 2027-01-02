@@ -1,8 +1,8 @@
 use common/diagnostics { Place }
 
 pub enum Maybe {
-    some(usize),
-    none
+    Some(usize),
+    Nothing
 }
 
 const FIRST_SIZE usize = 16
@@ -20,7 +20,7 @@ apply Map {
 
     fn find(self Map, key str) Maybe {
         let slot = self.slots.<self.slot(key)>
-        if slot == 0 { Maybe::none } else { Maybe::some(self.values.<slot - 1>) }
+        if slot == 0 { Maybe::Nothing } else { Maybe::Some(self.values.<slot - 1>) }
     }
 
     fn has(self Map, key str) bool {
@@ -86,7 +86,7 @@ apply PlaceMap {
 
     fn find(self PlaceMap, key Place) Maybe {
         let slot = self.slots.<self.slot(key)>
-        if slot == 0 { Maybe::none } else { Maybe::some(self.values.<slot - 1>) }
+        if slot == 0 { Maybe::Nothing } else { Maybe::Some(self.values.<slot - 1>) }
     }
 
     fn set(self ^PlaceMap, key Place, value usize) {

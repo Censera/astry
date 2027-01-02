@@ -1,39 +1,41 @@
-use check/types { FAILED, STR, STRING, builtin_named, is_integer }
+use check/types { FAILED, STR, STRING, builtin_name, builtin_named, is_integer }
+use common/closest { closest }
 use common/diagnostics { FileProblem, Place, Position, Problem }
 use common/map { Map, Maybe }
-use common/text { comes_before, joined }
+use common/reasons
+use common/text { comes_before, joined, starts_with }
 use syntax/ast {
     Field, Import, ItemKind, MaybeName, Name, Path, Payload, StatedSize, TypeKind, Use, Visibility
 }
 use syntax/load { IMPLICIT_UNITS, IO_UNIT, NUMBERS_UNIT, TEXT_UNIT, UTF8_UNIT, Unit }
 
 pub enum Entity {
-    local(usize),
-    function(usize),
-    global(usize),
-    structure(usize),
-    enumeration(usize),
-    second_name(usize),
-    variant { owner usize, variant usize },
-    builtin(usize),
-    largest(usize),
-    smallest(usize),
-    measure { is_align bool, is_builtin bool, at usize },
-    invalid,
-    text_from_bytes,
-    text_from_c,
-    new_string,
-    missing(usize)
+    Local(usize),
+    Function(usize),
+    Global(usize),
+    Structure(usize),
+    Enumeration(usize),
+    SecondName(usize),
+    Variant { owner usize, variant usize },
+    Builtin(usize),
+    Largest(usize),
+    Smallest(usize),
+    Measure { is_align bool, is_builtin bool, at usize },
+    Invalid,
+    TextFromBytes,
+    TextFromC,
+    NewString,
+    Missing(usize)
 }
 
 pub enum Lookup {
-    found(Entity),
-    failed(Problem)
+    Found(Entity),
+    Failed(Problem)
 }
 
 enum Known {
-    entity(Entity),
-    none
+    Entity(Entity),
+    Nothing
 }
 
 struct Scope {
@@ -148,8 +150,8 @@ apply Scope {
 
     fn find(self Scope, name str) Known {
         match self.names.find(name) {
-            Maybe::some(at) -> Known::entity(self.entities.<at>),
-            Maybe::none -> Known::none
+            Maybe::Some(at) -> Known::Entity(self.entities.<at>),
+            Maybe::Nothing -> Known::Nothing
         }
     }
 
@@ -191,8 +193,8 @@ apply Declarations {
             let imports Imported<> = <>
             for line in d.units.<unit>.header.uses {
                 match modules.find(line.module.module()) {
-                    Maybe::some(target) -> imports.push(Imported { target, line.copy() }),
-                    Maybe::none -> { }
+                    Maybe::Some(target) -> imports.push(Imported { target, line.copy() }),
+                    Maybe::Nothing -> { }
                 }
             }
             d.scopes.push(FileScope {
@@ -205,11 +207,11 @@ apply Declarations {
         for unit in 0..d.units.len() { d.import(unit, errors) }
         let extensions usize<> = <>
         for at in 0..d.items.len() {
-            d.drops.push(Maybe::none)
+            d.drops.push(Maybe::Nothing)
             let builtin = d.builtin_target(at)
             if builtin != FAILED {
                 d.collect_builtin_methods(at, builtin, errors)
-                d.owners.push(Maybe::none)
+                d.owners.push(Maybe::Nothing)
             } else if d.is_array_apply(at) {
                 let unit = d.unit_of(at)
                 if unit > 0 and unit <= IMPLICIT_UNITS {
@@ -217,7 +219,7 @@ apply Declarations {
                 } else {
                     extensions.push(at)
                 }
-                d.owners.push(Maybe::none)
+                d.owners.push(Maybe::Nothing)
             } else {
                 d.owners.push(d.find_owner(at, errors))
             }
@@ -236,9 +238,9 @@ apply Declarations {
             for item in 0..self^.units.<unit>.items.len() {
                 let first_function = self^.functions.len()
                 match self^.units.<unit>.items.<item>.kind {
-                    ItemKind::function(_) | ItemKind::external(_) ->
+                    ItemKind::Function(_) | ItemKind::External(_) ->
                         self^.functions.push(FunctionPlace {
-                            self^.items.len(), Maybe::none, Maybe::none
+                            self^.items.len(), Maybe::Nothing, Maybe::Nothing
                         }),
                     _ -> { }
                 }
@@ -247,10 +249,10 @@ apply Declarations {
         }
         for at in 0..self^.items.len() {
             match self.kind(at) {
-                ItemKind::methods { _, functions, _ } -> {
+                ItemKind::Methods { _, functions, _ } -> {
                     self^.items.<at>.first_function = self^.functions.len()
                     for i in 0..functions.len() {
-                        self^.functions.push(FunctionPlace { at, Maybe::some(i), Maybe::none })
+                        self^.functions.push(FunctionPlace { at, Maybe::Some(i), Maybe::Nothing })
                     }
                 },
                 _ -> { }
@@ -291,12 +293,12 @@ apply Declarations {
         place.first_function = self^.functions.len()
         self^.items.push(place)
         self^.owners.push(owner)
-        self^.drops.push(Maybe::none)
+        self^.drops.push(Maybe::Nothing)
         self.collect_members(at, errors)
         match self.kind(at) {
-            ItemKind::methods { _, functions, _ } -> {
+            ItemKind::Methods { _, functions, _ } -> {
                 for i in 0..functions.len() {
-                    self^.functions.push(FunctionPlace { at, Maybe::some(i), Maybe::none })
+                    self^.functions.push(FunctionPlace { at, Maybe::Some(i), Maybe::Nothing })
                 }
                 self.collect_methods(at, true, errors)
                 self.collect_methods(at, false, errors)
@@ -308,7 +310,7 @@ apply Declarations {
     fn type_parameter_count(self ^const Declarations, function usize) usize {
         let item = self^.items.<self^.functions.<function>.item>
         match self^.units.<item.unit>.items.<item.item>.kind {
-            ItemKind::function(f) -> f.signature.type_parameters.len(),
+            ItemKind::Function(f) -> f.signature.type_parameters.len(),
             _ -> 0
         }
     }
@@ -316,13 +318,13 @@ apply Declarations {
     fn signature(self ^const Declarations, function usize) ast::Signature {
         let place = self^.functions.<function>
         match place.lambda {
-            Maybe::some(at) -> { return self^.lambdas.<at>.copy() },
-            Maybe::none -> { }
+            Maybe::Some(at) -> { return self^.lambdas.<at>.copy() },
+            Maybe::Nothing -> { }
         }
         let item = self^.items.<place.item>
         match self^.units.<item.unit>.items.<item.item>.kind {
-            ItemKind::function(found) -> found.signature.copy(),
-            ItemKind::external(signature) -> signature.copy(),
+            ItemKind::Function(found) -> found.signature.copy(),
+            ItemKind::External(signature) -> signature.copy(),
             _ -> {
                 let written = self.method(function).function.signature
                 if self.is_array_apply(place.item) {
@@ -340,12 +342,12 @@ apply Declarations {
     fn method(self ^const Declarations, function usize) ast::Method {
         let place = self^.functions.<function>
         let at = match place.method {
-            Maybe::some(at) -> at,
-            Maybe::none -> 0
+            Maybe::Some(at) -> at,
+            Maybe::Nothing -> 0
         }
         let item = self^.items.<place.item>
         let found ast::Method<> = match self^.units.<item.unit>.items.<item.item>.kind {
-            ItemKind::methods { _, functions, _ } -> <functions.<at>.copy()>,
+            ItemKind::Methods { _, functions, _ } -> <functions.<at>.copy()>,
             _ -> <>
         }
         found.pop()
@@ -354,7 +356,7 @@ apply Declarations {
     fn variants(self ^const Declarations, item usize) ast::Variant<> {
         let place = self^.items.<item>
         match self^.units.<place.unit>.items.<place.item>.kind {
-            ItemKind::enumeration { _, variants } -> variants.copy(),
+            ItemKind::Enumeration { _, variants } -> variants.copy(),
             _ -> <>
         }
     }
@@ -379,16 +381,16 @@ apply Declarations {
     fn add_lambda(self ^Declarations, unit usize, signature own ast::Signature) usize {
         let item usize = 0
         while self.unit_of(item) != unit { item += 1 }
-        let lambda = Maybe::some(self^.lambdas.len())
+        let lambda = Maybe::Some(self^.lambdas.len())
         self^.lambdas.push(signature)
-        self^.functions.push(FunctionPlace { item, Maybe::none, lambda })
+        self^.functions.push(FunctionPlace { item, Maybe::Nothing, lambda })
         self^.functions.len() - 1
     }
 
     fn is_lambda(self ^const Declarations, function usize) bool {
         match self^.functions.<function>.lambda {
-            Maybe::some(_) -> true,
-            Maybe::none -> false
+            Maybe::Some(_) -> true,
+            Maybe::Nothing -> false
         }
     }
 
@@ -403,11 +405,25 @@ apply Declarations {
         self^.units.<place.unit>.items.<place.item>.is_foreign
     }
 
+    fn is_in_c(self ^const Declarations, function usize) bool {
+        if self.is_lambda(function) { return false }
+        match self.kind(self^.functions.<function>.item) {
+            ItemKind::External(_) -> true,
+            _ -> false
+        }
+    }
+
+    fn is_assembly(self ^const Declarations, function usize) bool {
+        if self.is_lambda(function) { return false }
+        let place = self^.items.<self^.functions.<function>.item>
+        self^.units.<place.unit>.items.<place.item>.is_assembly
+    }
+
     fn is_offered(self ^const Declarations, function usize) bool {
         if self.is_lambda(function) { return false }
         let item = self^.functions.<function>.item
         match self.kind(item) {
-            ItemKind::function(_) -> self.is_foreign(item),
+            ItemKind::Function(_) -> self.is_foreign(item),
             _ -> false
         }
     }
@@ -420,8 +436,8 @@ apply Declarations {
     fn c_name(self ^const Declarations, item usize) str {
         let place = self^.items.<item>
         match self^.units.<place.unit>.items.<place.item>.c_name {
-            MaybeName::some(name) -> name.text.copy(),
-            MaybeName::none -> self.type_name(item)
+            MaybeName::Some(name) -> name.text.copy(),
+            MaybeName::Nothing -> self.type_name(item)
         }
     }
 
@@ -432,15 +448,17 @@ apply Declarations {
 
     fn tests(self ^const Declarations) usize<> {
         let tests usize<> = <>
-        for at in 0..self^.functions.len() { if self.is_test(at) { tests.push(at) } }
+        for at in 0..self^.functions.len() {
+            if self.is_test(at) { tests.push(at) }
+        }
         tests
     }
 
     fn is_drop(self ^const Declarations, function usize) bool {
         for drop in self^.drops {
             match drop {
-                Maybe::some(at) -> if at == function { return true },
-                Maybe::none -> { }
+                Maybe::Some(at) -> if at == function { return true },
+                Maybe::Nothing -> { }
             }
         }
         false
@@ -448,16 +466,17 @@ apply Declarations {
 
     fn has_drop(self ^const Declarations, item usize) bool {
         match self^.drops.<item> {
-            Maybe::some(_) -> true,
-            Maybe::none -> false
+            Maybe::Some(_) -> true,
+            Maybe::Nothing -> false
         }
     }
 
-    fn prints(self ^const Declarations, function usize) bool {
+    fn fills_text(self ^const Declarations, function usize) bool {
         let place = self^.functions.<function>
         if self.unit_of(place.item) != IO_UNIT { return false }
         let name = self.signature(function).name.text
-        name == "print" or name == "println" or name == "eprint" or name == "eprintln"
+        name == "print" or name == "println" or name == "eprint" or name == "eprintln" or
+        name == "format"
     }
 
     pri fn own_names(self ^const Declarations, unit usize, first usize, errors ^Errors) Scope {
@@ -465,23 +484,22 @@ apply Declarations {
         for i in 0..self^.units.<unit>.items.len() {
             let at = first + i
             let entity = match self.kind(at) {
-                ItemKind::function(_) | ItemKind::external(_) ->
-                    Entity::function(self^.items.<at>.first_function),
-                ItemKind::structure { _, _ } -> Entity::structure(at),
-                ItemKind::enumeration { _, _ } -> Entity::enumeration(at),
-                ItemKind::second_name { _, _ } -> Entity::second_name(at),
-                ItemKind::binding(_) -> Entity::global(at),
-                ItemKind::methods { _, _, _ } -> {
+                ItemKind::Function(_) | ItemKind::External(_) -> Entity::Function(self^.items.<at>.first_function),
+                ItemKind::Structure { _, _ } -> Entity::Structure(at),
+                ItemKind::Enumeration { _, _ } -> Entity::Enumeration(at),
+                ItemKind::SecondName { _, _ } -> Entity::SecondName(at),
+                ItemKind::Binding(_) -> Entity::Global(at),
+                ItemKind::Methods { _, _, _ } -> {
                     continue
                 }
             }
             let name = self.name(at)
             match builtin_named(name.text) {
-                Maybe::some(_) -> {
+                Maybe::Some(_) -> {
                     let message = "`" .. name.text .. "` is a built-in type"
                     errors.add(unit, name.position, message)
                 },
-                Maybe::none -> { }
+                Maybe::Nothing -> { }
             }
             declared.insert_once(name, entity, unit, errors)
         }
@@ -493,19 +511,18 @@ apply Declarations {
         let unit = self.unit_of(at)
         let item = self.item(at)
         match item.kind {
-            ItemKind::structure { _, fields } ->
-                check_fields(fields, item.visibility, unit, errors),
-            ItemKind::enumeration { _, variants } -> {
+            ItemKind::Structure { _, fields } -> check_fields(fields, item.visibility, unit, errors),
+            ItemKind::Enumeration { _, variants } -> {
                 for i in 0..variants.len() {
                     let variant = variants.<i>.copy()
-                    let entity = Entity::variant { owner = at, variant = i }
+                    let entity = Entity::Variant { owner = at, variant = i }
                     members.insert_once(variant.name, entity, unit, errors)
                     check_visibility(
                         variant.visibility, item.visibility, variant.name, unit, errors
                     )
                     let parent = inherited(variant.visibility, item.visibility)
                     match variant.payload {
-                        Payload::record(fields) -> check_fields(fields, parent, unit, errors),
+                        Payload::Record(fields) -> check_fields(fields, parent, unit, errors),
                         _ -> { }
                     }
                 }
@@ -521,9 +538,9 @@ apply Declarations {
             return FAILED
         }
         match self^.units.<place.unit>.items.<place.item>.kind {
-            ItemKind::methods { target, _, _ } -> match builtin_named(target.text) {
-                Maybe::some(ty) -> ty,
-                Maybe::none -> FAILED
+            ItemKind::Methods { target, _, _ } -> match builtin_named(target.text) {
+                Maybe::Some(ty) -> ty,
+                Maybe::Nothing -> FAILED
             },
             _ -> FAILED
         }
@@ -535,18 +552,18 @@ apply Declarations {
                 continue
             }
             match group.names.find(name) {
-                Maybe::some(function) -> {
-                    return Maybe::some(function)
+                Maybe::Some(function) -> {
+                    return Maybe::Some(function)
                 },
-                Maybe::none -> { }
+                Maybe::Nothing -> { }
             }
         }
-        Maybe::none
+        Maybe::Nothing
     }
 
     pri fn collect_builtin_methods(self ^Declarations, at usize, ty usize, errors ^Errors) {
         let methods = match self.kind(at) {
-            ItemKind::methods { _, functions, _ } -> functions,
+            ItemKind::Methods { _, functions, _ } -> functions,
             _ -> {
                 return
             }
@@ -581,14 +598,14 @@ apply Declarations {
     fn is_array_apply(self ^const Declarations, at usize) bool {
         let place = self^.items.<at>
         match self^.units.<place.unit>.items.<place.item>.kind {
-            ItemKind::methods { _, _, is_array } -> is_array,
+            ItemKind::Methods { _, _, is_array } -> is_array,
             _ -> false
         }
     }
 
     pri fn array_receiver(self ^const Declarations, unit usize, at usize, parameter str) bool {
         let array = match self^.units.<unit>.tree.types.<at>.kind {
-            TypeKind::pointer { _, is_raw, target } -> if is_raw {
+            TypeKind::Pointer { _, is_raw, target } -> if is_raw {
                 return false
             } else {
                 target
@@ -596,7 +613,7 @@ apply Declarations {
             _ -> at
         }
         let element = match self^.units.<unit>.tree.types.<array>.kind {
-            TypeKind::dynamic_array { element, _, _ } -> element,
+            TypeKind::DynamicArray { element, _, _ } -> element,
             _ -> {
                 return false
             }
@@ -606,7 +623,7 @@ apply Declarations {
 
     pri fn names_parameter(self ^const Declarations, unit usize, at usize, parameter str) bool {
         match self^.units.<unit>.tree.types.<at>.kind {
-            TypeKind::named(path) -> path.segments.len() == 1 and path.arguments.len() == 0 and
+            TypeKind::Named(path) -> path.segments.len() == 1 and path.arguments.len() == 0 and
                 path.segments.<0>.text == parameter,
             _ -> false
         }
@@ -628,7 +645,7 @@ apply Declarations {
         }
         let at = signature.parameters.<size - 1>.ty
         match self^.units.<unit>.tree.types.<at>.kind {
-            TypeKind::function { is_raw, parameters, result, _ } -> {
+            TypeKind::Function { is_raw, parameters, result, _ } -> {
                 if is_raw or parameters.len() != size - 1 {
                     return false
                 }
@@ -642,8 +659,8 @@ apply Declarations {
                     return false
                 }
                 match result {
-                    Maybe::some(ty) -> self.names_parameter(unit, ty, output),
-                    Maybe::none -> false
+                    Maybe::Some(ty) -> self.names_parameter(unit, ty, output),
+                    Maybe::Nothing -> false
                 }
             },
             _ -> false
@@ -654,16 +671,16 @@ apply Declarations {
         let unit = self.unit_of(at)
         let parameter = self.name(at)
         match builtin_named(parameter.text) {
-            Maybe::some(_) -> {
+            Maybe::Some(_) -> {
                 errors.add(
                     unit, parameter.position, "write a type parameter such as `T` in `apply T<>`"
                 )
                 return
             },
-            Maybe::none -> { }
+            Maybe::Nothing -> { }
         }
         let methods = match self.kind(at) {
-            ItemKind::methods { _, functions, _ } -> functions,
+            ItemKind::Methods { _, functions, _ } -> functions,
             _ -> {
                 return
             }
@@ -701,24 +718,24 @@ apply Declarations {
 
     pri fn find_owner(self ^const Declarations, item usize, errors ^Errors) Maybe {
         let target = match self.kind(item) {
-            ItemKind::methods { target, _, _ } -> target,
-            _ -> { return Maybe::none }
+            ItemKind::Methods { target, _, _ } -> target,
+            _ -> { return Maybe::Nothing }
         }
         let unit = self.unit_of(item)
         let name = "`" .. target.text .. "`"
         let found = match self.find(unit, Path { <target.copy()>, <> }) {
-            Lookup::failed(problem) -> {
+            Lookup::Failed(problem) -> {
                 errors.add(unit, problem.position, problem.message)
-                return Maybe::none
+                return Maybe::Nothing
             },
-            Lookup::found(entity) -> match entity {
-                Entity::structure(at) -> Maybe::some(at),
-                Entity::enumeration(at) -> Maybe::some(at),
-                _ -> Maybe::none
+            Lookup::Found(entity) -> match entity {
+                Entity::Structure(at) -> Maybe::Some(at),
+                Entity::Enumeration(at) -> Maybe::Some(at),
+                _ -> Maybe::Nothing
             }
         }
         let message = match found {
-            Maybe::some(at) -> if self.item(at).type_parameters.len() !=
+            Maybe::Some(at) -> if self.item(at).type_parameters.len() !=
                 self.item(item).type_parameters.len() {
                 "expected " .. self.item(at).type_parameters.len().to_str() ..
                 " type parameters for " .. name
@@ -727,21 +744,21 @@ apply Declarations {
             } else {
                 return found
             },
-            Maybe::none -> name .. " is not a struct or an enum"
+            Maybe::Nothing -> name .. " is not a struct or an enum"
         }
         errors.add(unit, target.position, message)
-        Maybe::none
+        Maybe::Nothing
     }
 
     pri fn collect_methods(self ^Declarations, at usize, in_own_file bool, errors ^Errors) {
         let owner = match self^.owners.<at> {
-            Maybe::some(owner) -> owner,
-            Maybe::none -> { return }
+            Maybe::Some(owner) -> owner,
+            Maybe::Nothing -> { return }
         }
         let unit = self.unit_of(at)
         if (unit == self.unit_of(owner)) != in_own_file { return }
         let functions = match self.kind(at) {
-            ItemKind::methods { _, functions, _ } -> functions,
+            ItemKind::Methods { _, functions, _ } -> functions,
             _ -> <>
         }
         let parent = self.visibility(owner)
@@ -763,8 +780,8 @@ apply Declarations {
                     continue
                 }
             }
-            if name.text == "drop" { self^.drops.<owner> = Maybe::some(function) }
-            members.insert_once(name, Entity::function(function), unit, errors)
+            if name.text == "drop" { self^.drops.<owner> = Maybe::Some(function) }
+            members.insert_once(name, Entity::Function(function), unit, errors)
         }
         self^.members.<owner> = members
     }
@@ -777,8 +794,8 @@ apply Declarations {
             return "`" .. name .. "` must be in the file that declares " .. ty
         }
         match members.find(name) {
-            Known::none -> "",
-            Known::entity(entity) -> {
+            Known::Nothing -> "",
+            Known::Entity(entity) -> {
                 let first = self.unit_of_member(owner, entity)
                 if first == unit { return "" }
                 ty .. " already has `" .. name .. "` in `" .. self^.units.<first>.module .. "`"
@@ -788,7 +805,7 @@ apply Declarations {
 
     pri fn unit_of_member(self ^const Declarations, owner usize, member Entity) usize {
         match member {
-            Entity::function(function) -> self.unit_of(self^.functions.<function>.item),
+            Entity::Function(function) -> self.unit_of(self^.functions.<function>.item),
             _ -> self.unit_of(owner)
         }
     }
@@ -798,23 +815,22 @@ apply Declarations {
         for imported in scope.imports {
             let qualifier = imported.line.qualifier()
             match self.type_in_file(unit, qualifier.text) {
-                Maybe::some(_) -> errors.add(
+                Maybe::Some(_) -> errors.add(
                     unit, qualifier.position,
                     "`" .. qualifier.text ..
                     "` is also a type in this file, rename the module with `as`"
                 ),
-                Maybe::none -> { }
+                Maybe::Nothing -> { }
             }
             scope.qualifiers.set(qualifier.text, imported.target)
             match imported.line.import {
-                Import::selected(_) -> { },
+                Import::Selected(_) -> { },
                 _ -> scope.open.push(imported.target)
             }
             for name in selected_names(imported.line.import) {
                 match self.exported(unit, imported.target, name) {
-                    Lookup::failed(problem) ->
-                        errors.add(unit, problem.position, problem.message),
-                    Lookup::found(entity) -> if scope.declared.names.has(name.text) {
+                    Lookup::Failed(problem) -> errors.add(unit, problem.position, problem.message),
+                    Lookup::Found(entity) -> if scope.declared.names.has(name.text) {
                         errors.add(unit, name.position, declared_twice(name))
                     } else {
                         scope.selected.insert_once(name, entity, unit, errors)
@@ -873,7 +889,7 @@ apply Declarations {
 
     fn is_usable(self ^const Declarations, function usize, unit usize) bool {
         self.unit_of(self^.functions.<function>.item) == unit or
-        self.is_public(Entity::function(function))
+        self.is_public(Entity::Function(function))
     }
 
     fn module_of(self ^const Declarations, function usize) str {
@@ -884,12 +900,12 @@ apply Declarations {
 
     fn type_in_file(self ^const Declarations, unit usize, name str) Maybe {
         match self^.scopes.<unit>.declared.find(name) {
-            Known::entity(entity) -> match entity {
-                Entity::structure(at) -> Maybe::some(at),
-                Entity::enumeration(at) -> Maybe::some(at),
-                _ -> Maybe::none
+            Known::Entity(entity) -> match entity {
+                Entity::Structure(at) -> Maybe::Some(at),
+                Entity::Enumeration(at) -> Maybe::Some(at),
+                _ -> Maybe::Nothing
             },
-            Known::none -> Maybe::none
+            Known::Nothing -> Maybe::Nothing
         }
     }
 
@@ -900,30 +916,30 @@ apply Declarations {
 
     pri fn first_name(self ^const Declarations, found Entity, followed ^usize<>) Entity {
         let at = match found {
-            Entity::second_name(at) -> at,
+            Entity::SecondName(at) -> at,
             _ -> { return found }
         }
         // Stop at the alias that closes the cycle so the checker can diagnose its use.
         for previous in followed^ {
-            if previous == at { return Entity::second_name(followed^.<followed^.len() - 1>) }
+            if previous == at { return Entity::SecondName(followed^.<followed^.len() - 1>) }
         }
         let segments = self.path_behind(at)
         if segments.len() == 0 { return found }
         followed^.push(at)
         match self.find_within(self.unit_of(at), Path { segments, <> }, followed) {
-            Lookup::found(entity) -> entity,
-            Lookup::failed(_) -> found
+            Lookup::Found(entity) -> entity,
+            Lookup::Failed(_) -> found
         }
     }
 
     pri fn path_behind(self ^const Declarations, item usize) Name<> {
         let place = self^.items.<item>
         let ty = match self^.units.<place.unit>.items.<place.item>.kind {
-            ItemKind::second_name { _, ty } -> ty,
+            ItemKind::SecondName { _, ty } -> ty,
             _ -> { return <> }
         }
         match self^.units.<place.unit>.tree.types.<ty>.kind {
-            TypeKind::named(path) -> path.segments.copy(),
+            TypeKind::Named(path) -> path.segments.copy(),
             _ -> <>
         }
     }
@@ -938,23 +954,23 @@ apply Declarations {
             used = 2
             let name = segments.<1>.copy()
             match self^.scopes.<unit>.declared.find(name.text) {
-                Known::entity(entity) -> Lookup::found(entity),
-                Known::none -> failed(name, "`" .. name.text .. "` is not in this file")
+                Known::Entity(entity) -> Lookup::Found(entity),
+                Known::Nothing -> failed(name, "`" .. name.text .. "` is not in this file")
             }
         } else if segments.len() > 1 and self^.scopes.<unit>.qualifiers.has(first.text) {
             used = 2
             match self^.scopes.<unit>.qualifiers.find(first.text) {
-                Maybe::some(target) -> self.exported(unit, target, segments.<1>),
-                Maybe::none -> self.unqualified(unit, first)
+                Maybe::Some(target) -> self.exported(unit, target, segments.<1>),
+                Maybe::Nothing -> self.unqualified(unit, first)
             }
         } else {
             self.unqualified(unit, first)
         }
         let entity = match found {
-            Lookup::found(entity) -> self.first_name(entity, followed),
-            Lookup::failed(_) -> { return found }
+            Lookup::Found(entity) -> self.first_name(entity, followed),
+            Lookup::Failed(_) -> { return found }
         }
-        if segments.len() == used { return Lookup::found(entity) }
+        if segments.len() == used { return Lookup::Found(entity) }
         if segments.len() == used + 1 { return self.member(unit, entity, segments.<used>) }
         let extra = segments.<used + 1>.copy()
         failed(extra, "nothing here contains `" .. extra.text .. "`")
@@ -966,12 +982,15 @@ apply Declarations {
             (name.text == "reserve" or name.text == "enable" or name.text == "pages" or
             name.text == "PAGE")
         match self^.scopes.<target>.declared.find(name.text) {
-            Known::none -> failed(name, "`" .. module .. "` has no `" .. name.text .. "`"),
-            Known::entity(entity) -> if from != target and not tracker and
+            Known::Nothing -> failed_with(
+                name, "`" .. module .. "` has no `" .. name.text .. "`",
+                similar(name.text, self.public_names(target))
+            ),
+            Known::Entity(entity) -> if from != target and not tracker and
                 not self.is_public(entity) {
-                failed(name, "`" .. name.text .. "` is private in `" .. module .. "`")
+                hidden(name, "`" .. name.text .. "` is private in `" .. module .. "`")
             } else {
-                Lookup::found(entity)
+                Lookup::Found(entity)
             }
         }
     }
@@ -979,19 +998,19 @@ apply Declarations {
     pri fn unqualified(self ^const Declarations, unit usize, name Name) Lookup {
         let text = name.text.copy()
         match self^.scopes.<unit>.declared.find(text) {
-            Known::entity(entity) -> { return Lookup::found(entity) },
-            Known::none -> { }
+            Known::Entity(entity) -> { return Lookup::Found(entity) },
+            Known::Nothing -> { }
         }
         match self^.scopes.<unit>.selected.find(text) {
-            Known::entity(entity) -> { return Lookup::found(entity) },
-            Known::none -> { }
+            Known::Entity(entity) -> { return Lookup::Found(entity) },
+            Known::Nothing -> { }
         }
 
-        let found = Lookup::failed(Problem::new(name.position, ""))
+        let found = Lookup::Failed(Problem::new(name.position, ""))
         let first = ""
         for target in self^.scopes.<unit>.open {
             match self^.scopes.<target>.declared.find(text) {
-                Known::entity(entity) -> if self.is_public(entity) {
+                Known::Entity(entity) -> if self.is_public(entity) {
                     let module = self^.units.<target>.module.copy()
                     if first != "" {
                         return failed(
@@ -1001,22 +1020,22 @@ apply Declarations {
                         )
                     }
                     first = module
-                    found = Lookup::found(entity)
+                    found = Lookup::Found(entity)
                 },
-                Known::none -> { }
+                Known::Nothing -> { }
             }
         }
         if first != "" { return found }
 
         match self^.scopes.<IO_UNIT>.declared.find(text) {
-            Known::entity(entity) -> if self.is_public(entity) { return Lookup::found(entity) },
-            Known::none -> { }
+            Known::Entity(entity) -> if self.is_public(entity) { return Lookup::Found(entity) },
+            Known::Nothing -> { }
         }
         match builtin_named(text) {
-            Maybe::some(ty) -> { return Lookup::found(Entity::builtin(ty)) },
-            Maybe::none -> { }
+            Maybe::Some(ty) -> { return Lookup::Found(Entity::Builtin(ty)) },
+            Maybe::Nothing -> { }
         }
-        failed(name, if text == "typeid" or text == "anytype" {
+        let message = if text == "typeid" or text == "anytype" {
             "`" .. text .. "` is not part of Astry yet"
         } else if self^.scopes.<unit>.qualifiers.has(text) {
             "`" .. text .. "` is a module, write `" .. text .. "::` and a name"
@@ -1024,13 +1043,63 @@ apply Declarations {
             "`" .. text .. "` does not exist" .. match text {
                 "free" -> ", memory is freed with `free p`",
                 "resize" -> ", memory is resized with `resize p<10>`",
-                _ -> ""
+                _ -> if starts_with(text, "_") {
+                    ", names with `_` in front belong to the language"
+                } else {
+                    ""
+                }
             }
-        })
+        }
+        failed_with(name, message, self.place_help(unit, text))
+    }
+
+    pri fn place_help(self ^const Declarations, unit usize, text str) str {
+        let scope = &self^.scopes.<unit>
+        for i in 0..scope^.qualifiers.keys.len() {
+            let target = scope^.qualifiers.values.<i>
+            if self.offers(target, text) {
+                let name = scope^.qualifiers.keys.<i> .. "::" .. text
+                return "`" .. self^.units.<target>.module .. "` has it, write `" .. name .. "`"
+            }
+        }
+        for target in 0..self^.units.len() {
+            let module = self^.units.<target>.module.copy()
+            if target == unit or module == "" or starts_with(module, "std/") { continue }
+            if self.offers(target, text) {
+                return "it is in `" .. module .. "`, add `use " .. module .. " { " .. text .. " }`"
+            }
+        }
+        similar(text, self.names_in(unit))
+    }
+
+    pri fn offers(self ^const Declarations, unit usize, text str) bool {
+        match self^.scopes.<unit>.declared.find(text) {
+            Known::Entity(entity) -> self.is_public(entity),
+            Known::Nothing -> false
+        }
+    }
+
+    pri fn public_names(self ^const Declarations, unit usize) str<> {
+        let names str<> = <>
+        for name in self^.scopes.<unit>.declared.names.keys {
+            if self.offers(unit, name) { names.push(name.copy()) }
+        }
+        names
+    }
+
+    fn names_in(self ^const Declarations, unit usize) str<> {
+        let names = self^.scopes.<unit>.declared.names.keys.copy()
+        for name in self^.scopes.<unit>.selected.names.keys { names.push(name.copy()) }
+        for name in self^.scopes.<unit>.qualifiers.keys { names.push(name.copy()) }
+        for name in self.public_names(IO_UNIT) { names.push(name.copy()) }
+        for target in self^.scopes.<unit>.open {
+            for name in self.public_names(target) { names.push(name.copy()) }
+        }
+        names
     }
 
     fn member_of(self ^const Declarations, unit usize, owner usize, name Name) Lookup {
-        self.member(unit, Entity::structure(owner), name)
+        self.member(unit, Entity::Structure(owner), name)
     }
 
     fn has_member(self ^const Declarations, owner usize, name Name) bool {
@@ -1039,65 +1108,71 @@ apply Declarations {
 
     pri fn member(self ^const Declarations, unit usize, owner Entity, name Name) Lookup {
         let text = name.text.copy()
-        let missing = failed(name, "this type has no `" .. text .. "`")
+        let type_name = match owner {
+            Entity::Builtin(ty) -> builtin_name(ty),
+            Entity::Structure(at) -> self.type_name(at),
+            Entity::Enumeration(at) -> self.type_name(at),
+            _ -> ""
+        }
+        let message = "`" .. type_name .. "` has no `" .. text .. "`"
         let at = match owner {
-            Entity::builtin(ty) -> {
+            Entity::Builtin(ty) -> {
                 return if is_integer(ty) and text == "max" {
-                    Lookup::found(Entity::largest(ty))
+                    Lookup::Found(Entity::Largest(ty))
                 } else if is_integer(ty) and text == "min" {
-                    Lookup::found(Entity::smallest(ty))
+                    Lookup::Found(Entity::Smallest(ty))
                 } else if text == "size" or text == "align" {
                     let is_align = text == "align"
-                    Lookup::found(Entity::measure {
+                    Lookup::Found(Entity::Measure {
                         is_align = is_align, is_builtin = true, at = ty
                     })
                 } else if ty == STR and text == "from" {
-                    Lookup::found(Entity::text_from_bytes)
+                    Lookup::Found(Entity::TextFromBytes)
                 } else if ty == STR and text == "from_c" {
-                    Lookup::found(Entity::text_from_c)
+                    Lookup::Found(Entity::TextFromC)
                 } else if ty == STRING and text == "new" {
-                    Lookup::found(Entity::new_string)
+                    Lookup::Found(Entity::NewString)
                 } else {
-                    missing
+                    failed(name, message)
                 }
             },
-            Entity::structure(at) -> at,
-            Entity::enumeration(at) -> at,
+            Entity::Structure(at) -> at,
+            Entity::Enumeration(at) -> at,
             _ -> { return failed(name, "only a module or a type can stand before `::`") }
         }
         match self^.members.<at>.find(text) {
-            Known::none -> if text == "size" or text == "align" {
+            Known::Nothing -> if text == "size" or text == "align" {
                 let is_align = text == "align"
-                Lookup::found(Entity::measure { is_align = is_align, is_builtin = false, at = at })
+                Lookup::Found(Entity::Measure { is_align = is_align, is_builtin = false, at = at })
             } else {
-                missing
+                failed_with(name, message, similar(text, self^.members.<at>.names.keys))
             },
-            Known::entity(entity) ->
+            Known::Entity(entity) ->
                 if self.unit_of_member(at, entity) != unit and not self.is_public(entity) {
-                    failed(name, "`" .. text .. "` is private")
+                    hidden(name, "`" .. text .. "` is private")
                 } else {
-                    Lookup::found(entity)
+                    Lookup::Found(entity)
                 }
         }
     }
 
     fn is_public(self ^const Declarations, entity Entity) bool {
         match entity {
-            Entity::global(at) -> is_open(self.visibility(at)),
-            Entity::structure(at) -> is_open(self.visibility(at)),
-            Entity::enumeration(at) -> is_open(self.visibility(at)),
-            Entity::second_name(at) -> is_open(self.visibility(at)),
-            Entity::variant { owner, variant } -> {
+            Entity::Global(at) -> is_open(self.visibility(at)),
+            Entity::Structure(at) -> is_open(self.visibility(at)),
+            Entity::Enumeration(at) -> is_open(self.visibility(at)),
+            Entity::SecondName(at) -> is_open(self.visibility(at)),
+            Entity::Variant { owner, variant } -> {
                 let declared = self.variants(owner).<variant>.visibility
                 is_open(inherited(declared, self.visibility(owner)))
             },
-            Entity::function(function) -> {
+            Entity::Function(function) -> {
                 let place = self^.functions.<function>
                 match self.kind(place.item) {
-                    ItemKind::methods { _, _, _ } -> {
+                    ItemKind::Methods { _, _, _ } -> {
                         let parent = match self^.owners.<place.item> {
-                            Maybe::some(owner) -> self.visibility(owner),
-                            Maybe::none -> Visibility::unwritten
+                            Maybe::Some(owner) -> self.visibility(owner),
+                            Maybe::Nothing -> Visibility::Unwritten
                         }
                         is_open(inherited(self.method(function).visibility, parent))
                     },
@@ -1111,37 +1186,50 @@ apply Declarations {
 
 pub fn name_of(kind ItemKind) Name {
     match kind {
-        ItemKind::function(function) -> function.signature.name.copy(),
-        ItemKind::external(signature) -> signature.name.copy(),
-        ItemKind::structure { name, _ } -> name.copy(),
-        ItemKind::enumeration { name, _ } -> name.copy(),
-        ItemKind::second_name { name, _ } -> name.copy(),
-        ItemKind::binding(binding) -> binding.name.copy(),
-        ItemKind::methods { target, _, _ } -> target.copy()
+        ItemKind::Function(function) -> function.signature.name.copy(),
+        ItemKind::External(signature) -> signature.name.copy(),
+        ItemKind::Structure { name, _ } -> name.copy(),
+        ItemKind::Enumeration { name, _ } -> name.copy(),
+        ItemKind::SecondName { name, _ } -> name.copy(),
+        ItemKind::Binding(binding) -> binding.name.copy(),
+        ItemKind::Methods { target, _, _ } -> target.copy()
     }
 }
 
-fn failed(name Name, message own str) Lookup {
-    Lookup::failed(Problem::new(name.position, message))
+fn failed(name Name, message own str) Lookup { failed_with(name, message, "") }
+
+fn failed_with(name Name, message own str, help own str) Lookup {
+    let problem = Problem::new(name.position, message).with_help(help)
+    if starts_with(name.text, "_") { problem = problem.with_why(reasons::RESERVED) }
+    Lookup::Failed(problem)
+}
+
+fn hidden(name Name, message own str) Lookup {
+    Lookup::Failed(Problem::new(name.position, message).with_why(reasons::PRIVATE))
+}
+
+pub fn similar(wanted str, names str<>) str {
+    let name = closest(wanted, names)
+    if name == "" { "" } else { "a similar name here is `" .. name .. "`" }
 }
 
 pub fn inherited(declared Visibility, parent Visibility) Visibility {
     match declared {
-        Visibility::unwritten -> parent,
+        Visibility::Unwritten -> parent,
         _ -> declared
     }
 }
 
 pub fn is_open(visibility Visibility) bool {
     match visibility {
-        Visibility::public -> true,
+        Visibility::Public -> true,
         _ -> false
     }
 }
 
 fn selected_names(import Import) Name<> {
     match import {
-        Import::selected(names) -> names.copy(),
+        Import::Selected(names) -> names.copy(),
         _ -> <>
     }
 }

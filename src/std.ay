@@ -19,27 +19,27 @@ pub const THREAD str = embed("../std/thread.ay")
 pub const TIME str = embed("../std/time.ay")
 pub const UTF8 str = embed("../std/utf8.ay")
 
-pub enum Module { found(str), missing }
+pub enum Module { Found(str), Missing }
 
 pub fn source(name str) Module {
     match name {
-        "collections" -> Module::found(COLLECTIONS),
-        "env" -> Module::found(ENV),
-        "fmt" -> Module::found(FMT),
-        "fs" -> Module::found(FS),
-        "io" -> Module::found(IO),
-        "json" -> Module::found(JSON),
-        "math" -> Module::found(MATH),
-        "mem" -> Module::found(MEM),
-        "numbers" -> Module::found(NUMBERS),
-        "path" -> Module::found(PATH),
-        "process" -> Module::found(PROCESS),
-        "random" -> Module::found(RANDOM),
-        "sort" -> Module::found(SORT),
-        "text" -> Module::found(TEXT),
-        "thread" -> Module::found(THREAD),
-        "time" -> Module::found(TIME),
-        "utf8" -> Module::found(UTF8),
-        _ -> Module::missing
+        "collections" -> Module::Found(COLLECTIONS),
+        "env" -> Module::Found(ENV),
+        "fmt" -> Module::Found(FMT),
+        "fs" -> Module::Found(FS),
+        "io" -> Module::Found(IO),
+        "json" -> Module::Found(JSON),
+        "math" -> Module::Found(MATH),
+        "mem" -> Module::Found(MEM),
+        "numbers" -> Module::Found(NUMBERS),
+        "path" -> Module::Found(PATH),
+        "process" -> Module::Found(PROCESS),
+        "random" -> Module::Found(RANDOM),
+        "sort" -> Module::Found(SORT),
+        "text" -> Module::Found(TEXT),
+        "thread" -> Module::Found(THREAD),
+        "time" -> Module::Found(TIME),
+        "utf8" -> Module::Found(UTF8),
+        _ -> Module::Missing
     }
 }

@@ -1,8 +1,9 @@
 .text > * + * { margin-top: 1.1em; }
 .text > h1 + * { margin-top: 1.4em; }
-.text > * + h2 { margin-top: 2.2em; }
-.text > * + h3 { margin-top: 1.8em; }
+.text > * + h2 { margin-top: 2.6em; }
+.text > * + h3 { margin-top: 2em; }
 .text > * + h4 { margin-top: 1.5em; }
+
 
 .text ul, .text ol { padding-left: 1.8em; }
 .text ul { list-style: disc; }
@@ -18,17 +19,32 @@
 
 .text > :is(pre, .code) { margin-block: 1.6em; }
 
+.text > p:has(> img) { margin-block: 2em; overflow-x: auto; }
+.text > p > img { width: 100%; }
+
 .text table { width: 100%; margin-block: 1.6em; }
 .text th, .text td { padding: 0.7em 1em; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
 .text th { color: var(--heading); font-weight: 600; }
-.text .faster { color: #a8d77f; font-weight: 500; }
 
-.text :not(pre) > code { padding: 0.1em 0.3em; background: var(--raised); border-radius: 3px; color: var(--code); font-size: 0.95em; overflow-wrap: break-word; }
+.text :not(pre) > code { padding: 0.1em 0.3em; background: var(--raised); border-radius: 3px; color: var(--code); font-size: 0.95em; font-weight: 500; overflow-wrap: break-word; }
+
+.text td { font-variant-numeric: tabular-nums; }
+.text td code { padding: 0; background: none; white-space: nowrap; }
 
 @media (max-width: 58em) {
+  .text > p > img { min-width: 50em; }
   .text table { display: block; overflow-x: auto; }
   .text th, .text td { padding: 0.6em 0.7em; }
   .text td:first-child code { white-space: nowrap; }
+}
+
+@container content (width < 40em) {
+  .text > table, .text > table :is(tbody, tr, td) { display: block; }
+  .text > table thead { display: none; }
+  .text > table tr { padding-block: 0.8em; border-bottom: 1px solid var(--border); }
+  .text > table td, .text > table tr > td { padding: 0.1em 0; border: 0; }
+  .text > table td:first-child { font-weight: 600; }
+  .text > table td code { white-space: normal; }
 }
 
 .text .footnotes { font-size: 0.875em; color: var(--secondary); }

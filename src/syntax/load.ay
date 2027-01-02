@@ -53,63 +53,73 @@ pub struct SourceFile {
 }
 
 pub enum Files {
-    disk,
-    memory(SourceFile<>)
+    Disk,
+    Memory(SourceFile<>)
 }
 
 pub enum Source {
-    text(str),
-    failed(str)
+    Text(str),
+    Failed(str)
 }
 
 pub fn read_source(file str) Source {
     match fs::read(file) {
-        ReadResult::failed -> Source::failed("the file does not exist or cannot be read"),
+        ReadResult::failed -> Source::Failed("the file does not exist or cannot be read"),
         ReadResult::ok(bytes) -> if is_utf8(bytes) {
-            Source::text(str::from(bytes))
+            Source::Text(str::from(bytes))
         } else {
-            Source::failed("the file is not valid UTF-8")
+            Source::Failed("the file is not valid UTF-8")
         }
     }
 }
 
 fn source_from(files Files, path str) Source {
     match files {
-        Files::disk -> read_source(path),
-        Files::memory(known) -> {
-            for file in known { if file.path == path { return Source::text(file.source.copy()) } }
-            Source::failed("the file does not exist or cannot be read")
+        Files::Disk -> read_source(path),
+        Files::Memory(known) -> {
+            for file in known {
+                if file.path == path { return Source::Text(file.source.copy()) }
+            }
+            Source::Failed("the file does not exist or cannot be read")
         }
     }
 }
 
-pub fn load(main str) Loaded { load_from(Files::disk, main) }
+pub fn load(main str) Loaded { load_from(Files::Disk, main) }
 
-fn folder(file str) str {
+pub fn load_in(root str, main str) Loaded {
+    with_embeds(Files::Disk, parsed_in(Files::Disk, root, main, Library::Whole))
+}
+
+pub fn folder(file str) str {
     match last_of(file, '/' as u8) {
-        Maybe::some(at) -> part(file, 0, at + 1),
-        Maybe::none -> ""
+        Maybe::Some(at) -> part(file, 0, at + 1),
+        Maybe::Nothing -> ""
     }
 }
 
 fn embedded(files Files, file str, path str) Source {
     if path.len() == 0 or contains(path, "\0") {
-        return Source::failed("expected a nonempty path without zero bytes")
+        return Source::Failed("expected a nonempty path without zero bytes")
     }
     let full = if starts_with(path, "/") { path.copy() } else { folder(file) .. path }
     source_from(files, full)
 }
 
 pub enum Library {
-    names,
-    whole,
-    tracked
+    Names,
+    Whole,
+    Tracked
 }
 
 pub fn load_from(files Files, main str) Loaded { program(files, main, false) }
 
 pub fn program(files Files, main str, checks bool) Loaded {
-    let loaded = parsed(files, main, if checks { Library::tracked } else { Library::whole })
+    with_embeds(files, parsed(files, main, if checks { Library::Tracked } else { Library::Whole }))
+}
+
+fn with_embeds(files Files, given own Loaded) Loaded {
+    let loaded = given
     let problems FileProblem<> = <>
     for i in 0..loaded.units.len() {
         let file = loaded.units.<i>.file.copy()
@@ -120,11 +130,14 @@ pub fn program(files Files, main str, checks bool) Loaded {
 }
 
 pub fn parsed(files Files, main str, library Library) Loaded {
-    let root = folder(main)
+    parsed_in(files, folder(main), main, library)
+}
+
+pub fn parsed_in(files Files, root str, main str, library Library) Loaded {
     let main_module = module_of(part(main, root.len(), main.len()))
     let entry = match source_from(files, main) {
-        Source::text(source) -> Waiting { main.copy(), main_module, source },
-        Source::failed(why) -> {
+        Source::Text(source) -> Waiting { main.copy(), main_module, source },
+        Source::Failed(why) -> {
             let problem = Problem::new(Position { 1, 1 }, "cannot read this file: " .. why)
             return Loaded { units = <>, problems = <FileProblem { main.copy(), problem }> }
         }
@@ -134,11 +147,11 @@ pub fn parsed(files Files, main str, library Library) Loaded {
 
 fn load_units(files Files, root str, entry own Waiting, library Library) Loaded {
     let only_names = match library {
-        Library::names -> true,
+        Library::Names -> true,
         _ -> false
     }
     let checks = match library {
-        Library::tracked -> true,
+        Library::Tracked -> true,
         _ -> false
     }
     let problems FileProblem<> = <>
@@ -186,9 +199,9 @@ fn load_units(files Files, root str, entry own Waiting, library Library) Loaded 
             if starts_with(wanted, "std/") {
                 let name = part(wanted, 4, wanted.len())
                 match std::source(name) {
-                    std::Module::found(source) ->
+                    std::Module::Found(source) ->
                         waiting.push(Waiting { "std/" .. name .. ".ay", wanted, source }),
-                    std::Module::missing -> {
+                    std::Module::Missing -> {
                         let message = "no standard module named `" .. wanted .. "`"
                         let problem = Problem::new(line.module.position(), message)
                         problems.push(FileProblem { file.file.copy(), problem })
@@ -198,8 +211,8 @@ fn load_units(files Files, root str, entry own Waiting, library Library) Loaded 
             }
             let path = root .. wanted .. ".ay"
             match source_from(files, path) {
-                Source::text(source) -> waiting.push(Waiting { path, wanted, source }),
-                Source::failed(why) -> {
+                Source::Text(source) -> waiting.push(Waiting { path, wanted, source }),
+                Source::Failed(why) -> {
                     let message = "cannot read `" .. wanted .. "` from " .. path .. ": " .. why
                     let problem = Problem::new(line.module.position(), message)
                     problems.push(FileProblem { file.file.copy(), problem })
@@ -234,12 +247,12 @@ fn load_units(files Files, root str, entry own Waiting, library Library) Loaded 
 fn load_embeds(files Files, file str, tree ^Tree, problems ^FileProblem<>) {
     for i in 0..tree^.exprs.len() {
         let path = match tree^.exprs.<i>.kind {
-            ExprKind::embedded { path, _ } -> path.copy(),
+            ExprKind::Embedded { path, _ } -> path.copy(),
             _ -> { continue }
         }
         match embedded(files, file, path) {
-            Source::text(value) -> tree^.exprs.<i>.kind = ExprKind::embedded { path, value },
-            Source::failed(why) -> {
+            Source::Text(value) -> tree^.exprs.<i>.kind = ExprKind::Embedded { path, value },
+            Source::Failed(why) -> {
                 let message = "cannot embed `" .. path .. "`: " .. why
                 let problem = Problem::new(tree^.exprs.<i>.position, message)
                 problems^.push(FileProblem { file.copy(), problem })
@@ -252,7 +265,7 @@ pub fn include_arguments(units ^Unit<>) FileProblem<> {
     let needed = false
     for item in units^.<0>.items {
         match item.kind {
-            ItemKind::function(f) -> if f.signature.name.text == "main" {
+            ItemKind::Function(f) -> if f.signature.name.text == "main" {
                 needed = f.signature.parameters.len() == 1
             },
             _ -> { }
@@ -267,7 +280,7 @@ pub fn include_env(units ^Unit<>) FileProblem<> {
         if unit.module == "std/env" { return <> }
     }
     let entry = Waiting { "std/env.ay", "std/env", ENV }
-    let loaded = load_units(Files::memory(<>), "", entry, Library::whole)
+    let loaded = load_units(Files::Memory(<>), "", entry, Library::Whole)
     for extra in loaded.units {
         let present = false
         for unit in units^ {
@@ -280,8 +293,8 @@ pub fn include_env(units ^Unit<>) FileProblem<> {
 
 fn module_of(file str) str {
     match last_of(file, '.' as u8) {
-        Maybe::some(at) -> if at > 0 { part(file, 0, at) } else { file.copy() },
-        Maybe::none -> file.copy()
+        Maybe::Some(at) -> if at > 0 { part(file, 0, at) } else { file.copy() },
+        Maybe::Nothing -> file.copy()
     }
 }
 
@@ -289,13 +302,13 @@ fn index_file(file Waiting, problems ^FileProblem<>) Indexed {
     let output = lexer::lex(file.source)
     let unit = Indexed {
         file = file.file.copy(), module = file.module.copy(), tokens = output.tokens.copy(),
-        header = Header { module = Module::unnamed, uses = <> }, items_at = 0
+        header = Header { module = Module::Unnamed, uses = <> }, items_at = 0
     }
     if output.problems.len() > 0 {
         add_problems(file.file, output.problems, problems)
         return unit
     }
-    let nothing = Header { module = Module::unnamed, uses = <> }
+    let nothing = Header { module = Module::Unnamed, uses = <> }
     let places = Map::new()
     let types = VisibleTypes::new(TypeIndex::new(), nothing, &places, <>)
     let parsed = parse_header(output.tokens, types)
@@ -314,11 +327,11 @@ fn add_problems(file str, found Problem<>, problems ^FileProblem<>) {
 
 fn check_header(header Header, module str, problems ^Problem<>) {
     match header.module {
-        Module::named(written) -> if written.module() != module {
+        Module::Named(written) -> if written.module() != module {
             let message = "this must be `mod " .. module .. "`, to match the file's path"
             problems^.push(Problem::new(written.position(), message))
         },
-        Module::unnamed -> { }
+        Module::Unnamed -> { }
     }
     let names = Map::new()
     let modules str<> = <>
@@ -326,7 +339,7 @@ fn check_header(header Header, module str, problems ^Problem<>) {
         let name = line.qualifier()
         let module = line.module.module()
         match names.find(name.text) {
-            Maybe::some(at) -> {
+            Maybe::Some(at) -> {
                 let other = modules.<at>.copy()
                 let message = if other == module {
                     "`" .. module .. "` is imported twice"
@@ -336,7 +349,7 @@ fn check_header(header Header, module str, problems ^Problem<>) {
                 }
                 problems^.push(Problem::new(name.position, message))
             },
-            Maybe::none -> { }
+            Maybe::Nothing -> { }
         }
         names.set(name.text, modules.len())
         modules.push(module)

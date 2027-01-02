@@ -7,18 +7,18 @@ use syntax/lexer { Kind, Token }
 pub const NOWHERE usize = 0xFFFFFFFF
 
 pub enum Start {
-    none,
-    item,
-    attributed,
-    method,
-    statement
+    Nothing,
+    Item,
+    Attributed,
+    Method,
+    Statement
 }
 
 pub enum Shape {
-    list,
-    block,
-    arms,
-    group
+    List,
+    Block,
+    Arms,
+    Group
 }
 
 pub struct Comment {
@@ -41,6 +41,8 @@ pub struct Piece {
     is_open bool,
     is_close bool,
     strength i32,
+    opened i32,
+    closed i32,
     owner usize,
     pair usize,
     parent usize,
@@ -78,7 +80,7 @@ pub fn pieces_of(source str, tokens Token<>, marks Mark<>, has_all_ends bool) Pi
     for token in tokens {
         let start = cursor.move_to(token.position)
         let end = match token.kind {
-            Kind::end -> start,
+            Kind::End -> start,
             _ -> cursor.move_to(token.end)
         }
         let piece = piece_of(part(source, start, end), spelling(token.kind))
@@ -91,41 +93,57 @@ pub fn pieces_of(source str, tokens Token<>, marks Mark<>, has_all_ends bool) Pi
     without_ends(pieces, has_all_ends)
 }
 
+pub fn marked(tokens Token<>, marks Mark<>) Piece<> {
+    let pieces Piece<> = <>
+    for token in tokens {
+        let word = spelling(token.kind)
+        pieces.push(piece_of(word.copy(), word))
+    }
+    for mark in marks { add_mark(&pieces, mark) }
+    connect(&pieces)
+    pieces
+}
+
 fn piece_of(text own str, word own str) Piece {
     let is_open = word == "(" or word == "[" or word == "{"
     let is_close = word == ")" or word == "]" or word == "}"
     let strength i32 = if word == "|" { 1 } else { 0 }
     Piece {
-        text = text, word = word, comments = <>, start = Start::none, shape = Shape::list,
+        text = text, word = word, comments = <>, start = Start::Nothing, shape = Shape::List,
         is_contract = false, is_body = false, is_unary = false, is_postfix = false,
-        is_open = is_open, is_close = is_close, strength = strength, owner = NOWHERE,
-        pair = NOWHERE,
+        is_open = is_open, is_close = is_close, strength = strength, opened = 0,
+        closed = 0, owner = NOWHERE, pair = NOWHERE,
         parent = NOWHERE, has_line = false, has_gap = false, level = 0
     }
 }
 
 fn add_mark(pieces ^Piece<>, mark Mark) {
     if mark.at >= pieces^.len() { return }
+    match mark.role {
+        Role::Wrapped(end) -> { pieces^.<end>.closed += 1 },
+        _ -> { }
+    }
     let piece = &pieces^.<mark.at>
     match mark.role {
-        Role::item -> { piece^.start = Start::item },
-        Role::attributed -> match piece^.start {
-            Start::none -> { piece^.start = Start::attributed },
+        Role::Wrapped(_) -> { piece^.opened += 1 },
+        Role::Item -> { piece^.start = Start::Item },
+        Role::Attributed -> match piece^.start {
+            Start::Nothing -> { piece^.start = Start::Attributed },
             _ -> { }
         },
-        Role::method -> { piece^.start = Start::method },
-        Role::statement -> if piece^.word != "}" { piece^.start = Start::statement },
-        Role::contract -> { piece^.is_contract = true },
-        Role::body -> { piece^.is_body = true },
-        Role::block -> { piece^.shape = Shape::block },
-        Role::arms -> { piece^.shape = Shape::arms },
-        Role::group -> { piece^.shape = Shape::group },
-        Role::binary(strength) -> { piece^.strength = strength },
-        Role::unary -> { piece^.is_unary = piece^.word != "not" and piece^.word != "NOT" },
-        Role::postfix -> { piece^.is_postfix = true },
-        Role::open_angle -> { piece^.is_open = true },
-        Role::close_angle -> { piece^.is_close = true },
-        Role::owned(owner) -> { piece^.owner = owner }
+        Role::Method -> { piece^.start = Start::Method },
+        Role::Statement -> if piece^.word != "}" { piece^.start = Start::Statement },
+        Role::Contract -> { piece^.is_contract = true },
+        Role::Body -> { piece^.is_body = true },
+        Role::Block -> { piece^.shape = Shape::Block },
+        Role::Arms -> { piece^.shape = Shape::Arms },
+        Role::Group -> { piece^.shape = Shape::Group },
+        Role::Binary(strength) -> { piece^.strength = strength },
+        Role::Unary -> { piece^.is_unary = piece^.word != "not" and piece^.word != "NOT" },
+        Role::Postfix -> { piece^.is_postfix = true },
+        Role::OpenAngle -> { piece^.is_open = true },
+        Role::CloseAngle -> { piece^.is_close = true },
+        Role::Owned(owner) -> { piece^.owner = owner }
     }
 }
 
@@ -149,7 +167,7 @@ fn read_gap(source str, start usize, end usize, piece ^Piece) {
     while at < end {
         let next u8 = if at + 1 < end { source.<at + 1> } else { 0 }
         if source.<at> == '\n' as u8 { lines += 1 }
-        if source.<at> != '/' as u8 or next != '/' as u8 and next != '*' as u8 {
+        if source.<at> != '/' as u8 or (next != '/' as u8 and next != '*' as u8) {
             at += 1
             continue
         }
@@ -162,11 +180,13 @@ fn read_gap(source str, start usize, end usize, piece ^Piece) {
         let after = at
         while after < end and is_blank(source.<after>) { after += 1 }
         let last = piece^.comments.len() - 1
-        piece^.comments.<last>.ends_line = after == end and end == source.len() or
-            after < end and source.<after> == '\n' as u8
+        piece^.comments.<last>.ends_line = (after == end and end == source.len()) or
+            (after < end and source.<after> == '\n' as u8)
     }
     piece^.has_line = lines > 0
-    for comment in piece^.comments { if comment.begins_line { piece^.has_line = true } }
+    for comment in piece^.comments {
+        if comment.begins_line { piece^.has_line = true }
+    }
     piece^.has_gap = lines > 1
 }
 
@@ -202,9 +222,8 @@ fn without_ends(pieces Piece<>, has_all_ends bool) Piece<> {
     let comments Comment<> = <>
     let has_line = false
     for i in 0..pieces.len() {
-        places.push(kept.len())
         let piece = pieces.<i>.copy()
-        let is_dropped = drops_comma(pieces, i) or not has_all_ends and drops_end(pieces, i)
+        let is_dropped = drops_comma(pieces, i) or (not has_all_ends and drops_end(pieces, i))
         if comments.len() > 0 or has_line {
             for comment in piece.comments { comments.push(comment.copy()) }
             piece.comments = comments
@@ -213,17 +232,36 @@ fn without_ends(pieces Piece<>, has_all_ends bool) Piece<> {
             has_line = false
         }
         if is_dropped {
+            places.push(kept.len())
             comments = piece.comments
             has_line = piece.has_line
-        } else {
-            kept.push(piece)
+            continue
         }
+        let closed = piece.closed
+        for _ in 0..piece.opened { kept.push(open_before(&piece)) }
+        places.push(kept.len())
+        kept.push(piece)
+        for _ in 0..closed { kept.push(piece_of(")", ")")) }
     }
     for i in 0..kept.len() {
         if kept.<i>.owner != NOWHERE { kept.<i>.owner = places.<kept.<i>.owner> }
     }
     connect(&kept)
     kept
+}
+
+fn open_before(piece ^Piece) Piece {
+    let open = piece_of("(", "(")
+    open.shape = Shape::Group
+    open.start = piece^.start
+    open.comments = piece^.comments.copy()
+    open.has_line = piece^.has_line
+    open.has_gap = piece^.has_gap
+    piece^.start = Start::Nothing
+    piece^.comments.clear()
+    piece^.has_line = false
+    piece^.has_gap = false
+    open
 }
 
 fn drops_comma(pieces Piece<>, at usize) bool {
@@ -241,7 +279,7 @@ fn drops_end(pieces Piece<>, at usize) bool {
         start -= 1
         if pieces.<start>.parent != pieces.<at>.parent { continue }
         match pieces.<start>.start {
-            Start::statement -> { break },
+            Start::Statement -> { break },
             _ -> { }
         }
     }
@@ -252,6 +290,6 @@ fn drops_end(pieces Piece<>, at usize) bool {
 }
 
 fn is_word_start(byte u8) bool {
-    byte >= 'a' as u8 and byte <= 'z' as u8 or byte >= 'A' as u8 and byte <= 'Z' as u8 or
-        byte == '_' as u8 or byte == '!' as u8
+    (byte >= 'a' as u8 and byte <= 'z' as u8) or (byte >= 'A' as u8 and byte <= 'Z' as u8) or
+    byte == '_' as u8 or byte == '!' as u8
 }

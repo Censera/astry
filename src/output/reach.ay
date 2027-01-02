@@ -1,0 +1,169 @@
+use check/typed { Constant, ExprKind }
+use check/types { is_signed }
+use common/map { Maybe }
+use common/numbers { Number, largest, number, smallest, whole }
+use output/arithmetic { stops }
+use output/memory { load }
+use output/writer { Writer, local_name }
+use syntax/ast { BinaryOperator }
+
+const MOST_FACTOR u64 = 65536
+const MOST_OFFSET u64 = 1073741824
+
+struct Line {
+    is_known bool,
+    local usize,
+    factor u64,
+    offset Number,
+    lowest Number,
+    highest Number
+}
+
+struct Fixed {
+    is_known bool,
+    value Number
+}
+
+pub fn fits_at_once(w ^Writer, is_skipped str, at usize) str {
+    let line = line_of(w, at)
+    if not line.is_known or line.highest.is_less(line.lowest) { return "" }
+    let ty = w^.program.exprs.<at>.ty
+    let has_low = smallest(ty).is_less(line.lowest)
+    let has_high = line.highest.is_less(largest(ty))
+    if not has_low and not has_high { return "true" }
+    let text = w.type_text(ty)
+    let given = load(w, ty, local_name(line.local))
+    let harmless = if has_low { line.lowest } else { lower(whole(0), line.highest) }
+    let chosen = w.result(
+        "select i1 " .. is_skipped .. ", " .. text .. " " .. harmless.text() .. ", " .. text ..
+        " " .. given
+    )
+    let value = w.result("freeze " .. text .. " " .. chosen)
+    let sign = if is_signed(ty) { "s" } else { "u" }
+    let start = "icmp " .. sign
+    let rest = "e " .. text .. " " .. value .. ", "
+    if not has_low { return w.result(start .. "l" .. rest .. line.highest.text()) }
+    let high_enough = w.result(start .. "g" .. rest .. line.lowest.text())
+    if not has_high { return high_enough }
+    let low_enough = w.result(start .. "l" .. rest .. line.highest.text())
+    w.result("and i1 " .. low_enough .. ", " .. high_enough)
+}
+
+fn line_of(w ^const Writer, at usize) Line {
+    let expr = w^.program.exprs.<at>.copy()
+    if not is_checked(w, expr.kind) { return unknown() }
+    match expr.kind {
+        ExprKind::Local(local) -> Line {
+            true, local, 1, whole(0), smallest(expr.ty), largest(expr.ty)
+        },
+        ExprKind::Block { statements, value } -> match value {
+            Maybe::Some(value) -> if statements.len() == 0 { line_of(w, value) } else { unknown() },
+            Maybe::Nothing -> unknown()
+        },
+        ExprKind::Binary { operator, _, left, right } -> match operator {
+            BinaryOperator::Add -> {
+                let first = fixed(w, left)
+                if first.is_known {
+                    moved(line_of(w, right), first, expr.ty)
+                } else {
+                    moved(line_of(w, left), fixed(w, right), expr.ty)
+                }
+            },
+            BinaryOperator::Subtract -> {
+                let amount = fixed(w, right)
+                moved(line_of(w, left), Fixed { amount.is_known, amount.value.opposite() }, expr.ty)
+            },
+            BinaryOperator::Multiply -> {
+                let first = fixed(w, left)
+                if first.is_known {
+                    multiplied(line_of(w, right), first, expr.ty)
+                } else {
+                    multiplied(line_of(w, left), fixed(w, right), expr.ty)
+                }
+            },
+            _ -> unknown()
+        },
+        _ -> unknown()
+    }
+}
+
+fn is_checked(w ^const Writer, kind ExprKind) bool {
+    match kind {
+        ExprKind::Binary { _, overflow, _, _ } -> stops(w, overflow),
+        _ -> true
+    }
+}
+
+fn fixed(w ^const Writer, at usize) Fixed {
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Constant(constant) -> match constant {
+            Constant::Integer(value) -> Fixed { value.magnitude <= MOST_OFFSET, value },
+            _ -> Fixed { false, whole(0) }
+        },
+        _ -> Fixed { false, whole(0) }
+    }
+}
+
+fn unknown() Line { Line { false, 0, 1, whole(0), whole(0), whole(0) } }
+
+fn moved(line Line, by Fixed, ty usize) Line {
+    if not line.is_known or not by.is_known { return unknown() }
+    let next = line.copy()
+    next.offset = sum(line.offset, by.value)
+    narrowed(next, ty)
+}
+
+fn multiplied(line Line, by Fixed, ty usize) Line {
+    let factor = by.value.magnitude
+    let is_usable = line.is_known and by.is_known and not by.value.negative and factor > 0
+    if not is_usable or factor > MOST_FACTOR or line.factor > MOST_FACTOR { return unknown() }
+    if line.offset.magnitude > MOST_FACTOR { return unknown() }
+    let next = line.copy()
+    next.factor = line.factor * factor
+    next.offset = number(line.offset.negative, line.offset.magnitude * factor)
+    narrowed(next, ty)
+}
+
+fn narrowed(line Line, ty usize) Line {
+    let offset = line.offset
+    let top = largest(ty).magnitude
+    let bottom = smallest(ty).magnitude
+    let size = offset.magnitude
+    let next = line.copy()
+    if offset.negative {
+        if size <= 18446744073709551615 - top {
+            next.highest = lower(line.highest, whole((top + size) / line.factor))
+        } else if line.factor > 1 {
+            return unknown()
+        }
+        next.lowest = if size > bottom {
+            higher(line.lowest, whole((size - bottom + line.factor - 1) / line.factor))
+        } else {
+            higher(line.lowest, number(true, (bottom - size) / line.factor))
+        }
+        return next
+    }
+    if size > top { return unknown() }
+    next.highest = lower(line.highest, whole((top - size) / line.factor))
+    if bottom > 0 {
+        next.lowest = higher(line.lowest, number(true, (bottom + size) / line.factor))
+    }
+    next
+}
+
+fn sum(a Number, b Number) Number {
+    if a.negative == b.negative { return number(a.negative, a.magnitude + b.magnitude) }
+    if a.magnitude >= b.magnitude {
+        number(a.negative, a.magnitude - b.magnitude)
+    } else {
+        number(b.negative, b.magnitude - a.magnitude)
+    }
+}
+
+fn lower(a Number, b Number) Number {
+    if a.is_less(b) { a } else { b }
+}
+
+fn higher(a Number, b Number) Number {
+    if a.is_less(b) { b } else { a }
+}

@@ -2,7 +2,7 @@ use std/random
 use std/thread
 
 fn expect(ok bool)
-require { ok }
+    require { ok }
 { }
 
 ![test]
@@ -36,7 +36,7 @@ fn inclusive_integers() {
     expect(rng.int(i64::max, i64::max) == i64::max)
     let low = false
     let high = false
-    for i in 0..1000 {
+    for _ in 0..1000 {
         let value = rng.int(-2, 2)
         expect(value >= -2 and value <= 2)
         low = low or value == -2
@@ -51,7 +51,7 @@ fn inclusive_integers() {
 ![test]
 fn floating_ranges_and_probabilities() {
     let rng = random::Generator::new(7)
-    for i in 0..1000 {
+    for _ in 0..1000 {
         let value = rng.float(-1.7e308, 1.7e308)
         expect(value >= -1.7e308 and value < 1.7e308)
         expect(rng.float(1.0, 1.0000000000000002) == 1.0)
@@ -61,7 +61,7 @@ fn floating_ranges_and_probabilities() {
 }
 
 fn draw() {
-    for i in 0..1000 {
+    for _ in 0..20000 {
         _ = random::next()
     }
 }
@@ -73,7 +73,7 @@ fn shared_sequence_is_serialized() {
     draw()
     expect(thread::join(worker))
     let rng = random::Generator::new(0)
-    for i in 0..2000 {
+    for _ in 0..40000 {
         _ = rng.next()
     }
     expect(random::next() == rng.next())

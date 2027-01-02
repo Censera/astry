@@ -67,5 +67,9 @@
 (member name: (identifier) @property)
 (call name: (identifier) @function)
 ((call name: (identifier) @keyword) (#eq? @keyword "embed"))
+((path (qualifier (identifier) @_type) .
+  [name: (identifier) @constant @variant (call name: (identifier) @constant @variant)])
+  (#match? @_type "^[A-Z]")
+  (#match? @constant "^[A-Z]"))
 (function name: (identifier) @function)
 (operator name: (symbol) @function)

@@ -1,7 +1,7 @@
 +++
 title = "Time"
 description = "Measure elapsed time, sleep and read Unix timestamps."
-weight = 17
+weight = 18
 +++
 
 Write `use std/time` to import the time module. Durations are `u64` nanoseconds. Use `seconds(n)`, `millis(n)` and `micros(n)` to convert whole units to nanoseconds. You can add the results or pass a raw nanosecond count. Integer overflow stops the program.

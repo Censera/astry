@@ -1,19 +1,92 @@
 mod std/fmt
 
+const PAIRS str = "00010203040506070809101112131415161718192021222324252627282930313233343536373839" ..
+    "40414243444546474849505152535455565758596061626364656667686970717273747576777879" ..
+    "8081828384858687888990919293949596979899"
+
+fn count_of(value u64) usize {
+    let count usize = 1
+    while value >= 10000 {
+        value /= 10000
+        count += 4
+    }
+    if value >= 1000 {
+        count + 3
+    } else if value >= 100 {
+        count + 2
+    } else if value >= 10 {
+        count + 1
+    } else {
+        count
+    }
+}
+
+const EIGHT_DIGITS u64 = 100000000
+const FRACTION u64 = 0xFFFFFFFF
+
+fn put_pair(buffer ^u8[20], at usize, pair u64) {
+    let place = pair as usize * 2
+    buffer^[at] = PAIRS.<place>
+    buffer^[at + 1] = PAIRS.<place + 1>
+}
+
+fn put_first(buffer ^u8[20], at usize, pair u64) usize {
+    if pair < 10 {
+        buffer^[at] = '0' as u8 + pair as u8
+        return at + 1
+    }
+    put_pair(buffer, at, pair)
+    at + 2
+}
+
+fn put_pairs(buffer ^u8[20], at usize, scaled u64, count i32) usize {
+    for _ in 0..count {
+        scaled = (scaled AND FRACTION) * 100
+        put_pair(buffer, at, scaled SHR 32)
+        at += 2
+    }
+    at
+}
+
+fn put_scaled(buffer ^u8[20], at usize, scaled u64, count i32) usize {
+    put_pairs(buffer, put_first(buffer, at, scaled SHR 32), scaled, count)
+}
+
+fn scaled_eight(value u64) u64 {
+    ((value * 144115188076) SHR 25) + 1
+}
+
+fn put_short(buffer ^u8[20], at usize, value u64) usize {
+    if value < 100 {
+        return put_first(buffer, at, value)
+    }
+    if value < 10000 {
+        return put_scaled(buffer, at, value * 42949673, 1)
+    }
+    if value < 1000000 {
+        return put_scaled(buffer, at, value * 429497, 2)
+    }
+    put_scaled(buffer, at, scaled_eight(value), 3)
+}
+
+fn put_eight(buffer ^u8[20], at usize, value u64) usize {
+    let scaled = scaled_eight(value)
+    put_pair(buffer, at, scaled SHR 32)
+    put_pairs(buffer, at + 2, scaled, 3)
+}
+
 fn decimal(value u64, buffer ^u8[20], start usize) usize {
-    let end = start + 1
-    let rest = value
-    while rest >= 10 {
-        rest /= 10
-        end += 1
+    if value < EIGHT_DIGITS {
+        return put_short(buffer, start, value)
     }
-    let at = end
-    while at > start {
-        at -= 1
-        buffer^[at] = '0' as u8 + (value % 10) as u8
-        value /= 10
+    let high = value / EIGHT_DIGITS
+    let at = if high < EIGHT_DIGITS {
+        put_short(buffer, start, high)
+    } else {
+        let next = put_short(buffer, start, high / EIGHT_DIGITS)
+        put_eight(buffer, next, high % EIGHT_DIGITS)
     }
-    end
+    put_eight(buffer, at, value % EIGHT_DIGITS)
 }
 
 fn unsigned(value u64, buffer ^u8[20]) usize {
@@ -29,17 +102,22 @@ fn signed(value i64, buffer ^u8[20]) usize {
     decimal(magnitude, buffer, 1)
 }
 
-struct Decimal { digits u64, power i32, more bool }
 struct Rounded { digits u64, power i32 }
 
 const BASE u64 = 1000000000
-const LEADING = BASE * BASE
 
-fn expand(value u64, power i32) Decimal {
-    let blocks u64[86, 0]
+fn offset_of(power i32) i32 {
+    if power < 0 {
+        power
+    } else {
+        0
+    }
+}
+
+fn multiply(value u64, power i32, blocks ^u64[86]) usize {
     let count usize = 0
     while value > 0 {
-        blocks[count] = value % BASE
+        blocks^[count] = value % BASE
         value /= BASE
         count += 1
     }
@@ -61,99 +139,174 @@ fn expand(value u64, power i32) Decimal {
         }
         let carry u64 = 0
         for i in 0..count {
-            let product = blocks[i] * scale + carry
-            blocks[i] = product % BASE
+            let product = blocks^[i] * scale + carry
+            blocks^[i] = product % BASE
             carry = product / BASE
         }
         while carry > 0 {
-            blocks[count] = carry % BASE
+            blocks^[count] = carry % BASE
             count += 1
             carry /= BASE
         }
     }
-    let offset = if power < 0 {
-        power
-    } else {
-        0
-    }
-    digits(blocks, count, offset)
+    count
 }
 
-fn digits(blocks u64[86], count usize, offset i32) Decimal {
-    let power = offset + count as i32 * 9 - 1
-    let digits u64 = 0
-    let more = false
-    while count > 0 {
-        count -= 1
-        let block = blocks[count]
-        let place = BASE / 10
-        while place > 0 and digits < LEADING {
-            digits = digits * 10 + block / place
-            if digits == 0 {
-                power -= 1
+const LOWEST_POWER i32 = -297
+const POWER_STEP i32 = 27
+
+const POWERS_HIGH u64[24] = [
+    0xA76C582338ED2621, 0x873E4F75E2224E68, 0xDA7F5BF590966848, 0xB080392CC4349DEC,
+    0x8E938662882AF53E, 0xE65829B3046B0AFA, 0xBA121A4650E4DDEB, 0x964E858C91BA2655,
+    0xF2D56790AB41C2A2, 0xC428D05AA4751E4C, 0x9E74D1B791E07E48, 0x8000000000000000,
+    0xCECB8F27F4200F3A, 0xA70C3C40A64E6C51, 0x86F0AC99B4E8DAFD, 0xDA01EE641A708DE9,
+    0xB01AE745B101E9E4, 0x8E41ADE9FBEBC27D, 0xE5D3EF282A242E81, 0xB9A74A0637CE2EE1,
+    0x95F83D0A1FB69CD9, 0xF24A01A73CF2DCCF, 0xC3B8358109E84F07, 0x9E19DB92B4E31BA9
+]
+
+const POWERS_LOW u64[24] = [
+    0xAF2AF2B80AF6F24F, 0x5A7744A6E804A292, 0xAF39A475506A899F, 0xBD8D794D96AACFB4,
+    0x547EB47B7282EE9D, 0x0CB4A5A3112A5113, 0x92F34D62616CE414, 0x3A6A07F8D510F870,
+    0xFAE27299423FB9C4, 0xAA97E14C3C26B887, 0x775EA264CF55347E, 0x0000000000000000,
+    0x0000000000000000, 0x999090B65F67D924, 0x69A028BB3DED71A4, 0xE80E6F4820CC9496,
+    0x5EC05DCFF72E7F90, 0x14588F13BE847308, 0x8F1668C8A86DA5FB, 0x6D953E2BD7173693,
+    0x4ABDAF101564F98F, 0xBC633B39673C8CED, 0x0A862F80EC4700C9, 0x6C07A2C26A8346D2
+]
+
+const FIVES u64[27] = [
+    1, 5, 25, 125,
+    625, 3125, 15625, 78125,
+    390625, 1953125, 9765625, 48828125,
+    244140625, 1220703125, 6103515625, 30517578125,
+    152587890625, 762939453125, 3814697265625, 19073486328125,
+    95367431640625, 476837158203125, 2384185791015625, 11920928955078125,
+    59604644775390625, 298023223876953125, 1490116119384765625
+]
+
+struct Wide { high u64, low u64 }
+
+fn wide_product(a u64, b u64) Wide {
+    let half u64 = 0xFFFFFFFF
+    wrap {
+        let low = (a AND half) * (b AND half)
+        let left = (a SHR 32) * (b AND half) + (low SHR 32)
+        let right = (a AND half) * (b SHR 32) + (left AND half)
+        let high = (a SHR 32) * (b SHR 32) + (left SHR 32) + (right SHR 32)
+        Wide { high, a * b }
+    }
+}
+
+fn twos_in_ten_to(power i32) i32 {
+    (power * 1741647) SHR 19
+}
+
+fn ten_to(power i32) Wide {
+    let step = (power - LOWEST_POWER) / POWER_STEP
+    let near = LOWEST_POWER + step * POWER_STEP
+    let rest = power - near
+    let found = Wide { POWERS_HIGH[step as usize], POWERS_LOW[step as usize] }
+    if rest > 0 {
+        let five = FIVES[rest as usize]
+        let low = wide_product(found.low, five)
+        let high = wide_product(found.high, five)
+        let used = (twos_in_ten_to(power) - twos_in_ten_to(near) - rest) as u64
+        wrap {
+            let middle = high.low + low.high
+            if middle < low.high {
+                high.high += 1
             }
-            block %= place
-            place /= 10
-        }
-        if block != 0 {
-            more = true
+            found.high = (high.high SHL (64 - used)) OR (middle SHR used)
+            found.low = (middle SHL (64 - used)) OR (low.low SHR used)
         }
     }
-    while digits < LEADING {
-        digits *= 10
+    wrap {
+        found.low += 1
+        if found.low == 0 {
+            found.high += 1
+        }
     }
-    Decimal { digits, power, more }
+    found
 }
 
-fn less(a Decimal, b Decimal) bool {
-    if a.power != b.power {
-        return a.power < b.power
+fn scaled(value u64, power Wide) u64 {
+    let low = wide_product(value, power.low)
+    let high = wide_product(value, power.high)
+    let rest = wrap {
+        high.low + low.high
     }
-    if a.digits != b.digits {
-        return a.digits < b.digits
+    let whole = high.high
+    if rest < low.high {
+        whole += 1
     }
-    not a.more and b.more
+    if rest > 1 {
+        whole OR 1
+    } else {
+        whole
+    }
+}
+
+fn without_zeros(digits u64, power i32) Rounded {
+    while digits % 100 == 0 {
+        digits /= 100
+        power += 2
+    }
+    if digits % 10 == 0 {
+        digits /= 10
+        power += 1
+    }
+    Rounded { digits, power + count_of(digits) as i32 - 1 }
 }
 
 fn shortest(mantissa u64, power i32, narrow bool) Rounded {
+    if power <= 0 and power > -53 {
+        let shift = (-power) as u64
+        let whole = mantissa SHR shift
+        if whole SHL shift == mantissa {
+            return without_zeros(whole, 0)
+        }
+    }
     let center = mantissa * 4
     let gap u64 = if narrow {
         1 as u64
     } else {
         2 as u64
     }
-    let low = expand(center - gap, power - 2)
-    let exact = expand(center, power - 2)
-    let high = expand(center + 2, power - 2)
-    let even = mantissa % 2 == 0
-    let unit = LEADING
-    loop {
-        let digits = exact.digits / unit
-        let rest = exact.digits % unit
-        if rest > unit / 2 or rest == unit / 2 and (exact.more or digits % 2 != 0) {
-            digits += 1
-        }
-        let rounded = Decimal { digits * unit, exact.power, false }
-        if rounded.digits == LEADING * 10 {
-            rounded.digits = LEADING
-            rounded.power += 1
-            digits = 1
-        }
-        let above = if even {
-            not less(rounded, low)
-        } else {
-            less(low, rounded)
-        }
-        let below = if even {
-            not less(high, rounded)
-        } else {
-            less(rounded, high)
-        }
-        if above and below {
-            return Rounded { digits, rounded.power }
-        }
-        unit /= 10
+    let correction i32 = if narrow {
+        524031 as i32
+    } else {
+        0 as i32
     }
+    let tens = (power * 1262611 - correction) SHR 22
+    let shift = (power + twos_in_ten_to(-tens) + 1) as u64
+    let scale = ten_to(-tens)
+    let low = scaled((center - gap) SHL shift, scale)
+    let exact = scaled(center SHL shift, scale)
+    let high = scaled((center + 2) SHL shift, scale)
+    if mantissa % 2 != 0 {
+        low += 1
+        high -= 1
+    }
+    let digits = exact / 4
+    let short = digits / 10
+    let is_low_inside = low <= short * 40
+    let is_high_inside = short * 40 + 40 <= high
+    if is_low_inside != is_high_inside {
+        if is_high_inside {
+            short += 1
+        }
+        return without_zeros(short, tens + 1)
+    }
+    is_low_inside = low <= digits * 4
+    is_high_inside = digits * 4 + 4 <= high
+    let up = if is_low_inside != is_high_inside {
+        is_high_inside
+    } else {
+        exact % 4 == 3 or exact % 4 == 2 and digits % 2 != 0
+    }
+    if up {
+        digits += 1
+    }
+    without_zeros(digits, tens)
 }
 
 fn put(buffer ^u8[40], at usize, text str) usize {
@@ -163,49 +316,50 @@ fn put(buffer ^u8[40], at usize, text str) usize {
     at + text.len()
 }
 
+fn put_zeros(buffer ^u8[40], at usize, count i32) usize {
+    for _ in 0..count {
+        buffer^[at] = '0' as u8
+        at += 1
+    }
+    at
+}
+
+fn put_digits(buffer ^u8[40], at usize, digits ^const u8[20], start usize, end usize) usize {
+    for i in start..end {
+        buffer^[at] = digits^[i]
+        at += 1
+    }
+    at
+}
+
 fn render(number Rounded, buffer ^u8[40], at usize) usize {
     let digits u8[20, 0]
     let count = unsigned(number.digits, &digits)
     let power = number.power
-    let scientific = power < -4 or power >= count as i32
-    let point = if scientific {
-        1
-    } else {
-        power + 1
-    }
-    if point <= 0 {
-        at = put(buffer, at, "0.")
-        for _ in point..0 {
-            at = put(buffer, at, "0")
-        }
-    }
-    for i in 0..count {
-        if i > 0 and i as i32 == point {
+    if power < -4 or power >= 16 {
+        at = put_digits(buffer, at, &digits, 0, 1)
+        if count > 1 {
             at = put(buffer, at, ".")
+            at = put_digits(buffer, at, &digits, 1, count)
         }
-        buffer^[at] = digits[i]
-        at += 1
-    }
-    if not scientific {
-        if point == count as i32 {
-            return put(buffer, at, ".0")
-        }
-        return at
+        at = put(buffer, at, if power < 0 { "e-" } else { "e" })
+        let size = unsigned((if power < 0 { -power } else { power }) as u64, &digits)
+        return put_digits(buffer, at, &digits, 0, size)
     }
     if power < 0 {
-        at = put(buffer, at, "e-")
-        power = -power
-    } else {
-        at = put(buffer, at, "e+")
+        at = put(buffer, at, "0.")
+        at = put_zeros(buffer, at, -power - 1)
+        return put_digits(buffer, at, &digits, 0, count)
     }
-    if power < 10 {
-        at = put(buffer, at, "0")
+    let whole = power as usize + 1
+    if whole >= count {
+        at = put_digits(buffer, at, &digits, 0, count)
+        at = put_zeros(buffer, at, (whole - count) as i32)
+        return put(buffer, at, ".0")
     }
-    let size = unsigned(power as u64, &digits)
-    for i in 0..size {
-        buffer^[at + i] = digits[i]
-    }
-    at + size
+    at = put_digits(buffer, at, &digits, 0, whole)
+    at = put(buffer, at, ".")
+    put_digits(buffer, at, &digits, whole, count)
 }
 
 fn format(bits u64, width u32, bias i32, buffer ^u8[40]) usize {
@@ -238,16 +392,784 @@ fn format(bits u64, width u32, bias i32, buffer ^u8[40]) usize {
     render(number, buffer, at)
 }
 
-fn float32(value f32, buffer ^u8[40]) usize {
+fn bits32(value f32) u64 {
     let bits = unsafe {
         ((&value) as raw ^const u32)^
     }
-    format(bits as u64, 23, 127, buffer)
+    bits as u64
+}
+
+fn bits64(value f64) u64 {
+    unsafe {
+        ((&value) as raw ^const u64)^
+    }
+}
+
+fn float32(value f32, buffer ^u8[40]) usize {
+    format(bits32(value), 23, 127, buffer)
 }
 
 fn float64(value f64, buffer ^u8[40]) usize {
-    let bits = unsafe {
-        ((&value) as raw ^const u64)^
+    format(bits64(value), 52, 1023, buffer)
+}
+
+const NO_PRECISION = usize::max
+
+struct Style {
+    align char,
+    kind char,
+    plus bool,
+    prefix bool,
+    zeros bool,
+    width usize,
+    precision usize
+}
+
+fn add(out ^u8<>, text str) {
+    for i in 0..text.len() {
+        out^.push(text.<i>)
     }
-    format(bits, 52, 1023, buffer)
+}
+
+fn add_fill(out ^u8<>, fill str, count usize) {
+    if fill.len() == 1 {
+        let byte = fill.<0>
+        for _ in 0..count {
+            out^.push(byte)
+        }
+        return
+    }
+    for _ in 0..count {
+        add(out, fill)
+    }
+}
+
+struct Margins { before usize, zeros usize, after usize }
+
+fn margins(columns usize, usual char, style Style) Margins {
+    let missing = if style.width > columns {
+        style.width - columns
+    } else {
+        0
+    }
+    if style.zeros {
+        return Margins { 0, missing, 0 }
+    }
+    let align = if style.align == ' ' {
+        usual
+    } else {
+        style.align
+    }
+    let before = if align == '>' {
+        missing
+    } else if align == '^' {
+        missing / 2
+    } else {
+        0
+    }
+    Margins { before, 0, missing - before }
+}
+
+fn opened(margins Margins, fill str, sign str, prefix str, size usize) u8<> {
+    let around = (margins.before + margins.after) * fill.len()
+    let out u8<around + sign.len() + prefix.len() + margins.zeros + size>
+    add_fill(&out, fill, margins.before)
+    add(&out, sign)
+    add(&out, prefix)
+    add_fill(&out, "0", margins.zeros)
+    out
+}
+
+fn padded(sign str, body u8<>, fill str, style Style) u8<> {
+    let margins = margins(sign.len() + body.len(), '>', style)
+    let out = opened(margins, fill, sign, "", body.len())
+    for byte in body {
+        out.push(byte)
+    }
+    add_fill(&out, fill, margins.after)
+    out
+}
+
+fn styled_text(
+    value str,
+    fill str,
+    align char,
+    kind char,
+    plus bool,
+    prefix bool,
+    zeros bool,
+    width usize,
+    precision usize
+) u8<> {
+    let style = Style { align, kind, plus, prefix, zeros, width, precision }
+    let columns usize = 0
+    let end usize = 0
+    while end < value.len() {
+        if value.<end> AND 0xC0 != 0x80 {
+            if columns == precision {
+                break
+            }
+            columns += 1
+        }
+        end += 1
+    }
+    let margins = margins(columns, '<', style)
+    let out = opened(margins, fill, "", "", end)
+    for i in 0..end {
+        out.push(value.<i>)
+    }
+    add_fill(&out, fill, margins.after)
+    out
+}
+
+fn sign_of(negative bool, plus bool) str {
+    if negative {
+        "-"
+    } else if plus {
+        "+"
+    } else {
+        ""
+    }
+}
+
+fn prefix_of(kind char) str {
+    if kind == 'b' {
+        "0b"
+    } else if kind == 'o' {
+        "0o"
+    } else {
+        "0x"
+    }
+}
+
+fn reversed(bytes u8<>) u8<> {
+    let result u8<bytes.len()>
+    let at = bytes.len()
+    while at > 0 {
+        at -= 1
+        result.push(bytes.<at>)
+    }
+    result
+}
+
+fn decimal_items(value u64) u8<> {
+    let buffer u8[20, 0]
+    let size = unsigned(value, &buffer)
+    let result u8<size>
+    add_digits(&result, &buffer, size)
+    result
+}
+
+fn add_digits(out ^u8<>, digits ^const u8[20], size usize) {
+    for i in 0..size {
+        out^.push(digits^[i])
+    }
+}
+
+fn bits_of(kind char) u64 {
+    if kind == 'b' {
+        1
+    } else if kind == 'o' {
+        3
+    } else {
+        4
+    }
+}
+
+fn bit_digits(value u64, step u64) usize {
+    let count usize = 1
+    while value SHR step != 0 {
+        value = value SHR step
+        count += 1
+    }
+    count
+}
+
+fn digit_of(value u64, kind char) u8 {
+    let digit = value as u8
+    if digit < 10 {
+        '0' as u8 + digit
+    } else if kind == 'X' {
+        'A' as u8 + digit - 10
+    } else {
+        'a' as u8 + digit - 10
+    }
+}
+
+fn styled_bits(value u64, fill str, style Style) u8<> {
+    let step = bits_of(style.kind)
+    let size = bit_digits(value, step) as u64
+    let prefix = if style.prefix {
+        prefix_of(style.kind)
+    } else {
+        ""
+    }
+    let sign = sign_of(false, style.plus)
+    let margins = margins(sign.len() + prefix.len() + size as usize, '>', style)
+    let out = opened(margins, fill, sign, prefix, size as usize)
+    let mask = (1 as u64 SHL step) - 1
+    while size > 0 {
+        size -= 1
+        out.push(digit_of((value SHR (size * step)) AND mask, style.kind))
+    }
+    add_fill(&out, fill, margins.after)
+    out
+}
+
+fn styled_integer(
+    value u64,
+    is_signed bool,
+    fill str,
+    align char,
+    kind char,
+    plus bool,
+    prefix bool,
+    zeros bool,
+    width usize,
+    precision usize
+) u8<> {
+    let style = Style { align, kind, plus, prefix, zeros, width, precision }
+    let is_scientific = kind == 'e' or kind == 'E'
+    if kind != ' ' and not is_scientific {
+        return styled_bits(value, fill, style)
+    }
+    let negative = is_signed and value SHR 63 == 1
+    let magnitude = if negative {
+        wrap {
+            0 - value
+        }
+    } else {
+        value
+    }
+    let sign = sign_of(negative, plus)
+    if is_scientific {
+        let items = decimal_items(magnitude)
+        let power = items.len() as i32 - 1
+        return padded(sign, scientific(Digits { items, power }, style), fill, style)
+    }
+    let digits u8[20, 0]
+    let size = unsigned(magnitude, &digits)
+    let margins = margins(sign.len() + size, '>', style)
+    let out = opened(margins, fill, sign, "", size)
+    add_digits(&out, &digits, size)
+    add_fill(&out, fill, margins.after)
+    out
+}
+
+struct Digits { items u8<>, power i32 }
+
+fn exact_digits(mantissa u64, power i32) Digits {
+    let blocks u64[86, 0]
+    let count = multiply(mantissa, power, &blocks)
+    let reversed_items u8<> = <>
+    for i in 0..count {
+        let block = blocks[i]
+        for _ in 0..9 {
+            reversed_items.push('0' as u8 + (block % 10) as u8)
+            block /= 10
+        }
+    }
+    while reversed_items.len() > 1 and reversed_items.<reversed_items.len() - 1> == '0' as u8 {
+        _ = reversed_items.pop()
+    }
+    if reversed_items.len() == 0 {
+        return zero_digits()
+    }
+    let highest = offset_of(power) + reversed_items.len() as i32 - 1
+    Digits { items = reversed(reversed_items), power = highest }
+}
+
+fn zero_digits() Digits {
+    Digits { items = <'0' as u8>, power = 0 }
+}
+
+fn shortest_digits(mantissa u64, power i32, narrow bool) Digits {
+    if mantissa == 0 {
+        return zero_digits()
+    }
+    let number = shortest(mantissa, power, narrow)
+    Digits { items = decimal_items(number.digits), power = number.power }
+}
+
+fn rounds_up(items u8<>, keep usize) bool {
+    let first = items.<keep>
+    if first != '5' as u8 {
+        return first > '5' as u8
+    }
+    for i in keep + 1..items.len() {
+        if items.<i> != '0' as u8 {
+            return true
+        }
+    }
+    keep > 0 and items.<keep - 1> % 2 == 1
+}
+
+fn rounded(number own Digits, keep i64) Digits {
+    if keep < 0 {
+        return zero_digits()
+    }
+    let kept = keep as usize
+    if kept >= number.items.len() {
+        return number
+    }
+    let up = rounds_up(number.items, kept)
+    while number.items.len() > kept {
+        _ = number.items.pop()
+    }
+    if not up {
+        if kept == 0 {
+            return zero_digits()
+        }
+        return number
+    }
+    let at = kept
+    while at > 0 {
+        at -= 1
+        if number.items.<at> != '9' as u8 {
+            number.items.<at> += 1
+            return number
+        }
+        number.items.<at> = '0' as u8
+    }
+    let grown = <'1' as u8>
+    for digit in number.items {
+        grown.push(digit)
+    }
+    Digits { items = grown, power = number.power + 1 }
+}
+
+fn digit_at(number Digits, place i64) u8 {
+    let at = number.power as i64 - place
+    if at >= 0 and at < number.items.len() as i64 {
+        number.items.<at as usize>
+    } else {
+        '0' as u8
+    }
+}
+
+fn fixed(number Digits, precision usize) u8<> {
+    let out u8<> = <>
+    let place = if number.power > 0 {
+        number.power as i64
+    } else {
+        0
+    }
+    while place >= 0 {
+        out.push(digit_at(number, place))
+        place -= 1
+    }
+    if precision > 0 {
+        out.push('.' as u8)
+    }
+    for _ in 0..precision {
+        out.push(digit_at(number, place))
+        place -= 1
+    }
+    out
+}
+
+fn scientific(number own Digits, style Style) u8<> {
+    let count = if style.precision == NO_PRECISION {
+        let used = number.items.len()
+        while used > 1 and number.items.<used - 1> == '0' as u8 {
+            used -= 1
+        }
+        used
+    } else {
+        number = rounded(number, style.precision as i64 + 1)
+        style.precision + 1
+    }
+    let out u8<> = <>
+    for i in 0..count {
+        if i == 1 {
+            out.push('.' as u8)
+        }
+        out.push(digit_at(number, number.power as i64 - i as i64))
+    }
+    out.push(style.kind as u8)
+    if number.power < 0 {
+        out.push('-' as u8)
+        number.power = -number.power
+    }
+    for digit in decimal_items(number.power as u64) {
+        out.push(digit)
+    }
+    out
+}
+
+fn plain_float(sign str, bits u64, width u32, bias i32, fill str, style Style) u8<> {
+    let buffer u8[40, 0]
+    let size = format(bits, width, bias, &buffer)
+    let margins = margins(sign.len() + size, '>', style)
+    let out = opened(margins, fill, sign, "", size)
+    for i in 0..size {
+        out.push(buffer[i])
+    }
+    add_fill(&out, fill, margins.after)
+    out
+}
+
+struct Parts { is_fine bool, whole u64, part u64 }
+
+const MOST_PLACES usize = 17
+
+fn split(mantissa u64, power i32, precision usize) Parts {
+    if precision > MOST_PLACES or power > 10 or power < -92 {
+        return Parts { false, 0, 0 }
+    }
+    if power >= 0 {
+        return Parts { true, mantissa SHL power as u64, 0 }
+    }
+    let shift = (-power) as u64
+    let whole = if shift < 64 {
+        mantissa SHR shift
+    } else {
+        0
+    }
+    let rest = if shift < 64 {
+        mantissa AND ((1 as u64 SHL shift) - 1)
+    } else {
+        mantissa
+    }
+    if shift < 33 {
+        rest = rest SHL (33 - shift)
+        shift = 33
+    }
+    let half_mask u64 = 0xFFFFFFFF
+    let above = shift - 32
+    let mask = (1 as u64 SHL above) - 1
+    let high = rest SHR 32
+    let low = rest AND half_mask
+    let part u64 = 0
+    let limit u64 = 1
+    for _ in 0..precision {
+        low *= 10
+        high = high * 10 + (low SHR 32)
+        low = low AND half_mask
+        part = part * 10 + (high SHR above)
+        high = high AND mask
+        limit *= 10
+    }
+    let half = 1 as u64 SHL (above - 1)
+    let last = if precision == 0 {
+        whole
+    } else {
+        part
+    }
+    if high > half or high == half and (low > 0 or last % 2 == 1) {
+        part += 1
+    }
+    if part == limit or precision == 0 and part == 1 {
+        part = 0
+        whole += 1
+    }
+    Parts { true, whole, part }
+}
+
+fn split_float(sign str, parts Parts, fill str, style Style) u8<> {
+    let whole u8[20, 0]
+    let part u8[20, 0]
+    let whole_size = unsigned(parts.whole, &whole)
+    let part_size = unsigned(parts.part, &part)
+    let size = if style.precision == 0 {
+        whole_size
+    } else {
+        whole_size + 1 + style.precision
+    }
+    let margins = margins(sign.len() + size, '>', style)
+    let out = opened(margins, fill, sign, "", size)
+    add_digits(&out, &whole, whole_size)
+    if style.precision > 0 {
+        out.push('.' as u8)
+        add_fill(&out, "0", style.precision - part_size)
+        add_digits(&out, &part, part_size)
+    }
+    add_fill(&out, fill, margins.after)
+    out
+}
+
+fn styled_float(bits u64, width u32, bias i32, fill str, style Style) u8<> {
+    let hidden = 1 as u64 SHL width
+    let sign = (bias * 2 + 2) as u64 SHL width
+    let negative = bits AND sign != 0
+    let magnitude = bits AND (sign - 1)
+    let start = sign_of(negative, style.plus)
+    let exponent = (magnitude SHR width) as i32
+    if exponent == bias * 2 + 1 {
+        style.zeros = false
+        return plain_float(start, magnitude, width, bias, fill, style)
+    }
+    let is_scientific = style.kind != ' '
+    if not is_scientific and style.precision == NO_PRECISION {
+        return plain_float(start, magnitude, width, bias, fill, style)
+    }
+    let mantissa = magnitude AND (hidden - 1)
+    let narrow = exponent > 1 and mantissa == 0
+    if exponent == 0 {
+        exponent = 1
+    } else {
+        mantissa += hidden
+    }
+    let power = exponent - bias - width as i32
+    if not is_scientific {
+        let parts = split(mantissa, power, style.precision)
+        if parts.is_fine {
+            return split_float(start, parts, fill, style)
+        }
+    }
+    let number = if style.precision == NO_PRECISION {
+        shortest_digits(mantissa, power, narrow)
+    } else {
+        exact_digits(mantissa, power)
+    }
+    let body = if is_scientific {
+        scientific(number, style)
+    } else {
+        let keep = number.power as i64 + 1 + style.precision as i64
+        fixed(rounded(number, keep), style.precision)
+    }
+    padded(start, body, fill, style)
+}
+
+fn styled_float32(
+    value f32,
+    fill str,
+    align char,
+    kind char,
+    plus bool,
+    prefix bool,
+    zeros bool,
+    width usize,
+    precision usize
+) u8<> {
+    let style = Style { align, kind, plus, prefix, zeros, width, precision }
+    styled_float(bits32(value), 23, 127, fill, style)
+}
+
+fn styled_float64(
+    value f64,
+    fill str,
+    align char,
+    kind char,
+    plus bool,
+    prefix bool,
+    zeros bool,
+    width usize,
+    precision usize
+) u8<> {
+    let style = Style { align, kind, plus, prefix, zeros, width, precision }
+    styled_float(bits64(value), 52, 1023, fill, style)
+}
+
+const PLACE usize = 96
+
+fn room_before(size usize, usual char, style Style) usize {
+    if style.zeros {
+        return 0
+    }
+    margins(size, usual, style).before
+}
+
+fn place(buffer ^u8[PLACE], at usize, text str) usize {
+    for i in 0..text.len() {
+        buffer^[at + i] = text.<i>
+    }
+    at + text.len()
+}
+
+fn place_digits(buffer ^u8[PLACE], at usize, digits ^const u8[20], size usize) usize {
+    for i in 0..size {
+        buffer^[at + i] = digits^[i]
+    }
+    at + size
+}
+
+fn body_at(size usize, before usize, count usize, style Style) usize {
+    if style.zeros and style.width > size {
+        style.width - count
+    } else {
+        before + size - count
+    }
+}
+
+fn total(size usize, style Style) usize {
+    if size > style.width {
+        size
+    } else {
+        style.width
+    }
+}
+
+fn place_text(
+    value str,
+    align char,
+    kind char,
+    plus bool,
+    prefix bool,
+    zeros bool,
+    width usize,
+    precision usize,
+    buffer ^u8[PLACE]
+) usize {
+    let style = Style { align, kind, plus, prefix, zeros, width, precision }
+    if value.len() + width > PLACE {
+        return 0
+    }
+    let columns usize = 0
+    let end usize = 0
+    while end < value.len() {
+        if value.<end> AND 0xC0 != 0x80 {
+            if columns == precision {
+                break
+            }
+            columns += 1
+        }
+        end += 1
+    }
+    let margins = margins(columns, '<', style)
+    for i in 0..end {
+        buffer^[margins.before + i] = value.<i>
+    }
+    margins.before + end + margins.after
+}
+
+fn place_integer(
+    value u64,
+    is_signed bool,
+    align char,
+    kind char,
+    plus bool,
+    prefix bool,
+    zeros bool,
+    width usize,
+    precision usize,
+    buffer ^u8[PLACE]
+) usize {
+    let style = Style { align, kind, plus, prefix, zeros, width, precision }
+    if kind != ' ' {
+        return place_bits(value, style, buffer)
+    }
+    let negative = is_signed and value SHR 63 == 1
+    let magnitude = if negative {
+        wrap {
+            0 - value
+        }
+    } else {
+        value
+    }
+    let sign = sign_of(negative, plus)
+    let digits u8[20, 0]
+    let count = unsigned(magnitude, &digits)
+    let size = sign.len() + count
+    let before = room_before(size, '>', style)
+    _ = place(buffer, before, sign)
+    _ = place_digits(buffer, body_at(size, before, count, style), &digits, count)
+    total(size, style)
+}
+
+fn place_bits(value u64, style Style, buffer ^u8[PLACE]) usize {
+    let step = bits_of(style.kind)
+    let count = bit_digits(value, step)
+    let prefix = if style.prefix {
+        prefix_of(style.kind)
+    } else {
+        ""
+    }
+    let sign = sign_of(false, style.plus)
+    let size = sign.len() + prefix.len() + count
+    let before = room_before(size, '>', style)
+    _ = place(buffer, place(buffer, before, sign), prefix)
+    let at = body_at(size, before, count, style) + count
+    for _ in 0..count {
+        at -= 1
+        buffer^[at] = digit_of(value AND ((1 as u64 SHL step) - 1), style.kind)
+        value = value SHR step
+    }
+    total(size, style)
+}
+
+fn place_float(
+    bits u64, width u32, bias i32, style Style, buffer ^u8[PLACE]
+) usize {
+    let hidden = 1 as u64 SHL width
+    let sign_bit = (bias * 2 + 2) as u64 SHL width
+    let magnitude = bits AND (sign_bit - 1)
+    let exponent = (magnitude SHR width) as i32
+    if exponent == bias * 2 + 1 {
+        return 0
+    }
+    let sign = sign_of(bits AND sign_bit != 0, style.plus)
+    if style.precision == NO_PRECISION {
+        let text u8[40, 0]
+        let count = format(magnitude, width, bias, &text)
+        let size = sign.len() + count
+        let before = room_before(size, '>', style)
+        _ = place(buffer, before, sign)
+        let at = body_at(size, before, count, style)
+        for i in 0..count {
+            buffer^[at + i] = text[i]
+        }
+        return total(size, style)
+    }
+    let mantissa = magnitude AND (hidden - 1)
+    if exponent == 0 {
+        exponent = 1
+    } else {
+        mantissa += hidden
+    }
+    let parts = split(mantissa, exponent - bias - width as i32, style.precision)
+    if not parts.is_fine {
+        return 0
+    }
+    let whole u8[20, 0]
+    let part u8[20, 0]
+    let whole_size = unsigned(parts.whole, &whole)
+    let part_size = unsigned(parts.part, &part)
+    let count = if style.precision == 0 {
+        whole_size
+    } else {
+        whole_size + 1 + style.precision
+    }
+    let size = sign.len() + count
+    let before = room_before(size, '>', style)
+    _ = place(buffer, before, sign)
+    let at = place_digits(buffer, body_at(size, before, count, style), &whole, whole_size)
+    if style.precision > 0 {
+        at = place(buffer, at, ".")
+        for _ in part_size..style.precision {
+            at = place(buffer, at, "0")
+        }
+        _ = place_digits(buffer, at, &part, part_size)
+    }
+    total(size, style)
+}
+
+fn place_float32(
+    value f32,
+    align char,
+    kind char,
+    plus bool,
+    prefix bool,
+    zeros bool,
+    width usize,
+    precision usize,
+    buffer ^u8[PLACE]
+) usize {
+    let style = Style { align, kind, plus, prefix, zeros, width, precision }
+    place_float(bits32(value), 23, 127, style, buffer)
+}
+
+fn place_float64(
+    value f64,
+    align char,
+    kind char,
+    plus bool,
+    prefix bool,
+    zeros bool,
+    width usize,
+    precision usize,
+    buffer ^u8[PLACE]
+) usize {
+    let style = Style { align, kind, plus, prefix, zeros, width, precision }
+    place_float(bits64(value), 52, 1023, style, buffer)
 }

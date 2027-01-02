@@ -1,0 +1,124 @@
+struct Ids { a u32, b u32, c u32, d u32 }
+
+struct Mixed { a u32, b u64, c bool, d char, e f32, f f64 }
+
+fn expect(ok bool) require { ok } { }
+
+asm fn _ticks() u64 out { "rax" } changes { "rdx" } {
+    rdtsc
+    shl rdx, 32
+    or rax, rdx
+}
+
+asm fn _ids(leaf u32, part u32) Ids in { "eax" = leaf, "ecx" = part } out {
+    a = "eax", b = "ebx", c = "ecx", d = "edx"
+} {
+    cpuid
+}
+
+asm fn _mixed(x u32, h f64) Mixed in { "rcx" = 4u64 } out {
+    a, b = "rdx", c, d, e, f = "xmm1"
+} changes { "rcx" } {
+    mov {a}, {x}
+    lea rdx, [rcx + 6]
+    xor ecx, ecx
+    mov {c}, 1
+    mov {d}, 0x41
+    cvtsd2ss {e}, {h}
+    movsd xmm1, {h}
+}
+
+asm fn _pause() { pause }
+
+fn swapped(n u32) u32 {
+    unsafe {
+        asm {
+            mov {result}, {n} // the input stays as it is
+            bswap {result}
+        }
+    }
+}
+
+![test]
+fn gives_a_result() {
+    expect(swapped(0x11223344) == 0x44332211)
+    let first = unsafe { _ticks() }
+    unsafe { _pause() }
+    expect(unsafe { _ticks() } > first)
+}
+
+![test]
+fn changes_variables() {
+    let n u32 = 5
+    unsafe {
+        asm out { n } { add {n}, 1 }
+    }
+    expect(n == 6)
+    let yes = false
+    let letter = 'a'
+    let byte u8 = 200
+    let x = 2.25
+    unsafe {
+        asm out { yes, letter, byte = "al", x } changes { "r9" } {
+            mov {yes}, 1
+            add {letter}, 1
+            mov r9, 7
+            mov al, 9
+            sqrtsd {x}, {x}
+        }
+    }
+    expect(yes and letter == 'b' and byte == 9 and x == 1.5)
+}
+
+![test]
+fn uses_certain_registers() {
+    let a u32 = 0
+    let b u32 = 0
+    let c u32 = 0
+    let d u32 = 0
+    unsafe {
+        asm in { "eax" = 0, "ecx" = 0 } out { a = "eax", b = "ebx", c = "ecx", d = "edx" } { cpuid }
+    }
+    let ids = unsafe { _ids(0, 0) }
+    expect(a == ids.a and b == ids.b and c == ids.c and d == ids.d and b != 0)
+    let half f32 = 0.5
+    let sum f32 = unsafe {
+        asm in { "xmm3" = half } out { "xmm0" } {
+            movss xmm0, xmm3
+            addss xmm0, {half}
+        }
+    }
+    expect(sum == 1.0)
+}
+
+![test]
+fn fills_the_fields_of_a_struct() {
+    let m = unsafe { _mixed(7, 2.5) }
+    expect(m.a == 7 and m.b == 10 and m.c and m.d == 'A' and m.e == 2.5 and m.f == 2.5)
+}
+
+![test]
+fn reads_through_a_pointer_and_loops() {
+    let items i32<> = <4, 5, 6>
+    let at = &items.<1>
+    let second i32 = unsafe {
+        asm { mov {result}, [{at}] }
+    }
+    expect(second == 5)
+    let count u64 = 3
+    let sum u64 = 0
+    unsafe {
+        asm in { "rcx" = count } out { sum } changes { "rcx" } {
+            2: add {sum}, 10
+            loop 2b
+        }
+    }
+    expect(sum == 30 and count == 3)
+    let total = 0
+    for i in 0..5 {
+        unsafe {
+            asm out { total } { add {total}, {i} }
+        }
+    }
+    expect(total == 10)
+}

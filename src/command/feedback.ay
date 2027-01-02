@@ -4,6 +4,10 @@ use std/time
 
 ext fn isatty(file i32) i32
 
+const SECOND u64 = 1000000000
+
+let shown_second u64 = 0
+
 pub struct Feedback {
     is_live bool,
     has_color bool,
@@ -48,6 +52,18 @@ apply Feedback {
     }
 
     fn step(self ^const Feedback, word str, what str) {
+        shown_second = 0
+        self.show(word, what)
+    }
+
+    fn tick(self ^const Feedback, word str, what str, start u64) {
+        let second = time::elapsed(start) / SECOND
+        if not self^.is_live or second == shown_second { return }
+        shown_second = second
+        self.show(word, what .. " " .. second.to_str() .. " s")
+    }
+
+    pri fn show(self ^const Feedback, word str, what str) {
         if not self^.is_live { return }
         let escape = str::from(<27>)
         let shown = painted(word, GREEN, self^.has_color)

@@ -66,5 +66,9 @@
   (#match? @constant "^[a-z_]"))
 (member name: (identifier) @variable.other.member)
 (call name: (identifier) @function)
+((path (qualifier (identifier) @_type) .
+  [name: (identifier) @constant (call name: (identifier) @constant)])
+  (#match? @_type "^[A-Z]")
+  (#match? @constant "^[A-Z]"))
 (function name: (identifier) @function)
 (operator name: (symbol) @function)

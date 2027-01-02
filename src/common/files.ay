@@ -1,4 +1,20 @@
+use common/text { comes_before, ends_with }
 use std/utf8 { is_utf8 }
+
+ext struct Folder
+
+ext struct Entry {
+    number u64,
+    next i64,
+    length u16,
+    kind u8,
+    name u8[256]
+}
+
+ext fn opendir(path ^const u8) raw ^Folder
+ext fn readdir(folder raw ^Folder) raw ^Entry
+ext fn closedir(folder raw ^Folder) i32
+ext fn readlink(path ^const u8, found ^u8, length usize) isize
 
 ext fn mkdir(path ^const u8, mode u32) i32
 ext fn realpath(path ^const u8, found ^u8) raw ^u8
@@ -30,4 +46,73 @@ pub fn text_in(bytes u8[LONGEST_PATH]) str {
         found.push(byte)
     }
     if is_utf8(found) { str::from(found) } else { "" }
+}
+
+pub fn is_folder(path str) bool {
+    if path.len() >= LONGEST_PATH { return false }
+    let bytes = c_path(path)
+    let folder = opendir(&bytes[0])
+    if folder == None { return false }
+    _ = unsafe { closedir(folder) }
+    true
+}
+
+pub fn astry_files(root str) str<> {
+    let files str<> = <>
+    let folders = <root.copy()>
+    while folders.len() > 0 {
+        let inner str<> = <>
+        for folder in folders {
+            for name in names_in(folder) {
+                let path = folder .. name
+                if ends_with(name, ".ay") {
+                    files.push(path)
+                } else if name != "target" and not is_link(path) and is_folder(path) {
+                    inner.push(path .. "/")
+                }
+            }
+        }
+        folders = inner
+    }
+    files
+}
+
+fn is_link(path str) bool {
+    if path.len() >= LONGEST_PATH { return false }
+    let bytes = c_path(path)
+    let found u8[1, 0]
+    readlink(&bytes[0], &found[0], 1) >= 0
+}
+
+fn names_in(path str) str<> {
+    let names str<> = <>
+    if path.len() >= LONGEST_PATH { return names }
+    let bytes = c_path(path)
+    let folder = opendir(&bytes[0])
+    if folder == None { return names }
+    unsafe {
+        let entry = readdir(folder)
+        while entry != None {
+            let name u8<> = <>
+            let at usize = 0
+            while entry^.name[at] != 0 {
+                name.push(entry^.name[at])
+                at += 1
+            }
+            if name.<0> != '.' as u8 and is_utf8(name) { add_sorted(&names, str::from(name)) }
+            entry = readdir(folder)
+        }
+    }
+    _ = unsafe { closedir(folder) }
+    names
+}
+
+fn add_sorted(names ^str<>, name str) {
+    let at = names^.len()
+    names^.push(name.copy())
+    while at > 0 and comes_before(name, names^.<at - 1>) {
+        names^.<at> = names^.<at - 1>.copy()
+        at -= 1
+    }
+    names^.<at> = name.copy()
 }

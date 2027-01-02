@@ -33,7 +33,7 @@ body { background: var(--background); color: var(--text); }
   scrollbar-width: none;
 }
 
-.content { grid-area: 2 / 2; padding: 2em 3em 5em; outline: none; }
+.content { grid-area: 2 / 2; padding: 2em 3em 5em; outline: none; container: content / inline-size; }
 
 @media (max-width: 58em) {
   .page { display: flex; flex-direction: column; }

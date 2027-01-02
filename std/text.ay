@@ -122,7 +122,7 @@ fn ascii_case(byte u8, upper bool) u8 {
 
 fn case_locale() raw ^u8 {
     let name = "C.UTF-8".to_c()
-    newlocale(CTYPE_MASK, &name.<0>, None)
+    unsafe { newlocale(CTYPE_MASK, &name.<0>, None) }
 }
 
 fn mapped(c char, upper bool, locale raw ^u8) char {
@@ -134,9 +134,9 @@ fn mapped(c char, upper bool, locale raw ^u8) char {
         return c
     }
     if upper {
-        return towupper_l(n, locale) as char
+        return unsafe { towupper_l(n, locale) } as char
     }
-    towlower_l(n, locale) as char
+    unsafe { towlower_l(n, locale) } as char
 }
 
 fn char_case(c char, upper bool) char {
@@ -146,7 +146,7 @@ fn char_case(c char, upper bool) char {
     let locale = case_locale()
     let result = mapped(c, upper, locale)
     if locale != None {
-        freelocale(locale)
+        unsafe { freelocale(locale) }
     }
     result
 }
@@ -175,7 +175,7 @@ fn change_case(text str, upper bool) str {
         write_range(&result, part, 0, part.len())
     }
     if locale != None {
-        freelocale(locale)
+        unsafe { freelocale(locale) }
     }
     str::from(result)
 }
@@ -227,7 +227,7 @@ fn decimal_value(text str, locale raw ^u8) f64
     }
 {
     let bytes = text.to_c()
-    strtod_l(&bytes.<0>, None, locale)
+    unsafe { strtod_l(&bytes.<0>, None, locale) }
 }
 
 apply str {
@@ -257,9 +257,9 @@ apply str {
         }
     {
         let name = "C".to_c()
-        let locale = newlocale(NUMERIC_MASK, &name.<0>, None)
+        let locale = unsafe { newlocale(NUMERIC_MASK, &name.<0>, None) }
         let value = decimal_value(self, locale)
-        freelocale(locale)
+        unsafe { freelocale(locale) }
         value
     }
 

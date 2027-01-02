@@ -1,6 +1,12 @@
 {% extends "base.html" %}
 {% block title %}{{ page.title }} | {{ config.title }}{% endblock title %}
 {% block description %}{{ page.description or config.description }}{% endblock description %}
+{% block head %}
+{% if page.extra.charts is defined %}
+  <link rel="stylesheet" href="{{ get_url(path='css/charts.css', cachebust=true) }}">
+  <script type="module" src="{{ get_url(path='js/charts.js', cachebust=true) }}"></script>
+{% endif %}
+{% endblock head %}
 {% block content %}
 <article class="text">
   <h1>{{ page.title }}</h1>

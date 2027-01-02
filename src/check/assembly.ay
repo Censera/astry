@@ -1,0 +1,519 @@
+use check/checker { Checker }
+use check/names { Local, LocalKind }
+use check/typed {
+    Builtin, Constant, ExprKind, FieldInfo, FieldValue, MudKind, Statement, StatementKind
+}
+use check/types {
+    BOOL, CHAR, F32, F64, FAILED, NOTHING, Type, U16, U32, U64, U8, bits, is_float, is_integer
+}
+use common/diagnostics { Position, Problem }
+use common/map { Maybe }
+use common/numbers { whole }
+use common/reasons
+use common/text { part }
+use syntax/ast { Assembly, AssemblyPiece, AssemblyResult, OperandRole, Register }
+
+const FAMILIES str[14] = [
+    "rax", "rbx", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"
+]
+const OLD str[6] = ["ax", "bx", "cx", "dx", "si", "di"]
+
+pub struct Found {
+    family str,
+    size u64,
+    is_float bool
+}
+
+pub fn register_of(name str) Found {
+    for at in 0..6 {
+        let old = OLD[at].copy()
+        let low = if at < 4 { part(old, 0, 1) } else { old.copy() } .. "l"
+        let size u64 = if name == FAMILIES[at] {
+            64
+        } else if name == "e" .. old {
+            32
+        } else if name == old {
+            16
+        } else if name == low {
+            8
+        } else {
+            0
+        }
+        if size > 0 { return Found { FAMILIES[at].copy(), size, false } }
+    }
+    for at in 6..14 {
+        let family = FAMILIES[at].copy()
+        let size u64 = if name == family {
+            64
+        } else if name == family .. "d" {
+            32
+        } else if name == family .. "w" {
+            16
+        } else if name == family .. "b" {
+            8
+        } else {
+            0
+        }
+        if size > 0 { return Found { family, size, false } }
+    }
+    for at in 0..16 {
+        let number = at.to_str()
+        if name == "xmm" .. number { return Found { "xmm" .. number, 128, true } }
+        if name == "ymm" .. number { return Found { "xmm" .. number, 256, true } }
+    }
+    Found { "", 0, false }
+}
+
+pub fn runs_assembly(c ^Checker, position Position, is_call bool) bool {
+    if c^.context.in_condition {
+        _ = c.fail(position, "a condition can only look, so it cannot run assembly")
+        return false
+    }
+    if is_call and c^.context.in_unsafe { return true }
+    if c.is_muddy(position, MudKind::Assembly) { return true }
+    c^.errors.add_problem(
+        c^.context.unit,
+        Problem::new(position, "Astry cannot check what assembly does").with_why(
+            reasons::UNCHECKED
+        )
+    )
+    false
+}
+
+pub fn wanted_by(register Register) usize {
+    let found = register_of(register.name)
+    match found.size {
+        8 -> U8,
+        16 -> U16,
+        32 -> U32,
+        64 -> U64,
+        128 -> F64,
+        _ -> FAILED
+    }
+}
+
+fn size_of(c ^const Checker, ty usize) u64 {
+    if ty == BOOL { return 8 }
+    if ty == CHAR { return 32 }
+    if is_integer(ty) or is_float(ty) { return bits(ty) as u64 }
+    match c^.types.kinds.<ty> {
+        Type::Pointer { _, _ } | Type::Untracked { _, _ } | Type::Optional(_) -> 64,
+        Type::Function(at) -> if c^.types.functions.<at>.is_raw { 64 } else { 0 },
+        _ -> 0
+    }
+}
+
+pub fn can_be_given(c ^Checker, at usize) bool {
+    let ty = c.ty_of(at)
+    if size_of(c, ty) > 0 { return true }
+    let message = "`" .. c.type_name(ty) .. "` does not fit in a register"
+    _ = c.fail_with(
+        c.position_of(at), message, "give a pointer to it, or to its first item"
+    )
+    false
+}
+
+pub fn can_be_result(c ^Checker, position Position, ty usize) bool {
+    let is_plain = ty == BOOL or ty == CHAR or is_integer(ty) or is_float(ty) or c.is_raw(ty)
+    if is_plain { return true }
+    let message = "assembly cannot give a `" .. c.type_name(ty) .. "`"
+    _ = c.fail_with(
+        position, message, "numbers, `bool`, `char`, and `raw` pointers are possible"
+    )
+    false
+}
+
+pub fn fits_register(c ^Checker, register Register, ty usize) bool {
+    if register.name == "" { return true }
+    let found = register_of(register.name)
+    let size = size_of(c, ty)
+    let fits = if is_float(ty) { found.size == 128 } else { found.size == size }
+    if fits { return true }
+    let message = "`" .. c.type_name(ty) .. "` does not fit in `" .. register.name .. "`"
+    let help = if is_float(ty) {
+        "a float stands in `xmm0` to `xmm15`"
+    } else if found.is_float {
+        "a whole number stands in a register such as `" .. sized("rax", size) .. "`"
+    } else {
+        "the part with " .. size.to_str() .. " bits is `" .. sized(found.family, size) .. "`"
+    }
+    c^.errors.add_problem(
+        c^.context.unit,
+        Problem::new(register.position, message).with_why(reasons::ASSEMBLY_SIZE).with_help(help)
+    )
+    false
+}
+
+fn sized(family str, size u64) str {
+    for at in 0..6 {
+        if family != FAMILIES[at] { continue }
+        let old = OLD[at].copy()
+        return match size {
+            64 -> family.copy(),
+            32 -> "e" .. old,
+            16 -> old,
+            _ -> if at < 4 { part(old, 0, 1) } else { old } .. "l"
+        }
+    }
+    family .. match size {
+        64 -> "",
+        32 -> "d",
+        16 -> "w",
+        _ -> "b"
+    }
+}
+
+struct Named {
+    given Register<>,
+    filled Register<>,
+    changed Register<>
+}
+
+fn holds_family(all Register<>, family str) bool {
+    for next in all {
+        if register_of(next.name).family == family { return true }
+    }
+    false
+}
+
+pub fn has_good_registers(c ^Checker, written Assembly) bool {
+    let named = Named { <>, <>, written.changes.copy() }
+    for operand in written.operands {
+        if operand.register.name == "" { continue }
+        match operand.role {
+            OperandRole::Given -> named.given.push(operand.register.copy()),
+            _ -> named.filled.push(operand.register.copy())
+        }
+    }
+    match written.result {
+        AssemblyResult::In(register) -> named.filled.push(register.copy()),
+        _ -> { }
+    }
+    is_known_list(c, named.given) and is_known_list(c, named.filled) and
+    is_known_list(c, named.changed) and is_changed_once(c, named) and
+    names_all(c, written, named)
+}
+
+fn is_known_list(c ^Checker, all Register<>) bool {
+    for i in 0..all.len() {
+        let name = all.<i>.name.copy()
+        let found = register_of(name)
+        if found.family == "" { return fail_unknown(c, all.<i>) }
+        for j in 0..i {
+            if register_of(all.<j>.name).family != found.family { continue }
+            let other = all.<j>.name.copy()
+            let message = if other == name {
+                "`" .. name .. "` stands twice in this list"
+            } else {
+                "`" .. name .. "` and `" .. other .. "` are parts of the same register"
+            }
+            _ = c.fail(all.<i>.position, message)
+            return false
+        }
+    }
+    true
+}
+
+fn fail_unknown(c ^Checker, register Register) bool {
+    let message = match register.name {
+        "rsp" | "esp" | "sp" | "spl" | "rbp" | "ebp" | "bp" | "bpl" | "rip" ->
+            "`" .. register.name .. "` belongs to the stack of the program",
+        "ah" | "bh" | "ch" | "dh" ->
+            "`" .. register.name .. "` cannot stand alone, use `" ..
+            part(register.name, 0, 1) .. "x`",
+        _ -> "`" .. register.name .. "` is no register that Astry knows"
+    }
+    let help = match register.name {
+        "rsp" | "esp" | "sp" | "spl" | "rbp" | "ebp" | "bp" | "bpl" | "rip" | "ah" | "bh" |
+        "ch" | "dh" -> "",
+        _ -> "use `rax` to `rdx`, `rsi`, `rdi`, `r8` to `r15`, or `xmm0` to `xmm15`"
+    }
+    _ = c.fail_with(register.position, message, help)
+    false
+}
+
+fn is_changed_once(c ^Checker, named Named) bool {
+    for next in named.changed {
+        if holds_family(named.filled, register_of(next.name).family) {
+            _ = c.fail(
+                next.position, "`" .. next.name .. "` is already in `out`, which says the same"
+            )
+            return false
+        }
+    }
+    true
+}
+
+fn names_all(c ^Checker, written Assembly, named Named) bool {
+    for line in written.lines {
+        let column = line.position.column
+        let text = ""
+        for piece in line.pieces {
+            match piece {
+                AssemblyPiece::Text(next) -> { text = text .. next },
+                AssemblyPiece::Operand(at) -> {
+                    text = text .. blank(written.operands.<at>.name.text.len() + 2)
+                },
+                AssemblyPiece::Result -> { text = text .. blank("{result}".len()) }
+            }
+        }
+        let start usize = 0
+        for at in 0..=text.len() {
+            let is_end = at == text.len() or text.<at> == ';' as u8 or text.<at> == '#' as u8
+            if not is_end { continue }
+            let first = Position { line.position.line, column + start as i32 }
+            if not names_used(c, part(text, start, at), first, named) { return false }
+            if at < text.len() and text.<at> == '#' as u8 { break }
+            start = at + 1
+        }
+    }
+    true
+}
+
+fn blank(length usize) str {
+    let text = ""
+    for _ in 0..length { text = text .. "?" }
+    text
+}
+
+fn names_used(c ^Checker, text str, start Position, named Named) bool {
+    let at usize = 0
+    let words usize = 0
+    while at < text.len() {
+        if not is_word(text.<at>) {
+            at += 1
+            continue
+        }
+        let end = at
+        while end < text.len() and is_word(text.<end>) { end += 1 }
+        let word = lower(part(text, at, end))
+        let position = Position { start.line, start.column + at as i32 }
+        at = end
+        if at < text.len() and text.<at> == ':' as u8 and words == 0 {
+            if not is_good_label(c, position, word) { return false }
+            at += 1
+            continue
+        }
+        words += 1
+        if words == 1 and word != "lock" and word != "rep" and word != "repe" and word != "repne" {
+            for family in overwritten_by(word, text) {
+                if holds_family(named.filled, family) or holds_family(named.changed, family) {
+                    continue
+                }
+                return fail_missing(c, position, "`" .. word .. "` overwrites", family, family)
+            }
+        }
+        let family = if word.len() == 2 and word.<1> == 'h' as u8 {
+            register_of(part(word, 0, 1) .. "x").family
+        } else {
+            register_of(word).family
+        }
+        if family == "" or holds_family(named.given, family) { continue }
+        if holds_family(named.filled, family) or holds_family(named.changed, family) { continue }
+        return fail_missing(c, position, "the assembly uses", word, family)
+    }
+    true
+}
+
+fn is_good_label(c ^Checker, position Position, label str) bool {
+    let is_number = true
+    let is_binary = true
+    for i in 0..label.len() {
+        let byte = label.<i>
+        if byte < '0' as u8 or byte > '9' as u8 { is_number = false }
+        if byte != '0' as u8 and byte != '1' as u8 { is_binary = false }
+    }
+    if is_number and not is_binary { return true }
+    let message = if is_number {
+        "`" .. label .. "b` would be read as a binary number, not as this label"
+    } else {
+        "a label is a number, because the compiler can copy the assembly"
+    }
+    _ = c.fail_with(
+        position, message, "write `2:`, and jump to it with `2b` for back or `2f` for forward"
+    )
+    false
+}
+
+fn fail_missing(c ^Checker, position Position, start str, name str, family str) bool {
+    let message = start .. " `" .. name .. "`, but no list names it"
+    c^.errors.add_problem(
+        c^.context.unit,
+        Problem::new(position, message).with_why(reasons::REGISTERS).with_help(
+            "add it before the assembly, as in `changes { \"" .. family .. "\" }`"
+        )
+    )
+    false
+}
+
+fn overwritten_by(word str, text str) str<> {
+    let has_comma = false
+    for i in 0..text.len() {
+        if text.<i> == ',' as u8 { has_comma = true }
+    }
+    match word {
+        "cpuid" -> <"rax", "rbx", "rcx", "rdx">,
+        "rdtsc" | "rdpmc" | "xgetbv" | "rdmsr" -> <"rax", "rdx">,
+        "rdtscp" -> <"rax", "rdx", "rcx">,
+        "syscall" -> <"rax", "rcx", "r11">,
+        "mul" | "div" | "idiv" -> <"rax", "rdx">,
+        "imul" -> if has_comma { <> } else { <"rax", "rdx"> },
+        "cdq" | "cqo" | "cwd" -> <"rdx">,
+        "cbw" | "cwde" | "cdqe" | "lahf" | "cmpxchg" | "lodsb" | "lodsw" | "lodsd" | "lodsq" -> <"rax">,
+        "cmpxchg8b" | "cmpxchg16b" -> <"rax", "rdx">,
+        "stosb" | "stosw" | "stosd" | "stosq" | "scasb" | "scasw" | "scasd" | "scasq" -> <"rdi">,
+        "movsb" | "movsw" | "movsq" -> <"rsi", "rdi">,
+        "loop" -> <"rcx">,
+        _ -> <>
+    }
+}
+
+fn is_word(byte u8) bool {
+    (byte >= 'a' as u8 and byte <= 'z' as u8) or (byte >= 'A' as u8 and byte <= 'Z' as u8) or
+    (byte >= '0' as u8 and byte <= '9' as u8) or byte == '_' as u8 or byte == '.' as u8 or
+    byte == '?' as u8
+}
+
+fn lower(text str) str {
+    let bytes = text.bytes()
+    for i in 0..bytes.len() {
+        if bytes.<i> >= 'A' as u8 and bytes.<i> <= 'Z' as u8 { bytes.<i> += 32 }
+    }
+    str::from(bytes)
+}
+
+pub fn finished_assembly(
+    c ^Checker, position Position, written Assembly, arguments usize<>, expected usize,
+    fields FieldInfo<>
+) usize {
+    let parts usize = 0
+    for operand in written.operands {
+        match operand.role {
+            OperandRole::Part -> { parts += 1 },
+            _ -> { }
+        }
+    }
+    let has_result = match written.result {
+        AssemblyResult::Nothing -> false,
+        _ -> true
+    }
+    if parts > 0 {
+        if has_result {
+            return c.fail(position, "the result stands in one register, or in named parts")
+        }
+        return with_parts(c, position, written, arguments, expected, fields)
+    }
+    if not has_result {
+        if written.is_function and expected != FAILED and expected != NOTHING {
+            return c.fail_with(
+                position, "the assembly sets no result",
+                "write the value to `{result}`, or name its register in `out`"
+            )
+        }
+        return placed(c, NOTHING, position, written, arguments)
+    }
+    let at = match written.result {
+        AssemblyResult::In(register) -> register.position,
+        AssemblyResult::Chosen(place) -> place,
+        AssemblyResult::Nothing -> position
+    }
+    if expected == FAILED or expected == NOTHING {
+        return c.fail_with(
+            at, "nothing here shows the type of the result",
+            "write it at the variable, as in `let x u64 = ..`"
+        )
+    }
+    if not can_be_result(c, at, expected) { return FAILED }
+    match written.result {
+        AssemblyResult::In(register) -> if not fits_register(c, register, expected) {
+            return FAILED
+        },
+        _ -> { }
+    }
+    placed(c, expected, position, written, arguments)
+}
+
+fn placed(
+    c ^Checker, ty usize, position Position, written Assembly, arguments usize<>
+) usize {
+    c^.assemblies.push(written.copy())
+    let function = Builtin::Assembly(c^.assemblies.len() - 1)
+    c.add(ty, position, ExprKind::Builtin { function = function, arguments = arguments.copy() })
+}
+
+fn with_parts(
+    c ^Checker, position Position, written Assembly, arguments usize<>, expected usize,
+    fields FieldInfo<>
+) usize {
+    if fields.len() == 0 {
+        return c.fail(position, "only the fields of a struct can be named in `out` here")
+    }
+    let all usize<> = <>
+    let statements Statement<> = <>
+    let values FieldValue<> = <>
+    let next usize = 0
+    for operand in written.operands {
+        match operand.role {
+            OperandRole::Part -> { },
+            _ -> {
+                all.push(arguments.<next>)
+                next += 1
+                continue
+            }
+        }
+        let at = fields.len()
+        for i in 0..fields.len() {
+            if fields.<i>.name == operand.name.text { at = i }
+        }
+        if at == fields.len() {
+            return c.fail(
+                operand.name.position,
+                "`" .. c.type_name(expected) .. "` has no field `" .. operand.name.text .. "`"
+            )
+        }
+        let ty = fields.<at>.ty
+        if not can_be_result(c, operand.name.position, ty) { return FAILED }
+        if not fits_register(c, operand.register, ty) { return FAILED }
+        let local = c^.names.locals.len()
+        c^.names.locals.push(Local { operand.name.text.copy(), LocalKind::Changing })
+        c.add_local(ty, false, false)
+        let start = if c.is_raw(ty) {
+            c.add(ty, position, ExprKind::Nowhere)
+        } else {
+            c.constant(ty, position, empty(ty))
+        }
+        let kind = StatementKind::Declare { local = local, value = Maybe::Some(start) }
+        statements.push(Statement { position, kind })
+        let place = c.add(ty, position, ExprKind::Local(local))
+        all.push(c.address_of_place(position, place))
+        values.push(FieldValue { field = at, value = c.add(ty, position, ExprKind::Local(local)) })
+    }
+    for i in 0..fields.len() {
+        let is_set = false
+        for value in values {
+            if value.field == i { is_set = true }
+        }
+        if not is_set {
+            return c.fail_with(
+                position, "the assembly does not set `" .. fields.<i>.name .. "`",
+                "name it in `out`, as in `out { " .. fields.<i>.name .. " = \"rax\" }`"
+            )
+        }
+    }
+    let run = placed(c, NOTHING, position, written, all)
+    statements.push(Statement { position, StatementKind::Expr(run) })
+    let value = Maybe::Some(c.add(expected, position, ExprKind::Structure(values)))
+    c.add(expected, position, ExprKind::Block { statements, value })
+}
+
+fn empty(ty usize) Constant {
+    if ty == BOOL {
+        Constant::Boolean(false)
+    } else if ty == CHAR {
+        Constant::Character('\0')
+    } else if is_float(ty) {
+        Constant::Float(0.0)
+    } else {
+        Constant::Integer(whole(0))
+    }
+}

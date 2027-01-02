@@ -1,7 +1,5 @@
-use check/typed { Overflow }
-use check/types {
-    BOOL, CHAR, F32, F64, STR, bits, builtin_name, is_float, is_integer, is_signed
-}
+use check/typed { ExprKind, Overflow }
+use check/types { BOOL, CHAR, F32, F64, STR, bits, builtin_name, is_float, is_integer, is_signed }
 use common/diagnostics { Position }
 use common/numbers {
     Number, float_bits, float_pattern, hex, largest, power_of_two, smallest, whole
@@ -16,18 +14,18 @@ pub struct Operand {
     value str
 }
 
-fn stops(w ^const Writer, overflow Overflow) bool {
+pub fn stops(w ^const Writer, overflow Overflow) bool {
     match overflow {
-        Overflow::checking -> true,
-        Overflow::wrapping | Overflow::saturating -> false,
-        Overflow::none | Overflow::reordering -> true,
-        Overflow::trusting -> w^.profile.is_debug
+        Overflow::Checking | Overflow::Collecting -> true,
+        Overflow::Wrapping | Overflow::Saturating -> false,
+        Overflow::Nothing | Overflow::Reordering -> true,
+        Overflow::Trusting -> w^.profile.is_debug
     }
 }
 
-fn stops_floats(w ^const Writer, overflow Overflow) bool {
+pub fn stops_floats(w ^const Writer, overflow Overflow) bool {
     match overflow {
-        Overflow::none | Overflow::reordering -> w^.profile.is_debug,
+        Overflow::Nothing | Overflow::Reordering -> w^.profile.is_debug,
         _ -> stops(w, overflow)
     }
 }
@@ -37,9 +35,8 @@ pub fn unary(
 ) str {
     let value = operand.value.copy()
     match operator {
-        UnaryOperator::logic_not -> w.result("xor i1 " .. value .. ", true"),
-        UnaryOperator::bit_not ->
-            w.result("xor " .. w.type_text(operand.ty) .. " " .. value .. ", -1"),
+        UnaryOperator::LogicNot -> w.result("xor i1 " .. value .. ", true"),
+        UnaryOperator::BitNot -> w.result("xor " .. w.type_text(operand.ty) .. " " .. value .. ", -1"),
         _ -> if is_integer(operand.ty) {
             overflowing(w, position, overflow, operand.ty, "sub", "0", value)
         } else {
@@ -57,17 +54,19 @@ pub fn binary(
     let b = right.value.copy()
     let start = " " .. w.type_text(ty) .. " " .. a .. ", " .. b
     match operator {
-        BinaryOperator::equal | BinaryOperator::not_equal | BinaryOperator::less |
-        BinaryOperator::greater | BinaryOperator::less_equal |
-        BinaryOperator::greater_equal -> compare(w, position, operator, ty, a, b),
-        BinaryOperator::add | BinaryOperator::subtract | BinaryOperator::multiply |
-        BinaryOperator::divide | BinaryOperator::remainder ->
+        BinaryOperator::Equal | BinaryOperator::NotEqual | BinaryOperator::Less |
+        BinaryOperator::Greater | BinaryOperator::LessEqual |
+        BinaryOperator::GreaterEqual -> compare(w, position, operator, ty, a, b),
+        BinaryOperator::Add | BinaryOperator::Subtract | BinaryOperator::Multiply |
+        BinaryOperator::Divide | BinaryOperator::Remainder ->
             calculate(w, position, operator, overflow, ty, a, b),
-        BinaryOperator::shift_left -> shift(w, "shl", ty, a, right),
-        BinaryOperator::shift_right ->
-            shift(w, if is_signed(ty) { "ashr" } else { "lshr" }, ty, a, right),
-        BinaryOperator::bit_and -> w.result("and" .. start),
-        BinaryOperator::bit_or -> w.result("or" .. start),
+        BinaryOperator::ShiftLeft -> shift(w, position, overflow, "shl", ty, a, right),
+        BinaryOperator::ShiftRight -> {
+            let operation = if is_signed(ty) { "ashr" } else { "lshr" }
+            shift(w, position, overflow, operation, ty, a, right)
+        },
+        BinaryOperator::BitAnd -> w.result("and" .. start),
+        BinaryOperator::BitOr -> w.result("or" .. start),
         _ -> w.result("xor" .. start)
     }
 }
@@ -78,10 +77,10 @@ fn calculate(
 ) str {
     if is_float(ty) { return float(w, position, operator, overflow, ty, a, b) }
     match operator {
-        BinaryOperator::add -> overflowing(w, position, overflow, ty, "add", a, b),
-        BinaryOperator::subtract -> overflowing(w, position, overflow, ty, "sub", a, b),
-        BinaryOperator::multiply -> overflowing(w, position, overflow, ty, "mul", a, b),
-        BinaryOperator::divide -> divide(w, position, overflow, ty, "div", a, b),
+        BinaryOperator::Add -> overflowing(w, position, overflow, ty, "add", a, b),
+        BinaryOperator::Subtract -> overflowing(w, position, overflow, ty, "sub", a, b),
+        BinaryOperator::Multiply -> overflowing(w, position, overflow, ty, "mul", a, b),
+        BinaryOperator::Divide -> divide(w, position, overflow, ty, "div", a, b),
         _ -> divide(w, position, overflow, ty, "rem", a, b)
     }
 }
@@ -90,16 +89,16 @@ fn compare(w ^Writer, position Position, operator BinaryOperator, ty usize, a st
     if ty == STR {
         let same = same_text(w, position, a, b)
         return match operator {
-            BinaryOperator::equal -> same,
+            BinaryOperator::Equal -> same,
             _ -> w.result("xor i1 " .. same .. ", true")
         }
     }
     let words = match operator {
-        BinaryOperator::equal -> ["oeq", "eq", "eq"],
-        BinaryOperator::not_equal -> ["une", "ne", "ne"],
-        BinaryOperator::less -> ["olt", "slt", "ult"],
-        BinaryOperator::greater -> ["ogt", "sgt", "ugt"],
-        BinaryOperator::less_equal -> ["ole", "sle", "ule"],
+        BinaryOperator::Equal -> ["oeq", "eq", "eq"],
+        BinaryOperator::NotEqual -> ["une", "ne", "ne"],
+        BinaryOperator::Less -> ["olt", "slt", "ult"],
+        BinaryOperator::Greater -> ["ogt", "sgt", "ugt"],
+        BinaryOperator::LessEqual -> ["ole", "sle", "ule"],
         _ -> ["oge", "sge", "uge"]
     }
     let start = if is_float(ty) {
@@ -121,6 +120,10 @@ fn overflowing(
     let ty = builtin_text(kind)
     let sign = if is_signed(kind) { "s" } else { "u" }
     let saturates = is_saturating(overflow)
+    if is_collecting(overflow) {
+        remember_size(w, kind, b)
+        return w.result(operation .. " " .. ty .. " " .. a .. ", " .. b)
+    }
     if saturates and operation != "mul" { return limited(w, kind, operation, a, b) }
     if not saturates and not stops(w, overflow) {
         let trust = if is_trusting(overflow) { " n" .. sign .. "w " } else { " " }
@@ -135,6 +138,11 @@ fn overflowing(
             w.demand(fits, position, does_not_fit(kind))
             return w.result("mul nuw " .. ty .. " " .. a .. ", " .. b)
         }
+    }
+    if w^.code.late.flag != "" and not saturates {
+        let result = plainly(w, kind, operation, a, b)
+        w.demand(result.fits, position, does_not_fit(kind))
+        return result.value
     }
     let name = "@llvm." .. sign .. operation .. ".with.overflow." .. ty
     let pair = "{ " .. ty .. ", i1 }"
@@ -153,6 +161,68 @@ fn overflowing(
     let fits = w.result("xor i1 " .. failed .. ", true")
     w.demand(fits, position, does_not_fit(kind))
     value
+}
+
+fn is_collecting(overflow Overflow) bool {
+    match overflow {
+        Overflow::Collecting -> true,
+        _ -> false
+    }
+}
+
+fn remember_size(w ^Writer, kind usize, value str) {
+    let ty = builtin_text(kind)
+    let size = value.copy()
+    if is_signed(kind) {
+        let last = (bits(kind) - 1).to_str()
+        let sign = w.result("ashr " .. ty .. " " .. value .. ", " .. last)
+        size = w.result("xor " .. ty .. " " .. value .. ", " .. sign)
+    }
+    let place = size_name(w^.code.late.flag, kind)
+    let before = w.result("load " .. ty .. ", ptr " .. place)
+    let all = w.result("or " .. ty .. " " .. before .. ", " .. size)
+    w.emit("store " .. ty .. " " .. all .. ", ptr " .. place)
+}
+
+pub fn size_name(flag str, kind usize) str { flag .. ".size" .. kind.to_str() }
+
+struct Plain {
+    value str,
+    fits str
+}
+
+fn plainly(w ^Writer, kind usize, operation str, a str, b str) Plain {
+    let ty = builtin_text(kind)
+    let pair = ty .. " " .. a .. ", " .. b
+    if operation == "mul" {
+        let wide = "i" .. (bits(kind) * 2).to_str()
+        let extend = if is_signed(kind) { "sext " } else { "zext " }
+        let first = w.result(extend .. ty .. " " .. a .. " to " .. wide)
+        let second = w.result(extend .. ty .. " " .. b .. " to " .. wide)
+        let product = w.result("mul " .. wide .. " " .. first .. ", " .. second)
+        let value = w.result("trunc " .. wide .. " " .. product .. " to " .. ty)
+        let back = w.result(extend .. ty .. " " .. value .. " to " .. wide)
+        let fits = w.result("icmp eq " .. wide .. " " .. back .. ", " .. product)
+        return Plain { value, fits }
+    }
+    let value = w.result(operation .. " " .. pair)
+    if not is_signed(kind) {
+        let fits = if operation == "add" {
+            w.result("icmp uge " .. ty .. " " .. value .. ", " .. a)
+        } else {
+            w.result("icmp uge " .. pair)
+        }
+        return Plain { value, fits }
+    }
+    let first = if operation == "add" {
+        w.result("xor " .. ty .. " " .. b .. ", " .. value)
+    } else {
+        w.result("xor " .. pair)
+    }
+    let second = w.result("xor " .. ty .. " " .. a .. ", " .. value)
+    let signs = w.result("and " .. ty .. " " .. first .. ", " .. second)
+    let fits = w.result("icmp sge " .. ty .. " " .. signs .. ", 0")
+    Plain { value, fits }
 }
 
 fn is_constant(value str) bool {
@@ -187,21 +257,21 @@ fn limit_of_product(w ^Writer, kind usize, a str, b str) str {
 
 fn is_saturating(overflow Overflow) bool {
     match overflow {
-        Overflow::saturating -> true,
+        Overflow::Saturating -> true,
         _ -> false
     }
 }
 
 fn is_wrapping(overflow Overflow) bool {
     match overflow {
-        Overflow::wrapping -> true,
+        Overflow::Wrapping -> true,
         _ -> false
     }
 }
 
 fn is_trusting(overflow Overflow) bool {
     match overflow {
-        Overflow::trusting -> true,
+        Overflow::Trusting -> true,
         _ -> false
     }
 }
@@ -211,8 +281,10 @@ fn divide(
 ) str {
     let ty = builtin_text(kind)
     let values = " " .. ty .. " " .. a .. ", " .. b
-    let valid = w.result("icmp ne " .. ty .. " " .. b .. ", 0")
-    w.demand(valid, position, "this divides by zero")
+    if constant(b) == 0 {
+        let valid = w.result("icmp ne " .. ty .. " " .. b .. ", 0")
+        w.demand(valid, position, "this divides by zero")
+    }
     if not is_signed(kind) { return w.result("u" .. operation .. values) }
 
     let by_minus_one = w.result("icmp eq " .. ty .. " " .. b .. ", -1")
@@ -239,9 +311,29 @@ fn divide(
     w.result(choose .. special .. ", " .. ty .. " " .. usual)
 }
 
-fn shift(w ^Writer, operation str, kind usize, a str, count Operand) str {
+fn stops_shift(w ^const Writer, overflow Overflow) bool {
+    stops(w, overflow) or is_saturating(overflow)
+}
+
+pub fn can_shift_too_far(w ^const Writer, overflow Overflow, count usize) bool {
+    match w^.program.exprs.<count>.kind {
+        ExprKind::Constant(_) -> false,
+        _ -> stops_shift(w, overflow)
+    }
+}
+
+fn shift(
+    w ^Writer, position Position, overflow Overflow, operation str, kind usize, a str,
+    count Operand
+) str {
     let ty = builtin_text(kind)
     let from = builtin_text(count.ty)
+    let size = bits(kind).to_str()
+    if stops_shift(w, overflow) and not is_constant(count.value) {
+        let fits = w.result("icmp ult " .. from .. " " .. count.value .. ", " .. size)
+        let message = "this shifts `" .. builtin_name(kind) .. "` by " .. size .. " bits or more"
+        w.demand(fits, position, message)
+    }
     let resized = if bits(count.ty) < bits(kind) {
         w.result("zext " .. from .. " " .. count.value .. " to " .. ty)
     } else if bits(count.ty) > bits(kind) {
@@ -249,10 +341,12 @@ fn shift(w ^Writer, operation str, kind usize, a str, count Operand) str {
     } else {
         count.value.copy()
     }
-    let kept = w.result(
-        "and " .. ty .. " " .. resized .. ", " .. (bits(kind) - 1).to_str()
-    )
-    w.result(operation .. " " .. ty .. " " .. a .. ", " .. kept)
+    let amount = if is_wrapping(overflow) {
+        w.result("and " .. ty .. " " .. resized .. ", " .. (bits(kind) - 1).to_str())
+    } else {
+        resized
+    }
+    w.result(operation .. " " .. ty .. " " .. a .. ", " .. amount)
 }
 
 fn float(
@@ -261,7 +355,7 @@ fn float(
 ) str {
     let ty = builtin_text(kind)
     let divides = match operator {
-        BinaryOperator::divide | BinaryOperator::remainder -> true,
+        BinaryOperator::Divide | BinaryOperator::Remainder -> true,
         _ -> false
     }
     if divides {
@@ -269,14 +363,14 @@ fn float(
         w.demand(valid, position, "this divides by zero")
     }
     let operation = match operator {
-        BinaryOperator::add -> "fadd",
-        BinaryOperator::subtract -> "fsub",
-        BinaryOperator::multiply -> "fmul",
-        BinaryOperator::divide -> "fdiv",
+        BinaryOperator::Add -> "fadd",
+        BinaryOperator::Subtract -> "fsub",
+        BinaryOperator::Multiply -> "fmul",
+        BinaryOperator::Divide -> "fdiv",
         _ -> "frem"
     }
     let order = match overflow {
-        Overflow::reordering -> if w^.profile.is_debug { " " } else { " reassoc nsz " },
+        Overflow::Reordering -> if w^.profile.is_debug { " " } else { " reassoc nsz " },
         _ -> " "
     }
     let value = w.result(operation .. order .. ty .. " " .. a .. ", " .. b)
@@ -392,8 +486,10 @@ fn limited_to(w ^Writer, sign str, value str, from usize, to usize) str {
 fn nearer(w ^Writer, function str, ty str, value str, limit str) str {
     let name = "@llvm." .. function .. "." .. ty
     w.declare(name, ty .. " " .. name .. "(" .. ty .. ", " .. ty .. ")")
-    w.result("call " .. ty .. " " .. name .. "(" .. ty .. " " .. value .. ", " .. ty .. " " ..
-        limit .. ")")
+    w.result(
+        "call " .. ty .. " " .. name .. "(" .. ty .. " " .. value .. ", " .. ty .. " " ..
+        limit .. ")"
+    )
 }
 
 fn float_to_integer(
@@ -461,7 +557,7 @@ pub fn wide_index(w ^Writer, ty usize, value str) str {
     w.result(widen .. " " .. builtin_text(ty) .. " " .. value .. " to i64")
 }
 
-fn does_not_fit(ty usize) str { "this result does not fit in `" .. builtin_name(ty) .. "`" }
+pub fn does_not_fit(ty usize) str { "this result does not fit in `" .. builtin_name(ty) .. "`" }
 
 fn lowest_of(ty usize) Number {
     if ty == BOOL or ty == CHAR { whole(0) } else { smallest(ty) }

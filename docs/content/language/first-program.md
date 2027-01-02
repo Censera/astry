@@ -144,17 +144,25 @@ fn find(names str<>, wanted str) i32 {
 
 ```terminal
 $ astry check main.ay
-error: this can continue the line above or begin a new statement
+[1;31merror[0m[1m: this can continue the line above or begin a new statement[0m
+
   main.ay:8:5
-  8 |     -1
-    |     ^
-  help: to begin a new statement, end the line above with `;`
-  7 -     misses += 1
-  7 +     misses += 1;
-  help: to subtract, write it in parentheses
-  7 -     misses += 1
-  8 -     -1
-  7 +     misses += (1 - 1)
+[1;34m  8 |[0m     -1
+[1;34m    |[0m     [1;31m^[0m
+
+  [1;32mfix[0m
+    To begin a new statement, end the line above with `;`:
+
+  [1;31m  7 -[0m [1;31m    misses += 1[0m
+  [1;32m  7 +[0m [1;32m    misses += 1[0m[7;32m;[0m
+
+  [1;32mor[0m
+    To subtract, write it in parentheses:
+
+  [1;31m  7 -[0m [1;31m    misses += 1[0m
+  [1;31m  8 -[0m [1;31m    [0m[7;31m-1[0m
+  [1;32m  7 +[0m [1;32m    misses += [0m[7;32m([0m[1;32m1[0m[7;32m - 1)[0m
+
 
 1 error
 ```

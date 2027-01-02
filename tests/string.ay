@@ -2,7 +2,7 @@ struct User { name str, age i32 }
 
 struct Page { title String, lines String<> }
 
-enum Part { text(String), number(i32) }
+enum Part { Text(String), Number(i32) }
 
 fn expect(ok bool) require { ok } { }
 
@@ -52,7 +52,7 @@ fn values_are_shown_as_in_print() {
     out.push(" {}", 1.7976931348623157e308)
     same(
         out,
-        "-9223372036854775808 18446744073709551615 0.1 -2.0 true 1 aé😀 1.7976931348623157e+308"
+        "-9223372036854775808 18446744073709551615 0.1 -2.0 true 1 aé😀 1.7976931348623157e308"
     )
 }
 
@@ -138,12 +138,12 @@ fn strings_have_one_owner() {
     page.lines.<0>.clear()
     same(other.title .. other.lines.<0> .. other.lines.<1>, "titleab\n!5")
     same(page.lines.pop(), "5")
-    let parts = [Part::text(made("p")), Part::number(3)]
+    let parts = [Part::Text(made("p")), Part::Number(3)]
     let all = String::new()
     for part in parts {
         match part {
-            Part::text(text) -> all.push(text),
-            Part::number(number) -> all.push("{number}")
+            Part::Text(text) -> all.push(text),
+            Part::Number(number) -> all.push("{number}")
         }
     }
     same(all, "p3")
@@ -200,7 +200,7 @@ fn text_goes_to_c() {
     for i in 1..5 { built.push("{i}") }
     let number = built.to_c()
     number.push(0)
-    expect(strtol((&number.<0>) as raw ^const u8, None, 10) == 1234)
+    expect(unsafe { strtol((&number.<0>) as raw ^const u8, None, 10) } == 1234)
 }
 
 ext fn strchr(text raw ^const u8, byte i32) raw ^u8

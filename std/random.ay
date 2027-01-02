@@ -46,7 +46,7 @@ apply Generator {
     }
 
     fn int(self ^Generator, min i64, max i64) i64
-    require { min <= max }
+        require { min <= max }
     {
         let start = offset(min)
         let width = wrap { offset(max) - start + 1 }
@@ -66,7 +66,7 @@ apply Generator {
     }
 
     fn float(self ^Generator, min f64, max f64) f64
-    require { min < max and math::is_finite(min) and math::is_finite(max) }
+        require { min < max and math::is_finite(min) and math::is_finite(max) }
     {
         loop {
             let value = math::lerp(min, max, self.unit())
@@ -81,7 +81,7 @@ apply Generator {
     }
 
     fn chance(self ^Generator, probability f64) bool
-    require { probability >= 0.0 and probability <= 1.0 }
+        require { probability >= 0.0 and probability <= 1.0 }
     {
         self.unit() < probability
     }
@@ -125,14 +125,16 @@ pub fn next() u64 {
     value
 }
 
-pub fn int(min i64, max i64) i64 {
+pub fn int(min i64, max i64) i64 require { min <= max } {
     begin()
     let value = generator.int(min, max)
     unlock()
     value
 }
 
-pub fn float(min f64, max f64) f64 {
+pub fn float(min f64, max f64) f64
+    require { min < max and math::is_finite(min) and math::is_finite(max) }
+{
     begin()
     let value = generator.float(min, max)
     unlock()
@@ -146,7 +148,9 @@ pub fn coin() bool {
     value
 }
 
-pub fn chance(probability f64) bool {
+pub fn chance(probability f64) bool
+    require { probability >= 0.0 and probability <= 1.0 }
+{
     begin()
     let value = generator.chance(probability)
     unlock()

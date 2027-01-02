@@ -106,7 +106,7 @@ let marked = color OR 1
 ```
 
 - Each of these also has an assigning form, such as `AND=` and `SHL=`.
-- The shift count is an unsigned integer. A count that is known to be too large is an error, any other count is reduced to the width of the type.
+- The shift count is an unsigned integer and smaller than the number of bits in the type. A larger count stops the program, in debug and in release. In `wrap { }`, the count is reduced to the width of the type: a shift of an `i32` by 33 shifts by 1.
 - `SHR` keeps the sign of a signed integer.
 
 ## Operators for a type

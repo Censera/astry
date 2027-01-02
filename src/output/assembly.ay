@@ -1,0 +1,283 @@
+use check/assembly { register_of }
+use check/types { BOOL, CHAR, F32, F64, NOTHING, Type, bits, is_float, is_integer }
+use common/diagnostics { Position }
+use common/text { joined, part }
+use output/memory { load, store }
+use output/writer { Writer }
+use syntax/ast { AssemblyPiece, AssemblyResult, OperandRole, Register }
+
+pub struct Passing {
+    ty usize,
+    value str
+}
+
+struct Output {
+    ty usize,
+    text str,
+    constraint str,
+    family str,
+    address str,
+    position Position,
+    name str
+}
+
+struct Input {
+    text str,
+    constraint str
+}
+
+pub fn run_assembly(w ^Writer, number usize, values Passing<>, result usize) str {
+    let written = w^.program.assemblies.<number>.copy()
+    let outputs Output<> = <>
+    let inputs Input<> = <>
+    let places usize<> = <>
+    let result_at usize = 0
+
+    match written.result {
+        AssemblyResult::Nothing -> { },
+        AssemblyResult::Chosen(position) -> {
+            outputs.push(chosen(w, result, "", position, "result"))
+        },
+        AssemblyResult::In(register) -> outputs.push(fixed(result, "", register, "result"))
+    }
+    let first_output = outputs.len()
+    for i in 0..values.len() {
+        let operand = written.operands.<i>.copy()
+        let at = operand.name.position
+        match operand.role {
+            OperandRole::Given -> { },
+            _ -> {
+                let ty = target_of(w, values.<i>.ty)
+                let address = values.<i>.value.copy()
+                let name = operand.name.text.copy()
+                outputs.push(if operand.register.name == "" {
+                    chosen(w, ty, address, at, name)
+                } else {
+                    fixed(ty, address, operand.register, name)
+                })
+            }
+        }
+    }
+    for change in written.changes {
+        for operand in written.operands {
+            let is_given = match operand.role {
+                OperandRole::Given -> operand.register.name != "",
+                _ -> false
+            }
+            if is_given and is_same_register(operand.register, change) {
+                outputs.push(fixed(NOTHING, "", change, ""))
+            }
+        }
+    }
+
+    let next_output = first_output
+    for i in 0..values.len() {
+        let operand = written.operands.<i>.copy()
+        let ty = values.<i>.ty
+        match operand.role {
+            OperandRole::Given -> {
+                places.push(outputs.len() + inputs.len())
+                inputs.push(if operand.register.name == "" {
+                    let text = plain(w, ty, values.<i>.value)
+                    Input { text, if is_float(ty) { "x" } else { "r" } }
+                } else {
+                    let family = register_of(operand.register.name).family
+                    Input { widened(w, ty, values.<i>.value), same_as(outputs, family) }
+                })
+            },
+            OperandRole::Changed -> {
+                places.push(next_output)
+                let target = target_of(w, ty)
+                let old = load(w, target, values.<i>.value)
+                inputs.push(Input { plain(w, target, old), next_output.to_str() })
+                next_output += 1
+            },
+            OperandRole::Filled | OperandRole::Part -> {
+                places.push(next_output)
+                next_output += 1
+            }
+        }
+    }
+
+    let lines str<> = <>
+    for line in written.lines {
+        let text = ""
+        for piece in line.pieces {
+            text = text .. match piece {
+                AssemblyPiece::Text(next) -> escaped(next),
+                AssemblyPiece::Operand(at) -> "$" .. places.<at>.to_str(),
+                AssemblyPiece::Result -> "$" .. result_at.to_str()
+            }
+        }
+        let place = w^.code.unit.to_str() .. ":" .. line.position.line.to_str() .. ":" ..
+            line.position.column.to_str()
+        lines.push(text .. " #@" .. place)
+    }
+
+    let constraints str<> = <>
+    let types str<> = <>
+    for output in outputs {
+        constraints.push(output.constraint.copy())
+        types.push(output.text.copy())
+    }
+    let given str<> = <>
+    for input in inputs {
+        constraints.push(input.constraint.copy())
+        given.push(input.text.copy())
+    }
+    for change in written.changes {
+        let found = register_of(change.name)
+        if not is_output(outputs, found.family) {
+            let name = if found.is_float { change.name.copy() } else { found.family }
+            constraints.push("~{" .. name .. "}")
+        }
+    }
+    for all in ["memory", "dirflag", "fpsr", "flags"] { constraints.push("~{" .. all .. "}") }
+
+    let returned = if types.len() == 0 {
+        "void"
+    } else if types.len() == 1 {
+        types.<0>.copy()
+    } else {
+        "{ " .. joined(types, ", ") .. " }"
+    }
+    let call = "call " .. returned .. " asm sideeffect alignstack inteldialect \"" ..
+        joined(lines, "\\0A") .. "\", \"" .. joined(constraints, ",") .. "\"(" ..
+        joined(given, ", ") .. ")"
+    if types.len() == 0 {
+        w.emit(call)
+        return ""
+    }
+    let all = w.result(call)
+    let found str<> = <>
+    for i in 0..outputs.len() {
+        let value = if outputs.len() == 1 {
+            all.copy()
+        } else {
+            w.result("extractvalue " .. returned .. " " .. all .. ", " .. i.to_str())
+        }
+        found.push(taken(w, outputs.<i>, value))
+    }
+    for i in 0..outputs.len() {
+        if outputs.<i>.address != "" {
+            store(w, outputs.<i>.ty, found.<i>, outputs.<i>.address)
+        }
+    }
+    if first_output > 0 { found.<0>.copy() } else { "" }
+}
+
+fn target_of(w ^const Writer, ty usize) usize {
+    match w^.program.types.kinds.<ty> {
+        Type::Pointer { _, target } -> target,
+        Type::Untracked { _, target } -> target,
+        _ -> ty
+    }
+}
+
+fn is_same_register(a Register, b Register) bool {
+    register_of(a.name).family == register_of(b.name).family
+}
+
+fn is_output(outputs Output<>, family str) bool {
+    for output in outputs {
+        if output.family == family { return true }
+    }
+    false
+}
+
+fn same_as(outputs Output<>, family str) str {
+    for i in 0..outputs.len() {
+        if outputs.<i>.family == family { return i.to_str() }
+    }
+    "{" .. family .. "}"
+}
+
+fn chosen(w ^Writer, ty usize, address str, position Position, name str) Output {
+    Output {
+        ty = ty, text = plain_type(w, ty), constraint = if is_float(ty) { "=&x" } else { "=&r" },
+        family = "", address = address.copy(), position = position, name = name.copy()
+    }
+}
+
+fn fixed(ty usize, address str, register Register, name str) Output {
+    let found = register_of(register.name)
+    Output {
+        ty = ty, text = if found.is_float { "double" } else { "i64" },
+        constraint = "=&{" .. found.family .. "}", family = found.family,
+        address = address.copy(), position = register.position, name = name.copy()
+    }
+}
+
+fn plain_type(w ^Writer, ty usize) str {
+    if ty == BOOL { "i8" } else { w.type_text(ty) }
+}
+
+fn plain(w ^Writer, ty usize, value str) str {
+    if ty == BOOL { return "i8 " .. w.result("zext i1 " .. value .. " to i8") }
+    w.type_text(ty) .. " " .. value
+}
+
+fn widened(w ^Writer, ty usize, value str) str {
+    if ty == F64 { return "double " .. value }
+    if ty == F32 {
+        let pattern = w.result("bitcast float " .. value .. " to i32")
+        let wide = w.result("zext i32 " .. pattern .. " to i64")
+        return "double " .. w.result("bitcast i64 " .. wide .. " to double")
+    }
+    let text = w.type_text(ty)
+    if text == "ptr" { return "i64 " .. w.result("ptrtoint ptr " .. value .. " to i64") }
+    if text == "i64" { return "i64 " .. value }
+    "i64 " .. w.result("zext " .. text .. " " .. value .. " to i64")
+}
+
+fn taken(w ^Writer, output Output, value str) str {
+    let ty = output.ty
+    if ty == NOTHING { return "" }
+    let text = plain_type(w, ty)
+    let found = if output.family == "" or text == output.text {
+        value.copy()
+    } else if ty == F32 {
+        let wide = w.result("bitcast double " .. value .. " to i64")
+        let pattern = w.result("trunc i64 " .. wide .. " to i32")
+        w.result("bitcast i32 " .. pattern .. " to float")
+    } else if text == "ptr" {
+        w.result("inttoptr i64 " .. value .. " to ptr")
+    } else {
+        w.result("trunc i64 " .. value .. " to " .. text)
+    }
+    let place = if output.name == "result" and output.address == "" {
+        "as the result"
+    } else {
+        "in `" .. output.name .. "`"
+    }
+    if ty == BOOL {
+        let fits = w.result("icmp ult i8 " .. found .. ", 2")
+        w.demand(fits, output.position, "the assembly left no valid `bool` " .. place)
+        return w.result("trunc i8 " .. found .. " to i1")
+    }
+    if ty == CHAR {
+        let is_low = w.result("icmp ult i32 " .. found .. ", 55296")
+        let after = w.result("sub i32 " .. found .. ", 57344")
+        let is_high = w.result("icmp ult i32 " .. after .. ", 1056768")
+        let fits = w.result("or i1 " .. is_low .. ", " .. is_high)
+        w.demand(fits, output.position, "the assembly left no valid `char` " .. place)
+    }
+    found
+}
+
+fn escaped(text str) str {
+    let found = ""
+    let from usize = 0
+    for i in 0..text.len() {
+        let change = match text.<i> as char {
+            '$' -> "$$",
+            '"' -> "\\22",
+            '\\' -> "\\5C",
+            '\t' -> " ",
+            _ -> { continue }
+        }
+        found = found .. part(text, from, i) .. change
+        from = i + 1
+    }
+    found .. part(text, from, text.len())
+}
