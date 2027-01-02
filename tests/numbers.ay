@@ -1,0 +1,98 @@
+fn expect(ok bool)
+    require { ok }
+{ }
+
+![test]
+fn numbers_keep_their_type() {
+    expect((-3i8).abs().min(4).max(2).clamp(1, 4) == 3)
+    expect((-3i16).abs().min(4).max(2).clamp(1, 4) == 3)
+    expect((-3i32).abs().min(4).max(2).clamp(1, 4) == 3)
+    expect((-3i64).abs().min(4).max(2).clamp(1, 4) == 3)
+    expect((-3isize).abs().min(4).max(2).clamp(1, 4) == 3)
+    expect((3u8).min(4).max(2).clamp(1, 4) == 3)
+    expect((3u16).min(4).max(2).clamp(1, 4) == 3)
+    expect((3u32).min(4).max(2).clamp(1, 4) == 3)
+    expect((3u64).min(4).max(2).clamp(1, 4) == 3)
+    expect((3usize).min(4).max(2).clamp(1, 4) == 3)
+    expect((-3f32).abs().min(4.0).max(2.0).clamp(1.0, 4.0) == 3.0)
+    expect((-3f64).abs().min(4.0).max(2.0).clamp(1.0, 4.0) == 3.0)
+}
+
+![test]
+fn integers_keep_their_full_range() {
+    expect(i64::min.min(1) == i64::min)
+    expect(i64::min.max(-1) == -1)
+    expect(u64::max.max(0) == u64::max)
+    expect(u64::max.min(1) == 1)
+    expect(i32::max.abs() == i32::max)
+    expect((0).abs() == 0)
+}
+
+![test]
+fn clamp_includes_both_bounds() {
+    expect((-8).clamp(-4, 2) == -4)
+    expect((9u8).clamp(1, 4) == 4)
+    expect((0).clamp(2, 2) == 2)
+    expect((-1.5).clamp(-1.5, 0.5) == -1.5)
+    expect((2.5).clamp(-1.5, 0.5) == 0.5)
+}
+
+![test]
+fn floats_preserve_sign_and_nan_rules() {
+    expect((-0.0).abs().to_str() == "0.0")
+    expect((0.0).min(-0.0).to_str() == "-0.0")
+    expect((-0.0).max(0.0).to_str() == "0.0")
+    let bits u64 = 0x7FF8000000000000
+    let nan = unsafe {
+        ((&bits) as raw ^const f64)^
+    }
+    expect(nan.min(1.0) == 1.0)
+    expect((1.0).max(nan) != 1.0)
+    expect(nan.clamp(1.0, 2.0) != nan.clamp(1.0, 2.0))
+}
+
+fn classify[T](value T, finite bool, infinite bool, nan bool) {
+    expect(value.is_finite() == finite)
+    expect(value.is_infinite() == infinite)
+    expect(value.is_nan() == nan)
+}
+
+![test]
+fn classify_f32() {
+    let infinity u32 = 0x7F800000
+    let nan u32 = 0xFFC00001
+    let inf = unsafe {
+        ((&infinity) as raw ^const f32)^
+    }
+    let invalid = unsafe {
+        ((&nan) as raw ^const f32)^
+    }
+
+    for value in [0.0f32, -0.0f32, 1e-45f32, 3.4028235e38f32] {
+        classify[f32](value, true, false, false)
+    }
+
+    classify[f32](inf, false, true, false)
+    classify[f32](-inf, false, true, false)
+    classify[f32](invalid, false, false, true)
+}
+
+![test]
+fn classify_f64() {
+    let infinity u64 = 0x7FF0000000000000
+    let nan u64 = 0x7FF8000000000001
+    let inf = unsafe {
+        ((&infinity) as raw ^const f64)^
+    }
+    let invalid = unsafe {
+        ((&nan) as raw ^const f64)^
+    }
+
+    for value in [0.0, -0.0, 5e-324, 1.7976931348623157e308] {
+        classify[f64](value, true, false, false)
+    }
+
+    classify[f64](inf, false, true, false)
+    classify[f64](-inf, false, true, false)
+    classify[f64](invalid, false, false, true)
+}

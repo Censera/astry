@@ -1,12 +1,59 @@
 use std/fs
 
-fn expect(ok bool) require { ok } { }
+fn expect(ok bool)
+    require { ok }
+{ }
 
 fn contents(path str) u8<> {
     match fs::read(path) {
         fs::ReadResult::ok(bytes) -> bytes,
-        fs::ReadResult::failed -> { expect(false) return <> }
+        fs::ReadResult::failed -> {
+            expect(false)
+            return <>
+        }
     }
+}
+
+fn names(path str) str<> {
+    match fs::list(path) {
+        fs::ListResult::ok(items) -> items,
+        fs::ListResult::failed -> {
+            expect(false)
+            return <>
+        }
+    }
+}
+
+fn directories() {
+    expect(fs::mkdir_all("tree//é/sub/"))
+    expect(fs::mkdir_all(fs::cwd() .. "/tree/é/sub"))
+    expect(fs::is_dir("tree/é") and not fs::is_file("tree/é"))
+    expect(fs::size("tree") == -1 and names("tree/é/sub").len() == 0)
+    expect(fs::write("tree/.hidden", "é"))
+    expect(fs::size("tree/.hidden") == 2)
+    let items = names("tree")
+    expect(items.len() == 2 and items.contains(".hidden") and items.contains("é"))
+    expect(not fs::mkdir_all("tree/.hidden/sub"))
+    expect(not fs::mkdir_all("bad\0/dir") and not fs::exists("bad"))
+    for path in ["", "missing", "binary\0suffix"] {
+        expect(not fs::is_file(path) and not fs::is_dir(path) and fs::size(path) == -1)
+    }
+    for path in ["missing", "binary", "tree\0", "invalid"] {
+        match fs::list(path) {
+            fs::ListResult::ok(_) -> expect(false),
+            fs::ListResult::failed -> { }
+        }
+    }
+}
+
+fn copies() {
+    expect(fs::is_file("binary") and not fs::is_dir("binary") and fs::size("binary") == 10240)
+    expect(not fs::copy("missing", "binary") and not fs::copy("binary", "tree"))
+    expect(not fs::copy("binary", "binary") and not fs::copy("binary", "alias"))
+    expect(not fs::copy("binary", "link") and fs::size("link") == 10240)
+    expect(fs::copy("binary", "duplicate"))
+    expect(fs::copy("binary", "tree/.hidden") and fs::size("tree/.hidden") == 10240)
+    expect(fs::copy("empty", "tree/.hidden") and fs::size("tree/.hidden") == 0)
 }
 
 fn main() {
@@ -63,7 +110,11 @@ fn main() {
     expect(fs::write_bytes("copy", data))
     expect(fs::write("empty", ""))
     expect(contents("empty").len() == 0)
-    if fs::exists("/dev/full") { expect(not fs::write("/dev/full", "fail")) }
+    if fs::exists("/dev/full") {
+        expect(not fs::write("/dev/full", "fail"))
+    }
     expect(not io::write_bytes(-1, data))
+    directories()
+    copies()
     println(fs::cwd())
 }

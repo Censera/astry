@@ -272,7 +272,9 @@ fn item(p ^Parser) Item {
                 p.mark(Role::open_angle)
                 p.advance()
                 p.expect(">")
-                type_parameters.push(target.copy())
+                if target.text != "str" and target.text != "u8" {
+                    type_parameters.push(target.copy())
+                }
             } else {
                 type_parameters = type_parameters_of(p)
             }
@@ -364,7 +366,9 @@ fn is_function(kind ItemKind) bool {
 }
 
 fn type_parameters_of(p ^Parser) Name<> {
-    if p.is("[") { p.mark(Role::postfix) }
+    if p.is("[") {
+        p.mark(Role::postfix)
+    }
     let names Name<> = <>
     if not p.eat("[") {
         return names

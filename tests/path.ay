@@ -1,0 +1,56 @@
+use std/path { extension, is_absolute, join, name, normalize, parent, stem }
+
+fn expect(ok bool)
+    require { ok }
+{ }
+
+![test]
+fn absolute_paths_begin_with_a_slash() {
+    expect(is_absolute("/") and is_absolute("//tmp"))
+    expect(not is_absolute("") and not is_absolute("../tmp"))
+    expect(not is_absolute("a/b"))
+}
+
+![test]
+fn join_handles_the_boundary_only() {
+    expect(join("src", "main.ay") == "src/main.ay")
+    expect(join("/", "tmp") == "/tmp")
+    expect(join("a//", "../b") == "a/../b")
+    expect(join("a", "/b") == "/b")
+    expect(join("", "a") == "a" and join("a/", "") == "a/")
+}
+
+![test]
+fn parent_and_name_ignore_trailing_slashes() {
+    expect(parent("a//猫///") == "a")
+    expect(name("a//猫///") == "猫")
+    expect(parent("/file") == "/" and name("/file") == "file")
+    expect(parent("///") == "/" and name("///") == "")
+    expect(parent("file") == "." and name("file") == "file")
+    expect(parent("") == "." and name("") == "")
+}
+
+![test]
+fn extensions_ignore_directories_and_leading_dots() {
+    expect(stem("dir.v1/猫.tar.gz") == "猫.tar")
+    expect(extension("dir.v1/猫.tar.gz") == "gz")
+    expect(extension("dir.v1/file") == "")
+    expect(extension(".config.ay") == "ay")
+    expect(stem(".config.ay") == ".config")
+    expect(stem("file.") == "file" and extension("file.") == "")
+    for file in [".", "..", ".env", "...hidden"] {
+        expect(stem(file) == file and extension(file) == "")
+    }
+}
+
+![test]
+fn normalization_keeps_unresolved_relative_parents() {
+    expect(normalize("") == ".")
+    expect(normalize("./a/b/../..") == ".")
+    expect(normalize("../../a/../b") == "../../b")
+    expect(normalize("a/../../b") == "../b")
+    expect(normalize("/../../a/./b//") == "/a/b")
+    expect(normalize("//a/..") == "/")
+    let clean = normalize("猫//.env/./../é")
+    expect(clean == "猫/é" and normalize(clean) == clean)
+}

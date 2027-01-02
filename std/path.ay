@@ -1,0 +1,108 @@
+mod std/path
+
+pub fn is_absolute(path str) bool {
+    path.start_with("/")
+}
+
+fn trimmed(path str) usize {
+    let end = path.len()
+    while end > 0 and path.<end - 1> == '/' as u8 {
+        end -= 1
+    }
+    end
+}
+
+fn component(path str, end usize) usize {
+    let start = end
+    while start > 0 and path.<start - 1> != '/' as u8 {
+        start -= 1
+    }
+    start
+}
+
+pub fn join(base str, child str) str {
+    if base.len() == 0 or is_absolute(child) {
+        return child.copy()
+    }
+    if child.len() == 0 {
+        return base.copy()
+    }
+    base.slice(0, trimmed(base)) .. "/" .. child
+}
+
+pub fn parent(path str) str {
+    let end = component(path, trimmed(path))
+    while end > 1 and path.<end - 1> == '/' as u8 {
+        end -= 1
+    }
+    if end > 0 {
+        return path.slice(0, end)
+    }
+    if is_absolute(path) {
+        "/"
+    } else {
+        "."
+    }
+}
+
+pub fn name(path str) str {
+    let end = trimmed(path)
+    path.slice(component(path, end), end)
+}
+
+fn suffix(file str) usize {
+    let dot = file.len()
+    let leading = true
+    for i in 0..file.len() {
+        if file.<i> != '.' as u8 {
+            leading = false
+        } else if not leading {
+            dot = i
+        }
+    }
+    dot
+}
+
+pub fn stem(path str) str {
+    let file = name(path)
+    file.slice(0, suffix(file))
+}
+
+pub fn extension(path str) str {
+    let file = name(path)
+    let dot = suffix(file)
+    if dot == file.len() {
+        return ""
+    }
+    file.slice(dot + 1, file.len())
+}
+
+pub fn normalize(path str) str {
+    let absolute = is_absolute(path)
+    let parts str<> = <>
+
+    for part in path.split("/") {
+        if part == "" or part == "." {
+            continue
+        }
+        if part == ".." {
+            let last = parts.last()
+            if last != None and last^ != ".." {
+                _ = parts.pop()
+                continue
+            }
+            if absolute {
+                continue
+            }
+        }
+        parts.push(part.copy())
+    }
+
+    if absolute {
+        return "/" .. parts.join("/")
+    }
+    if parts.len() == 0 {
+        return "."
+    }
+    parts.join("/")
+}

@@ -1,0 +1,374 @@
+mod std/json
+
+pub enum Value {
+    null,
+    boolean(bool),
+    number(str),
+    string(str),
+    array(Value<>),
+    object(Member<>)
+}
+
+pub struct Member {
+    key str,
+    value Value
+}
+
+pub enum ParseResult {
+    ok(Value),
+    failed(usize)
+}
+
+const MAX_DEPTH usize = 128
+const HEX = "0123456789abcdef"
+
+struct Cursor {
+    at usize
+}
+
+apply Cursor {
+    fn peek(self ^const Cursor, text str) u8 {
+        if self^.at == text.len() {
+            return 0
+        }
+        text.<self^.at>
+    }
+
+    fn take(self ^Cursor, text str, c char) bool {
+        if self.peek(text) != c as u8 {
+            return false
+        }
+        self^.at += 1
+        true
+    }
+
+    fn space(self ^Cursor, text str) {
+        loop {
+            match self.peek(text) as char {
+                ' ' | '\t' | '\n' | '\r' -> self^.at += 1,
+                _ -> {
+                    break
+                }
+            }
+        }
+    }
+
+    fn literal(self ^Cursor, text str, word str) bool {
+        for i in 0..word.len() {
+            if self.peek(text) != word.<i> {
+                return false
+            }
+            self^.at += 1
+        }
+        true
+    }
+
+    fn digits(self ^Cursor, text str) bool {
+        let start = self^.at
+        while self^.at < text.len() {
+            let byte = text.<self^.at>
+            if byte < '0' as u8 or byte > '9' as u8 {
+                break
+            }
+            self^.at += 1
+        }
+        self^.at > start
+    }
+
+    fn number(self ^Cursor, text str) bool {
+        _ = self.take(text, '-')
+        if not self.take(text, '0') and not self.digits(text) {
+            return false
+        }
+        if self.take(text, '.') and not self.digits(text) {
+            return false
+        }
+        if self.take(text, 'e') or self.take(text, 'E') {
+            if not self.take(text, '+') {
+                _ = self.take(text, '-')
+            }
+            return self.digits(text)
+        }
+        true
+    }
+
+    fn hex(self ^Cursor, text str) u32 {
+        let value u32 = 0
+        for i in 0..4 {
+            let byte = self.peek(text)
+            let digit = if byte >= '0' as u8 and byte <= '9' as u8 {
+                byte - '0' as u8
+            } else if byte >= 'A' as u8 and byte <= 'F' as u8 {
+                byte - 'A' as u8 + 10
+            } else if byte >= 'a' as u8 and byte <= 'f' as u8 {
+                byte - 'a' as u8 + 10
+            } else {
+                return 0xFFFFFFFF
+            }
+            value = value * 16 + digit as u32
+            self^.at += 1
+        }
+        value
+    }
+
+    fn unicode(self ^Cursor, text str, out ^u8<>) bool {
+        let code = self.hex(text)
+        if code > 0xFFFF {
+            return false
+        }
+
+        if code >= 0xD800 and code <= 0xDBFF {
+            if not self.take(text, '\\') or not self.take(text, 'u') {
+                return false
+            }
+            let low = self.hex(text)
+            if low < 0xDC00 or low > 0xDFFF {
+                return false
+            }
+            code = 0x10000 + (code - 0xD800) * 1024 + (low - 0xDC00)
+        } else if code >= 0xDC00 and code <= 0xDFFF {
+            return false
+        }
+
+        append(out, (code as char).to_str())
+        true
+    }
+
+    fn escape(self ^Cursor, text str, out ^u8<>) bool {
+        let byte = self.peek(text)
+        if self.take(text, 'u') {
+            return self.unicode(text, out)
+        }
+
+        let decoded u8 = match byte as char {
+            '"' | '/' | '\\' -> byte,
+            'b' -> 8,
+            'f' -> 12,
+            'n' -> 10,
+            'r' -> 13,
+            't' -> 9,
+            _ -> {
+                return false
+            }
+        }
+        out^.push(decoded)
+        self^.at += 1
+        true
+    }
+
+    fn string(self ^Cursor, text str, out ^str) bool {
+        if not self.take(text, '"') {
+            return false
+        }
+        let bytes u8<> = <>
+        while not self.take(text, '"') {
+            let byte = self.peek(text)
+            if byte < 32 {
+                return false
+            }
+            self^.at += 1
+            if byte == '\\' as u8 {
+                if not self.escape(text, &bytes) {
+                    return false
+                }
+            } else {
+                bytes.push(byte)
+            }
+        }
+        out^ = str::from(bytes)
+        true
+    }
+
+    fn value(self ^Cursor, text str, depth usize, out ^Value) bool {
+        self.space(text)
+        match self.peek(text) as char {
+            'n' -> self.literal(text, "null"),
+            't' -> {
+                out^ = Value::boolean(true)
+                self.literal(text, "true")
+            },
+            'f' -> {
+                out^ = Value::boolean(false)
+                self.literal(text, "false")
+            },
+            '"' -> {
+                let word = ""
+                if not self.string(text, &word) {
+                    return false
+                }
+                out^ = Value::string(word)
+                true
+            },
+            '[' -> self.collection(text, depth, out, false),
+            '{' -> self.collection(text, depth, out, true),
+            _ -> {
+                let start = self^.at
+                if not self.number(text) {
+                    return false
+                }
+                out^ = Value::number(text.slice(start, self^.at))
+                true
+            }
+        }
+    }
+
+    fn collection(self ^Cursor, text str, depth usize, out ^Value, object bool) bool {
+        if depth >= MAX_DEPTH {
+            return false
+        }
+
+        self^.at += 1
+        self.space(text)
+        let end = if object {
+            '}'
+        } else {
+            ']'
+        }
+        let members Member<> = <>
+        let items Value<> = <>
+
+        while not self.take(text, end) {
+            if members.len() > 0 or items.len() > 0 {
+                if not self.take(text, ',') {
+                    return false
+                }
+                self.space(text)
+            }
+
+            let key = ""
+            if object {
+                if not self.string(text, &key) {
+                    return false
+                }
+                self.space(text)
+                if not self.take(text, ':') {
+                    return false
+                }
+            }
+
+            let item = Value::null
+            if not self.value(text, depth + 1, &item) {
+                return false
+            }
+            if object {
+                members.push(Member { key, item })
+            } else {
+                items.push(item)
+            }
+            self.space(text)
+        }
+
+        out^ = if object {
+            Value::object(members)
+        } else {
+            Value::array(items)
+        }
+        true
+    }
+}
+
+pub fn parse(text str) ParseResult {
+    let cursor = Cursor { 0 }
+    let value = Value::null
+    if not cursor.value(text, 0, &value) {
+        return ParseResult::failed(cursor.at)
+    }
+    cursor.space(text)
+    if cursor.at != text.len() {
+        return ParseResult::failed(cursor.at)
+    }
+    ParseResult::ok(value)
+}
+
+fn append(out ^u8<>, text str) {
+    for i in 0..text.len() {
+        out^.push(text.<i>)
+    }
+}
+
+fn quote(out ^u8<>, text str) {
+    out^.push('"' as u8)
+    for i in 0..text.len() {
+        let byte = text.<i>
+        match byte as char {
+            '"' -> append(out, "\\\""),
+            '\\' -> append(out, "\\\\"),
+            '\n' -> append(out, "\\n"),
+            '\r' -> append(out, "\\r"),
+            '\t' -> append(out, "\\t"),
+            _ -> if byte < 32 {
+                append(out, "\\u00")
+                out^.push(HEX.<(byte / 16) as usize>)
+                out^.push(HEX.<(byte % 16) as usize>)
+            } else {
+                out^.push(byte)
+            }
+        }
+    }
+    out^.push('"' as u8)
+}
+
+fn valid_number(text str) bool {
+    let cursor = Cursor { 0 }
+    cursor.number(text) and cursor.at == text.len()
+}
+
+fn write_number(out ^u8<>, text str)
+    require {
+        valid_number(text)
+    }
+{
+    append(out, text)
+}
+
+fn container(value Value) bool {
+    match value {
+        Value::array(_) | Value::object(_) -> true,
+        _ -> false
+    }
+}
+
+fn write(out ^u8<>, value Value, depth usize)
+    require {
+        depth < MAX_DEPTH or not container(value)
+    }
+{
+    match value {
+        Value::null -> append(out, "null"),
+        Value::boolean(flag) -> if flag {
+            append(out, "true")
+        } else {
+            append(out, "false")
+        },
+        Value::number(text) -> write_number(out, text),
+        Value::string(text) -> quote(out, text),
+        Value::array(items) -> {
+            out^.push('[' as u8)
+            for i in 0..items.len() {
+                if i > 0 {
+                    out^.push(',' as u8)
+                }
+                write(out, items.<i>, depth + 1)
+            }
+            out^.push(']' as u8)
+        },
+        Value::object(members) -> {
+            out^.push('{' as u8)
+            for i in 0..members.len() {
+                if i > 0 {
+                    out^.push(',' as u8)
+                }
+                quote(out, members.<i>.key)
+                out^.push(':' as u8)
+                write(out, members.<i>.value, depth + 1)
+            }
+            out^.push('}' as u8)
+        }
+    }
+}
+
+pub fn stringify(value Value) str {
+    let bytes u8<> = <>
+    write(&bytes, value, 0)
+    str::from(bytes)
+}

@@ -30,12 +30,38 @@ Hello, Astry: 12 bytes
 | `s.bytes()` | A copy of the bytes, as `u8<>` |
 | `s.chars()` | The characters, as `char<>` |
 | `s.to_c()` | A copy for [C functions](@/language/c-functions.md#text), with a zero byte at its end |
-| `str::from(bytes)` | A text from bytes. Stops when they are not valid UTF-8 |
+| `c.len()` | The UTF-8 byte length of a `char`, from 1 to 4 |
+| `bytes.is_utf8()` | Whether a `u8<>` array contains valid UTF-8 |
+| `bytes.to_str()` | A new `str` made from a copy of the bytes |
+| `str::from(bytes)` | A new `str` that takes ownership of the byte array |
 | `str::from_c(p)` | A copy of a text from a [C function](@/language/c-functions.md#text) |
 | `s.copy()` | A second text |
 | `x.to_str()` | The text of a number, `bool`, or `char` |
 
-To check bytes before calling `str::from`, add `use std/utf8` and call `utf8::is_utf8(bytes)`. It returns `false` for invalid or incomplete sequences. The usual text operations need no import.
+## UTF-8 and byte arrays
+
+These operations need no import. Use `bytes.is_utf8()` to check untrusted input. It returns `false` for invalid or incomplete sequences. An empty array is valid UTF-8.
+
+Use `bytes.to_str()` when you need to keep the bytes. Use `str::from(bytes)` to transfer ownership and avoid copying. Both conversions stop the program if the bytes are invalid.
+
+```astry
+fn main() {
+    let bytes = "café".bytes()
+    if bytes.is_utf8() {
+        let original = bytes.to_str()
+        bytes.<0> = 'C' as u8
+        let changed = str::from(bytes)
+        println("{} {}", original, changed)
+    }
+    println("{} bytes", 'é'.len())
+}
+```
+
+```terminal
+$ astry run main.ay
+café Café
+2 bytes
+```
 
 A character takes 1 to 4 bytes, so `s.<i>` and `s.len()` count bytes, not characters. `s.chars()` gives whole characters:
 
@@ -44,7 +70,9 @@ fn main() {
     let word = "né!"
     println("{} bytes, {} characters", word.len(), word.chars().len())
     println("{} {}", word.<1>, word.chars().<1>)
-    for c in word.chars() { print("[{c}]") }
+    for c in word.chars() {
+        print("[{c}]")
+    }
     println("")
 }
 ```
@@ -61,6 +89,53 @@ $ astry run main.ay
 `..` joins only text. Other values need `to_str()`.
 
 The characters `\n` `\r` `\t` `\0` `\\` `\"` and `\'` stand for special characters. A text literal stays on one line.
+
+## Character methods
+
+These methods work directly on a `char` without an import. Case conversion returns one `char` and follows the same [case conversion rules](#case-conversion) as text.
+
+| Call | Result |
+| --- | --- |
+| `c.upper()` | Uppercase character, or the original character if unchanged |
+| `c.lower()` | Lowercase character, or the original character if unchanged |
+| `c.is_upper()` | Whether the character has the Unicode Uppercase property |
+| `c.is_lower()` | Whether the character has the Unicode Lowercase property |
+| `c.is_ascii()` | Whether the code point is in U+0000 through U+007F, including control characters |
+| `c.is_digit()` | Whether the character is a Unicode decimal digit |
+| `c.is_letter()` | Whether the character belongs to a Unicode letter category |
+| `c.is_space()` | Whether the character is whitespace as recognized by `trim()` |
+
+```astry
+fn main() {
+    for c in "a ٣猫!".chars() {
+        if c.is_space() {
+            continue
+        }
+
+        if c.is_letter() {
+            println("Letter {}", c.upper())
+        } else if c.is_digit() {
+            println("Digit {}", c)
+        }
+    }
+
+    println("Lowercase {}", 'Z'.lower())
+    println("{} {} {}", 'É'.is_upper(), 'ß'.is_lower(), '猫'.is_ascii())
+}
+```
+
+```terminal
+$ astry run main.ay
+Letter A
+Digit ٣
+Letter 猫
+Lowercase z
+true true false
+```
+
+Classification follows Unicode 16.0. For example, `'٣'` and `'８'` are decimal digits. Superscripts such as `'²'` are not. Letters include uncased characters such as `'猫'`. Spaces include tabs, line breaks and nonbreaking spaces.
+
+Case checks are independent of `is_letter()`. For example, `'猫'` is a letter with neither case, while `'Ⅳ'` is an uppercase Roman numeral. Titlecase characters such as `'ǅ'` return `false` for both case checks.
 
 ## String
 
@@ -95,6 +170,131 @@ $ astry run main.ay
 | `out.to_str()` | A finished `str`, as a copy |
 
 Reading works as for `str`. A `String` can be passed where a function borrows a `str`.
+
+## Converting values to text
+
+Every integer, float, `bool` and `char` has a built-in `.to_str()` method. It returns a `str` with the same spelling as printed output. Integers use decimal digits, floats keep the precision of their type, and booleans use lowercase `true` or `false`. A character becomes its UTF-8 text.
+
+```astry
+fn main() {
+    let count = 42
+    let rate = 0.5
+    let label = '★'.to_str() .. " " .. count.to_str()
+    println(label .. " at " .. rate.to_str() .. " active=" .. true.to_str())
+}
+```
+
+```terminal
+$ astry run main.ay
+★ 42 at 0.5 active=true
+```
+
+## Parsing values
+
+Both `str` and `String` support these conversions without an import. They borrow the text and leave it unchanged.
+
+| Call | Result | Accepted input |
+| --- | --- | --- |
+| `s.to_int()` | `i32` | Decimal digits with an optional leading `+` or `-` |
+| `s.to_float()` | `f64` | A signed or unsigned decimal number with an optional fraction and exponent |
+| `s.to_bool()` | `bool` | Exactly `"true"` or `"false"` |
+
+```astry
+fn main() {
+    let count = " 42 ".trim().to_int()
+    let rate = String::new()
+    rate.push("1.25e2")
+    let enabled = "true".to_bool()
+    if enabled {
+        println("Count {} Rate {}", count, rate.to_float())
+    }
+}
+```
+
+```terminal
+$ astry run main.ay
+Count 42 Rate 125.0
+```
+
+The entire input must match. Call `trim()` first to accept surrounding whitespace. Numbers use ASCII digits without separators, base prefixes or type suffixes. Floats accept `"12"`, `"12."`, `".5"` and `"-2.5E-3"`. An exponent needs at least one digit. The decimal point is always `.`, regardless of the system locale.
+
+Invalid input and overflow stop the program in both debug and release builds. For example, `"12px".to_int()`, `"NaN".to_float()` and `"True".to_bool()` all stop. Very small floats can round to zero.
+
+## Text methods
+
+These methods work on both `str` and `String` without an import. They borrow their inputs and leave them unchanged. Methods that return text produce an owned `str`, even when called on a `String`. See [Parsing values](#parsing-values) to convert text to a number or boolean.
+
+| Call | Result |
+| --- | --- |
+| `s.contains(part)` | Whether `part` occurs anywhere in the text |
+| `s.start_with(prefix)` | Whether the text begins with `prefix` |
+| `s.end_with(suffix)` | Whether the text ends with `suffix` |
+| `s.index(part)` | First matching byte offset as `usize`, or `s.len()` if missing |
+| `s.slice(start, end)` | Bytes from `start` up to but excluding `end`, as text |
+| `s.split(separator)` | A dynamic array of fields of type `str<>` |
+| `s.lines()` | A `str<>` of lines without their LF or CRLF endings |
+| `s.trim()` | Text with surrounding Unicode whitespace removed |
+| `s.replace(old, new)` | Text with all nonoverlapping matches replaced from left to right |
+| `s.upper()` | Uppercase text |
+| `s.lower()` | Lowercase text |
+| `s.repeat(count)` | Text repeated `count` times, with `count` of type `usize` |
+| `parts.join(separator)` | One `str` with the separator between items of a `str<>` array |
+
+```astry
+fn main() {
+    let line = String::new()
+    line.push("  Hello Astry  ")
+    let slug = line.trim().split(" ").join("-").lower()
+    println("{}", slug)
+    println("{}", slug.replace("-", " ").upper())
+    println("{}", "=".repeat(5))
+}
+```
+
+```terminal
+$ astry run main.ay
+hello-astry
+HELLO ASTRY
+=====
+```
+
+### Searching and slicing
+
+Searches are case-sensitive. The empty string matches at offset zero, including in empty text. Every text begins and ends with the empty string. Use `contains` for membership and `index` for a position.
+
+Both slice endpoints are byte offsets of type `usize`. The program stops if `start > end`, if either offset exceeds the byte length, or if either cuts through a UTF-8 character. Equal endpoints at a character boundary give an empty string.
+
+```astry
+fn main() {
+    let path = "café/menu"
+    let slash = path.index("/")
+    if slash < path.len() {
+        println("{} bytes before slash", slash)
+        println("{}", path.slice(0, slash))
+    }
+    println("{} {}", path.start_with("ca"), path.end_with("menu"))
+}
+```
+
+```terminal
+$ astry run main.ay
+5 bytes before slash
+café
+true true
+```
+
+### Empty inputs and separators
+
+- `split` preserves empty fields, including at the ends. For example, `"a,,b,".split(",").join("|")` gives `"a||b|"`.
+- `lines()` keeps blank lines and treats a lone `\r` as text. Empty input gives an empty array. A final newline adds no extra field, so `"one\r\n\ntwo\n".lines().join("|")` gives `"one||two"`.
+- `split("")` returns one string per Unicode scalar value. On empty text it returns an empty array. Splitting empty text with a nonempty separator returns one empty field.
+- `join` returns an empty string for an empty array. An empty separator concatenates the items directly.
+- `replace("", "-")` inserts a dash at every character boundary, including the start and end. For example, `"é!".replace("", "-")` gives `"-é-!-"`.
+- `repeat(0)` returns an empty string.
+
+### Case conversion
+
+`upper` and `lower` use simple, one-character case mappings. They preserve punctuation and do not expand one character into several. Non-ASCII conversions use the system's `C.UTF-8` locale without changing the process locale. If that locale is unavailable, only ASCII letters change.
 
 ## Showing values
 

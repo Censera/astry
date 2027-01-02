@@ -1,6 +1,13 @@
-fn expect(ok bool) require {
-    ok
-} { }
+fn expect(ok bool)
+    require { ok }
+{ }
+
+fn expect_items(items i32<>, expected i32<>) {
+    expect(items.len() == expected.len())
+    for i in 0..items.len() {
+        expect(items.<i> == expected.<i>)
+    }
+}
 
 apply E<> {
     fn append(self ^E<>, value own E) {
@@ -52,7 +59,10 @@ fn reverse_needs_no_ordering() {
     expect(nested.<0>.len() == 2 and nested.<1>.<0> == 1)
 }
 
-pub struct Ticket { id i32, name str }
+pub struct Ticket {
+    id i32,
+    name str
+}
 
 apply Ticket {
     operator <(a Ticket, b Ticket) bool {
@@ -95,7 +105,10 @@ fn search_without_imports() {
     expect(items.pop() == 0 and items.len() == 0)
 }
 
-pub struct Contact { id i32, name str }
+pub struct Contact {
+    id i32,
+    name str
+}
 
 apply Contact {
     operator ==(a Contact, b Contact) bool {
@@ -124,7 +137,8 @@ fn as_text(n i32) str {
 fn filter_preserves_order_and_duplicates() {
     let numbers = <5, 4, 2, 4, 1>
     let kept = numbers.filter(even)
-    expect(kept.len() == 3 and kept.<0> == 4 and kept.<1> == 2 and kept.<2> == 4)
+    expect_items(kept, <4, 2, 4>)
+
     kept.<0> = 0
     expect(numbers.len() == 5 and numbers.<1> == 4)
     expect(numbers.filter(_ |-> false).len() == 0)
@@ -137,8 +151,9 @@ fn map_infers_output_per_call() {
     let labels str<> = numbers.map(as_text)
     let doubled i32<> = numbers.map(n |-> n * 2)
     let sizes usize<> = labels.map(s |-> s.len())
-    expect(labels.<0> == "3" and labels.<1> == "1" and labels.<2> == "2")
-    expect(doubled.<0> == 6 and doubled.<1> == 2 and doubled.<2> == 4)
+
+    expect(labels.join(",") == "3,1,2")
+    expect_items(doubled, <6, 2, 4>)
     expect(sizes.len() == 3 and sizes.<0> == 1)
     expect(numbers.len() == 3 and numbers.<0> == 3)
 }
@@ -169,7 +184,7 @@ fn chained_callbacks_borrow_captures() {
         prefix .. x.to_str()
     })
     expect(calls == 3 and labels.len() == 3)
-    expect(labels.<0> == "item 3" and labels.<1> == "item 2" and labels.<2> == "item 4")
+    expect(labels.join(", ") == "item 3, item 2, item 4")
     expect(prefix == "item " and items.len() == 4)
 }
 
@@ -258,10 +273,11 @@ fn insert_and_remove_preserve_order() {
     items.insert(0, 1)
     items.insert(items.len(), 4)
     items.insert(2, 3)
-    expect(items.len() == 4 and items.<0> == 1 and items.<1> == 2)
-    expect(items.<2> == 3 and items.<3> == 4)
+    expect_items(items, <1, 2, 3, 4>)
+
     expect(items.remove(1) == 2)
-    expect(items.len() == 3 and items.<0> == 1 and items.<1> == 3 and items.<2> == 4)
+    expect_items(items, <1, 3, 4>)
+
     expect(items.remove(0) == 1)
     expect(items.remove(items.len() - 1) == 4)
     expect(items.remove(0) == 3 and items.len() == 0)
@@ -333,4 +349,24 @@ fn extrema_borrow_the_first_tied_item() {
     expect(low != None and low^.name == "low")
     expect(high != None and high^.name == "high")
     expect(items.len() == 5 and items.<0>.id == 2 and items.<4>.name == "later high")
+}
+
+![test]
+fn slices_copy_a_half_open_range() {
+    let empty i32<> = <>
+    expect(empty.slice(0, 0).len() == 0)
+    let numbers = <1, 2, 3, 4>
+    expect(numbers.slice(4, 4).len() == 0)
+    let middle = numbers.slice(1, 3)
+    expect(middle.len() == 2 and middle.<0> == 2 and middle.<1> == 3)
+    middle.<0> = 9
+    expect(numbers.<1> == 2)
+}
+
+![test]
+fn slices_own_copied_items() {
+    let names = <"one".copy(), "two".copy()>
+    let all = names.slice(0, names.len())
+    names.clear()
+    expect(all.join("/") == "one/two")
 }

@@ -1010,8 +1010,14 @@ def fs_results(compiler):
             root = Path(folder)
             (root / "main.ay").write_bytes(source.read_bytes())
             (root / "binary").write_bytes(data)
+            (root / "alias").hardlink_to(root / "binary")
+            (root / "link").symlink_to("binary")
+            (root / "invalid").mkdir()
+            (root / "invalid" / os.fsdecode(b"\xff")).touch()
             result = run(compiler, folder, "run", "main.ay", *mode)
             found.append((f"filesystem {mode}", (0, str(root.resolve()) + "\n", ""), result))
+            duplicate = root / "duplicate"
+            found.append((f"file copy {mode}", True, duplicate.exists() and duplicate.read_bytes() == data))
             copy = root / "copy"
             found.append((f"binary contents {mode}", True, copy.exists() and copy.read_bytes() == data))
     return found
@@ -1313,6 +1319,7 @@ fn main() {
             ("apply T<> { fn missing() {} }", "an array method needs"),
             ("apply i32<> { fn f(self i32<>) {} }", "write a type parameter"),
             ("apply T<> { fn push(self T<>) {} }", "reserved for dynamic arrays"),
+            ("apply T<> { fn join(self T<>) {} }", "`join` is already declared"),
             ("apply T<> { fn sort(self ^T<>) {} }", "`sort` is already declared"),
             ("apply T<> { fn f(self T<>) {} } apply U<> { fn f(self U<>) {} }",
              "`f` is already declared"),
@@ -1383,10 +1390,34 @@ def heap_results(compiler):
     return found
 
 
+def precondition_results(compiler):
+    cases = [
+        ("std/json { Value }", f'json::stringify(Value::number("{number}"))')
+        for number in ("", "01", "NaN", "1,null")
+    ]
+    for call in (
+        "pow(-2.0, 0.5)", "pow(0.0, -1.0)", "log(0.0)", "log(-1.0)",
+        "asin(1.1)", "acos(-1.1)", "sin(math::exp(1000.0))",
+        "cos(math::exp(1000.0))", "tan(math::exp(1000.0))",
+    ):
+        cases.append(("std/math", f"math::{call}"))
+
+    found = []
+    with tempfile.TemporaryDirectory() as folder:
+        for module, expression in cases:
+            source = f"use {module}\nfn main() {{ _ = {expression} }}\n"
+            Path(folder, "main.ay").write_text(source)
+            for mode in ([], ["--release"]):
+                code, _, error = run(compiler, folder, "run", "main.ay", *mode)
+                actual = code, "breaks the `require`" in error
+                found.append((f"{expression} {mode}", (101, True), actual))
+    return found
+
+
 def text_overflow_results(compiler):
     found = []
     source = (Path(__file__).resolve().parents[1] / "std/text.ay").read_text()
-    helpers = source.removeprefix("mod std/text")
+    helpers = source.removeprefix("mod std/text").split("apply str {", 1)[0]
     cases = {
         "combined text length": 'total(18446744073709551614, <"a", "b">)',
         "string capacity": 'growth(9223372036854775808, 9223372036854775809)',
@@ -1399,6 +1430,51 @@ def text_overflow_results(compiler):
                 result = subprocess.run([compiler, "run", "main.ay", *mode], cwd=folder,
                                         capture_output=True, timeout=60)
                 found.append((f"{name} overflow {mode}", 101, result.returncode))
+        for expression, message in (
+            ("i8::min.abs()", "does not fit in `i8`"),
+            ("i64::min.abs()", "does not fit in `i64`"),
+            ("(1u8).clamp(4, 2)", "breaks the `require`"),
+            ("(1.0).clamp(4.0, 2.0)", "breaks the `require`"),
+            ('"".to_int()', "breaks the `require`"),
+            ('"-".to_int()', "breaks the `require`"),
+            ('"12x".to_int()', "breaks the `require`"),
+            ('" 42".to_int()', "breaks the `require`"),
+            ('"2147483648".to_int()', "does not fit in `i32`"),
+            ('"-2147483649".to_int()', "does not fit in `i32`"),
+            ('".".to_float()', "breaks the `require`"),
+            ('"1e+".to_float()', "breaks the `require`"),
+            ('"1.2.3".to_float()', "breaks the `require`"),
+            (r'"1\0.5".to_float()', "breaks the `require`"),
+            ('"NaN".to_float()', "breaks the `require`"),
+            ('"1e309".to_float()', "this `ensure` is false"),
+            ('"True".to_bool()', "breaks the `require`"),
+            ('"0".to_bool()', "breaks the `require`"),
+            ('"false!".to_bool()', "breaks the `require`"),
+            ("<0xC0u8, 0x80u8>.to_str()", "not valid UTF-8"),
+            ("str::from(<0xC0u8, 0x80u8>)", "not valid UTF-8"),
+            ("<1, 2>.slice(2, 1)", "breaks the `require`"),
+            ("<1, 2>.slice(0, 3)", "breaks the `require`"),
+            ('"abc".slice(2, 1)', "breaks the `require`"),
+            ('"abc".slice(0, 4)', "breaks the `require`"),
+            ('"é".slice(1, 2)', "breaks the `require`"),
+            ('"é".slice(0, 1)', "breaks the `require`"),
+            ('"xx".repeat(18446744073709551615usize)', "does not fit in `usize`"),
+        ):
+            Path(folder, "main.ay").write_text(f"fn main() {{ _ = {expression} }}\n")
+            for mode in ([], ["--release"]):
+                code, _, error = run(compiler, folder, "run", "main.ay", *mode)
+                found.append((f"{expression} {mode}", (101, True), (code, message in error)))
+        for expression, message in (
+            ("<1, 2>.is_utf8()", "has no `is_utf8`"),
+            ("<1, 2>.to_str()", "has no `to_str`"),
+            ("'a'.len(1)", "expected 0 arguments"),
+            ('<1, 2>.join(",")', "has no `join`"),
+            ('"x".slice(1)', "expected 2 arguments"),
+            ('"x".contains(1)', "expected `str`, found `i32`"),
+        ):
+            Path(folder, "main.ay").write_text(f"fn main() {{ _ = {expression} }}\n")
+            code, _, error = run(compiler, folder, "check", "main.ay")
+            found.append((expression, (1, True), (code, message in error)))
     return found
 
 
@@ -1410,6 +1486,7 @@ def main():
     results += array_method_results(compiler)
     results += apply_results(compiler) + callback_results(compiler) + io_results(compiler)
     results += fs_results(compiler) + process_results(compiler) + argument_results(compiler)
+    results += precondition_results(compiler)
     results += text_overflow_results(compiler) + heap_results(compiler) + storage_results(compiler)
     results += embed_results(compiler) + tracker_results(compiler)
     wrong = [result for result in results if result[1] != result[2]]

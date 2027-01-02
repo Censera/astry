@@ -1,8 +1,8 @@
 use std/sort
 
-fn expect(ok bool) require {
-    ok
-} { }
+fn expect(ok bool)
+    require { ok }
+{ }
 
 fn descending(a i32, b i32) bool {
     a > b
@@ -86,7 +86,10 @@ fn rising_and_falling_runs() {
     }
 }
 
-struct Record { id i32, name str }
+struct Record {
+    id i32,
+    name str
+}
 
 fn by_id(a Record, b Record) bool {
     a.id < b.id
@@ -105,7 +108,9 @@ fn comparator_without_an_operator() {
     }
 }
 
-pub struct Priority { value i32 }
+pub struct Priority {
+    value i32
+}
 
 apply Priority {
     operator <(a Priority, b Priority) bool {

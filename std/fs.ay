@@ -1,6 +1,27 @@
 mod std/fs
-
 use std/io
+
+![size(144)]
+ext struct Status {
+    device u64,
+    inode u64,
+    links u64,
+    mode u32,
+    uid u32,
+    gid u32,
+    special u64,
+    bytes i64,
+    rest u64[11]
+}
+
+ext fn stat(path ^const u8, info ^Status) i32
+ext fn fstat(fd i32, info ^Status) i32
+ext fn ftruncate(fd i32, length i64) i32
+ext fn opendir(path ^const u8) raw ^u8
+ext fn readdir(directory raw ^u8) raw ^const u8
+ext fn closedir(directory raw ^u8) i32
+![name("__errno_location")]
+ext fn error_number() raw ^i32
 
 ext fn fopen(path ^const u8, mode ^const u8) raw ^u8
 ext fn fileno(stream raw ^u8) i32
@@ -19,20 +40,22 @@ ext fn native_mkdir(path ^const u8, mode u32) i32
 ![name("rmdir")]
 ext fn native_rmdir(path ^const u8) i32
 
+![name("read")]
+ext fn read_chunk(fd i32, buffer ^u8, count usize) isize
+![name("write")]
+ext fn write_chunk(fd i32, buffer ^const u8, count usize) isize
+
+const TYPE u32 = 0xF000
+const FILE u32 = 0x8000
+const DIRECTORY u32 = 0x4000
+const NAME_OFFSET usize = 19
+
 pub const READ i32 = 0
 pub const WRITE i32 = 1
 pub const APPEND i32 = 2
 
 fn valid(path str) bool {
-    if path.len() == 0 {
-        return false
-    }
-    for i in 0..path.len() {
-        if path.<i> == 0 {
-            return false
-        }
-    }
-    true
+    path.len() > 0 and not path.contains("\0")
 }
 
 pub fn open(path str, mode i32) i32 {
@@ -66,7 +89,10 @@ pub fn close(fd i32) bool {
     native_close(fd) == 0
 }
 
-pub enum ReadResult { ok(u8<>), failed }
+pub enum ReadResult {
+    ok(u8<>),
+    failed
+}
 
 pub fn read(path str) ReadResult {
     let fd = open(path, READ)
@@ -154,4 +180,169 @@ pub fn cwd() str {
     unsafe {
         str::from_c(path)
     }
+}
+
+fn empty_status() Status {
+    let rest u64[11, 0]
+    Status { 0, 0, 0, 0, 0, 0, 0, -1, rest }
+}
+
+fn status(path str) Status {
+    let info = empty_status()
+    if not valid(path) {
+        return info
+    }
+    let name = path.to_c()
+    if stat(&name.<0>, &info) != 0 {
+        return empty_status()
+    }
+    info
+}
+
+pub fn is_file(path str) bool {
+    (status(path).mode AND TYPE) == FILE
+}
+
+pub fn is_dir(path str) bool {
+    (status(path).mode AND TYPE) == DIRECTORY
+}
+
+pub fn size(path str) i64 {
+    let info = status(path)
+    if (info.mode AND TYPE) != FILE {
+        return -1
+    }
+    info.bytes
+}
+
+pub enum ListResult {
+    ok(str<>),
+    failed
+}
+
+fn entries(directory raw ^u8) ListResult {
+    let names str<> = <>
+    let error = error_number()
+    loop {
+        unsafe {
+            error^ = 0
+        }
+        let entry = readdir(directory)
+        if entry == None {
+            let code = unsafe {
+                error^
+            }
+            if code != 0 {
+                return ListResult::failed
+            }
+            break
+        }
+
+        let bytes u8<> = <>
+        loop {
+            let byte = unsafe {
+                entry.<NAME_OFFSET + bytes.len()>
+            }
+            if byte == 0 {
+                break
+            }
+            bytes.push(byte)
+        }
+
+        if not bytes.is_utf8() {
+            return ListResult::failed
+        }
+        let name = str::from(bytes)
+        if name != "." and name != ".." {
+            names.push(name)
+        }
+    }
+    ListResult::ok(names)
+}
+
+pub fn list(path str) ListResult {
+    if not valid(path) {
+        return ListResult::failed
+    }
+    let name = path.to_c()
+    let directory = opendir(&name.<0>)
+    if directory == None {
+        return ListResult::failed
+    }
+    let result = entries(directory)
+    if closedir(directory) != 0 {
+        return ListResult::failed
+    }
+    result
+}
+
+pub fn mkdir_all(path str) bool {
+    if not valid(path) {
+        return false
+    }
+    for i in 1..path.len() {
+        if path.<i> == '/' as u8 and path.<i - 1> != '/' as u8 {
+            let prefix = path.slice(0, i)
+            if not mkdir(prefix) and not is_dir(prefix) {
+                return false
+            }
+        }
+    }
+    mkdir(path) or is_dir(path)
+}
+
+fn transfer(input i32, output i32) bool {
+    let source = empty_status()
+    let target = empty_status()
+
+    if fstat(input, &source) != 0 or fstat(output, &target) != 0 {
+        return false
+    }
+    if (source.mode AND TYPE) != FILE or (target.mode AND TYPE) != FILE {
+        return false
+    }
+    if source.device == target.device and source.inode == target.inode {
+        return false
+    }
+    if ftruncate(output, 0) != 0 {
+        return false
+    }
+
+    let buffer u8[8192, 0]
+    loop {
+        let count = read_chunk(input, &buffer[0], 8192)
+        if count <= 0 {
+            return count == 0
+        }
+
+        let size = count as usize
+        let sent usize = 0
+        while sent < size {
+            let n = write_chunk(output, &buffer[sent], size - sent)
+            if n <= 0 {
+                return false
+            }
+            sent += n as usize
+        }
+    }
+}
+
+pub fn copy(source str, target str) bool {
+    if not is_file(source) or (exists(target) and not is_file(target)) {
+        return false
+    }
+
+    let input = open(source, READ)
+    if input < 0 {
+        return false
+    }
+    let output = open(target, APPEND)
+    if output < 0 {
+        _ = close(input)
+        return false
+    }
+
+    let copied = transfer(input, output)
+    let saved = close(output)
+    close(input) and saved and copied
 }

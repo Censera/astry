@@ -4,8 +4,11 @@ pub const ENV str = embed("../std/env.ay")
 pub const FMT str = embed("../std/fmt.ay")
 pub const FS str = embed("../std/fs.ay")
 pub const IO str = embed("../std/io.ay")
+pub const JSON str = embed("../std/json.ay")
 pub const MATH str = embed("../std/math.ay")
 pub const MEM str = embed("../std/mem.ay")
+pub const NUMBERS str = embed("../std/numbers.ay")
+pub const PATH str = embed("../std/path.ay")
 pub const PROCESS str = embed("../std/process.ay")
 pub const RANDOM str = embed("../std/random.ay")
 pub const RUNTIME str = embed("../std/runtime.ay")
@@ -25,8 +28,11 @@ pub fn source(name str) Module {
         "fmt" -> Module::found(FMT),
         "fs" -> Module::found(FS),
         "io" -> Module::found(IO),
+        "json" -> Module::found(JSON),
         "math" -> Module::found(MATH),
         "mem" -> Module::found(MEM),
+        "numbers" -> Module::found(NUMBERS),
+        "path" -> Module::found(PATH),
         "process" -> Module::found(PROCESS),
         "random" -> Module::found(RANDOM),
         "sort" -> Module::found(SORT),

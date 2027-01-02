@@ -494,7 +494,9 @@ apply Checker {
         if arguments.len() > 0 {
             name = name .. "["
             for i in 0..arguments.len() {
-                if i > 0 { name = name .. ", " }
+                if i > 0 {
+                    name = name .. ", "
+                }
                 name = name .. self.describe(arguments.<i>, full)
             }
             name = name .. "]"

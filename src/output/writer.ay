@@ -172,7 +172,9 @@ apply Writer {
     pri fn item_name(self ^const Writer, item usize, name str) str {
         let suffix = if self^.declarations.items.<item>.instance != 0 {
             "#" .. item.to_str()
-        } else { "" }
+        } else {
+            ""
+        }
         "\"" .. self^.modules.<self^.declarations.unit_of(item)> .. "::" .. name .. suffix .. "\""
     }
 
@@ -433,7 +435,9 @@ apply Writer {
 
     fn define_types(self ^Writer) {
         for item in 0..self^.declarations.items.len() {
-            if self^.declarations.is_template(item) { continue }
+            if self^.declarations.is_template(item) {
+                continue
+            }
             match self^.declarations.kind(item) {
                 ItemKind::structure { _, _ } ->
                     self.define_fields(self.type_name(item), self.part_of(item, 0)),
@@ -447,7 +451,9 @@ apply Writer {
             }
         }
         for item in 0..self^.declarations.items.len() {
-            if self^.declarations.is_template(item) { continue }
+            if self^.declarations.is_template(item) {
+                continue
+            }
             match self^.declarations.kind(item) {
                 ItemKind::enumeration { _, _ } -> {
                     let room = self.item_layout(item).size / 8 - 1

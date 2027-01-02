@@ -135,7 +135,11 @@ fn show_item(tree ^const Tree, item Item) {
             self::ty(tree, ty)
         },
         ItemKind::methods { target, functions, is_array } -> {
-            print(if is_array { "(ArrayApply " } else { "(Apply " })
+            print(if is_array {
+                "(ArrayApply "
+            } else {
+                "(Apply "
+            })
             name(target)
             type_parameters(item.type_parameters)
             print("[")

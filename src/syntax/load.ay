@@ -1,7 +1,7 @@
 use common/diagnostics { FileProblem, Position, Problem }
 use common/map { Map, Maybe }
 use common/text { contains, last_of, part, starts_with }
-use std { COLLECTIONS, DEBUG, ENV, FMT, IO, MEM, RUNTIME, SORT, STACK, TEXT, THREAD, UTF8 }
+use std { COLLECTIONS, DEBUG, ENV, FMT, IO, MEM, NUMBERS, RUNTIME, SORT, STACK, TEXT, THREAD, UTF8 }
 use std/fs
 use std/utf8 { is_utf8 }
 use syntax/ast { ExprKind, Header, Item, ItemKind, Module, Tree }
@@ -10,11 +10,14 @@ use syntax/items { parse_header, parse_items }
 use syntax/lexer { Token }
 
 pub const IO_UNIT usize = 1
+pub const UTF8_UNIT usize = 2
+pub const TEXT_UNIT usize = 4
 pub const STACK_UNIT usize = 6
 pub const RUNTIME_UNIT usize = 7
 pub const THREAD_UNIT usize = 8
 pub const COLLECTIONS_UNIT usize = THREAD_UNIT + 2
-pub const IMPLICIT_UNITS usize = COLLECTIONS_UNIT
+pub const NUMBERS_UNIT usize = COLLECTIONS_UNIT + 1
+pub const IMPLICIT_UNITS usize = NUMBERS_UNIT
 
 pub struct Unit {
     is_tracker bool,
@@ -151,6 +154,7 @@ fn load_units(files Files, root str, entry own Waiting, library Library) Loaded 
         waiting.push(Waiting { "std/thread.ay", "std/thread", THREAD })
         waiting.push(Waiting { "std/sort.ay", "std/sort", SORT })
         waiting.push(Waiting { "std/collections.ay", "std/collections", COLLECTIONS })
+        waiting.push(Waiting { "std/numbers.ay", "std/numbers", NUMBERS })
     }
     let tracker = waiting.len()
     if checks { waiting.push(Waiting { "std/debug.ay", "std/debug", DEBUG }) }

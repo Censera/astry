@@ -126,7 +126,9 @@ fn numbers_have_suffixes_and_other_bases() {
     expect(total == 6)
 }
 
-struct Rank { n usize }
+struct Rank {
+    n usize
+}
 
 apply Rank {
     operator <(a Rank, b Rank) bool {

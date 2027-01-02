@@ -108,7 +108,10 @@ fn map_replaces_and_removes() {
     expect(users.len() == 0)
 }
 
-pub struct Key { id i32, label str }
+pub struct Key {
+    id i32,
+    label str
+}
 
 apply Key {
     fn hash(self Key) u64 {
@@ -249,7 +252,10 @@ fn heap_interleaves_pushes_and_pops() {
     expect(heap.len() == 0)
 }
 
-pub struct Job { priority i32, title str }
+pub struct Job {
+    priority i32,
+    title str
+}
 
 apply Job {
     operator <(a Job, b Job) bool {
@@ -465,7 +471,8 @@ fn set_operations_preserve_both_inputs() {
     let both = a.intersection(b)
     let left = a.difference(b)
     let right = b.difference(a)
-    expect(either.len() == 3 and either.contains(1) and either.contains(2) and either.contains(3))
+    expect(either.len() == 3)
+    expect(either.contains(1) and either.contains(2) and either.contains(3))
     expect(both.len() == 1 and both.contains(2))
     expect(left.len() == 1 and left.contains(1))
     expect(right.len() == 1 and right.contains(3))

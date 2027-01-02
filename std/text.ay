@@ -1,23 +1,12 @@
 mod std/text
 
 fn equal(a str, b str) bool {
-    if a.len() != b.len() {
-        return false
-    }
-    for i in 0..a.len() {
-        if a.<i> != b.<i> {
-            return false
-        }
-    }
-    true
+    a.len() == b.len() and matches(a, 0, b)
 }
 
 fn bytes(text str) u8<> {
-    let size = text.len()
-    let result u8<size>
-    for i in 0..size {
-        result.push(text.<i>)
-    }
+    let result u8<text.len()>
+    write_range(&result, text, 0, text.len())
     result
 }
 
@@ -55,9 +44,7 @@ fn total(start usize, parts str<>) usize {
 
 fn extend(out ^u8<>, parts str<>) {
     for part in parts {
-        for i in 0..part.len() {
-            out^.push(part.<i>)
-        }
+        write_range(out, part, 0, part.len())
     }
 }
 
@@ -70,14 +57,11 @@ fn join(parts str<>) u8<> {
 
 fn growth(capacity usize, size usize) usize {
     let room = if capacity == 0 {
-        16 as usize
+        16usize
     } else {
         capacity * 2
     }
-    if room < size {
-        return size
-    }
-    room
+    room.max(size)
 }
 
 fn append(out ^u8<>, capacity usize, parts str<>) {
@@ -93,4 +77,460 @@ fn append(out ^u8<>, capacity usize, parts str<>) {
     }
     extend(&result, parts)
     out^ = result
+}
+
+fn matches(text str, at usize, part str) bool {
+    if part.len() > text.len() - at {
+        return false
+    }
+    for i in 0..part.len() {
+        if text.<at + i> != part.<i> {
+            return false
+        }
+    }
+    true
+}
+
+fn boundary(text str, at usize) bool {
+    at == text.len() or (text.<at> AND 0xC0) != 0x80
+}
+
+fn write_range(out ^u8<>, text str, start usize, end usize) {
+    for i in start..end {
+        out^.push(text.<i>)
+    }
+}
+
+ext fn newlocale(mask i32, name ^const u8, base raw ^u8) raw ^u8
+ext fn freelocale(locale raw ^u8)
+ext fn strtod_l(text ^const u8, end raw ^raw ^u8, locale raw ^u8) f64
+ext fn towupper_l(c u32, locale raw ^u8) u32
+ext fn towlower_l(c u32, locale raw ^u8) u32
+
+const CTYPE_MASK i32 = 1
+const NUMERIC_MASK i32 = 2
+
+fn ascii_case(byte u8, upper bool) u8 {
+    if upper and byte >= 'a' as u8 and byte <= 'z' as u8 {
+        return byte - 32
+    }
+    if not upper and byte >= 'A' as u8 and byte <= 'Z' as u8 {
+        return byte + 32
+    }
+    byte
+}
+
+fn case_locale() raw ^u8 {
+    let name = "C.UTF-8".to_c()
+    newlocale(CTYPE_MASK, &name.<0>, None)
+}
+
+fn mapped(c char, upper bool, locale raw ^u8) char {
+    let n = c as u32
+    if c.is_ascii() {
+        return ascii_case(n as u8, upper) as char
+    }
+    if locale == None {
+        return c
+    }
+    if upper {
+        return towupper_l(n, locale) as char
+    }
+    towlower_l(n, locale) as char
+}
+
+fn char_case(c char, upper bool) char {
+    if c.is_ascii() {
+        return ascii_case(c as u8, upper) as char
+    }
+    let locale = case_locale()
+    let result = mapped(c, upper, locale)
+    if locale != None {
+        freelocale(locale)
+    }
+    result
+}
+
+fn change_case(text str, upper bool) str {
+    let result u8<text.len()>
+    for i in 0..text.len() {
+        if text.<i> >= 128 {
+            break
+        }
+        result.push(ascii_case(text.<i>, upper))
+    }
+    if result.len() == text.len() {
+        return str::from(result)
+    }
+
+    let locale = case_locale()
+    let chars = text.chars()
+    for i in result.len()..chars.len() {
+        let c = mapped(chars.<i>, upper, locale)
+        if c.is_ascii() {
+            result.push(c as u8)
+            continue
+        }
+        let part = c.to_str()
+        write_range(&result, part, 0, part.len())
+    }
+    if locale != None {
+        freelocale(locale)
+    }
+    str::from(result)
+}
+
+fn skip_sign(text str, at usize) usize {
+    if at < text.len() and (text.<at> == '+' as u8 or text.<at> == '-' as u8) {
+        return at + 1
+    }
+    at
+}
+
+fn digits(text str, at usize) usize {
+    while at < text.len() and text.<at> >= '0' as u8 and text.<at> <= '9' as u8 {
+        at += 1
+    }
+    at
+}
+
+fn valid_number(text str, floating bool) bool {
+    let start = skip_sign(text, 0)
+    let at = digits(text, start)
+    if not floating {
+        return at > start and at == text.len()
+    }
+
+    let has_digits = at > start
+    if at < text.len() and text.<at> == '.' as u8 {
+        let fraction = at + 1
+        at = digits(text, fraction)
+        has_digits = has_digits or at > fraction
+    }
+    if not has_digits {
+        return false
+    }
+
+    if at < text.len() and (text.<at> == 'e' as u8 or text.<at> == 'E' as u8) {
+        let exponent = skip_sign(text, at + 1)
+        at = digits(text, exponent)
+        if at == exponent {
+            return false
+        }
+    }
+    at == text.len()
+}
+
+fn decimal_value(text str, locale raw ^u8) f64
+    require {
+        locale != None
+    }
+{
+    let bytes = text.to_c()
+    strtod_l(&bytes.<0>, None, locale)
+}
+
+apply str {
+    pub fn to_int(self str) i32
+        require {
+            valid_number(self, false)
+        }
+    {
+        let value i32 = 0
+        for i in skip_sign(self, 0)..self.len() {
+            let digit = (self.<i> - '0' as u8) as i32
+            value = value * 10 - digit
+        }
+        if self.<0> == '-' as u8 {
+            value
+        } else {
+            -value
+        }
+    }
+
+    pub fn to_float(self str) f64
+        require {
+            valid_number(self, true)
+        }
+        ensure {
+            result.is_finite()
+        }
+    {
+        let name = "C".to_c()
+        let locale = newlocale(NUMERIC_MASK, &name.<0>, None)
+        let value = decimal_value(self, locale)
+        freelocale(locale)
+        value
+    }
+
+    pub fn to_bool(self str) bool
+        require {
+            self == "true" or self == "false"
+        }
+    {
+        self == "true"
+    }
+
+    pub fn contains(self str, part str) bool {
+        part.len() == 0 or self.index(part) < self.len()
+    }
+
+    pub fn start_with(self str, prefix str) bool {
+        matches(self, 0, prefix)
+    }
+
+    pub fn end_with(self str, suffix str) bool {
+        suffix.len() <= self.len() and matches(self, self.len() - suffix.len(), suffix)
+    }
+
+    pub fn index(self str, part str) usize {
+        if part.len() <= self.len() {
+            for i in 0..=self.len() - part.len() {
+                if matches(self, i, part) {
+                    return i
+                }
+            }
+        }
+        self.len()
+    }
+
+    pub fn slice(self str, start usize, end usize) str
+        require {
+            start <= end and end <= self.len() and
+            boundary(self, start) and boundary(self, end)
+        }
+    {
+        let size = end - start
+        let result u8<size>
+        write_range(&result, self, start, end)
+        str::from(result)
+    }
+
+    pub fn split(self str, separator str) str<> {
+        let result str<> = <>
+        if separator.len() == 0 {
+            for c in self.chars() {
+                result.push(c.to_str())
+            }
+            return result
+        }
+
+        let start usize = 0
+        let i usize = 0
+        while i < self.len() {
+            if matches(self, i, separator) {
+                result.push(self.slice(start, i))
+                i += separator.len()
+                start = i
+            } else {
+                i += 1
+            }
+        }
+        result.push(self.slice(start, self.len()))
+        result
+    }
+
+    pub fn lines(self str) str<> {
+        let result str<> = <>
+        let start usize = 0
+
+        for i in 0..self.len() {
+            if self.<i> != '\n' as u8 {
+                continue
+            }
+
+            let end = i
+            if i > start and self.<i - 1> == '\r' as u8 {
+                end -= 1
+            }
+            result.push(self.slice(start, end))
+            start = i + 1
+        }
+
+        if start < self.len() {
+            result.push(self.slice(start, self.len()))
+        }
+        result
+    }
+
+    pub fn trim(self str) str {
+        let start usize = 0
+        let end usize = 0
+        let at usize = 0
+        for c in self.chars() {
+            at += c.len()
+            if not c.is_space() {
+                end = at
+            } else if end == 0 {
+                start = at
+            }
+        }
+        if end == 0 {
+            return ""
+        }
+        self.slice(start, end)
+    }
+
+    pub fn replace(self str, old str, new str) str {
+        let result u8<self.len()>
+        let i usize = 0
+        while i < self.len() {
+            if old.len() > 0 and matches(self, i, old) {
+                write_range(&result, new, 0, new.len())
+                i += old.len()
+            } else {
+                if old.len() == 0 and boundary(self, i) {
+                    write_range(&result, new, 0, new.len())
+                }
+                result.push(self.<i>)
+                i += 1
+            }
+        }
+        if old.len() == 0 {
+            write_range(&result, new, 0, new.len())
+        }
+        str::from(result)
+    }
+
+    pub fn upper(self str) str {
+        change_case(self, true)
+    }
+
+    pub fn lower(self str) str {
+        change_case(self, false)
+    }
+
+    pub fn repeat(self str, count usize) str {
+        if self.len() == 0 or count == 0 {
+            return ""
+        }
+        let size = self.len() * count
+        let result u8<size>
+        for _ in 0..count {
+            write_range(&result, self, 0, self.len())
+        }
+        str::from(result)
+    }
+}
+
+apply str<> {
+    pub fn join(self str<>, separator str) str {
+        if self.len() == 0 {
+            return ""
+        }
+        let size = total((self.len() - 1) * separator.len(), self)
+        let result u8<size>
+        for i in 0..self.len() {
+            if i > 0 {
+                write_range(&result, separator, 0, separator.len())
+            }
+            write_range(&result, self.<i>, 0, self.<i>.len())
+        }
+        str::from(result)
+    }
+}
+
+fn show[T](value T) str {
+    let out = String::new()
+    out.push("{}", value)
+    out.to_str()
+}
+
+apply i8 {
+    pub fn to_str(self i8) str {
+        show[i8](self)
+    }
+}
+
+apply i16 {
+    pub fn to_str(self i16) str {
+        show[i16](self)
+    }
+}
+
+apply i32 {
+    pub fn to_str(self i32) str {
+        show[i32](self)
+    }
+}
+
+apply i64 {
+    pub fn to_str(self i64) str {
+        show[i64](self)
+    }
+}
+
+apply isize {
+    pub fn to_str(self isize) str {
+        show[isize](self)
+    }
+}
+
+apply u8 {
+    pub fn to_str(self u8) str {
+        show[u8](self)
+    }
+}
+
+apply u16 {
+    pub fn to_str(self u16) str {
+        show[u16](self)
+    }
+}
+
+apply u32 {
+    pub fn to_str(self u32) str {
+        show[u32](self)
+    }
+}
+
+apply u64 {
+    pub fn to_str(self u64) str {
+        show[u64](self)
+    }
+}
+
+apply usize {
+    pub fn to_str(self usize) str {
+        show[usize](self)
+    }
+}
+
+apply f32 {
+    pub fn to_str(self f32) str {
+        show[f32](self)
+    }
+}
+
+apply f64 {
+    pub fn to_str(self f64) str {
+        show[f64](self)
+    }
+}
+
+apply bool {
+    pub fn to_str(self bool) str {
+        show[bool](self)
+    }
+}
+
+apply char {
+    pub fn to_str(self char) str {
+        show[char](self)
+    }
+
+    pub fn upper(self char) char {
+        char_case(self, true)
+    }
+
+    pub fn lower(self char) char {
+        char_case(self, false)
+    }
+
+    pub fn is_space(self char) bool {
+        let n = self as u32
+        (n >= 9 and n <= 13) or n == 32 or n == 0x85 or n == 0xA0 or n == 0x1680 or
+        (n >= 0x2000 and n <= 0x200A) or n == 0x2028 or n == 0x2029 or n == 0x202F or
+        n == 0x205F or n == 0x3000
+    }
 }

@@ -1,11 +1,11 @@
-use check/types { STR, STRING, builtin_named, is_integer }
+use check/types { FAILED, STR, STRING, builtin_named, is_integer }
 use common/diagnostics { FileProblem, Place, Position, Problem }
 use common/map { Map, Maybe }
 use common/text { comes_before, joined }
 use syntax/ast {
     Field, Import, ItemKind, MaybeName, Name, Path, Payload, StatedSize, TypeKind, Use, Visibility
 }
-use syntax/load { IMPLICIT_UNITS, IO_UNIT, Unit }
+use syntax/load { IMPLICIT_UNITS, IO_UNIT, NUMBERS_UNIT, TEXT_UNIT, UTF8_UNIT, Unit }
 
 pub enum Entity {
     local(usize),
@@ -76,6 +76,12 @@ struct Located {
     problem Problem
 }
 
+struct BuiltinMethods {
+    ty usize,
+    array bool,
+    names Map
+}
+
 pub struct Declarations {
     units Unit<>,
     items ItemPlace<>,
@@ -85,6 +91,7 @@ pub struct Declarations {
     scopes FileScope<>,
     members Scope<>,
     array_methods Map,
+    builtins BuiltinMethods<>,
     owners Maybe<>,
     drops Maybe<>,
     operators usize<>
@@ -170,7 +177,8 @@ apply Declarations {
     fn collect(units own Unit<>, errors ^Errors) Declarations {
         let d = Declarations {
             units = units, items = <>, arguments = <<>>, functions = <>, lambdas = <>,
-            scopes = <>, members = <>, array_methods = Map::new(), owners = <>,
+            scopes = <>, members = <>, array_methods = Map::new(),
+            builtins = <>, owners = <>,
             drops = <>, operators = <>
         }
         d.number_items()
@@ -198,7 +206,11 @@ apply Declarations {
         let extensions usize<> = <>
         for at in 0..d.items.len() {
             d.drops.push(Maybe::none)
-            if d.is_array_apply(at) {
+            let builtin = d.builtin_target(at)
+            if builtin != FAILED {
+                d.collect_builtin_methods(at, builtin, errors)
+                d.owners.push(Maybe::none)
+            } else if d.is_array_apply(at) {
                 let unit = d.unit_of(at)
                 if unit > 0 and unit <= IMPLICIT_UNITS {
                     d.collect_array_methods(at, errors)
@@ -210,7 +222,9 @@ apply Declarations {
                 d.owners.push(d.find_owner(at, errors))
             }
         }
-        for at in extensions { d.collect_array_methods(at, errors) }
+        for at in extensions {
+            d.collect_array_methods(at, errors)
+        }
         for at in 0..d.items.len() { d.collect_methods(at, true, errors) }
         for at in 0..d.items.len() { d.collect_methods(at, false, errors) }
         d.reject_cycles(errors)
@@ -264,7 +278,9 @@ apply Declarations {
     }
 
     fn namespace(self ^const Declarations, at usize) usize {
-        if self^.items.<at>.instance == 0 { return self.unit_of(at) }
+        if self^.items.<at>.instance == 0 {
+            return self.unit_of(at)
+        }
         self^.units.len() + 2 * at + 1
     }
 
@@ -311,7 +327,9 @@ apply Declarations {
                 let written = self.method(function).function.signature
                 if self.is_array_apply(place.item) {
                     let parameters = self^.units.<item.unit>.items.<item.item>.type_parameters.copy()
-                    for parameter in written.type_parameters { parameters.push(parameter.copy()) }
+                    for parameter in written.type_parameters {
+                        parameters.push(parameter.copy())
+                    }
                     written.type_parameters = parameters
                 }
                 written
@@ -453,7 +471,9 @@ apply Declarations {
                 ItemKind::enumeration { _, _ } -> Entity::enumeration(at),
                 ItemKind::second_name { _, _ } -> Entity::second_name(at),
                 ItemKind::binding(_) -> Entity::global(at),
-                ItemKind::methods { _, _, _ } -> { continue }
+                ItemKind::methods { _, _, _ } -> {
+                    continue
+                }
             }
             let name = self.name(at)
             match builtin_named(name.text) {
@@ -495,6 +515,69 @@ apply Declarations {
         self^.members.push(members)
     }
 
+    fn builtin_target(self ^const Declarations, at usize) usize {
+        let place = self^.items.<at>
+        if place.unit != TEXT_UNIT and place.unit != UTF8_UNIT and place.unit != NUMBERS_UNIT {
+            return FAILED
+        }
+        match self^.units.<place.unit>.items.<place.item>.kind {
+            ItemKind::methods { target, _, _ } -> match builtin_named(target.text) {
+                Maybe::some(ty) -> ty,
+                Maybe::none -> FAILED
+            },
+            _ -> FAILED
+        }
+    }
+
+    fn builtin_method(self ^const Declarations, ty usize, array bool, name str) Maybe {
+        for group in self^.builtins {
+            if group.array != array or group.ty != ty {
+                continue
+            }
+            match group.names.find(name) {
+                Maybe::some(function) -> {
+                    return Maybe::some(function)
+                },
+                Maybe::none -> { }
+            }
+        }
+        Maybe::none
+    }
+
+    pri fn collect_builtin_methods(self ^Declarations, at usize, ty usize, errors ^Errors) {
+        let methods = match self.kind(at) {
+            ItemKind::methods { _, functions, _ } -> functions,
+            _ -> {
+                return
+            }
+        }
+        let group = BuiltinMethods { ty, self.is_array_apply(at), Map::new() }
+        for i in 0..methods.len() {
+            let signature = &methods.<i>.function.signature
+            let name = signature^.name.copy()
+            if not signature^.has_receiver {
+                errors.add(self.unit_of(at), name.position, "a built-in method needs a receiver")
+            } else if group.names.has(name.text) {
+                errors.add(self.unit_of(at), name.position, declared_twice(name))
+            } else {
+                group.names.set(name.text.copy(), self^.items.<at>.first_function + i)
+            }
+        }
+        self^.builtins.push(group)
+    }
+
+    pri fn has_array_method(self ^const Declarations, name str) bool {
+        if self^.array_methods.has(name) {
+            return true
+        }
+        for group in self^.builtins {
+            if group.array and group.names.has(name) {
+                return true
+            }
+        }
+        false
+    }
+
     fn is_array_apply(self ^const Declarations, at usize) bool {
         let place = self^.items.<at>
         match self^.units.<place.unit>.items.<place.item>.kind {
@@ -505,12 +588,18 @@ apply Declarations {
 
     pri fn array_receiver(self ^const Declarations, unit usize, at usize, parameter str) bool {
         let array = match self^.units.<unit>.tree.types.<at>.kind {
-            TypeKind::pointer { _, is_raw, target } -> if is_raw { return false } else { target },
+            TypeKind::pointer { _, is_raw, target } -> if is_raw {
+                return false
+            } else {
+                target
+            },
             _ -> at
         }
         let element = match self^.units.<unit>.tree.types.<array>.kind {
             TypeKind::dynamic_array { element, _, _ } -> element,
-            _ -> { return false }
+            _ -> {
+                return false
+            }
         }
         self.names_parameter(unit, element, parameter)
     }
@@ -527,21 +616,31 @@ apply Declarations {
         self ^const Declarations, unit usize, signature ast::Signature, input str
     ) bool {
         let size = signature.parameters.len()
-        if signature.type_parameters.len() != 1 or size < 2 or size > 3 { return false }
+        if signature.type_parameters.len() != 1 or size < 2 or size > 3 {
+            return false
+        }
         let output = signature.type_parameters.<0>.text.copy()
-        if input == output or signature.parameters.<size - 1>.is_kept { return false }
+        if input == output or signature.parameters.<size - 1>.is_kept {
+            return false
+        }
         if size == 3 and not self.names_parameter(unit, signature.parameters.<1>.ty, output) {
             return false
         }
         let at = signature.parameters.<size - 1>.ty
         match self^.units.<unit>.tree.types.<at>.kind {
             TypeKind::function { is_raw, parameters, result, _ } -> {
-                if is_raw or parameters.len() != size - 1 { return false }
-                if parameters.<0>.is_kept or parameters.<size - 2>.is_kept { return false }
+                if is_raw or parameters.len() != size - 1 {
+                    return false
+                }
+                if parameters.<0>.is_kept or parameters.<size - 2>.is_kept {
+                    return false
+                }
                 if size == 3 and not self.names_parameter(unit, parameters.<0>.ty, output) {
                     return false
                 }
-                if not self.names_parameter(unit, parameters.<size - 2>.ty, input) { return false }
+                if not self.names_parameter(unit, parameters.<size - 2>.ty, input) {
+                    return false
+                }
                 match result {
                     Maybe::some(ty) -> self.names_parameter(unit, ty, output),
                     Maybe::none -> false
@@ -565,7 +664,9 @@ apply Declarations {
         }
         let methods = match self.kind(at) {
             ItemKind::methods { _, functions, _ } -> functions,
-            _ -> { return }
+            _ -> {
+                return
+            }
         }
         for i in 0..methods.len() {
             let signature = methods.<i>.function.signature.copy()
@@ -589,7 +690,7 @@ apply Declarations {
             } else if text == "len" or text == "push" or text == "pop" or text == "swap" or
                 text == "clear" or text == "copy" or text == "drop" {
                 errors.add(unit, name.position, "`" .. text .. "` is reserved for dynamic arrays")
-            } else if self^.array_methods.has(text) {
+            } else if self.has_array_method(text) {
                 errors.add(unit, name.position, declared_twice(name))
             } else {
                 let function = self^.items.<at>.first_function + i
@@ -650,7 +751,9 @@ apply Declarations {
             let function = self^.items.<at>.first_function + i
             check_visibility(functions.<i>.visibility, parent, name, unit, errors)
             if functions.<i>.function.signature.is_operator {
-                if not self.is_template(at) { self^.operators.push(function) }
+                if not self.is_template(at) {
+                    self^.operators.push(function)
+                }
                 continue
             }
             if not in_own_file {

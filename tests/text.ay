@@ -1,4 +1,6 @@
-fn expect(ok bool) require { ok } { }
+fn expect(ok bool)
+    require { ok }
+{ }
 
 ![test]
 fn equality_checks_bytes_after_zero() {
@@ -32,7 +34,9 @@ fn c_strings_include_one_terminator() {
     let text = "😀"
     let bytes = text.to_c()
     expect(bytes.len() == 5 and bytes.<4> == 0)
-    for i in 0..text.len() { expect(bytes.<i> == text.<i>) }
+    for i in 0..text.len() {
+        expect(bytes.<i> == text.<i>)
+    }
     bytes.<0> = 0
     expect(text.<0> == 0xF0)
 }
@@ -57,9 +61,13 @@ fn copies_survive_growth_and_replacement() {
 fn repeated_appends_preserve_all_parts() {
     let out = String::new()
     let part = "ab".copy() .. "c"
-    for _ in 0..100 { out.push("{}{}", "ab", "c") }
+    for _ in 0..100 {
+        out.push("{}{}", "ab", "c")
+    }
     expect(out.len() == 300)
-    for i in 0..out.len() { expect(out.<i> == part.<i % 3>) }
+    for i in 0..out.len() {
+        expect(out.<i> == part.<i % 3>)
+    }
 }
 
 ![test]
@@ -87,4 +95,133 @@ fn formatted_text_survives_reassignment() {
         text = true.to_str()
         expect(text == "true")
     }
+}
+
+![test]
+fn searching_uses_byte_offsets() {
+    let text = "é猫\0猫"
+    expect(text.start_with("é猫") and text.end_with("\0猫"))
+    expect(not text.start_with("猫") and not text.end_with("猫\0"))
+    expect(text.index("猫") == 2 and text.index("\0") == 5)
+    expect(text.index("missing") == text.len() and not text.contains("missing"))
+    expect(text.contains("猫\0") and text.index("") == 0)
+    expect("".contains("") and "".start_with("") and "".end_with(""))
+    expect(not "a".start_with("ab") and not "a".end_with("ba"))
+    expect(text.slice(2, 5) == "猫" and text.slice(5, 5) == "")
+    expect(text.slice(0, text.len()) == text)
+}
+
+![test]
+fn splitting_keeps_empty_fields() {
+    let fields = "::one::::two::".split("::")
+    expect(fields.len() == 5 and fields.<0> == "" and fields.<4> == "")
+    expect(fields.<1> == "one" and fields.<2> == "" and fields.<3> == "two")
+    expect(fields.join("-") == "-one--two-")
+    expect("a猫b猫".split("猫").join("/") == "a/b/")
+    expect("abc".split("xyz").join(",") == "abc")
+    expect("".split(",").len() == 1 and "".split("").len() == 0)
+    let chars = "é😀".split("")
+    expect(chars.len() == 2 and chars.<0> == "é" and chars.<1> == "😀")
+    let empty str<> = <>
+    expect(empty.join("-") == "" and chars.join("") == "é😀")
+}
+
+![test]
+fn replacements_use_whole_matches() {
+    expect("aaaaa".replace("aa", "b") == "bba")
+    expect("one two one".replace("one", "") == " two ")
+    expect("é😀".replace("", "-") == "-é-😀-")
+    expect("".replace("", "x") == "x")
+    expect("a\0a".replace("\0", "😀") == "a😀a")
+    expect("aaa".replace("a", "aa") == "aaaaaa")
+    expect("abc".replace("abcd", "z") == "abc")
+}
+
+![test]
+fn trim_case_and_repeat_preserve_utf8() {
+    expect(" \t\r\n".trim() == "" and "".trim() == "")
+    expect("　 é  😀 ".trim() == "é  😀")
+    expect("AbéЖ😀".upper() == "ABÉЖ😀")
+    expect("AbÉЖ😀".lower() == "abéж😀")
+    expect("A\0B".lower() == "a\0b")
+    expect("xy".repeat(0) == "" and "".repeat(100) == "")
+    expect("é!".repeat(3) == "é!é!é!")
+}
+
+![test]
+fn string_methods_borrow_the_builder() {
+    let text = String::new()
+    text.push("  Hi,Jo  ")
+    expect(text.contains("Hi") and text.start_with("  H") and text.end_with("o  "))
+    expect(text.index(",") == 4 and text.slice(2, 4) == "Hi")
+    expect(text.upper() == "  HI,JO  " and text.lower() == "  hi,jo  ")
+    expect(text.replace(",", "-") == "  Hi-Jo  ")
+    expect(text.repeat(2) == "  Hi,Jo    Hi,Jo  ")
+    let parts = text.split(",")
+    let clean = text.trim().split(",").join("-").lower()
+    expect(text.to_str() == "  Hi,Jo  ")
+    text.clear()
+    expect(parts.join("/") == "  Hi/Jo  " and clean == "hi-jo")
+}
+
+![test]
+fn integers_accept_decimal_signs_and_limits() {
+    let answer i32 = "+0042".to_int()
+    expect(answer == 42 and "-0".to_int() == 0)
+    expect("2147483647".to_int() == i32::max)
+    expect("-2147483648".to_int() == i32::min)
+    expect("  -17\n".trim().to_int() == -17)
+    for n in [i32::min, -1, 0, 1, i32::max] {
+        expect(n.to_str().to_int() == n)
+    }
+}
+
+![test]
+fn floats_accept_fractions_exponents_and_limits() {
+    let value f64 = "+1.25e-2".to_float()
+    expect(value == 0.0125 and "-2E+3".to_float() == -2000.0)
+    expect("12".to_float() == 12.0 and "12.".to_float() == 12.0)
+    expect(".5".to_float() == 0.5 and "-.25".to_float() == -0.25)
+    expect("-0".to_float().to_str() == "-0.0")
+    for n in [5e-324, 0.1, 1.0000000000000002, 1.7976931348623157e308] {
+        expect(n.to_str().to_float() == n)
+    }
+}
+
+![test]
+fn booleans_round_trip() {
+    let yes bool = "true".to_bool()
+    expect(yes and not "false".to_bool())
+    expect(true.to_str().to_bool() and not false.to_str().to_bool())
+}
+
+![test]
+fn conversions_borrow_the_builder() {
+    let text = String::new()
+    text.push("-12")
+    expect(text.to_int() == -12)
+    text.push(".5")
+    expect(text.to_float() == -12.5 and text.to_str() == "-12.5")
+    text.clear()
+    text.push("false")
+    expect(not text.to_bool() and text.to_str() == "false")
+}
+
+![test]
+fn lines_preserve_blank_lines_and_lone_returns() {
+    expect("".lines().len() == 0)
+    expect("\n".lines().len() == 1)
+    expect("\r\n\n".lines().len() == 2)
+    expect("é\r\n\n猫\n".lines().join("|") == "é||猫")
+    expect("a\rb\nc\r".lines().join("|") == "a\rb|c\r")
+}
+
+![test]
+fn lines_outlive_the_builder_contents() {
+    let text = String::new()
+    text.push("one\r\ntwo")
+    let lines = text.lines()
+    expect(text == "one\r\ntwo")
+    text.clear()
+    expect(lines.join("/") == "one/two")
 }

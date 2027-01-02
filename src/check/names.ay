@@ -52,7 +52,9 @@ pub fn resolve(declarations ^Declarations, errors ^Errors) Names {
         r.unit = unit
         r.namespace = unit
         for item in r.declarations.units.<unit>.items.copy() {
-            if item.type_parameters.len() == 0 { r.item(item.kind) }
+            if item.type_parameters.len() == 0 {
+                r.item(item.kind)
+            }
         }
     }
     declarations^ = r.declarations

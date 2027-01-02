@@ -1,18 +1,22 @@
-use std/utf8
+fn expect(ok bool)
+    require { ok }
+{ }
 
-fn expect(ok bool) require { ok } { }
+fn invalid(bytes u8<>) {
+    expect(not bytes.is_utf8())
+}
 
 ![test]
 fn invalid_sequences_are_rejected() {
-    expect(not utf8::is_utf8(<0x80>))
-    expect(not utf8::is_utf8(<0xC0, 0x80>))
-    expect(not utf8::is_utf8(<0xE0, 0x9F, 0xBF>))
-    expect(not utf8::is_utf8(<0xED, 0xA0, 0x80>))
-    expect(not utf8::is_utf8(<0xF0, 0x8F, 0xBF, 0xBF>))
-    expect(not utf8::is_utf8(<0xF4, 0x90, 0x80, 0x80>))
-    expect(not utf8::is_utf8(<0xF5, 0x80, 0x80, 0x80>))
-    expect(not utf8::is_utf8(<0x61, 0xE2, 0x82>))
-    expect(not utf8::is_utf8(<0xF0, 0x90, 0x41, 0x80>))
+    invalid(<0x80>)
+    invalid(<0xC0, 0x80>)
+    invalid(<0xE0, 0x9F, 0xBF>)
+    invalid(<0xED, 0xA0, 0x80>)
+    invalid(<0xF0, 0x8F, 0xBF, 0xBF>)
+    invalid(<0xF4, 0x90, 0x80, 0x80>)
+    invalid(<0xF5, 0x80, 0x80, 0x80>)
+    invalid(<0x61, 0xE2, 0x82>)
+    invalid(<0xF0, 0x90, 0x41, 0x80>)
 }
 
 ![test]
@@ -21,7 +25,7 @@ fn scalar_boundaries_round_trip() {
     for n in [0, 0x7F, 0x80, 0x7FF, 0x800, 0xD7FF, 0xE000, 0xFFFF, 0x10000, 0x10FFFF] {
         let c = n as char
         let bytes = c.to_str().bytes()
-        expect(utf8::is_utf8(bytes))
+        expect(bytes.is_utf8() and bytes.len() == c.len())
         let text = str::from(bytes)
         let chars = text.chars()
         expect(chars.len() == 1 and chars.<0> == c)
@@ -29,4 +33,92 @@ fn scalar_boundaries_round_trip() {
         expect(out == text)
         expect(out.pop() == c and out.len() == 0)
     }
+}
+
+![test]
+fn character_lengths_count_utf8_bytes() {
+    expect('\0'.len() == 1 and 'a'.len() == 1)
+    expect('é'.len() == 2 and '猫'.len() == 3 and '😀'.len() == 4)
+}
+
+![test]
+fn byte_conversion_preserves_the_source() {
+    let bytes = "A\0é😀".bytes()
+    let text = bytes.to_str()
+    expect(bytes.is_utf8() and text == "A\0é😀")
+    bytes.<0> = 'B' as u8
+    expect(bytes.to_str() == "B\0é😀")
+    let moved = str::from(bytes)
+    expect(moved == "B\0é😀" and text == "A\0é😀")
+}
+
+![test]
+fn empty_and_temporary_byte_arrays() {
+    let empty u8<> = <>
+    expect(empty.is_utf8() and empty.to_str() == "")
+    expect(str::from(empty) == "")
+    expect("猫".bytes().to_str() == "猫")
+    expect(not <0xFFu8>.is_utf8())
+}
+
+![test]
+fn character_case_matches_text() {
+    let upper char = 'a'.upper()
+    let lower char = 'Z'.lower()
+    expect(upper == 'A' and lower == 'z')
+    expect('é'.upper() == 'É' and 'Ж'.lower() == 'ж')
+    expect('😀'.upper() == '😀' and '7'.lower() == '7')
+    for c in "AéЖ猫😀\0".chars() {
+        expect(c.upper().to_str() == c.to_str().upper())
+        expect(c.lower().to_str() == c.to_str().lower())
+    }
+}
+
+![test]
+fn digits_are_decimal_characters() {
+    expect('0'.is_digit() and '9'.is_digit())
+    expect('٣'.is_digit() and '８'.is_digit() and '𝟙'.is_digit())
+    expect(not '/'.is_digit() and not ':'.is_digit())
+    expect(not '²'.is_digit() and not 'Ⅳ'.is_digit())
+    expect(not 'x'.is_digit() and not '猫'.is_digit())
+}
+
+![test]
+fn letters_use_unicode_categories() {
+    expect('A'.is_letter() and 'z'.is_letter())
+    expect('é'.is_letter() and '猫'.is_letter() and '𐐀'.is_letter())
+    expect(not '٣'.is_letter() and not '9'.is_letter())
+    expect(not '_'.is_letter() and not '😀'.is_letter())
+    expect(not (0x301 as char).is_letter() and not (0x10FFFF as char).is_letter())
+}
+
+![test]
+fn spaces_match_trim() {
+    for c in " \t\r\n 　".chars() {
+        expect(c.is_space() and c.to_str().trim() == "")
+    }
+    expect((0x85 as char).is_space() and (0x2028 as char).is_space())
+    expect(not (0x200B as char).is_space() and not '\0'.is_space())
+    expect(not 'a'.is_space() and not '0'.is_space())
+}
+
+![test]
+fn ascii_includes_control_characters() {
+    expect('\0'.is_ascii() and '\n'.is_ascii() and 'Z'.is_ascii())
+    expect((0x7F as char).is_ascii() and not (0x80 as char).is_ascii())
+    expect(not 'é'.is_ascii() and not '😀'.is_ascii())
+}
+
+![test]
+fn case_checks_use_unicode_properties() {
+    for c in "AZÉЖ𐐀Ⅳ".chars() {
+        expect(c.is_upper() and not c.is_lower())
+    }
+    for c in "azéж𐐨ßⅳ".chars() {
+        expect(c.is_lower() and not c.is_upper())
+    }
+    for c in "0_猫😀ǅ".chars() {
+        expect(not c.is_upper() and not c.is_lower())
+    }
+    expect(not 'Ⅳ'.is_letter() and not 'ⅳ'.is_letter())
 }

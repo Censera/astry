@@ -1,0 +1,303 @@
+mod std/numbers
+
+fn min[T](a T, b T) T {
+    if a < b {
+        a
+    } else {
+        b
+    }
+}
+
+fn max[T](a T, b T) T {
+    if a > b {
+        a
+    } else {
+        b
+    }
+}
+
+fn clamp[T](x T, low T, high T) T
+    require {
+        low <= high
+    }
+{
+    if x < low {
+        return low
+    }
+    if x > high {
+        return high
+    }
+    x
+}
+
+apply i8 {
+    pub fn abs(self i8) i8 {
+        if self < 0 {
+            -self
+        } else {
+            self
+        }
+    }
+
+    pub fn min(self i8, other i8) i8 {
+        min[i8](self, other)
+    }
+
+    pub fn max(self i8, other i8) i8 {
+        max[i8](self, other)
+    }
+
+    pub fn clamp(self i8, low i8, high i8) i8 {
+        clamp[i8](self, low, high)
+    }
+}
+
+apply i16 {
+    pub fn abs(self i16) i16 {
+        if self < 0 {
+            -self
+        } else {
+            self
+        }
+    }
+
+    pub fn min(self i16, other i16) i16 {
+        min[i16](self, other)
+    }
+
+    pub fn max(self i16, other i16) i16 {
+        max[i16](self, other)
+    }
+
+    pub fn clamp(self i16, low i16, high i16) i16 {
+        clamp[i16](self, low, high)
+    }
+}
+
+apply i32 {
+    pub fn abs(self i32) i32 {
+        if self < 0 {
+            -self
+        } else {
+            self
+        }
+    }
+
+    pub fn min(self i32, other i32) i32 {
+        min[i32](self, other)
+    }
+
+    pub fn max(self i32, other i32) i32 {
+        max[i32](self, other)
+    }
+
+    pub fn clamp(self i32, low i32, high i32) i32 {
+        clamp[i32](self, low, high)
+    }
+}
+
+apply i64 {
+    pub fn abs(self i64) i64 {
+        if self < 0 {
+            -self
+        } else {
+            self
+        }
+    }
+
+    pub fn min(self i64, other i64) i64 {
+        min[i64](self, other)
+    }
+
+    pub fn max(self i64, other i64) i64 {
+        max[i64](self, other)
+    }
+
+    pub fn clamp(self i64, low i64, high i64) i64 {
+        clamp[i64](self, low, high)
+    }
+}
+
+apply isize {
+    pub fn abs(self isize) isize {
+        if self < 0 {
+            -self
+        } else {
+            self
+        }
+    }
+
+    pub fn min(self isize, other isize) isize {
+        min[isize](self, other)
+    }
+
+    pub fn max(self isize, other isize) isize {
+        max[isize](self, other)
+    }
+
+    pub fn clamp(self isize, low isize, high isize) isize {
+        clamp[isize](self, low, high)
+    }
+}
+
+apply u8 {
+    pub fn min(self u8, other u8) u8 {
+        min[u8](self, other)
+    }
+
+    pub fn max(self u8, other u8) u8 {
+        max[u8](self, other)
+    }
+
+    pub fn clamp(self u8, low u8, high u8) u8 {
+        clamp[u8](self, low, high)
+    }
+}
+
+apply u16 {
+    pub fn min(self u16, other u16) u16 {
+        min[u16](self, other)
+    }
+
+    pub fn max(self u16, other u16) u16 {
+        max[u16](self, other)
+    }
+
+    pub fn clamp(self u16, low u16, high u16) u16 {
+        clamp[u16](self, low, high)
+    }
+}
+
+apply u32 {
+    pub fn min(self u32, other u32) u32 {
+        min[u32](self, other)
+    }
+
+    pub fn max(self u32, other u32) u32 {
+        max[u32](self, other)
+    }
+
+    pub fn clamp(self u32, low u32, high u32) u32 {
+        clamp[u32](self, low, high)
+    }
+}
+
+apply u64 {
+    pub fn min(self u64, other u64) u64 {
+        min[u64](self, other)
+    }
+
+    pub fn max(self u64, other u64) u64 {
+        max[u64](self, other)
+    }
+
+    pub fn clamp(self u64, low u64, high u64) u64 {
+        clamp[u64](self, low, high)
+    }
+}
+
+apply usize {
+    pub fn min(self usize, other usize) usize {
+        min[usize](self, other)
+    }
+
+    pub fn max(self usize, other usize) usize {
+        max[usize](self, other)
+    }
+
+    pub fn clamp(self usize, low usize, high usize) usize {
+        clamp[usize](self, low, high)
+    }
+}
+
+const INFINITY32 u32 = 0x7F800000
+
+fn magnitude32(value f32) u32 {
+    let bits = unsafe {
+        ((&value) as raw ^const u32)^
+    }
+    bits AND 0x7FFFFFFF
+}
+
+apply f32 {
+    pub fn is_nan(self f32) bool {
+        magnitude32(self) > INFINITY32
+    }
+
+    pub fn is_finite(self f32) bool {
+        magnitude32(self) < INFINITY32
+    }
+
+    pub fn is_infinite(self f32) bool {
+        magnitude32(self) == INFINITY32
+    }
+
+    pub fn abs(self f32) f32 {
+        if self == 0.0 {
+            return 0.0
+        }
+        if self < 0.0 {
+            -self
+        } else {
+            self
+        }
+    }
+
+    pub fn min(self f32, other f32) f32 {
+        min[f32](self, other)
+    }
+
+    pub fn max(self f32, other f32) f32 {
+        max[f32](self, other)
+    }
+
+    pub fn clamp(self f32, low f32, high f32) f32 {
+        clamp[f32](self, low, high)
+    }
+}
+
+const INFINITY64 u64 = 0x7FF0000000000000
+
+fn magnitude64(value f64) u64 {
+    let bits = unsafe {
+        ((&value) as raw ^const u64)^
+    }
+    bits AND 0x7FFFFFFFFFFFFFFF
+}
+
+apply f64 {
+    pub fn is_nan(self f64) bool {
+        magnitude64(self) > INFINITY64
+    }
+
+    pub fn is_finite(self f64) bool {
+        magnitude64(self) < INFINITY64
+    }
+
+    pub fn is_infinite(self f64) bool {
+        magnitude64(self) == INFINITY64
+    }
+
+    pub fn abs(self f64) f64 {
+        if self == 0.0 {
+            return 0.0
+        }
+        if self < 0.0 {
+            -self
+        } else {
+            self
+        }
+    }
+
+    pub fn min(self f64, other f64) f64 {
+        min[f64](self, other)
+    }
+
+    pub fn max(self f64, other f64) f64 {
+        max[f64](self, other)
+    }
+
+    pub fn clamp(self f64, low f64, high f64) f64 {
+        clamp[f64](self, low, high)
+    }
+}

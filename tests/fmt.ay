@@ -1,4 +1,6 @@
-fn expect(ok bool) require { ok } { }
+fn expect(ok bool)
+    require { ok }
+{ }
 
 ![test]
 fn integer_limits_are_decimal() {
@@ -51,10 +53,38 @@ fn floats_cover_the_exponent_range() {
 ![test]
 fn nonfinite_floats_keep_their_sign() {
     let bits u64 = 0xFFF8000000000000
-    let nan = unsafe { ((&bits) as raw ^const f64)^ }
+    let nan = unsafe {
+        ((&bits) as raw ^const f64)^
+    }
     let high f32 = 3.4028235e38
-    let infinity = wrap { high * 2.0 }
+    let infinity = wrap {
+        high * 2.0
+    }
     expect(infinity.to_str() == "inf")
     expect((-infinity).to_str() == "-inf")
     expect(nan.to_str() == "-nan")
+}
+
+![test]
+fn pointer_sized_integers_are_decimal() {
+    let signed isize = -42
+    let unsigned usize = 42
+    expect(signed.to_str() == "-42")
+    expect(unsigned.to_str() == "42")
+}
+
+![test]
+fn booleans_use_lowercase() {
+    expect(true.to_str() == "true")
+    expect(false.to_str() == "false")
+    expect(true.to_str().to_bool())
+    expect(not false.to_str().to_bool())
+}
+
+![test]
+fn characters_keep_their_utf8_bytes() {
+    expect('A'.to_str() == "A")
+    expect('é'.to_str() == "é")
+    expect('🌍'.to_str() == "🌍")
+    expect('\0'.to_str() == "\0")
 }

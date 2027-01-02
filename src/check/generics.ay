@@ -37,9 +37,13 @@ pub fn specialize(c ^Checker, function usize, types usize<>, position Position) 
 
 pub fn specialize_type(c ^Checker, source usize, types usize<>, position Position) usize {
     let key = "type:" .. source.to_str()
-    for ty in types { key = key .. ":" .. ty.to_str() }
+    for ty in types {
+        key = key .. ":" .. ty.to_str()
+    }
     match c^.instances.find(key) {
-        Maybe::some(at) -> { return at },
+        Maybe::some(at) -> {
+            return at
+        },
         Maybe::none -> { }
     }
     if c^.instances.keys.len() >= MAX_INSTANCES {
@@ -63,7 +67,11 @@ pub fn specialize_type(c ^Checker, source usize, types usize<>, position Positio
         c.reserve_item(item)
         resolve_item(&c^.declarations, &c^.errors, &c^.names, item)
     }
-    while c^.functions.len() < c^.declarations.functions.len() { c.reserve_function() }
-    while c^.locals.len() < c^.names.locals.len() { c.add_local(FAILED, false, false) }
+    while c^.functions.len() < c^.declarations.functions.len() {
+        c.reserve_function()
+    }
+    while c^.locals.len() < c^.names.locals.len() {
+        c.add_local(FAILED, false, false)
+    }
     first
 }

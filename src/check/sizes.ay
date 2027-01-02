@@ -20,7 +20,9 @@ pub fn check_sizes(c ^Checker) bool {
         sizes.sizes.push(0)
     }
     for at in 0..c^.declarations.items.len() {
-        if c^.declarations.is_template(at) { continue }
+        if c^.declarations.is_template(at) {
+            continue
+        }
         sizes.open = <>
         if not measure(c, at, &sizes) { return false }
     }
@@ -32,7 +34,9 @@ pub fn check_sizes(c ^Checker) bool {
         let unit = place.unit
         if unit >= c^.declarations.units.len() {
             let index = unit - c^.declarations.units.len()
-            let item = if index % 2 == 1 { index / 2 } else {
+            let item = if index % 2 == 1 {
+                index / 2
+            } else {
                 c^.declarations.functions.<index / 2>.item
             }
             unit = c^.declarations.unit_of(item)

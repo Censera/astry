@@ -116,7 +116,10 @@ A heap keeps the next item to process at the top. Use `Heap[T]::min()` for the s
 ```astry
 use std/collections { Heap }
 
-pub struct Job { priority i32, title str }
+pub struct Job {
+    priority i32,
+    title str
+}
 
 apply Job {
     operator <(a Job, b Job) bool {
@@ -307,7 +310,10 @@ For a custom key, make both operations visible to `std/collections`. Equal keys 
 ```astry
 use std/collections { Set }
 
-pub struct Account { id u64, label str }
+pub struct Account {
+    id u64,
+    label str
+}
 
 apply Account {
     fn hash(self Account) u64 {

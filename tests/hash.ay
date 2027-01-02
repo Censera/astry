@@ -4,7 +4,11 @@ fn expect(ok bool) require {
     ok
 } { }
 
-pub struct Cell { sheet str, row u32, column u32 }
+pub struct Cell {
+    sheet str,
+    row u32,
+    column u32
+}
 
 apply Cell {
     fn hash(self Cell) u64 {

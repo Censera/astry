@@ -5,29 +5,15 @@ pub const TAU f64 = 6.283185307179586
 pub const E f64 = 2.718281828459045
 
 pub fn abs(x f64) f64 {
-    if x == 0.0 {
-        return 0.0
-    }
-    if x < 0.0 {
-        return -x
-    }
-    x
+    x.abs()
 }
 
 pub fn min(a f64, b f64) f64 {
-    if a < b {
-        a
-    } else {
-        b
-    }
+    a.min(b)
 }
 
 pub fn max(a f64, b f64) f64 {
-    if a > b {
-        a
-    } else {
-        b
-    }
+    a.max(b)
 }
 
 pub fn sign(x f64) f64 {
@@ -40,16 +26,8 @@ pub fn sign(x f64) f64 {
     x
 }
 
-pub fn clamp(x f64, low f64, high f64) f64
-require { low <= high }
-{
-    if x < low {
-        return low
-    }
-    if x > high {
-        return high
-    }
-    x
+pub fn clamp(x f64, low f64, high f64) f64 {
+    x.clamp(low, high)
 }
 
 pub fn powi(base f64, exponent u32) f64 {
@@ -116,37 +94,117 @@ pub fn lcm(a u64, b u64) u64 {
     a / gcd(a, b) * b
 }
 
-fn to_bits(x f64) u64 {
-    unsafe {
-        let p = (&x) as raw ^const u64
-        p^
-    }
-}
-
-const SIGN_BIT u64 = 0x8000000000000000
-const INFINITY_BITS u64 = 0x7FF0000000000000
-
-fn magnitude(x f64) u64 {
-    to_bits(x) AND (NOT SIGN_BIT)
-}
-
 pub fn is_nan(x f64) bool {
-    magnitude(x) > INFINITY_BITS
-}
-
-pub fn is_infinite(x f64) bool {
-    magnitude(x) == INFINITY_BITS
+    x.is_nan()
 }
 
 pub fn is_finite(x f64) bool {
-    magnitude(x) < INFINITY_BITS
+    x.is_finite()
+}
+
+pub fn is_infinite(x f64) bool {
+    x.is_infinite()
 }
 
 ![name("sqrt")]
 ext fn native_sqrt(x f64) f64
 
 pub fn sqrt(x f64) f64
-require { x >= 0.0 or is_nan(x) }
+    require {
+        x >= 0.0 or x.is_nan()
+    }
 {
     native_sqrt(x)
 }
+
+![name("pow")]
+ext fn native_pow(base f64, exponent f64) f64
+
+fn valid_power(base f64, exponent f64) bool {
+    if base == 0.0 {
+        return exponent >= 0.0 or exponent.is_nan()
+    }
+    if not base.is_finite() or not exponent.is_finite() {
+        return true
+    }
+    base > 0.0 or exponent == exponent.trunc()
+}
+
+pub fn pow(base f64, exponent f64) f64
+    require {
+        valid_power(base, exponent)
+    }
+{
+    native_pow(base, exponent)
+}
+
+pub ext fn exp(x f64) f64
+
+![name("log")]
+ext fn native_log(x f64) f64
+
+pub fn log(x f64) f64
+    require {
+        x > 0.0 or x.is_nan()
+    }
+{
+    native_log(x)
+}
+
+![name("sin")]
+ext fn native_sin(x f64) f64
+
+pub fn sin(x f64) f64
+    require {
+        not x.is_infinite()
+    }
+{
+    native_sin(x)
+}
+
+![name("cos")]
+ext fn native_cos(x f64) f64
+
+pub fn cos(x f64) f64
+    require {
+        not x.is_infinite()
+    }
+{
+    native_cos(x)
+}
+
+![name("tan")]
+ext fn native_tan(x f64) f64
+
+pub fn tan(x f64) f64
+    require {
+        not x.is_infinite()
+    }
+{
+    native_tan(x)
+}
+
+![name("asin")]
+ext fn native_asin(x f64) f64
+
+pub fn asin(x f64) f64
+    require {
+        x.abs() <= 1.0 or x.is_nan()
+    }
+{
+    native_asin(x)
+}
+
+![name("acos")]
+ext fn native_acos(x f64) f64
+
+pub fn acos(x f64) f64
+    require {
+        x.abs() <= 1.0 or x.is_nan()
+    }
+{
+    native_acos(x)
+}
+
+pub ext fn atan(x f64) f64
+pub ext fn atan2(y f64, x f64) f64

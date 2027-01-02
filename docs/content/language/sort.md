@@ -49,7 +49,10 @@ Equal neighbors are allowed. Empty arrays and arrays with one item are already s
 ```astry
 use std/sort
 
-struct Player { name str, score i32 }
+struct Player {
+    name str,
+    score i32
+}
 
 fn higher(a Player, b Player) bool {
     a.score > b.score

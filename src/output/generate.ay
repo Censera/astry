@@ -1297,7 +1297,9 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
                 let bytes = w.text_part(value, 0)
                 let length = w.text_part(value, 1)
                 let start = w^.code.block.copy()
-                if start == "" { return "" }
+                if start == "" {
+                    return ""
+                }
                 let test = w.new_block()
                 let body = w.new_block()
                 let done = w.new_block()
@@ -1325,7 +1327,11 @@ fn builtin(w ^Writer, position Position, function Builtin, arguments usize<>) st
             } else {
                 let width = w.type_text(ty)
                 if width != "i64" {
-                    let extend = if is_signed(ty) { "sext " } else { "zext " }
+                    let extend = if is_signed(ty) {
+                        "sext "
+                    } else {
+                        "zext "
+                    }
                     value = w.result(extend .. width .. " " .. value .. " to i64")
                 }
             }
@@ -1886,7 +1892,11 @@ fn match_expression(w ^Writer, ty usize, value usize, arms Arm<>, memory str) st
         blocks.push(w.new_block())
     }
     switch(
-        w, position_of(w, value), if is_enum { "i64" } else { w.type_text(from) }, from, switched,
+        w, position_of(w, value), if is_enum {
+            "i64"
+        } else {
+            w.type_text(from)
+        }, from, switched,
         arms, blocks
     )
     for i in 0..arms.len() {

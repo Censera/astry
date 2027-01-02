@@ -88,10 +88,12 @@ fn introsort[T](items ^T<>, start usize, end usize, depth usize, before fn(T, T)
                 i += 1
             }
         }
+
         if high != last {
             items^.swap(high, last)
         }
         high += 1
+
         if low - start < end - high {
             introsort[T](items, start, low, depth, before)
             start = high
@@ -100,6 +102,7 @@ fn introsort[T](items ^T<>, start usize, end usize, depth usize, before fn(T, T)
             end = low
         }
     }
+
     for i in start..end {
         let j = i
         while j > start and before(items^.<j>, items^.<j - 1>) {

@@ -52,6 +52,7 @@ $ astry run main.ay
 | `v.insert(i, x)` | Inserts `x` at index `i`, shifting later items right |
 | `v.remove(i)` | Returns the item at index `i`, shifting later items left |
 | `v.extend(other)` | Appends copies of all items in `other` in order |
+| `v.slice(start, end)` | Copies items from `start` up to but excluding `end` into a new array |
 | `v.swap(i, j)` | Exchanges two items in place without calling `copy` or `drop` |
 | `v.sort()` | Sorts the items in ascending order in place |
 | `v.reverse()` | Reverses the current order in place |
@@ -70,6 +71,9 @@ $ astry run main.ay
 | `v.map(transform)` | Returns a new array of the results of applying the function to each item |
 | `v.contains(x)` | Returns `true` if an item equals `x` |
 | `v.index(x)` | Returns the first matching index as `usize`, or `v.len()` if missing |
+| `v.is_utf8()` | For `u8<>` only, checks whether the bytes are [valid UTF-8](@/language/text.md#utf-8-and-byte-arrays) |
+| `v.to_str()` | For `u8<>` only, converts a copy to text. Stops on invalid UTF-8 |
+| `v.join(separator)` | For `str<>` only, [joins the items](@/language/text.md#text-methods) into one `str` |
 | `v.copy()` | A second dynamic array with its own items |
 
 An index outside the dynamic array stops the program, in debug and in release.
@@ -124,6 +128,24 @@ Lowest 3 Highest 9
 ```
 
 `first()` and `last()` take constant time and work with any element type. `min()` and `max()` each scan the array once using `<` and keep the first item in a tie. All four preserve the array's order and borrow the selected item without copying it.
+
+## Slicing
+
+`slice` counts items from zero. It borrows the original array and [copies](@/language/ownership.md) the selected items. Equal bounds return an empty array. The program stops if `start > end` or `end > v.len()`.
+
+```astry
+fn main() {
+    let rows = "header\r\none\ntwo\n".lines()
+    let data = rows.slice(1, rows.len())
+    rows.clear()
+    println(data.join(", "))
+}
+```
+
+```terminal
+$ astry run main.ay
+one, two
+```
 
 ## Inserting, removing and extending
 

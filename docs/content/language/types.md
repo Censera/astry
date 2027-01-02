@@ -34,12 +34,17 @@ These types combine into others:
 `type` gives a type a second name. Both names stand for the same type, so their values need no conversion:
 
 ```astry
-struct Point { x i32, y i32 }
+struct Point {
+    x i32,
+    y i32
+}
 
 type Place = Point
 type Path = Place<>
 
-fn length(path Path) usize { path.len() }
+fn length(path Path) usize {
+    path.len()
+}
 
 fn main() {
     let start = Place { 1, 2 }
@@ -89,9 +94,60 @@ let half = 0.5f32
 
 `u8::max` and `u8::min` give the limits of an integer type.
 
+## Number methods
+
+These methods need no import. Arguments and results have the same type as the receiver.
+
+| Call | Available on | Result |
+| --- | --- | --- |
+| `x.abs()` | Signed integers and floats | Absolute value |
+| `x.min(y)` | All integers and floats | Smaller value |
+| `x.max(y)` | All integers and floats | Larger value |
+| `x.clamp(low, high)` | All integers and floats | The nearest value in the inclusive range |
+
+```astry
+fn main() {
+    let offset = -12
+    let width usize = 80
+    let opacity = 1.25
+    println("{} {} {}", offset.abs(), width.max(40).min(72), opacity.clamp(0.0, 1.0))
+}
+```
+
+```terminal
+$ astry run main.ay
+12 72 1.0
+```
+
+The absolute value of a signed integer's minimum cannot fit in the same type. Calling `i32::min.abs()`, for example, stops the program. A clamp also stops if the bounds are reversed or either bound is NaN.
+
+For floats, `abs()` turns negative zero into positive zero. As in [std/math](@/language/math.md), `min` and `max` return the second value when the two compare equal or either is NaN. Clamping a NaN value with valid bounds returns NaN.
+
+## Float classification
+
+These methods work on `f32` and `f64` without an import. Each returns a `bool`. Exactly one is true for any given value.
+
+| Call | Returns true for |
+| --- | --- |
+| `x.is_nan()` | Any NaN (not a number) |
+| `x.is_finite()` | All finite values, including both signed zeros and subnormal numbers |
+| `x.is_infinite()` | Positive or negative infinity |
+
+```astry
+fn main() {
+    let reading = 0.25f32
+    println("{} {} {}", reading.is_nan(), reading.is_finite(), reading.is_infinite())
+}
+```
+
+```terminal
+$ astry run main.ay
+false true false
+```
+
 ## Conversions
 
-The compiler never changes the type of a number by itself. `as` converts a value.
+The compiler never changes the type of a number by itself. `as` converts a value. To [parse text](@/language/text.md#parsing-values), use `to_int()`, `to_float()` or `to_bool()`.
 
 ```astry
 let count i32 = 7

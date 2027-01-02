@@ -184,7 +184,9 @@ apply Owners {
                     let unit = self^.declarations.unit_of(item)
                     let is_quiet = match self^.declarations.c_name(item) {
                         "read" | "write" | "fwrite" | "fflush" | "_Exit" -> unit == IO_UNIT,
-                        "sqrt" -> self^.declarations.units.<unit>.module == "std/math",
+                        "sqrt" | "pow" | "exp" | "log" | "sin" | "cos" | "tan" |
+                        "asin" | "acos" | "atan" | "atan2" ->
+                            self^.declarations.units.<unit>.module == "std/math",
                         _ -> false
                     }
                     let name = self^.declarations.c_name(item)
