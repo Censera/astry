@@ -1,0 +1,45 @@
+use common/diagnostics { FileProblem, Problem }
+use format/pieces { NOWHERE, Piece, marked }
+use syntax/lexer { lex }
+use syntax/load { Unit }
+
+const BITS i32 = 6
+
+pub fn nested_indexes(unit Unit, source str) FileProblem<> {
+    let tokens = lex(source).tokens
+    let pieces = marked(tokens, unit.tree.marks)
+    let found FileProblem<> = <>
+    let at usize = 0
+    while at < pieces.len() {
+        if not is_index(pieces, at) or not is_hard(pieces, at) {
+            at += 1
+            continue
+        }
+        let problem = Problem::new(
+            tokens.<at>.position, "this index holds another index and a calculation"
+        ).with_why(
+            "The reader has to follow two indexes and a calculation at the same time. A name " ..
+            "for the inner value says what it is."
+        ).with_help("Give the inner value a name with `let`.")
+        found.push(FileProblem { unit.file.copy(), problem })
+        at = pieces.<at>.pair
+    }
+    found
+}
+
+fn is_index(pieces Piece<>, at usize) bool {
+    let piece = &pieces.<at>
+    if piece^.pair == NOWHERE or not piece^.is_open or at == 0 { return false }
+    (piece^.word == "[" and piece^.is_postfix) or
+    (piece^.word == "<" and pieces.<at - 1>.word == ".")
+}
+
+fn is_hard(pieces Piece<>, open usize) bool {
+    let has_index = false
+    let has_calculation = false
+    for i in open + 1..pieces.<open>.pair {
+        if is_index(pieces, i) { has_index = true }
+        if pieces.<i>.strength >= BITS or pieces.<i>.word == "as" { has_calculation = true }
+    }
+    has_index and has_calculation
+}

@@ -1,0 +1,51 @@
+const SHORTEST usize = 3
+const LONG usize = 10
+
+pub fn closest(wanted str, names str<>) str {
+    if wanted.len() < SHORTEST { return "" }
+    let limit usize = if wanted.len() < LONG { 1 } else { 2 }
+    let best = limit + 1
+    let found = ""
+    for name in names {
+        if name == wanted { return "" }
+        if name == found or name.len() < SHORTEST { continue }
+        if name.len() > wanted.len() + limit or wanted.len() > name.len() + limit { continue }
+        let changes = changes_between(wanted, name)
+        if changes > best { continue }
+        found = if changes == best { "" } else { name.copy() }
+        best = changes
+    }
+    found
+}
+
+fn changes_between(a str, b str) usize {
+    let before usize<> = <>
+    let last usize<> = <>
+    for j in 0..=b.len() { last.push(j) }
+    for i in 0..a.len() {
+        let row = <i + 1>
+        for j in 0..b.len() {
+            let is_same = a.<i> == b.<j>
+            let least = last.<j> + if is_same { 0 } else { 1 }
+            if last.<j + 1> + 1 < least { least = last.<j + 1> + 1 }
+            if row.<j> + 1 < least { least = row.<j> + 1 }
+            let is_swapped = i > 0 and j > 0 and a.<i> == b.<j - 1> and a.<i - 1> == b.<j>
+            if is_swapped and before.<j - 1> + 1 < least { least = before.<j - 1> + 1 }
+            row.push(least)
+        }
+        before = last
+        last = row
+    }
+    last.<b.len()>
+}
+
+![test]
+fn finds_the_closest_name() {
+    let names str<> = <"count", "length", "name", "names", "Point">
+    for pair in <
+        <"cuont", "count">, <"coun", "count">, <"lenght", "length">, <"point", "Point">,
+        <"x", "">, <"count", "">, <"other", "">, <"namex", "">, <"lngth", "length">
+    > { expect(closest(pair.<0>, names) == pair.<1>) }
+}
+
+fn expect(ok bool) require { ok } { }

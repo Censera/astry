@@ -1,16 +1,67 @@
 +++
 title = "Benchmarks"
 description = "Comparing speed and memory with other languages."
-weight = 4
+weight = 8
+
+[extra]
+charts = true
 +++
 
-`bench/` holds eleven programs, each written with the same steps in Astry, C, Rust, Zig, Odin, and C#. This command builds and compares them:
+Eleven programs, each written with the same steps in Astry, C, Rust, Zig, Odin, and C#. The values are for the source after `v0.1.4`.
 
-```sh
-python3 bench/run.py <compiler>
-```
+## Results
 
-It needs `clang`. It leaves out the languages whose compiler is not installed. All programs must give the same answers.
+The best language is 1.00×. A language at 1.50× needs 50% more time or memory. For a single program, point at a bar to see the measured value.
+
+<div id="results-of"></div>
+
+### Time
+
+<div class="values" data-unit="ms">
+
+| Program | Astry | C | Rust | Zig safe | Zig fast | Odin | C# |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `blend` | 280 | 278 | 282 | 894 | 889 | 317 | 1017 |
+| `calls` | 942 | 829 | 703 | 992 | 854 | 838 | 921 |
+| `count` | 933 | 696 | 701 | 1464 | 700 | 693 | 1029 |
+| `lambda` | 34 | 389 | 390 | 462 | 487 | 488 | 1049 |
+| `matrix` | 225 | 224 | 217 | 411 | 332 | 229 | 629 |
+| `move` | 454 | 467 | 468 | 469 | 465 | 446 | 565 |
+| `sieve` | 511 | 491 | 506 | 542 | 540 | 502 | 549 |
+| `sort` | 450 | 390 | 434 | 502 | 442 | 437 | 594 |
+| `text` | 96 | 269 | 276 | 723 | 478 | 872 | 403 |
+| `tree` | 312 | 299 | 332 | 443 | 315 | 668 | 854 |
+| `words` | 936 | 974 | 1064 | 1035 | 787 | 1251 | 1170 |
+
+</div>
+
+The overflow check is the main cost in `count` and `calls`. With `wrap { }` around `n * 3 + 1` in `count`, and around the sum in `calls`, both take about as long as in C. See [Overflow](@/language/operators.md#overflow).
+
+In `lambda`, the compiler puts the bodies of the lambdas into the loop. See [Lambdas in loops](@/development/optimization.md#lambdas-in-loops).
+
+### Memory
+
+<div class="values" data-unit="MB">
+
+| Program | Astry | C | Rust | Zig safe | Zig fast | Odin | C# |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `blend` | 2.45 | 1.96 | 2.28 | 0.50 | 0.50 | 2.30 | 28.11 |
+| `calls` | 2.07 | 1.67 | 1.88 | 0.50 | 0.50 | 2.01 | 25.62 |
+| `count` | 1.91 | 1.84 | 2.01 | 0.50 | 0.50 | 1.96 | 24.44 |
+| `lambda` | 1.91 | 1.78 | 2.12 | 0.50 | 0.50 | 1.81 | 24.95 |
+| `matrix` | 13.45 | 13.20 | 13.27 | 11.42 | 11.57 | 13.20 | 39.12 |
+| `move` | 2.55 | 2.21 | 2.38 | 0.75 | 0.75 | 2.33 | 28.60 |
+| `sieve` | 6.92 | 6.49 | 6.76 | 5.05 | 5.11 | 6.68 | 35.46 |
+| `sort` | 17.43 | 17.07 | 17.26 | 15.52 | 15.61 | 17.08 | 40.15 |
+| `text` | 2.21 | 1.97 | 2.00 | 0.70 | 0.52 | 2.02 | 27.35 |
+| `tree` | 6.17 | 5.52 | 6.14 | 8.05 | 6.63 | 11.77 | 41.56 |
+| `words` | 12.30 | 12.08 | 12.80 | 11.26 | 10.82 | 13.85 | 60.31 |
+
+</div>
+
+The Zig programs do not use the C library, which lowers their memory by more than 1 MB in most programs. The runtime of C# takes about 25 MB in every program.
+
+## Programs
 
 | Program | Measures |
 | --- | --- |
@@ -40,49 +91,16 @@ It needs `clang`. It leaves out the languages whose compiler is not installed. A
 
 All programs except C# are built for any 64-bit x86 processor. The runtime of C# compiles the program while it runs, for the processor in use.
 
-## Time
+## Method
 
-Time of the Astry program divided by the time of the other program, for the source after `v0.1.3`. Lower is better for Astry. Values up to 1.00, where Astry is as fast or faster, are green. Each program runs five times, and the fastest run counts.
+This command builds and compares the programs:
 
-| Program | C | Rust | Zig safe | Zig fast | Odin | C# |
-| --- | --- | --- | --- | --- | --- | --- |
-| `blend` | 1.01 | 1.01 | <span class="faster">0.32</span> | <span class="faster">0.33</span> | <span class="faster">0.92</span> | <span class="faster">0.29</span> |
-| `calls` | 1.20 | 1.40 | <span class="faster">1.00</span> | 1.16 | 1.20 | 1.11 |
-| `count` | 1.74 | 1.73 | <span class="faster">0.83</span> | 1.74 | 1.75 | 1.19 |
-| `lambda` | 1.19 | 1.19 | <span class="faster">1.00</span> | <span class="faster">0.95</span> | <span class="faster">0.94</span> | <span class="faster">0.41</span> |
-| `matrix` | 1.04 | 1.30 | <span class="faster">0.69</span> | <span class="faster">0.84</span> | 1.15 | <span class="faster">0.39</span> |
-| `move` | <span class="faster">0.99</span> | <span class="faster">0.99</span> | 1.02 | 1.01 | 1.06 | <span class="faster">0.83</span> |
-| `sieve` | <span class="faster">0.99</span> | 1.02 | <span class="faster">0.90</span> | <span class="faster">0.96</span> | <span class="faster">0.96</span> | <span class="faster">0.91</span> |
-| `sort` | 1.22 | 1.11 | <span class="faster">0.95</span> | 1.07 | 1.09 | <span class="faster">0.80</span> |
-| `text` | <span class="faster">0.62</span> | <span class="faster">0.62</span> | <span class="faster">0.23</span> | <span class="faster">0.36</span> | <span class="faster">0.19</span> | <span class="faster">0.45</span> |
-| `tree` | 1.08 | <span class="faster">0.97</span> | <span class="faster">0.74</span> | 1.01 | <span class="faster">0.48</span> | <span class="faster">0.39</span> |
-| `words` | <span class="faster">0.96</span> | <span class="faster">0.84</span> | <span class="faster">0.99</span> | 1.31 | <span class="faster">0.79</span> | <span class="faster">0.88</span> |
-| Average | 1.06 | 1.07 | <span class="faster">0.72</span> | <span class="faster">0.88</span> | <span class="faster">0.85</span> | <span class="faster">0.62</span> |
+```sh
+python3 bench/run.py <compiler>
+```
 
-The overflow check is the main cost in `count` and `calls`. With `wrap { }` around the calculation `n * 3 + 1`, `count` takes about as long as in C. See [Overflow](@/language/operators.md#overflow).
+It needs `clang`. It leaves out the languages whose compiler is not installed. All programs must give the same answers.
 
-The time of C# includes the start of its runtime.
+Each program runs 15 times, and the fastest run counts, because other programs on the computer can slow down a run. The time of C# includes the start of its runtime. Memory is the most that a program uses at once. The average is the geometric mean of all programs, compared with the best average.
 
-## Memory
-
-The most memory that each program used, in MB.
-
-| Program | Astry | C | Rust | Zig safe | Zig fast | Odin | C# |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `blend` | 2.5 | 2.1 | 2.3 | 0.5 | 0.5 | 2.1 | 28.3 |
-| `calls` | 2.0 | 1.8 | 2.0 | 0.5 | 0.5 | 1.8 | 25.8 |
-| `count` | 2.1 | 1.8 | 1.9 | 0.5 | 0.5 | 1.8 | 24.4 |
-| `lambda` | 2.1 | 1.8 | 2.0 | 0.5 | 0.5 | 2.0 | 24.9 |
-| `matrix` | 13.5 | 13.0 | 13.2 | 11.4 | 11.5 | 13.2 | 39.3 |
-| `move` | 2.7 | 2.4 | 2.4 | 0.8 | 0.9 | 2.4 | 28.6 |
-| `sieve` | 7.0 | 6.6 | 6.9 | 5.4 | 5.4 | 6.8 | 35.5 |
-| `sort` | 17.4 | 17.1 | 17.5 | 16.0 | 15.9 | 17.2 | 40.0 |
-| `text` | 2.2 | 1.9 | 2.1 | 0.9 | 0.7 | 2.1 | 27.4 |
-| `tree` | 6.0 | 5.5 | 6.3 | 7.9 | 6.6 | 11.9 | 41.6 |
-| `words` | 12.4 | 12.0 | 14.4 | 11.1 | 10.3 | 12.2 | 60.0 |
-
-The Zig programs do not use the C library, which lowers their memory by about 1.5 MB. The runtime of C# takes about 25 MB in every program.
-
-## Limits
-
-The average is the geometric mean. Results depend on the processor and on the versions of the compilers. Small programs show the speed of single operations, not of large programs.
+Results depend on the processor and on the versions of the compilers. Small programs show the speed of single operations, not of large programs.

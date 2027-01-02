@@ -40,7 +40,9 @@ apply Number {
     }
 
     fn pattern(self Number) u64 {
-        if self.negative { wrap { 0 - self.magnitude } } else { self.magnitude }
+        if self.negative {
+            wrap { 0 - self.magnitude }
+        } else { self.magnitude }
     }
 }
 
@@ -63,7 +65,9 @@ pub fn from_pattern(pattern u64, ty usize) Number {
     }
 }
 
-pub fn float_bits(ty usize) u32 { if ty == F32 { 24 } else { 53 } }
+pub fn float_bits(ty usize) u32 {
+    if ty == F32 { 24 } else { 53 }
+}
 
 pub fn is_exact_float(value Number, ty usize) bool {
     let magnitude = value.magnitude

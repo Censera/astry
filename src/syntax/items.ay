@@ -1,5 +1,7 @@
 use common/diagnostics { Position, Problem }
 use common/map { Maybe }
+use common/reasons
+use common/text { starts_with }
 use syntax/ast
 use syntax/index { VisibleTypes }
 use syntax/lexer { Kind, Token }
@@ -20,11 +22,11 @@ pub struct ParsedItems {
 
 pub fn parse_header(tokens own Token<>, types own VisibleTypes) ParsedHeader {
     let p = Parser::new(tokens, 0, types)
-    p.mark(Role::item)
-    let module = if p.eat_word("mod") { Module::named(module_path(&p)) } else { Module::unnamed }
+    p.mark(Role::Item)
+    let module = if p.eat_word("mod") { Module::Named(module_path(&p)) } else { Module::Unnamed }
     let uses Use<> = <>
     while p.word() == "use" {
-        p.mark(Role::item)
+        p.mark(Role::Item)
         p.advance()
         use_line(&p, &uses)
     }
@@ -58,8 +60,8 @@ pub fn parse_items(
 fn module_path(p ^Parser) Path {
     let segments = <p.name("a module name")>
     while p.is("/") {
-        p.mark(Role::postfix)
-        p.mark(Role::unary)
+        p.mark(Role::Postfix)
+        p.mark(Role::Unary)
         p.advance()
         segments.push(p.name("a name after `/`"))
     }
@@ -84,15 +86,15 @@ fn imported(p ^Parser) Use {
     let import = if p.eat("{") {
         let names Name<> = <>
         while not p.is("}") {
-            names.push(p.name("a name to import"))
+            names.push(p.any_name("a name to import"))
             if not p.eat(",") { break }
         }
         p.end_list("}")
-        Import::selected(names)
+        Import::Selected(names)
     } else if p.eat("as") {
-        Import::renamed(p.name("a new name for the module"))
+        Import::Renamed(p.name("a new name for the module"))
     } else {
-        Import::all
+        Import::All
     }
     Use { module, import }
 }
@@ -104,11 +106,11 @@ struct Attributes {
 }
 
 fn attributes(p ^Parser) Attributes {
-    let found = Attributes { false, StatedSize::none, MaybeName::none }
+    let found = Attributes { false, StatedSize::Nothing, MaybeName::Nothing }
     while p.is("!") {
-        p.mark(Role::unary)
+        p.mark(Role::Unary)
         p.advance()
-        p.mark(Role::postfix)
+        p.mark(Role::Postfix)
         p.expect("[")
         loop {
             let name = p.name("the name of an attribute")
@@ -122,17 +124,17 @@ fn attributes(p ^Parser) Attributes {
                 },
                 "size" -> {
                     match found.size {
-                        StatedSize::none -> { },
+                        StatedSize::Nothing -> { },
                         _ -> p.fail_at(name.position, "`size` is already written here")
                     }
                     found.size = stated_size(p)
                 },
                 "name" -> {
                     match found.c_name {
-                        MaybeName::none -> { },
+                        MaybeName::Nothing -> { },
                         _ -> p.fail_at(name.position, "`name` is already written here")
                     }
-                    found.c_name = MaybeName::some(stated_name(p))
+                    found.c_name = MaybeName::Some(stated_name(p))
                 },
                 _ -> p.fail_at(name.position, "`" .. name.text .. "` is not an attribute")
             }
@@ -144,28 +146,28 @@ fn attributes(p ^Parser) Attributes {
 }
 
 fn stated_size(p ^Parser) StatedSize {
-    p.mark(Role::postfix)
+    p.mark(Role::Postfix)
     p.expect("(")
     let position = p.position()
     match p.kind() {
-        Kind::integer(size) -> {
+        Kind::Integer(size) -> {
             p.advance()
             p.expect(")")
-            StatedSize::stated { position, size }
+            StatedSize::Stated { position, size }
         },
         _ -> {
             p.fail_expected("the size in bytes")
-            StatedSize::none
+            StatedSize::Nothing
         }
     }
 }
 
 fn stated_name(p ^Parser) Name {
-    p.mark(Role::postfix)
+    p.mark(Role::Postfix)
     p.expect("(")
     let position = p.position()
     match p.kind() {
-        Kind::text(text) -> {
+        Kind::Text(text) -> {
             if not is_c_name(text) { p.fail("this cannot be the name of a C function") }
             p.advance()
             p.expect(")")
@@ -187,20 +189,20 @@ fn is_c_name(text str) bool {
 }
 
 fn is_letter(byte u8) bool {
-    byte >= 'a' as u8 and byte <= 'z' as u8 or byte >= 'A' as u8 and byte <= 'Z' as u8 or
-        byte == '_' as u8
+    (byte >= 'a' as u8 and byte <= 'z' as u8) or (byte >= 'A' as u8 and byte <= 'Z' as u8) or
+    byte == '_' as u8
 }
 
 fn check_test(p ^Parser, kind ItemKind, position Position) {
     match kind {
-        ItemKind::function(function) -> {
+        ItemKind::Function(function) -> {
             let signature = function.signature.copy()
             if signature.name.text == "main" {
                 p.fail_at(signature.name.position, "`main` cannot be a test")
             }
             match signature.result {
-                Maybe::none -> if signature.parameters.len() == 0 { return },
-                Maybe::some(_) -> { }
+                Maybe::Nothing -> if signature.parameters.len() == 0 { return },
+                Maybe::Some(_) -> { }
             }
             p.fail_at(
                 signature.name.position, "a test has no parameters and returns nothing"
@@ -212,15 +214,16 @@ fn check_test(p ^Parser, kind ItemKind, position Position) {
 
 fn item(p ^Parser) Item {
     let start = p.position()
-    p.mark(Role::item)
+    p.mark(Role::Item)
     let attributes = attributes(p)
-    p.mark(Role::attributed)
+    p.mark(Role::Attributed)
     let position = p.position()
     let visibility = visibility(p)
     let is_foreign = false
     let is_hidden = false
+    let is_assembly = p.word() == "asm"
     let kind = match p.word() {
-        "fn" -> ItemKind::function(function(p, false)),
+        "fn" -> ItemKind::Function(function(p, false)),
         "ext" -> {
             p.advance()
             if p.is("struct") {
@@ -229,18 +232,27 @@ fn item(p ^Parser) Item {
                 let name = p.name("a struct name")
                 is_hidden = not p.eat("{")
                 let fields Field<> = if is_hidden { <> } else { fields(p) }
-                ItemKind::structure { name, fields }
+                ItemKind::Structure { name, fields }
             } else {
-                let shared = external(p)
-                is_foreign = is_function(shared)
-                shared
+                external(p, start)
             }
+        },
+        "out" -> if p.begins_offer() {
+            p.advance()
+            is_foreign = true
+            ItemKind::Function(offered(p, start))
+        } else {
+            refuse_item(p)
+        },
+        "asm" -> {
+            p.advance()
+            ItemKind::Function(assembly_function(p))
         },
         "struct" -> {
             p.advance()
             let name = p.name("a struct name")
             p.expect("{")
-            ItemKind::structure { name = name, fields = fields(p) }
+            ItemKind::Structure { name = name, fields = fields(p) }
         },
         "type" -> {
             p.advance()
@@ -248,17 +260,17 @@ fn item(p ^Parser) Item {
             p.expect("=")
             let ty = p.ty()
             _ = p.eat(";")
-            ItemKind::second_name { name, ty }
+            ItemKind::SecondName { name, ty }
         },
         "enum" -> {
             p.advance()
             let name = p.name("an enum name")
             p.expect("{")
-            ItemKind::enumeration { name = name, variants = variants(p) }
+            ItemKind::Enumeration { name = name, variants = variants(p) }
         },
         "apply" -> {
             match visibility {
-                Visibility::unwritten -> { },
+                Visibility::Unwritten -> { },
                 _ -> p.fail("`pub` and `pri` go on the functions inside `apply`")
             }
             methods(p)
@@ -269,25 +281,23 @@ fn item(p ^Parser) Item {
             let binding = p.binding()
             p^.context = outer
             _ = p.eat(";")
-            ItemKind::binding(binding)
+            ItemKind::Binding(binding)
         },
         "mod" -> refused(p, "`mod` must be the first thing in a file"),
         "use" -> refused(p, "`use` lines must come before everything else"),
-        _ -> {
-            p.fail_expected("a function, a type, `apply`, `let`, or `const`")
-            refused(p, "")
-        }
+        _ -> refuse_item(p)
     }
     if attributes.is_test {
-        if is_foreign and is_function(kind) { p.fail_at(start, "a test cannot be an `ext fn`") }
+        if is_foreign and is_function(kind) { p.fail_at(start, "a test cannot be an `out fn`") }
+        if is_assembly { p.fail_at(start, "a test cannot be an `asm fn`") }
         check_test(p, kind, start)
     }
     let is_struct = match kind {
-        ItemKind::structure { _, _ } -> is_foreign,
+        ItemKind::Structure { _, _ } -> is_foreign,
         _ -> false
     }
     match attributes.size {
-        StatedSize::none -> { },
+        StatedSize::Nothing -> { },
         _ -> if not is_struct {
             p.fail_at(start, "`size` can only be written above an `ext struct`")
         } else if is_hidden {
@@ -295,55 +305,117 @@ fn item(p ^Parser) Item {
         }
     }
     let is_external = match kind {
-        ItemKind::external(_) -> true,
-        ItemKind::function(_) -> is_foreign,
+        ItemKind::External(_) -> true,
+        ItemKind::Function(_) -> is_foreign,
         _ -> false
     }
     match attributes.c_name {
-        MaybeName::none -> { },
+        MaybeName::Nothing -> { },
         _ -> if not is_external {
-            p.fail_at(start, "`name` can only be written above an `ext fn`")
+            p.fail_at(start, "`name` can only be written above an `ext fn` or an `out fn`")
         }
     }
     Item {
         position = position, is_test = attributes.is_test, is_foreign = is_foreign,
-        is_hidden = is_hidden, size = attributes.size, c_name = attributes.c_name,
+        is_assembly = is_assembly, is_hidden = is_hidden, size = attributes.size,
+        c_name = attributes.c_name,
         visibility = visibility, kind = kind
     }
 }
 
 fn refused(p ^Parser, message str) ItemKind {
     p.fail(message.copy())
-    ItemKind::structure { name = Name { "", p.position() }, fields = <> }
+    ItemKind::Structure { name = Name { "", p.position() }, fields = <> }
 }
 
 fn visibility(p ^Parser) Visibility {
     if p.eat("pub") {
-        Visibility::public
+        Visibility::Public
     } else if p.eat("pri") {
-        Visibility::private
+        Visibility::Private
     } else {
-        Visibility::unwritten
+        Visibility::Unwritten
     }
 }
 
-fn external(p ^Parser) ItemKind {
+fn refuse_item(p ^Parser) ItemKind {
+    p.fail_expected("a function, a type, `apply`, `let`, or `const`")
+    refused(p, "")
+}
+
+fn external(p ^Parser, start Position) ItemKind {
     if not p.is("fn") { p.fail_expected("`fn` or `struct`") }
+    p.refuse_c_name()
     let signature = signature(p, false)
-    match p.word() {
-        "{" | "require" | "ensure" | "promise" -> {
-            return ItemKind::function(function_with(p, signature))
-        },
-        "in" -> p.fail("an `ext fn` has no `in`"),
-        _ -> { }
+    if begins_body(p) {
+        _ = function_with(p, signature.copy())
+        let problem = Problem::new(start, "an `ext fn` comes from outside, so it has no body")
+        let help = "to offer this function to the outside, write `out fn`"
+        p.fail_with(problem.with_why(reasons::DIRECTIONS).with_help(help))
     }
+    if p.word() == "in" { p.fail("an `ext fn` has no `in`") }
     _ = p.eat(";")
-    ItemKind::external(signature)
+    ItemKind::External(signature)
+}
+
+fn offered(p ^Parser, start Position) Function {
+    p.refuse_c_name()
+    let signature = signature(p, false)
+    if not begins_body(p) {
+        let problem = Problem::new(
+            start, "an `out fn` is offered to the outside, so it needs a body"
+        )
+        let help = "for a function that comes from outside, write `ext fn`"
+        p.fail_with(problem.with_why(reasons::DIRECTIONS).with_help(help))
+    }
+    function_with(p, signature)
+}
+
+fn assembly_function(p ^Parser) Function {
+    let signature = signature_with(p, false, true)
+    let position = p.position()
+    let assembly = p.assembly(true)
+    let name = signature.name.copy()
+    if not starts_with(name.text, "_") {
+        let problem = Problem::new(name.position, "the name of an `asm fn` begins with `_`")
+        let help = "call it `_" .. name.text .. "`"
+        p.fail_with(problem.with_why(reasons::ASSEMBLY_NAME).with_help(help))
+    }
+    let end = p.position()
+    for parameter in signature.parameters { check_used(p, parameter.name, assembly) }
+    let nothing = MaybeDoubt::Nothing
+    let value = Maybe::Some(p.add(signature.name.position, ExprKind::Assembly(assembly)))
+    let inner = Block { position, end, <>, value, nothing }
+    let block = Maybe::Some(p.add(position, ExprKind::UnsafeBlock(inner)))
+    Function { signature, <>, Block { position, end, <>, block, MaybeDoubt::Nothing } }
+}
+
+fn check_used(p ^Parser, name Name, assembly Assembly) {
+    if name.text == "_" or p^.failed { return }
+    for operand in assembly.operands {
+        if operand.name.text == name.text { return }
+        match operand.value {
+            Maybe::Some(value) -> match p^.tree.exprs.<value>.kind {
+                ExprKind::Path(path) -> if path.text() == name.text { return },
+                ExprKind::Integer { _, _ } -> { },
+                _ -> { return }
+            },
+            Maybe::Nothing -> { }
+        }
+    }
+    p.fail_at(name.position, "the assembly does not use `" .. name.text .. "`")
+}
+
+fn begins_body(p ^const Parser) bool {
+    match p.word() {
+        "{" | "require" | "ensure" | "promise" -> true,
+        _ -> false
+    }
 }
 
 fn is_function(kind ItemKind) bool {
     match kind {
-        ItemKind::function(_) -> true,
+        ItemKind::Function(_) -> true,
         _ -> false
     }
 }
@@ -354,13 +426,13 @@ fn methods(p ^Parser) ItemKind {
     p.expect("{")
     let functions Method<> = <>
     while not p.eat("}") and not p^.failed {
-        p.mark(Role::method)
+        p.mark(Role::Method)
         if p.is("!") { p.fail("functions inside `apply` cannot have attributes") }
         let visibility = visibility(p)
         if not p.is("fn") and p.word() != "operator" { p.fail_expected("`fn` or `}`") }
         functions.push(Method { visibility = visibility, function = function(p, true) })
     }
-    ItemKind::methods { target, functions }
+    ItemKind::Methods { target, functions }
 }
 
 fn function(p ^Parser, in_apply bool) Function {
@@ -373,11 +445,11 @@ fn function_with(p ^Parser, signature own Signature) Function {
     for parameter in signature.parameters { p^.locals.push(parameter.name.text.copy()) }
     let start = p^.function_at
     let conditions = conditions(p)
-    if conditions.len() > 0 { p.mark(Role::body) }
-    p.mark(Role::owned(start))
-    p^.need = Need::known(match signature.result {
-        Maybe::some(_) -> true,
-        Maybe::none -> false
+    if conditions.len() > 0 { p.mark(Role::Body) }
+    p.mark(Role::Owned(start))
+    p^.need = Need::Known(match signature.result {
+        Maybe::Some(_) -> true,
+        Maybe::Nothing -> false
     })
     let body = p.block()
     p.drop_locals(outer)
@@ -390,15 +462,15 @@ fn conditions(p ^Parser) Condition<> {
         let position = p.position()
         let word = p.word()
         let kind = match word {
-            "require" -> ConditionKind::requires,
-            "ensure" -> ConditionKind::ensures,
+            "require" -> ConditionKind::Requires,
+            "ensure" -> ConditionKind::Ensures,
             "promise" -> {
                 p.fail_at(position, "`promise` is now `require`, which every program checks")
-                ConditionKind::requires
+                ConditionKind::Requires
             },
             _ -> { return conditions }
         }
-        p.mark(Role::contract)
+        p.mark(Role::Contract)
         p.advance()
         let outer = p^.locals.len()
         if word == "ensure" { p^.locals.push("result") }
@@ -408,12 +480,20 @@ fn conditions(p ^Parser) Condition<> {
     }
 }
 
-fn signature(p ^Parser, in_apply bool) Signature {
+fn signature(p ^Parser, in_apply bool) Signature { signature_with(p, in_apply, false) }
+
+fn signature_with(p ^Parser, in_apply bool, is_assembly bool) Signature {
     p^.function_at = p^.at
     let is_operator = in_apply and p.eat_word("operator")
     if not is_operator { p.expect("fn") }
-    let name = if is_operator { operator_name(p) } else { p.name("a function name") }
-    p.mark(Role::postfix)
+    let name = if is_operator {
+        operator_name(p)
+    } else if is_assembly {
+        p.any_name("a function name")
+    } else {
+        p.name("a function name")
+    }
+    p.mark(Role::Postfix)
     p.expect("(")
     let has_receiver = false
     let parameters Parameter<> = <>
@@ -428,14 +508,14 @@ fn signature(p ^Parser, in_apply bool) Signature {
             has_receiver = true
             p.keyword_name()
         } else {
-            p.name("a parameter name")
+            p.parameter_name()
         }
         let is_kept = p.eat("own")
         parameters.push(Parameter { name = name, is_kept = is_kept, ty = p.ty() })
         if not p.eat(",") { break }
     }
     p.end_list(")")
-    let result = if p.begins_result() { Maybe::some(p.ty()) } else { Maybe::none }
+    let result = if p.begins_result() { Maybe::Some(p.ty()) } else { Maybe::Nothing }
     let sources = p.sources(result, false, parameters)
     Signature { name, parameters, result, sources, has_receiver, is_operator }
 }
@@ -465,14 +545,14 @@ fn variants(p ^Parser) Variant<> {
     let variants Variant<> = <>
     while not p.is("}") {
         let visibility = visibility(p)
-        let name = p.name("a variant name")
-        if p.is("(") { p.mark(Role::postfix) }
+        let name = p.variant_name("a variant name")
+        if p.is("(") { p.mark(Role::Postfix) }
         let payload = if p.eat("(") {
-            Payload::tuple(types(p))
+            Payload::Tuple(types(p))
         } else if p.eat("{") {
-            Payload::record(fields(p))
+            Payload::Record(fields(p))
         } else {
-            Payload::none
+            Payload::Nothing
         }
         variants.push(Variant { visibility, name, payload })
         if not p.eat(",") { break }

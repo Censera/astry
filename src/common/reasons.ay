@@ -1,0 +1,112 @@
+use common/text { contains }
+
+pub const MOVED =
+    "A text, an array, or anything else that holds memory has one owner, which frees " ..
+    "the memory at the end. Handing the value on makes the receiver its owner. Using it " ..
+    "here could read memory that is already freed."
+
+pub const IN_USE =
+    "A change can move a value to another place in memory, or free it. What still uses " ..
+    "the value would then read the wrong memory."
+
+pub const ONE_WRITER =
+    "Only one place at a time may change a value. Otherwise, it could change here in " ..
+    "the middle of being read."
+
+pub const LENT =
+    "A parameter without `own` is lent: the caller keeps the value and frees it. " ..
+    "Handing it on would give it two owners, and its memory would be freed twice."
+
+pub const LENT_TO_READ =
+    "A parameter without `own` or `^` is lent for reading. The caller keeps the value, " ..
+    "and relies on it staying the same during the call."
+
+pub const ITEM =
+    "The array owns its items and frees them. Handing one on would give it two owners, " ..
+    "and its memory would be freed twice."
+
+pub const LOOP_READS =
+    "A `for` lends each item of the array only for reading, so the array stays the same " ..
+    "while the loop goes over it."
+
+pub const TYPES =
+    "A value does not silently become one of another type. Such a change can lose " ..
+    "digits or mean something else, so it is always written in the code."
+
+pub const NO_VALUE =
+    "A new variable without a value is empty, and Astry does not fill it by itself. On " ..
+    "at least one way to this line, it did not get a value."
+
+pub const LIMITS =
+    "Each number type has a smallest and a largest value. A `u8`, for example, holds 0 " ..
+    "to 255. A larger number would turn into a wrong one, so Astry refuses it."
+
+pub const UNUSED =
+    "A result that nobody uses is often a mistake: a `==` where `=` was meant, or a " ..
+    "call that reports a failure which nobody sees."
+
+pub const UNCHECKED =
+    "The compiler cannot check what happens here, and a mistake can damage memory."
+
+pub const GIVEN_TO_C =
+    "C can read, change, free, or keep what the pointer points to. Nothing tells the " ..
+    "compiler whether the memory still exists, or how much of it C may use."
+
+pub const CONSTANT =
+    "A `const` keeps its first value, so everyone who reads the code can rely on it."
+
+pub const CERTAIN =
+    "Each time the program gets here, it would stop. The compiler already knows all " ..
+    "values that are needed to see this, so it says it now."
+
+pub const READS_ONLY =
+    "`^const` promises that nothing changes through this pointer. Because of this, " ..
+    "others can read the value at the same time."
+
+pub const CROSSING =
+    "C does not know types such as texts and arrays, which free their memory by " ..
+    "themselves. Only types that look the same in memory on both sides can cross."
+
+pub const STORED =
+    "A pointer that is stored here could still be in use after its value is gone. The " ..
+    "compiler follows pointers through functions, but not into other values."
+
+pub const ENDED =
+    "The memory of a variable is free again when its block ends. A pointer to it would " ..
+    "then read whatever is there next."
+
+pub const ABSENT =
+    "A `?` type can be `None`, which means that there is no value. The program has to " ..
+    "check for this before it uses the value."
+
+pub const PRIVATE =
+    "What is private can be changed or removed without breaking other code. That only " ..
+    "works when nothing outside uses it."
+
+pub const PATHS =
+    "The function promises a result, but one way through it ends without one, for " ..
+    "example an `if` without an `else`."
+
+pub const RESERVED =
+    "Astry keeps these names for words that work directly with the processor. A new one " ..
+    "can then never clash with a name in your code."
+
+pub const ASSEMBLY_NAME =
+    "Names with `_` in front belong to words that work directly with the processor, so " ..
+    "every call shows that assembly runs here."
+
+pub const REGISTERS =
+    "The compiler keeps other values of the program in registers. When nothing says that " ..
+    "the assembly overwrites one, the value in it is lost."
+
+pub const ASSEMBLY_SIZE =
+    "A register has a fixed size. With another size, a part of the value would be lost or " ..
+    "filled with what was there before."
+
+pub const DIRECTIONS =
+    "`ext fn` declares a function that another library contains, so its body is there. " ..
+    "`out fn` is written in Astry and offered to other libraries."
+
+pub fn for_calculation(message str) str {
+    if contains(message, " does not fit in ") { LIMITS } else { "" }
+}

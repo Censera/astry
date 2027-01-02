@@ -4,22 +4,22 @@ use common/display { GREEN, painted }
 use project/project { Found, Project, begin_project, create_project, find_project }
 
 pub enum Opened {
-    project(Project),
-    failed
+    Project(Project),
+    Failed
 }
 
 pub fn open_project() Opened {
     match find_project() {
-        Found::project(project) -> { return Opened::project(project) },
-        Found::wrong(problems) -> { _ = report(problems, "") },
-        Found::nothing -> {
+        Found::Project(project) -> { return Opened::Project(project) },
+        Found::Wrong(problems) -> { _ = report(problems, "") },
+        Found::Nothing -> {
             _ = stop(
                 "there is no `astry.toml` in this folder or above it\n" ..
                 "write the file, as in `astry run main.ay`, or make a project with `astry init`"
             )
         }
     }
-    Opened::failed
+    Opened::Failed
 }
 
 pub fn new(name str) i32 {

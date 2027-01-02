@@ -4,7 +4,7 @@ use check/types {
     BOOL, CHAR, F32, F64, I16, I32, I8, NEVER, NOTHING, STR, STRING, Type, U16, U32, U8, bits,
     is_integer, is_signed
 }
-use common/diagnostics { Position }
+use common/diagnostics { Place, Position }
 use common/map { Map, Maybe }
 use common/numbers { float_pattern, hex }
 use common/text
@@ -16,13 +16,18 @@ const LARGE_FRAME u64 = 4096
 const PROBES = " \"probe-stack\"=\"inline-asm\""
 
 pub const TEXT_TYPE = "{ ptr, i64 }"
+const FIRST_FACT usize = 5
+const MOST_OWNERS usize = 16
+const HEADER_FACT = ", !noalias !2"
 pub const DYNAMIC_ARRAY_TYPE = "{ ptr, i64, i64 }"
 pub const LOCATION = "ptr %file, i64 %file_length, i32 %line, i32 %column"
 
 pub struct Profile {
     is_debug bool,
     checks_stack bool,
-    is_testing bool
+    is_testing bool,
+    keeps_small bool,
+    cpu str
 }
 
 pub struct Layout {
@@ -46,6 +51,11 @@ pub struct LoopBlocks {
     exit str
 }
 
+pub struct Ending {
+    memory str,
+    after str
+}
+
 pub struct Code {
     unit usize,
     storage str<>,
@@ -54,13 +64,91 @@ pub struct Code {
     next usize,
     frame u64,
     loops LoopBlocks<>,
+    endings Ending<>,
     cleanups Cleanup<>,
-    guards usize
+    guards usize,
+    waiting Line,
+    proven usize<>,
+    repeats bool,
+    reserved usize<>,
+    owners str<>,
+    first_owner usize,
+    gathering Gathering,
+    late Waiting,
+    items Map,
+    delays bool,
+    delayed Demand<>
 }
+
+pub enum Why {
+    Checked,
+    Grouped,
+    Ordered,
+    Counted { ty usize, start usize }
+}
+
+pub struct Missed {
+    why Why,
+    places Place<>,
+    depth usize
+}
+
+pub struct Waiting {
+    flag str,
+    message str,
+    location str,
+    left str,
+    first str,
+    kind usize,
+    rounds str,
+    runs_again bool,
+    sums usize<>,
+    small usize<>,
+    seen Seen<>
+}
+
+pub struct Seen {
+    location str,
+    message str
+}
+
+pub fn not_waiting() Waiting {
+    Waiting { "", "", "", "", "", NOTHING, "", false, <>, <>, <> }
+}
+
+pub struct Gathering {
+    function usize,
+    name str,
+    addition usize,
+    wide str,
+    next str,
+    exit str
+}
+
+pub struct Demand {
+    condition str,
+    position Position,
+    message str
+}
+
+pub struct Line { values str<>, text str }
 
 struct KnownValue {
     ty str,
     value str
+}
+
+pub struct Choice {
+    local usize,
+    function usize,
+    captures usize,
+    is_kept bool
+}
+
+pub struct Copy {
+    function usize,
+    name str,
+    known Choice<>
 }
 
 pub struct Writer {
@@ -80,23 +168,34 @@ pub struct Writer {
     function_names str<>,
     trusts_raw bool,
     frames u64<>,
+    crowded Choice<>,
+    known Choice<>,
+    copies Copy<>,
+    steady bool<>,
+    reads usize<>,
+    missed Missed<>,
+    facts usize,
     code Code
 }
 
 pub fn empty_code(unit usize) Code {
     Code {
         unit = unit, storage = <>, body = <>, block = "start", next = 0, frame = 0,
-        loops = <>, cleanups = <>, guards = 0
+        loops = <>, endings = <>, cleanups = <>, guards = 0,
+        waiting = Line { values = <>, text = "" }, proven = <>, repeats = false, reserved = <>,
+        owners = <>, first_owner = 0, gathering = Gathering { NOTHING, "", NOTHING, "", "", "" },
+        late = not_waiting(), items = Map::new(), delays = false, delayed = <>
     }
 }
 
 apply Writer {
     fn new(program own Program, declarations own Declarations, profile Profile) Writer {
         let w = Writer {
-            program = program, declarations = declarations, profile = profile, head = <>,
+            program = program, declarations = declarations, profile = profile.copy(), head = <>,
             functions = <>, helpers = <>, texts = Map::new(), declared = Map::new(),
             copiers = <>, droppers = <>, type_texts = <>, layouts = <>, modules = <>,
-            function_names = <>, trusts_raw = false, frames = <>,
+            function_names = <>, trusts_raw = false, frames = <>, crowded = <>, known = <>,
+            copies = <>, steady = <>, facts = FIRST_FACT, reads = <>, missed = <>,
             code = empty_code(0)
         }
         w.trusts_raw = w.has_trusted_pointer()
@@ -119,14 +218,13 @@ apply Writer {
                 continue
             }
             w.function_names.push(match w.declarations.kind(item) {
-                ItemKind::external(_) -> {
+                ItemKind::External(_) -> {
                     let name = w.declarations.c_name(item)
                     let is_square_root = name == "sqrt" and
                         w.modules.<w.declarations.unit_of(item)> == "std/math"
                     if is_square_root { "@llvm.sqrt.f64" } else { "@" .. name }
                 },
-                ItemKind::methods { target, _ } ->
-                    "@" .. w.item_name(item, target.text .. "." .. name),
+                ItemKind::Methods { target, _ } -> "@" .. w.item_name(item, target.text .. "." .. name),
                 _ -> "@" .. w.item_name(item, name)
             })
         }
@@ -141,13 +239,13 @@ apply Writer {
     fn tracks_memory(self ^const Writer) bool {
         let unit = self^.code.unit
         self^.profile.is_debug and not self.in_runtime() and
-            not self^.declarations.units.<unit>.is_tracker
+        not self^.declarations.units.<unit>.is_tracker
     }
 
     pri fn has_trusted_pointer(self ^const Writer) bool {
         for expr in self^.program.exprs {
             match expr.kind {
-                ExprKind::cast { value, _ } -> {
+                ExprKind::Cast { value, _ } -> {
                     let from = self^.program.exprs.<value>.ty
                     if self.is_tracked(expr.ty) and not self.is_tracked(from) {
                         return true
@@ -161,7 +259,7 @@ apply Writer {
 
     fn is_tracked(self ^const Writer, ty usize) bool {
         match self^.program.types.kinds.<ty> {
-            Type::pointer { _, _ } -> true,
+            Type::Pointer { _, _ } -> true,
             _ -> false
         }
     }
@@ -176,7 +274,7 @@ apply Writer {
 
     fn value_name(self ^const Writer, function usize, ty usize) str {
         match self^.program.types.kinds.<ty> {
-            Type::function(at) -> if self^.program.types.functions.<at>.is_raw {
+            Type::Function(at) -> if self^.program.types.functions.<at>.is_raw {
                 return self.foreign_name(function)
             },
             _ -> { }
@@ -211,8 +309,8 @@ apply Writer {
 
     fn text(self ^Writer, text str) str {
         match self^.texts.find(text) {
-            Maybe::some(number) -> { return text_address(number) },
-            Maybe::none -> { }
+            Maybe::Some(number) -> { return text_address(number) },
+            Maybe::Nothing -> { }
         }
         let number = self^.texts.keys.len()
         self^.texts.set(text.copy(), number)
@@ -243,12 +341,11 @@ apply Writer {
 
     fn constant(self ^Writer, value Constant) str {
         match value {
-            Constant::integer(value) -> value.text(),
-            Constant::float(value) -> "0x" .. hex(float_pattern(value), 16),
-            Constant::character(value) -> (value as u32).to_str(),
-            Constant::boolean(value) -> value.to_str(),
-            Constant::text(value) ->
-                "{ ptr " .. self.text(value) .. ", i64 " .. value.len().to_str() .. " }"
+            Constant::Integer(value) -> value.text(),
+            Constant::Float(value) -> "0x" .. hex(float_pattern(value), 16),
+            Constant::Character(value) -> (value as u32).to_str(),
+            Constant::Boolean(value) -> value.to_str(),
+            Constant::Text(value) -> "{ ptr " .. self.text(value) .. ", i64 " .. value.len().to_str() .. " }"
         }
     }
 
@@ -305,7 +402,20 @@ apply Writer {
         name
     }
 
+    fn is_proven(self ^const Writer, at usize) bool {
+        for next in self^.code.proven {
+            if next == at { return true }
+        }
+        false
+    }
+
     fn reserve_local(self ^Writer, local usize) {
+        if self^.code.repeats {
+            for next in self^.code.reserved {
+                if next == local { return }
+            }
+        }
+        self^.code.reserved.push(local)
         self.reserve_as(local_name(local), self^.program.locals.<local>)
     }
 
@@ -314,9 +424,78 @@ apply Writer {
         self^.code.storage.push("  " .. name .. " = alloca " .. self.type_text(ty) .. "\n")
     }
 
-    fn finish(self ^const Writer, header str) str<> {
+    fn define_facts(self ^Writer) {
+        if self^.profile.is_debug { return }
+        self.head_line("!0 = distinct !{!0}")
+        self.head_line("!1 = distinct !{!1, !0}")
+        self.head_line("!2 = !{!1}")
+        self.head_line("!3 = distinct !{!3}")
+    }
+
+    fn owner(self ^Writer, name str) usize {
+        for i in 0..self^.code.owners.len() {
+            if self^.code.owners.<i> == name { return self^.code.first_owner + i * 3 }
+        }
+        let count = self^.code.owners.len()
+        if count == MOST_OWNERS { return 0 }
+        if count == 0 {
+            self^.code.first_owner = self^.facts
+            self^.facts += MOST_OWNERS * 3
+        }
+        self^.code.owners.push(name.copy())
+        self^.code.first_owner + count * 3
+    }
+
+    fn know_item(self ^Writer, address str, owner usize) {
+        if not self^.profile.is_debug { self^.code.items.set(address.copy(), owner) }
+    }
+
+    fn facts_of(self ^const Writer, ty usize, address str) str {
+        if self^.profile.is_debug or self.is_in_memory(ty) { return "" }
+        if self.type_is_array(ty) { return HEADER_FACT }
+        match self^.code.items.find(address) {
+            Maybe::Some(owner) -> if owner == 0 {
+                ", !alias.scope !2"
+            } else {
+                let others = (owner + 2).to_str()
+                ", !alias.scope !" .. (owner + 1).to_str() .. ", !noalias !" .. others
+            },
+            Maybe::Nothing -> ""
+        }
+    }
+
+    fn header_fact(self ^const Writer) str {
+        if self^.profile.is_debug { "" } else { HEADER_FACT }
+    }
+
+    pri fn type_is_array(self ^const Writer, ty usize) bool {
+        match self^.program.types.kinds.<ty> {
+            Type::DynamicArray(_) -> true,
+            _ -> ty == STRING
+        }
+    }
+
+    pri fn define_owners(self ^Writer) {
+        let count = self^.code.owners.len()
+        for i in 0..count {
+            let first = self^.code.first_owner + i * 3
+            let others str<> = <>
+            for other in 0..count {
+                if other != i {
+                    others.push("!" .. (self^.code.first_owner + other * 3).to_str())
+                }
+            }
+            let name = "!" .. first.to_str()
+            self.head_line(name .. " = distinct !{" .. name .. ", !3}")
+            self.head_line("!" .. (first + 1).to_str() .. " = !{!1, " .. name .. "}")
+            self.head_line("!" .. (first + 2).to_str() .. " = !{" .. joined(others, ", ") .. "}")
+        }
+    }
+
+    fn finish(self ^Writer, header str) str<> {
+        self.define_owners()
         let stays_apart = self^.profile.checks_stack and self^.code.frame > LARGE_FRAME
-        let rules = if stays_apart { " noinline" } else { "" } .. PROBES
+        let rules = if stays_apart { " noinline" } else { "" } .. PROBES .. self.processor()
         let lines = <header .. rules .. " {\nstart:\n">
         for line in self^.code.storage {
             lines.push(line.copy())
@@ -328,8 +507,56 @@ apply Writer {
         lines
     }
 
+    pri fn processor(self ^const Writer) str {
+        let cpu = self^.profile.cpu.copy()
+        if cpu == "" or cpu == "x86-64-dynamic" { "" } else { " \"target-cpu\"=\"" .. cpu .. "\"" }
+    }
+
     fn demand(self ^Writer, condition str, position Position, message str) {
+        if self^.code.delays {
+            self^.code.delayed.push(Demand { condition.copy(), position, message.copy() })
+            return
+        }
+        if self^.code.late.left != "" {
+            self.rank(condition, self.location(position), message)
+            return
+        }
+        let is_late = self^.code.late.runs_again or message == self^.code.late.message
+        if self^.code.late.flag != "" and is_late {
+            let flag = self^.code.late.flag.copy()
+            self^.code.late.location = self.location(position)
+            let before = self.result("load i1, ptr " .. flag)
+            let fails = self.result("xor i1 " .. condition .. ", true")
+            let all = self.result("or i1 " .. before .. ", " .. fails)
+            self.emit("store i1 " .. all .. ", ptr " .. flag)
+            return
+        }
         self.stop_unless(condition, self.location(position), message)
+    }
+
+    pri fn rank(self ^Writer, condition str, location str, message str) {
+        let late = self^.code.late.copy()
+        let rank = late.seen.len()
+        self^.code.late.seen.push(Seen { location.copy(), message.copy() })
+        let ty = self.type_text(late.kind)
+        let now = self.result("load " .. ty .. ", ptr " .. late.left)
+        let done = self.result("sub " .. ty .. " " .. now .. ", " .. late.first)
+        let short = if bits(late.kind) == 32 {
+            done
+        } else {
+            let change = if bits(late.kind) > 32 { "trunc " } else { "zext " }
+            self.result(change .. ty .. " " .. done .. " to i32")
+        }
+        let left = self.result("sub i32 " .. late.rounds .. ", " .. short)
+        let high = self.result("shl i32 " .. left .. ", 4")
+        let score = self.result("or i32 " .. high .. ", " .. (15 - rank).to_str())
+        let mine = self.result("select i1 " .. condition .. ", i32 0, i32 " .. score)
+        let before = self.result("load i32, ptr " .. late.flag)
+        let is_first = self.result("icmp sgt i32 " .. mine .. ", " .. before)
+        let all = self.result(
+            "select i1 " .. is_first .. ", i32 " .. mine .. ", i32 " .. before
+        )
+        self.emit("store i32 " .. all .. ", ptr " .. late.flag)
     }
 
     fn stop_unless(self ^Writer, condition str, location str, message str) {
@@ -340,6 +567,7 @@ apply Writer {
         let go_on = self.new_block()
         self.branch(condition, go_on, stop)
         self.begin(stop)
+        self.put_waiting()
         let text = self.text(message)
         self.emit(
             "call void @\"std/runtime::stop\"(" .. location .. ", ptr " .. text .. ", i64 " ..
@@ -347,6 +575,17 @@ apply Writer {
         )
         self.end("unreachable")
         self.begin(go_on)
+    }
+
+    fn put_waiting(self ^Writer) {
+        for value in self.line_values(self^.code.waiting.copy()) {
+            self.emit("call void @\"std/io::put\"(" .. TEXT_TYPE .. " " .. value .. ")")
+        }
+    }
+
+    fn line_values(self ^Writer, line own Line) str<> {
+        if line.text != "" { line.values.push(self.constant(Constant::Text(line.text))) }
+        line.values
     }
 
     fn require_stack(self ^Writer, function str, position Position) {
@@ -376,15 +615,15 @@ apply Writer {
 
     fn is_in_memory(self ^const Writer, ty usize) bool {
         match self^.program.types.kinds.<ty> {
-            Type::structure(_) | Type::enumeration(_) | Type::array { _, _ } -> true,
+            Type::Structure(_) | Type::Enumeration(_) | Type::Array { _, _ } -> true,
             _ -> false
         }
     }
 
     fn element_of(self ^const Writer, ty usize) usize {
         match self^.program.types.kinds.<ty> {
-            Type::array { element, _ } -> element,
-            Type::dynamic_array(element) -> element,
+            Type::Array { element, _ } -> element,
+            Type::DynamicArray(element) -> element,
             _ -> NOTHING
         }
     }
@@ -395,13 +634,12 @@ apply Writer {
         }
         if self^.type_texts.<ty> == "" {
             let text = match self^.program.types.kinds.<ty> {
-                Type::builtin -> builtin_text(ty),
-                Type::pointer { _, _ } | Type::untracked { _, _ } | Type::function(_) -> "ptr",
-                Type::structure(item) -> self.type_name(item),
-                Type::enumeration(item) -> self.type_name(item),
-                Type::array { element, length } ->
-                    "[" .. length.to_str() .. " x " .. self.type_text(element) .. "]",
-                Type::dynamic_array(_) -> DYNAMIC_ARRAY_TYPE,
+                Type::Builtin -> builtin_text(ty),
+                Type::Pointer { _, _ } | Type::Untracked { _, _ } | Type::Function(_) -> "ptr",
+                Type::Structure(item) -> self.type_name(item),
+                Type::Enumeration(item) -> self.type_name(item),
+                Type::Array { element, length } -> "[" .. length.to_str() .. " x " .. self.type_text(element) .. "]",
+                Type::DynamicArray(_) -> DYNAMIC_ARRAY_TYPE,
                 _ -> "void"
             }
             self^.type_texts.<ty> = text
@@ -428,9 +666,8 @@ apply Writer {
     fn define_types(self ^Writer) {
         for item in 0..self^.declarations.items.len() {
             match self^.declarations.kind(item) {
-                ItemKind::structure { _, _ } ->
-                    self.define_fields(self.type_name(item), self.part_of(item, 0)),
-                ItemKind::enumeration { _, variants } -> {
+                ItemKind::Structure { _, _ } -> self.define_fields(self.type_name(item), self.part_of(item, 0)),
+                ItemKind::Enumeration { _, variants } -> {
                     for variant in 0..variants.len() {
                         let name = self.variant_name(item, variant)
                         self.define_fields(name, self.part_of(item, variant))
@@ -441,7 +678,7 @@ apply Writer {
         }
         for item in 0..self^.declarations.items.len() {
             match self^.declarations.kind(item) {
-                ItemKind::enumeration { _, _ } -> {
+                ItemKind::Enumeration { _, _ } -> {
                     let room = self.item_layout(item).size / 8 - 1
                     self.head_line(
                         self.type_name(item) .. " = type { i64, [" .. room.to_str() ..
@@ -476,7 +713,7 @@ apply Writer {
 
     fn layout(self ^Writer, ty usize) Layout {
         match self^.program.types.kinds.<ty> {
-            Type::builtin -> {
+            Type::Builtin -> {
                 if ty == STR {
                     return known_layout(16, 8)
                 }
@@ -492,15 +729,14 @@ apply Writer {
                 let size = (bits(ty) / 8) as u64
                 known_layout(size, size)
             },
-            Type::pointer { _, _ } | Type::untracked { _, _ } | Type::function(_) ->
-                known_layout(8, 8),
-            Type::dynamic_array(_) -> known_layout(24, 8),
-            Type::array { element, length } -> {
+            Type::Pointer { _, _ } | Type::Untracked { _, _ } | Type::Function(_) -> known_layout(8, 8),
+            Type::DynamicArray(_) -> known_layout(24, 8),
+            Type::Array { element, length } -> {
                 let inner = self.layout(element)
                 known_layout(inner.size * length, inner.align)
             },
-            Type::structure(item) -> self.item_layout(item),
-            Type::enumeration(item) -> self.item_layout(item),
+            Type::Structure(item) -> self.item_layout(item),
+            Type::Enumeration(item) -> self.item_layout(item),
             _ -> known_layout(0, 1)
         }
     }
@@ -510,7 +746,7 @@ apply Writer {
             return self^.layouts.<item>
         }
         let layout = match self^.declarations.kind(item) {
-            ItemKind::enumeration { _, variants } -> {
+            ItemKind::Enumeration { _, variants } -> {
                 let largest u64 = 0
                 for variant in 0..variants.len() {
                     let size = self.fields_layout(self.part_of(item, variant)).size
@@ -541,21 +777,21 @@ apply Writer {
 
     fn owns(self ^const Writer, ty usize) bool {
         match self^.program.types.kinds.<ty> {
-            Type::dynamic_array(_) -> true,
-            Type::array { element, _ } -> self.owns(element),
-            Type::structure(item) -> self^.program.owning.<item>,
-            Type::enumeration(item) -> self^.program.owning.<item>,
-            Type::function(at) -> not self^.program.types.functions.<at>.is_raw,
+            Type::DynamicArray(_) -> true,
+            Type::Array { element, _ } -> self.owns(element),
+            Type::Structure(item) -> self^.program.owning.<item>,
+            Type::Enumeration(item) -> self^.program.owning.<item>,
+            Type::Function(at) -> not self^.program.types.functions.<at>.is_raw,
             _ -> ty == STR or ty == STRING
         }
     }
 
     fn drops(self ^const Writer, ty usize) bool {
         match self^.program.types.kinds.<ty> {
-            Type::dynamic_array(element) -> self.drops(element),
-            Type::array { element, _ } -> self.drops(element),
-            Type::structure(item) -> self^.program.dropping.<item>,
-            Type::enumeration(item) -> self^.program.dropping.<item>,
+            Type::DynamicArray(element) -> self.drops(element),
+            Type::Array { element, _ } -> self.drops(element),
+            Type::Structure(item) -> self^.program.dropping.<item>,
+            Type::Enumeration(item) -> self^.program.dropping.<item>,
             _ -> false
         }
     }
@@ -586,15 +822,12 @@ apply Writer {
     pri fn known_value(self ^Writer, at usize) KnownValue {
         let ty = self^.program.exprs.<at>.ty
         match self^.program.exprs.<at>.kind.copy() {
-            typed::ExprKind::constant(value) ->
-                KnownValue { self.type_text(ty), self.constant(value) },
-            typed::ExprKind::nowhere -> KnownValue { "ptr", "null" },
-            typed::ExprKind::function(function) ->
-                KnownValue { "ptr", self.value_name(function, ty) },
-            typed::ExprKind::global(item) ->
-                self.known_value(self^.program.globals.<item>.value),
-            typed::ExprKind::structure(fields) -> known_struct(self.known_fields(fields)),
-            typed::ExprKind::variant { variant, fields } -> {
+            typed::ExprKind::Constant(value) -> KnownValue { self.type_text(ty), self.constant(value) },
+            typed::ExprKind::Nowhere -> KnownValue { "ptr", "null" },
+            typed::ExprKind::Function(function) -> KnownValue { "ptr", self.value_name(function, ty) },
+            typed::ExprKind::Global(item) -> self.known_value(self^.program.globals.<item>.value),
+            typed::ExprKind::Structure(fields) -> known_struct(self.known_fields(fields)),
+            typed::ExprKind::Variant { variant, fields } -> {
                 let unused = self.layout(ty).size - 8 - self.variant_size(ty, variant)
                 known_struct(<
                     KnownValue { "i64", variant.to_str() },
@@ -602,17 +835,17 @@ apply Writer {
                     KnownValue { "[" .. unused.to_str() .. " x i8]", "zeroinitializer" }
                 >)
             },
-            typed::ExprKind::array(values) -> {
+            typed::ExprKind::Array(values) -> {
                 let parts KnownValue<> = <>
                 for value in values {
                     parts.push(self.known_value(value))
                 }
                 self.known_array(ty, parts)
             },
-            typed::ExprKind::array_fill(value) -> {
+            typed::ExprKind::ArrayFill(value) -> {
                 let parts KnownValue<> = <>
                 let length = match self^.program.types.kinds.<ty> {
-                    Type::array { _, length } -> length,
+                    Type::Array { _, length } -> length,
                     _ -> 0
                 }
                 let element = self.known_value(value)
@@ -627,7 +860,7 @@ apply Writer {
 
     pri fn variant_size(self ^Writer, ty usize, variant usize) u64 {
         match self^.program.types.kinds.<ty> {
-            Type::enumeration(item) -> self.fields_layout(self.part_of(item, variant)).size,
+            Type::Enumeration(item) -> self.fields_layout(self.part_of(item, variant)).size,
             _ -> 0
         }
     }

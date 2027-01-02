@@ -1,16 +1,16 @@
-use check/declarations { Declarations, Entity, Errors, Lookup, insert_once }
-use check/placeholders { Piece, pieces }
-use common/diagnostics { Place, Position }
+use check/declarations { Declarations, Entity, Errors, Lookup, insert_once, similar }
+use check/placeholders { Piece, Source, pieces }
+use common/diagnostics { Place, Position, Problem }
 use common/map { Map, Maybe, PlaceMap }
 use syntax/ast
 
 pub enum LocalKind {
-    changing,
-    constant,
-    parameter,
-    loop_variable,
-    pattern,
-    result
+    Changing,
+    Constant,
+    Parameter,
+    LoopVariable,
+    Pattern,
+    Result
 }
 
 pub struct Local {
@@ -21,7 +21,7 @@ pub struct Local {
 pub struct Names {
     paths PlaceMap,
     entities Entity<>,
-    missing str<>,
+    missing Problem<>,
     declared PlaceMap,
     locals Local<>
 }
@@ -57,20 +57,24 @@ pub fn resolve(declarations ^Declarations, errors ^Errors) Names {
 apply Names {
     fn entity(self ^const Names, unit usize, position Position) Entity {
         match self^.paths.find(Place { unit, position }) {
-            Maybe::some(at) -> self^.entities.<at>,
-            Maybe::none -> Entity::text_from_bytes
+            Maybe::Some(at) -> self^.entities.<at>,
+            Maybe::Nothing -> Entity::TextFromBytes
         }
     }
 }
 
 apply Resolver {
     pri fn fail(self ^Resolver, position Position, message str) {
+        self.fail_problem(Problem::new(position, message.copy()))
+    }
+
+    pri fn fail_problem(self ^Resolver, problem own Problem) {
         if not self^.is_quiet {
-            self^.errors.add(self^.unit, position, message.copy())
+            self^.errors.add_problem(self^.unit, problem)
             return
         }
-        self.record_at(position, Entity::missing(self^.names.missing.len()))
-        self^.names.missing.push(message.copy())
+        self.record_at(problem.position, Entity::Missing(self^.names.missing.len()))
+        self^.names.missing.push(problem)
     }
 
     pri fn tree_expr(self ^const Resolver, at usize) Expr {
@@ -79,26 +83,28 @@ apply Resolver {
 
     fn item(self ^Resolver, kind ItemKind) {
         match kind {
-            ItemKind::function(function) -> self.function(function),
-            ItemKind::external(signature) -> {
+            ItemKind::Function(function) -> self.function(function),
+            ItemKind::External(signature) -> {
                 self.signature(signature)
                 self^.scope = <>
             },
-            ItemKind::structure { _, fields } -> self.fields(fields),
-            ItemKind::second_name { _, ty } -> self.ty(ty),
-            ItemKind::enumeration { _, variants } -> {
+            ItemKind::Structure { _, fields } -> self.fields(fields),
+            ItemKind::SecondName { _, ty } -> self.ty(ty),
+            ItemKind::Enumeration { _, variants } -> {
                 for variant in variants {
                     match variant.payload {
-                        Payload::none -> { },
-                        Payload::tuple(types) -> { for next in types { self.ty(next) } },
-                        Payload::record(fields) -> self.fields(fields)
+                        Payload::Nothing -> { },
+                        Payload::Tuple(types) -> {
+                            for next in types { self.ty(next) }
+                        },
+                        Payload::Record(fields) -> self.fields(fields)
                     }
                 }
             },
-            ItemKind::methods { _, functions } -> {
+            ItemKind::Methods { _, functions } -> {
                 for method in functions { self.function(method.function) }
             },
-            ItemKind::binding(binding) -> self.binding_parts(binding)
+            ItemKind::Binding(binding) -> self.binding_parts(binding)
         }
     }
 
@@ -117,8 +123,10 @@ apply Resolver {
         let seen = Map::new()
         for parameter in signature.parameters {
             self.ty(parameter.ty)
-            insert_once(&seen, parameter.name, self^.unit, &self^.errors)
-            self.declare(parameter.name, LocalKind::parameter)
+            if parameter.name.text != "_" {
+                insert_once(&seen, parameter.name, self^.unit, &self^.errors)
+            }
+            self.keep(parameter.name, LocalKind::Parameter)
         }
         self.maybe_type(signature.result)
     }
@@ -146,11 +154,11 @@ apply Resolver {
     pri fn condition(self ^Resolver, condition Condition, signature Signature) {
         let outer = self^.scope.len()
         let has_result = match signature.result {
-            Maybe::some(_) -> true,
-            Maybe::none -> false
+            Maybe::Some(_) -> true,
+            Maybe::Nothing -> false
         }
         let is_ensure = match condition.kind {
-            ConditionKind::ensures -> true,
+            ConditionKind::Ensures -> true,
             _ -> false
         }
         if has_result and is_ensure {
@@ -163,7 +171,7 @@ apply Resolver {
                     break
                 }
             }
-            self.declare(Name { "result", condition.position }, LocalKind::result)
+            self.declare(Name { "result", condition.position }, LocalKind::Result)
         }
         self.block(condition.block)
         self.close(outer)
@@ -178,41 +186,41 @@ apply Resolver {
 
     pri fn statement(self ^Resolver, statement Statement) {
         match statement.kind {
-            StatementKind::binding(binding) -> {
+            StatementKind::Binding(binding) -> {
                 self.binding_parts(binding)
-                let kind = if binding.mutable { LocalKind::changing } else { LocalKind::constant }
+                let kind = if binding.mutable { LocalKind::Changing } else { LocalKind::Constant }
                 self.declare(binding.name, kind)
             },
-            StatementKind::discard(value) -> self.expr(value),
-            StatementKind::expr(value) -> self.expr(value),
-            StatementKind::put { place, value } -> {
+            StatementKind::Discard(value) -> self.expr(value),
+            StatementKind::Expr(value) -> self.expr(value),
+            StatementKind::Put { place, value } -> {
                 self.expr(place)
                 self.expr(value)
             },
-            StatementKind::endless { label, body } -> self.loop_body(label, body),
-            StatementKind::repeat { condition, body } -> {
+            StatementKind::Endless { label, body } -> self.loop_body(label, body),
+            StatementKind::Repeat { condition, body } -> {
                 self.expr(condition)
-                self.loop_body(MaybeName::none, body)
+                self.loop_body(MaybeName::Nothing, body)
             },
-            StatementKind::range { variable, start, end, _, body } -> {
+            StatementKind::Range { variable, start, end, _, body } -> {
                 self.expr(start)
                 self.expr(end)
                 self.counted_body(variable, body)
             },
-            StatementKind::each { variable, items, body } -> {
+            StatementKind::Each { variable, items, body } -> {
                 self.expr(items)
                 self.counted_body(variable, body)
             },
-            StatementKind::leave(value) -> self.maybe(value),
-            StatementKind::stop(label) -> self.jump("break", label, statement.position),
-            StatementKind::next(label) -> self.jump("continue", label, statement.position)
+            StatementKind::Leave(value) -> self.maybe(value),
+            StatementKind::Stop(label) -> self.jump("break", label, statement.position),
+            StatementKind::Next(label) -> self.jump("continue", label, statement.position)
         }
     }
 
     pri fn counted_body(self ^Resolver, variable Name, body Block) {
         let outer = self^.scope.len()
-        self.declare(variable, LocalKind::loop_variable)
-        self.loop_body(MaybeName::none, body)
+        self.declare(variable, LocalKind::LoopVariable)
+        self.loop_body(MaybeName::Nothing, body)
         self.close(outer)
     }
 
@@ -228,9 +236,11 @@ apply Resolver {
             return
         }
         match label {
-            MaybeName::none -> { },
-            MaybeName::some(name) -> {
-                for open in self^.loops { if is_named(open, name.text) { return } }
+            MaybeName::Nothing -> { },
+            MaybeName::Some(name) -> {
+                for open in self^.loops {
+                    if is_named(open, name.text) { return }
+                }
                 self.fail(name.position, "no loop around this is called `'" .. name.text .. "`")
             }
         }
@@ -238,15 +248,15 @@ apply Resolver {
 
     pri fn maybe(self ^Resolver, value Maybe) {
         match value {
-            Maybe::some(value) -> self.expr(value),
-            Maybe::none -> { }
+            Maybe::Some(value) -> self.expr(value),
+            Maybe::Nothing -> { }
         }
     }
 
     pri fn maybe_type(self ^Resolver, ty Maybe) {
         match ty {
-            Maybe::some(ty) -> self.ty(ty),
-            Maybe::none -> { }
+            Maybe::Some(ty) -> self.ty(ty),
+            Maybe::Nothing -> { }
         }
     }
 
@@ -256,41 +266,44 @@ apply Resolver {
 
     pri fn expr(self ^Resolver, at usize) {
         match self.tree_expr(at).kind {
-            ExprKind::path(path) -> self.value_path(path),
-            ExprKind::positional { path, values } -> {
+            ExprKind::Path(path) -> self.value_path(path),
+            ExprKind::Positional { path, values } -> {
                 self.path(path)
                 self.exprs(values)
             },
-            ExprKind::record { path, fields } -> {
+            ExprKind::Record { path, fields } -> {
                 self.path(path)
                 for field in fields { self.expr(field.value) }
             },
-            ExprKind::array(values) -> self.exprs(values),
-            ExprKind::dynamic_array(values) -> self.exprs(values),
-            ExprKind::block(block) -> self.block(block),
-            ExprKind::mode { _, block } -> self.block(block),
-            ExprKind::unsafe_block(block) -> self.block(block),
-            ExprKind::allocation { element, count } -> {
+            ExprKind::Array(values) -> self.exprs(values),
+            ExprKind::DynamicArray(values) -> self.exprs(values),
+            ExprKind::Block(block) -> self.block(block),
+            ExprKind::Mode { _, block } -> self.block(block),
+            ExprKind::UnsafeBlock(block) -> self.block(block),
+            ExprKind::Allocation { element, count } -> {
                 self.ty(element)
                 self.expr(count)
             },
-            ExprKind::resizing { place, count } -> {
+            ExprKind::Resizing { place, count } -> {
                 self.expr(place)
                 self.expr(count)
             },
-            ExprKind::release(value) -> self.expr(value),
-            ExprKind::taking(value) -> self.expr(value),
-            ExprKind::range_index { base, start, end } -> {
+            ExprKind::Assembly(assembly) -> {
+                for operand in assembly.operands { self.maybe(operand.value) }
+            },
+            ExprKind::Release(value) -> self.expr(value),
+            ExprKind::Taking(value) -> self.expr(value),
+            ExprKind::RangeIndex { base, start, end } -> {
                 self.expr(base)
                 self.expr(start)
                 self.expr(end)
             },
-            ExprKind::condition { condition, then, otherwise } -> {
+            ExprKind::Condition { condition, then, otherwise } -> {
                 self.expr(condition)
                 self.block(then)
                 self.maybe(otherwise)
             },
-            ExprKind::choice { value, arms } -> {
+            ExprKind::Choice { value, arms } -> {
                 self.expr(value)
                 for arm in arms {
                     let outer = self^.scope.len()
@@ -299,13 +312,13 @@ apply Resolver {
                     self.close(outer)
                 }
             },
-            ExprKind::lambda { parameters, body } -> self.lambda(parameters, body),
-            ExprKind::call { callee, arguments } -> {
+            ExprKind::Lambda { parameters, body } -> self.lambda(parameters, body),
+            ExprKind::Call { callee, arguments } -> {
                 self.expr(callee)
                 self.names_in_text(callee, arguments)
                 self.exprs(arguments)
             },
-            ExprKind::method_call { receiver, name, arguments } -> {
+            ExprKind::MethodCall { receiver, name, arguments } -> {
                 self.expr(receiver)
                 self.exprs(arguments)
                 if name.text == "push" and arguments.len() > 0 {
@@ -314,26 +327,26 @@ apply Resolver {
                     self^.is_quiet = false
                 }
             },
-            ExprKind::member { base, _ } -> self.expr(base),
-            ExprKind::array_index { base, index } -> {
+            ExprKind::Member { base, _ } -> self.expr(base),
+            ExprKind::ArrayIndex { base, index } -> {
                 self.expr(base)
                 self.expr(index)
             },
-            ExprKind::dynamic_array_index { base, index } -> {
+            ExprKind::DynamicArrayIndex { base, index } -> {
                 self.expr(base)
                 self.expr(index)
             },
-            ExprKind::dereference(value) -> self.expr(value),
-            ExprKind::cast { value, target } -> {
+            ExprKind::Dereference(value) -> self.expr(value),
+            ExprKind::Cast { value, target } -> {
                 self.expr(value)
                 self.ty(target)
             },
-            ExprKind::unary { _, operand } -> self.expr(operand),
-            ExprKind::binary { _, left, right } -> {
+            ExprKind::Unary { _, operand } -> self.expr(operand),
+            ExprKind::Binary { _, left, right } -> {
                 self.expr(left)
                 self.expr(right)
             },
-            ExprKind::assign { _, place, value } -> {
+            ExprKind::Assign { _, place, value } -> {
                 self.expr(place)
                 self.expr(value)
             },
@@ -351,7 +364,7 @@ apply Resolver {
             if parameter.name.text != "_" {
                 insert_once(&seen, parameter.name, self^.unit, &self^.errors)
             }
-            self.keep(parameter.name, LocalKind::parameter)
+            self.keep(parameter.name, LocalKind::Parameter)
         }
         self.expr(body)
         self.close(outer)
@@ -361,11 +374,11 @@ apply Resolver {
     pri fn names_in_text(self ^Resolver, callee usize, arguments usize<>) {
         if arguments.len() == 0 { return }
         let path = match self.tree_expr(callee).kind {
-            ExprKind::path(path) -> path,
+            ExprKind::Path(path) -> path,
             _ -> { return }
         }
         match self^.names.entity(self^.unit, path.position()) {
-            Entity::function(function) -> if self^.declarations.prints(function) {
+            Entity::Function(function) -> if self^.declarations.fills_text(function) {
                 self.names_in(arguments.<0>)
             },
             _ -> { }
@@ -375,34 +388,45 @@ apply Resolver {
     pri fn names_in(self ^Resolver, at usize) {
         let first = self.tree_expr(at)
         let text = match first.kind {
-            ExprKind::text(text) -> text,
+            ExprKind::Text(text) -> text,
             _ -> { return }
         }
         for piece in pieces(text, first.position).found {
             match piece {
-                Piece::name(name) -> self.value_path(Path { <name.copy()> }),
+                Piece::Shown { _, value, _, shape } -> {
+                    self.name_of(value)
+                    self.name_of(shape.width)
+                    self.name_of(shape.precision)
+                },
                 _ -> { }
             }
         }
     }
 
+    pri fn name_of(self ^Resolver, source Source) {
+        match source {
+            Source::Name(name) -> self.value_path(Path { <name.copy()> }),
+            _ -> { }
+        }
+    }
+
     pri fn pattern(self ^Resolver, pattern PatternKind) {
         match pattern {
-            PatternKind::variant { path, fields } -> {
+            PatternKind::Variant { path, fields } -> {
                 match self.path(path) {
-                    Lookup::found(entity) -> match entity {
-                        Entity::variant { _, _ } -> { },
+                    Lookup::Found(entity) -> match entity {
+                        Entity::Variant { _, _ } -> { },
                         _ -> self.fail(
                             path.position(), "`" .. path.text() .. "` is not an enum variant"
                         )
                     },
-                    Lookup::failed(_) -> { }
+                    Lookup::Failed(_) -> { }
                 }
                 let seen = Map::new()
                 for name in bound_names(fields) {
                     if name.text == "_" { continue }
                     insert_once(&seen, name, self^.unit, &self^.errors)
-                    self.declare(name, LocalKind::pattern)
+                    self.declare(name, LocalKind::Pattern)
                 }
             },
             _ -> { }
@@ -411,17 +435,17 @@ apply Resolver {
 
     pri fn ty(self ^Resolver, at usize) {
         match self^.declarations.units.<self^.unit>.tree.types.<at>.kind.copy() {
-            TypeKind::named(path) -> match self.path(path) {
-                Lookup::found(entity) -> if not is_type(entity) {
+            TypeKind::Named(path) -> match self.path(path) {
+                Lookup::Found(entity) -> if not is_type(entity) {
                     self.fail(path.position(), "`" .. path.text() .. "` is not a type")
                 },
-                Lookup::failed(_) -> { }
+                Lookup::Failed(_) -> { }
             },
-            TypeKind::pointer { _, _, target } -> self.ty(target),
-            TypeKind::optional(target) -> self.ty(target),
-            TypeKind::array { element, size, fill } -> self.sized(element, size, fill),
-            TypeKind::dynamic_array { element, size, fill } -> self.sized(element, size, fill),
-            TypeKind::function { _, parameters, result, _ } -> {
+            TypeKind::Pointer { _, _, target } -> self.ty(target),
+            TypeKind::Optional(target) -> self.ty(target),
+            TypeKind::Array { element, size, fill } -> self.sized(element, size, fill),
+            TypeKind::DynamicArray { element, size, fill } -> self.sized(element, size, fill),
+            TypeKind::Function { _, parameters, result, _ } -> {
                 for parameter in parameters { self.ty(parameter.ty) }
                 self.maybe_type(result)
             }
@@ -442,7 +466,7 @@ apply Resolver {
                 at -= 1
                 let id = self^.scope.<at>
                 if self^.names.locals.<id>.name == name.text {
-                    self.record(path, Entity::local(id))
+                    self.record(path, Entity::Local(id))
                     return
                 }
             }
@@ -452,20 +476,34 @@ apply Resolver {
                 )
                 return
             }
+            if self.fails_near_local(name) { return }
         }
         match self.path(path) {
-            Lookup::found(entity) -> if is_type(entity) {
+            Lookup::Found(entity) -> if is_type(entity) {
                 self.fail(path.position(), "`" .. path.text() .. "` is a type, not a value")
             },
-            Lookup::failed(_) -> { }
+            Lookup::Failed(_) -> { }
         }
+    }
+
+    pri fn fails_near_local(self ^Resolver, name Name) bool {
+        let problem = match self^.declarations.find(self^.unit, Path { <name.copy()> }) {
+            Lookup::Failed(problem) -> problem.copy(),
+            Lookup::Found(_) -> { return false }
+        }
+        let locals str<> = <>
+        for id in self^.scope { locals.push(self^.names.locals.<id>.name.copy()) }
+        let help = similar(name.text, locals)
+        if help == "" { return false }
+        self.fail_problem(Problem::new(problem.position, problem.message).with_help(help))
+        true
     }
 
     pri fn path(self ^Resolver, path Path) Lookup {
         let found = self^.declarations.find(self^.unit, path)
         match found {
-            Lookup::found(entity) -> self.record(path, entity),
-            Lookup::failed(problem) -> self.fail(problem.position, problem.message)
+            Lookup::Found(entity) -> self.record(path, entity),
+            Lookup::Failed(problem) -> self.fail_problem(problem.copy())
         }
         found
     }
@@ -483,15 +521,15 @@ apply Resolver {
 
 fn is_type(entity Entity) bool {
     match entity {
-        Entity::structure(_) | Entity::enumeration(_) | Entity::builtin(_) |
-            Entity::second_name(_) -> true,
+        Entity::Structure(_) | Entity::Enumeration(_) | Entity::Builtin(_) |
+        Entity::SecondName(_) -> true,
         _ -> false
     }
 }
 
 fn is_named(label MaybeName, wanted str) bool {
     match label {
-        MaybeName::some(name) -> name.text == wanted,
-        MaybeName::none -> false
+        MaybeName::Some(name) -> name.text == wanted,
+        MaybeName::Nothing -> false
     }
 }

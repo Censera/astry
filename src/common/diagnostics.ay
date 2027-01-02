@@ -1,3 +1,5 @@
+use common/advices { reason_for }
+
 pub struct Position {
     line i32,
     column i32
@@ -14,17 +16,17 @@ pub struct Note {
 }
 
 pub enum Around {
-    none,
-    parentheses { open i32, close i32 }
+    Nothing,
+    Parentheses { open i32, close i32 }
 }
 
 pub enum Fix {
-    none,
-    insert { at Position, text str },
-    shift { from Position, end Position, to Position },
-    join { at Position, text str, from Position, around Around },
-    rename { before Position, line str, uses Position<>, name str, added str },
-    replace { line i32, before str<>, after str<> }
+    Nothing,
+    Insert { at Position, text str },
+    Shift { from Position, end Position, to Position },
+    Join { at Position, text str, from Position, around Around },
+    Rename { before Position, line str, uses Position<>, name str, added str },
+    Replace { line i32, before str<>, after str<> }
 }
 
 pub struct Help {
@@ -37,7 +39,12 @@ pub struct Problem {
     message str,
     label str,
     notes Note<>,
-    helps Help<>
+    helps Help<>,
+    width usize,
+    why str,
+    cost str,
+    dangers str<>,
+    name str
 }
 
 pub struct FileProblem {
@@ -47,7 +54,10 @@ pub struct FileProblem {
 
 apply Problem {
     fn new(position Position, message own str) Problem {
-        Problem { position = position, message = message, label = "", notes = <>, helps = <> }
+        Problem {
+            position = position, message = message, label = "", notes = <>, helps = <>, width = 0,
+            why = "", cost = "", dangers = <>, name = ""
+        }
     }
 
     fn with_label(self own Problem, label own str) Problem {
@@ -60,8 +70,34 @@ apply Problem {
         self
     }
 
+    fn advice(position Position, name str, message own str) Problem {
+        let problem = Problem::new(position, message)
+        problem.name = name.copy()
+        problem.with_why(reason_for(name))
+    }
+
+    fn with_why(self own Problem, why own str) Problem {
+        self.why = why
+        self
+    }
+
+    fn with_danger(self own Problem, text own str) Problem {
+        self.dangers.push(text)
+        self
+    }
+
+    fn with_width(self own Problem, width usize) Problem {
+        self.width = width
+        self
+    }
+
+    fn with_cost(self own Problem, text own str) Problem {
+        self.cost = text
+        self
+    }
+
     fn with_help(self own Problem, text own str) Problem {
-        self.with_fix(text, Fix::none)
+        self.with_fix(text, Fix::Nothing)
     }
 
     fn with_fix(self own Problem, text own str, fix own Fix) Problem {

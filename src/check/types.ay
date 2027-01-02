@@ -26,18 +26,18 @@ const BUILTINS str[16] = [
 ]
 
 pub enum Type {
-    failed,
-    nothing,
-    never,
-    builtin,
-    structure(usize),
-    enumeration(usize),
-    pointer { read_only bool, target usize },
-    untracked { read_only bool, target usize },
-    array { element usize, length u64 },
-    dynamic_array(usize),
-    function(usize),
-    optional(usize)
+    Failed,
+    Nothing,
+    Never,
+    Builtin,
+    Structure(usize),
+    Enumeration(usize),
+    Pointer { read_only bool, target usize },
+    Untracked { read_only bool, target usize },
+    Array { element usize, length u64 },
+    DynamicArray(usize),
+    Function(usize),
+    Optional(usize)
 }
 
 pub struct FunctionType {
@@ -53,7 +53,9 @@ apply FunctionType {
         if not self.takes_same(wanted) { return false }
         for source in self^.sources {
             let is_allowed = false
-            for next in wanted.sources { if next == source { is_allowed = true } }
+            for next in wanted.sources {
+                if next == source { is_allowed = true }
+            }
             if not is_allowed { return false }
         }
         true
@@ -79,36 +81,36 @@ pub struct Types {
 
 apply Types {
     fn new() Types {
-        let kinds = <Type::failed, Type::nothing, Type::never>
-        for _ in BUILTINS { kinds.push(Type::builtin) }
+        let kinds = <Type::Failed, Type::Nothing, Type::Never>
+        for _ in BUILTINS { kinds.push(Type::Builtin) }
         Types { kinds = kinds, functions = <>, known = Map::new() }
     }
 
     fn structure(self ^Types, item usize) usize {
-        self.keep("s" .. item.to_str(), Type::structure(item))
+        self.keep("s" .. item.to_str(), Type::Structure(item))
     }
 
     fn enumeration(self ^Types, item usize) usize {
-        self.keep("e" .. item.to_str(), Type::enumeration(item))
+        self.keep("e" .. item.to_str(), Type::Enumeration(item))
     }
 
     fn pointer(self ^Types, read_only bool, target usize) usize {
         let mark = if read_only { "c" } else { "p" }
-        self.keep(mark .. target.to_str(), Type::pointer { read_only, target })
+        self.keep(mark .. target.to_str(), Type::Pointer { read_only, target })
     }
 
     fn untracked(self ^Types, read_only bool, target usize) usize {
         let mark = if read_only { "q" } else { "r" }
-        self.keep(mark .. target.to_str(), Type::untracked { read_only, target })
+        self.keep(mark .. target.to_str(), Type::Untracked { read_only, target })
     }
 
     fn array(self ^Types, element usize, length u64) usize {
         let key = "a" .. element.to_str() .. "," .. length.to_str()
-        self.keep(key, Type::array { element, length })
+        self.keep(key, Type::Array { element, length })
     }
 
     fn dynamic_array(self ^Types, element usize) usize {
-        self.keep("v" .. element.to_str(), Type::dynamic_array(element))
+        self.keep("v" .. element.to_str(), Type::DynamicArray(element))
     }
 
     fn function(self ^Types, shape own FunctionType) usize {
@@ -121,16 +123,16 @@ apply Types {
         for source in shape.sources { key = key .. "<" .. source.to_str() }
         let at = self^.functions.len()
         if not self^.known.has(key) { self^.functions.push(shape) }
-        self.keep(key, Type::function(at))
+        self.keep(key, Type::Function(at))
     }
 
     fn optional(self ^Types, target usize) usize {
-        self.keep("o" .. target.to_str(), Type::optional(target))
+        self.keep("o" .. target.to_str(), Type::Optional(target))
     }
 
     fn inside(self ^const Types, ty usize) usize {
         match self^.kinds.<ty> {
-            Type::optional(target) -> target,
+            Type::Optional(target) -> target,
             _ -> ty
         }
     }
@@ -144,8 +146,8 @@ apply Types {
 
     pri fn keep(self ^Types, key str, kind Type) usize {
         match self^.known.find(key) {
-            Maybe::some(ty) -> ty,
-            Maybe::none -> {
+            Maybe::Some(ty) -> ty,
+            Maybe::Nothing -> {
                 let ty = self^.kinds.len()
                 self^.kinds.push(kind)
                 self^.known.set(key.copy(), ty)
@@ -157,9 +159,9 @@ apply Types {
 
 pub fn builtin_named(name str) Maybe {
     for i in 0..16 {
-        if BUILTINS[i] == name { return Maybe::some(I8 + i as usize) }
+        if BUILTINS[i] == name { return Maybe::Some(I8 + i as usize) }
     }
-    Maybe::none
+    Maybe::Nothing
 }
 
 pub fn builtin_name(ty usize) str { BUILTINS[ty - I8] }

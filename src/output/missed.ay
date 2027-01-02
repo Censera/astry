@@ -1,0 +1,393 @@
+use check/typed { Builtin, Constant, Expr, ExprKind, Overflow, Program, Statement, StatementKind }
+use check/types { NOTHING, is_float, is_integer }
+use common/diagnostics { Place }
+use common/map { Maybe }
+use common/text { starts_with }
+use output/ahead { Rounds, confirmed }
+use output/arithmetic { stops }
+use output/late { Waits, late_check, runs_freely }
+use output/plain { parts_of }
+use output/room { always_fits }
+use output/writer { Missed, Why, Writer }
+use syntax/ast { BinaryOperator, Compound }
+
+struct Left {
+    unit usize,
+    proven usize<>,
+    checks usize<>,
+    places Place<>,
+    read usize<>,
+    written usize<>,
+    declared usize<>,
+    sums FloatSum<>,
+    has_next bool,
+    has_items bool
+}
+
+struct FloatSum {
+    local usize,
+    reads usize,
+    place Place
+}
+
+pub fn note_rounds(
+    w ^Writer, body usize, variable Maybe, proven usize<>
+) {
+    let left = left_in(w, body, proven)
+    if left.checks.len() > 0 {
+        let waits = match late_check(w, body, variable, proven).waits {
+            Waits::Never -> false,
+            _ -> true
+        }
+        let all = proven.copy()
+        for at in left.checks { all.push(at) }
+        if not waits and runs_freely(w, body, variable, all, false) {
+            note(w, Why::Checked, left.places)
+        }
+    }
+    if not runs_freely(w, body, variable, proven, true) { return }
+    for sum in left.sums {
+        if is_in(left.declared, sum.local) { continue }
+        let reads usize = 0
+        for other in left.sums {
+            if other.local == sum.local { reads += other.reads }
+        }
+        if times(left.read, sum.local) == reads { note(w, Why::Ordered, <sum.place>) }
+    }
+}
+
+pub fn note_group(w ^Writer, growing usize<>) {
+    let places Place<> = <>
+    for at in growing {
+        places.push(Place { w^.code.unit, w^.program.exprs.<at>.position })
+    }
+    if places.len() > 0 { note(w, Why::Grouped, places) }
+}
+
+pub fn note_while(w ^Writer, condition usize, body usize) {
+    let counter = match w^.program.exprs.<condition>.kind.copy() {
+        ExprKind::Binary { operator, _, left, right } -> match operator {
+            BinaryOperator::Less -> match w^.program.exprs.<left>.kind {
+                ExprKind::Local(local) -> if is_integer(w^.program.exprs.<left>.ty) and
+                    is_steady(w, right, body) {
+                    local
+                } else {
+                    return
+                },
+                _ -> { return }
+            },
+            _ -> { return }
+        },
+        _ -> { return }
+    }
+    let start = match first_value(w, counter) {
+        Maybe::Some(start) -> start,
+        Maybe::Nothing -> { return }
+    }
+    let inner = match without_step(w, body, counter) {
+        Maybe::Some(inner) -> inner,
+        Maybe::Nothing -> { return }
+    }
+    if not parts_of(w, condition).is_known { return }
+    let left = left_in(w, inner, <>)
+    let first = left_in(w, condition, <>)
+    if left.has_next or not left.has_items or is_in(left.written, counter) { return }
+    let inside = times(left.read, counter) + times(first.read, counter) + 1
+    if w^.reads.<counter> != inside { return }
+    let kind = w^.program.locals.<counter>
+    let found = confirmed(
+        w, Rounds { Maybe::Some(counter), Maybe::Nothing, kind, "0", "1", false, inner }
+    )
+    if not runs_freely(w, inner, Maybe::Some(counter), found.proven, true) { return }
+    let position = w^.program.exprs.<condition>.position
+    note(w, Why::Counted { ty = kind, start = start }, <Place { w^.code.unit, position }>)
+}
+
+pub struct Loops {
+    has_loop bool<>,
+    is_called bool<>
+}
+
+pub fn called_in_loops(program Program) Loops {
+    let has_loop bool<> = <>
+    let is_called bool<> = <>
+    for _ in program.functions {
+        has_loop.push(false)
+        is_called.push(false)
+    }
+    for next in program.loops {
+        match holder(program, next.body) {
+            Maybe::Some(function) -> { has_loop.<function> = true },
+            Maybe::Nothing -> { }
+        }
+        for at in next.first..next.body {
+            match program.exprs.<at>.kind {
+                ExprKind::Call { function, _ } -> { is_called.<function> = true },
+                _ -> { }
+            }
+        }
+    }
+    Loops { has_loop, is_called }
+}
+
+fn holder(program Program, body usize) Maybe {
+    let found = Maybe::Nothing
+    let nearest = program.exprs.len()
+    for at in 0..program.functions.len() {
+        match program.functions.<at>.body {
+            Maybe::Some(last) -> if last >= body and last < nearest {
+                nearest = last
+                found = Maybe::Some(at)
+            },
+            Maybe::Nothing -> { }
+        }
+    }
+    found
+}
+
+pub fn reads_of(exprs Expr<>, count usize) usize<> {
+    let all usize<> = <>
+    for _ in 0..count { all.push(0) }
+    for expr in exprs {
+        match expr.kind {
+            ExprKind::Local(local) -> { all.<local> += 1 },
+            _ -> { }
+        }
+    }
+    all
+}
+
+fn note(w ^Writer, why Why, places own Place<>) {
+    let first = places.<0>.copy()
+    if first.unit != 0 and starts_with(w^.modules.<first.unit>, "std/") { return }
+    for known in w^.missed {
+        let other = known.places.<0>.copy()
+        let is_same = other.position.line == first.position.line and
+            other.position.column == first.position.column
+        if other.unit == first.unit and is_same { return }
+    }
+    w^.missed.push(Missed { why = why, places = places, depth = w^.code.loops.len() })
+}
+
+fn left_in(w ^const Writer, body usize, proven usize<>) Left {
+    let left = Left {
+        unit = w^.code.unit, proven = proven.copy(), checks = <>, places = <>, read = <>,
+        written = <>, declared = <>, sums = <>, has_next = false, has_items = false
+    }
+    left.walk(w, body)
+    left
+}
+
+apply Left {
+    pri fn walk(self ^Left, w ^const Writer, at usize) {
+        let expr = w^.program.exprs.<at>.copy()
+        let unit = self^.unit
+        match expr.kind {
+            ExprKind::Local(local) -> self^.read.push(local),
+            ExprKind::ArrayIndex { _, _ } | ExprKind::DynamicArrayIndex { _, _ } -> {
+                self^.has_items = true
+            },
+            ExprKind::AddressOf(target) -> match w^.program.exprs.<target>.kind {
+                ExprKind::Local(local) -> self^.written.push(local),
+                _ -> { }
+            },
+            ExprKind::Inlined { unit, locals, values, _, body } -> {
+                for value in values { self.walk(w, value) }
+                for local in locals { self^.declared.push(local) }
+                let outside = self^.unit
+                self^.unit = unit
+                self.walk(w, body)
+                self^.unit = outside
+                return
+            },
+            ExprKind::Block { statements, _ } -> self.enter(statements),
+            ExprKind::Binary { operator, overflow, _, _ } -> self.calculate(w, at, expr.ty, operator, overflow, unit),
+            ExprKind::Assign { operator, overflow, place, value } -> {
+                match w^.program.exprs.<place>.kind {
+                    ExprKind::Local(local) -> {
+                        self^.written.push(local)
+                        self.add_sum(w, at, operator, overflow, local, value)
+                    },
+                    _ -> { }
+                }
+                match operator {
+                    Compound::With(operator) ->
+                        self.calculate(
+                            w, at, w^.program.exprs.<place>.ty, operator, overflow, unit
+                        ),
+                    Compound::Plain -> { }
+                }
+            },
+            _ -> { }
+        }
+        for part in parts_of(w, at).all { self.walk(w, part.at) }
+    }
+
+    pri fn enter(self ^Left, statements Statement<>) {
+        for statement in statements {
+            match statement.kind {
+                StatementKind::Declare { local, _ } -> self^.declared.push(local),
+                StatementKind::Next(_) -> { self^.has_next = true },
+                _ -> { }
+            }
+        }
+    }
+
+    pri fn calculate(
+        self ^Left, w ^const Writer, at usize, ty usize, operator BinaryOperator,
+        overflow Overflow, unit usize
+    ) {
+        let is_checked = match operator {
+            BinaryOperator::Add | BinaryOperator::Subtract | BinaryOperator::Multiply -> true,
+            _ -> false
+        }
+        if not is_checked or not is_integer(ty) or not stops(w, overflow) { return }
+        if is_in(self^.proven, at) or always_fits(w, at) { return }
+        self^.checks.push(at)
+        self^.places.push(Place { unit, w^.program.exprs.<at>.position })
+    }
+
+    pri fn add_sum(
+        self ^Left, w ^const Writer, at usize, operator Compound, overflow Overflow,
+        local usize, value usize
+    ) {
+        if not is_float(w^.program.locals.<local>) { return }
+        let place = Place { self^.unit, w^.program.exprs.<at>.position }
+        match operator {
+            Compound::With(operator) -> if is_sum(operator) and not is_free(overflow) {
+                self^.sums.push(FloatSum { local = local, reads = 1, place = place })
+            },
+            Compound::Plain -> match w^.program.exprs.<value>.kind {
+                ExprKind::Binary { operator, overflow, left, _ } ->
+                    if is_sum(operator) and not is_free(overflow) and is_local(w, left, local) {
+                        self^.sums.push(FloatSum { local = local, reads = 2, place = place })
+                    },
+                _ -> { }
+            }
+        }
+    }
+}
+
+fn is_sum(operator BinaryOperator) bool {
+    match operator {
+        BinaryOperator::Add | BinaryOperator::Subtract -> true,
+        _ -> false
+    }
+}
+
+fn is_free(overflow Overflow) bool {
+    match overflow {
+        Overflow::Reordering -> true,
+        _ -> false
+    }
+}
+
+fn is_local(w ^const Writer, at usize, wanted usize) bool {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::Local(local) -> local == wanted,
+        _ -> false
+    }
+}
+
+fn is_steady(w ^const Writer, at usize, body usize) bool {
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Constant(_) -> true,
+        ExprKind::Local(local) -> not is_in(left_in(w, body, <>).written, local),
+        ExprKind::Viewed(base) -> is_steady(w, base, body),
+        ExprKind::Dereference(base) -> is_steady(w, base, body),
+        ExprKind::Builtin { function, arguments } -> match function {
+            Builtin::DynamicArrayLength -> is_steady(w, arguments.<0>, body),
+            _ -> false
+        },
+        _ -> false
+    }
+}
+
+fn first_value(w ^const Writer, wanted usize) Maybe {
+    for expr in w^.program.exprs {
+        match expr.kind {
+            ExprKind::Block { statements, _ } -> {
+                for statement in statements {
+                    match statement.kind {
+                        StatementKind::Declare { local, value } -> if local == wanted {
+                            return match value {
+                                Maybe::Some(value) -> constant(w, value),
+                                Maybe::Nothing -> Maybe::Nothing
+                            }
+                        },
+                        _ -> { }
+                    }
+                }
+            },
+            _ -> { }
+        }
+    }
+    Maybe::Nothing
+}
+
+fn constant(w ^const Writer, at usize) Maybe {
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Constant(constant) -> match constant {
+            Constant::Integer(number) -> if number.negative {
+                Maybe::Nothing
+            } else {
+                Maybe::Some(number.magnitude as usize)
+            },
+            _ -> Maybe::Nothing
+        },
+        _ -> Maybe::Nothing
+    }
+}
+
+fn without_step(w ^Writer, body usize, counter usize) Maybe {
+    let expr = w^.program.exprs.<body>.copy()
+    match expr.kind {
+        ExprKind::Block { statements, value } -> {
+            let kept = statements.copy()
+            let step = match value {
+                Maybe::Some(value) -> value,
+                Maybe::Nothing -> {
+                    if kept.len() == 0 { return Maybe::Nothing }
+                    match kept.pop().kind {
+                        StatementKind::Expr(value) -> value,
+                        _ -> { return Maybe::Nothing }
+                    }
+                }
+            }
+            if not is_step(w, step, counter) { return Maybe::Nothing }
+            w^.program.exprs.push(Expr {
+                ty = NOTHING, position = expr.position,
+                kind = ExprKind::Block { statements = kept, value = Maybe::Nothing }
+            })
+            w^.program.uses.push(w^.program.uses.<body>.copy())
+            Maybe::Some(w^.program.exprs.len() - 1)
+        },
+        _ -> Maybe::Nothing
+    }
+}
+
+fn is_step(w ^const Writer, at usize, counter usize) bool {
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Assign { operator, _, place, value } -> match operator {
+            Compound::With(operator) -> match operator {
+                BinaryOperator::Add -> match constant(w, value) {
+                    Maybe::Some(amount) -> amount == 1 and is_local(w, place, counter),
+                    Maybe::Nothing -> false
+                },
+                _ -> false
+            },
+            Compound::Plain -> false
+        },
+        _ -> false
+    }
+}
+
+fn is_in(all usize<>, wanted usize) bool { times(all, wanted) > 0 }
+
+fn times(all usize<>, wanted usize) usize {
+    let count usize = 0
+    for next in all {
+        if next == wanted { count += 1 }
+    }
+    count
+}

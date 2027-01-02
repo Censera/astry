@@ -1,0 +1,4041 @@
+===
+--- main.ay
+
+--- answer
+E [main.ay][1][1] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+fn main() {
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][12] expected a value, found the end of the file
+===
+--- main.ay
+use a
+mod main
+--- a.ay
+
+--- answer
+E [main.ay][2][1] `mod` must be the first thing in a file
+===
+--- main.ay
+mod main use a
+--- a.ay
+mod wrong
+--- answer
+E [a.ay][1][5] this must be `mod a`, to match the file's path
+===
+--- main.ay
+fn main() { } }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][15] expected a function, a type, `apply`, `let`, or `const`, found `}`
+===
+--- main.ay
+5 fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][1] expected a function, a type, `apply`, `let`, or `const`, found a number
+===
+--- main.ay
+fn main() { \ }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][13] `\` has no meaning here
+===
+--- main.ay
+fn main() { 'a }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][13] expected a value, found the label `'a`
+===
+--- main.ay
+mod main
+use a/b
+--- answer
+E [main.ay][2][5] cannot read `a/b` from a/b.ay: the file does not exist or cannot be read
+===
+--- main.ay
+fn main(a i32) { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][4] `main` must be `fn main()`, `fn main() i32`, or `fn main(args str<>) i32`
+===
+--- main.ay
+fn main() { _ = ' }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][17] expected a character or a label after `'`
+===
+--- main.ay
+fn main() i32 { 7 }
+--- answer
+accepted
+===
+--- main.ay
+mod 5 fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][5] expected a module name, found a number
+===
+--- main.ay
+use 5 fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][5] expected a module name, found a number
+===
+--- main.ay
+fn main() { (1)() }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][14] only a function can be called
+===
+--- main.ay
+fn f() { }
+mod main
+--- a.ay
+
+--- answer
+E [main.ay][2][1] `mod` must be the first thing in a file
+===
+--- main.ay
+mod main
+use a
+use a
+--- answer
+E [main.ay][3][5] `a` is imported twice
+===
+--- main.ay
+mod main use shading
+--- math.ay
+mod math ext fn sqrt(x f64) f64
+--- shading.ay
+mod shading
+
+use math { sqrt }
+
+struct Vec3 {
+    x f64,
+    y f64,
+    z f64
+}
+
+struct Color {
+    r f64,
+    g f64,
+    b f64
+}
+
+apply Vec3 {
+    fn dot(self Vec3, other Vec3) f64 {
+        self.x * other.x
+        + self.y * other.y
+        + self.z * other.z
+    }
+
+    fn normalize(self Vec3) Vec3 {
+        let len = sqrt(self.dot(self))
+
+        if len == 0.0 {
+            Vec3 { x = 0.0, y = 0.0, z = 0.0 }
+        } else {
+            Vec3 {
+                x = self.x / len,
+                y = self.y / len,
+                z = self.z / len
+            }
+        }
+    }
+
+    fn reflect(self Vec3, normal Vec3) Vec3 {
+        let amount = 2.0 * self.dot(normal)
+
+        Vec3 {
+            x = self.x - amount * normal.x,
+            y = self.y - amount * normal.y,
+            z = self.z - amount * normal.z
+        }
+    }
+}
+
+apply Color {
+    fn add(self Color, other Color) Color {
+        Color {
+            r = self.r + other.r,
+            g = self.g + other.g,
+            b = self.b + other.b
+        }
+    }
+
+    fn multiply(self Color, other Color) Color {
+        Color {
+            r = self.r * other.r,
+            g = self.g * other.g,
+            b = self.b * other.b
+        }
+    }
+
+    fn scale(self Color, amount f64) Color {
+        Color {
+            r = self.r * amount,
+            g = self.g * amount,
+            b = self.b * amount
+        }
+    }
+}
+
+fn max(a f64, b f64) f64 {
+    if a > b { a } else { b }
+}
+
+fn powi(base f64, exponent u32) f64 {
+    let i u32 = 0
+    let result f64 = 1.0
+
+    loop {
+        if i >= exponent { break }
+
+        result *= base
+        i += 1
+    }
+
+    result
+}
+
+fn phong(
+    normal      Vec3,
+    light_dir   Vec3,
+    view_dir    Vec3,
+    base        Color,
+    light       Color,
+    ambient     f64,
+    diffuse     f64,
+    specular    f64,
+    shininess   u32
+) Color {
+    let n = normal.normalize()
+    let l = light_dir.normalize()
+    let v = view_dir.normalize()
+
+    let diffuse_factor = max(n.dot(l), 0.0)
+
+    let reflected = Vec3 {
+        x = -l.x,
+        y = -l.y,
+        z = -l.z
+    }.reflect(n)
+
+    let specular_factor = if diffuse_factor > 0.0 {
+        powi(max(reflected.dot(v), 0.0), shininess)
+    } else {
+        0.0
+    }
+
+    let ambient_color = base.scale(ambient)
+
+    let diffuse_color = base
+        .multiply(light)
+        .scale(diffuse * diffuse_factor)
+
+    let specular_color = light
+        .scale(specular * specular_factor)
+
+    ambient_color
+        .add(diffuse_color)
+        .add(specular_color)
+}
+
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [shading.ay][3][12] `sqrt` is private in `math`
+E [shading.ay][25][19] `sqrt` does not exist
+===
+--- main.ay
+fn main() { lib::5 }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][18] expected a name after `::`, found a number
+===
+--- main.ay
+fn main() { main() }
+--- answer
+accepted
+===
+--- main.ay
+mod main use { a, b }
+--- a.ay
+mod a use b
+--- b.ay
+mod b use a
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [b.ay][1][11] modules import each other: a -> b -> a
+===
+--- main.ay
+use Lib fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][5] cannot read `Lib` from Lib.ay: the file does not exist or cannot be read
+===
+--- main.ay
+fn main() { _ = '\
+ }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][18] nothing follows this `\`
+===
+--- main.ay
+fn main() { _ = '\nx }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][17] this character has no closing `'`
+===
+--- main.ay
+mod main fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+fn main() { _ = "a\
+ }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][17] this text has no closing `"`
+===
+--- main.ay
+fn main() { _ = 1__0 }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][17] `_` in a number must stand between two digits
+===
+--- main.ay
+fn main() bool { true }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][4] `main` must be `fn main()`, `fn main() i32`, or `fn main(args str<>) i32`
+===
+--- main.ay
+fn main() { print("}") }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][20] write `}}` to show a `}`
+===
+--- main.ay
+fn 5() { } fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][4] expected a function name, found a number
+===
+--- main.ay
+fn main() { print("{") }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][20] this `{` has no `}`, write `{{` to show a `{`
+===
+--- main.ay
+enum 5 { } fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][6] expected an enum name, found a number
+===
+--- main.ay
+apply 5 { } fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][7] expected a type name, found a number
+===
+--- main.ay
+fn main() { print("{}") }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][20] this `{}` has no value after the text
+===
+--- main.ay
+mod main use lexer/token
+--- lexer/Token.ay
+mod lexer/token
+--- answer
+E [main.ay][1][14] cannot read `lexer/token` from lexer/token.ay: the file does not exist or cannot be read
+===
+--- main.ay
+mod main use lexer/token
+--- Lexer/token.ay
+mod lexer/token
+--- answer
+E [main.ay][1][14] cannot read `lexer/token` from lexer/token.ay: the file does not exist or cannot be read
+===
+--- main.ay
+fn main() { let p = 1 p. }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][26] expected a field, a method, or `<` after `.`, found `}`
+===
+--- main.ay
+fn main() { let a = 5
+-a }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][2][2] `a` does not exist
+===
+--- main.ay
+use lib as 5 fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][12] expected a new name for the module, found a number
+===
+--- main.ay
+fn main() { _ = "a" .. 1 }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][24] expected `str`, found `i32`
+===
+--- main.ay
+enum E { 5 } fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][10] expected a variant name, found a number
+===
+--- main.ay
+fn main() { "a" .. "b" 1 }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][13] this value is not used, write `_ =` to ignore it
+E [main.ay][1][24] this value is not used, write `_ =` to ignore it
+===
+--- main.ay
+struct 5 { } fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][8] expected a struct name, found a number
+===
+--- main.ay
+fn main() { print("a", 1) }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][24] this value has no `{}` in the text
+===
+--- main.ay
+fn main() { let a = 5
+(a) }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][2][2] `a` does not exist
+===
+--- main.ay
+use lib { 5 } fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][11] expected a name to import, found a number
+===
+--- main.ay
+mod main fn main(a i32) { }
+--- answer
+E [main.ay][1][13] `main` must be `fn main()`, `fn main() i32`, or `fn main(args str<>) i32`
+===
+--- main.ay
+fn main() { let i = 1 --i }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][23] there is no `--`, write `-= 1`, or `- -` to subtract a negative
+===
+--- main.ay
+struct P { } apply P { let }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][24] expected `fn` or `}`, found `let`
+===
+--- main.ay
+fn main() { print("\n{x}") }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][23] `x` does not exist
+===
+--- main.ay
+mod main fn main() i32 { 0 }
+--- answer
+accepted
+===
+--- main.ay
+mod main
+fn f() {
+a.b;
+(c)
+}
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][3][1] `a` does not exist
+E [main.ay][4][2] `c` does not exist
+===
+--- main.ay
+mod main fn f() { a.b; (c) }
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][19] `a` does not exist
+E [main.ay][1][25] `c` does not exist
+===
+--- main.ay
+fn main() { for i in 5 { } }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][22] `for` goes over a range or an array, not `i32`
+===
+--- main.ay
+mod main use a fn main() { }
+--- a.ay
+mod a use b
+--- b.ay
+mod b use a
+--- answer
+E [b.ay][1][11] modules import each other: a -> b -> a
+===
+--- main.ay
+mod main fn f() { return -1 }
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main
+fn f() {
+return
+-1
+}
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+fn f(5 i32) { } fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][6] expected a parameter name, found a number
+===
+--- main.ay
+fn main() { print("{true}") }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][21] only a name can stand here, for anything else write `{}` and add the value after the text
+===
+--- main.ay
+use lexer/token fn main() { }
+--- lexer/token.ay
+pub struct Token { x i32 }
+--- answer
+accepted
+===
+--- main.ay
+mod main
+fn f() {
+a
++ b
+.c()
+}
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][3][1] `a` does not exist
+E [main.ay][4][3] `b` does not exist
+===
+--- main.ay
+fn main() { let a = 1 a.go() }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][25] `i32` has no `go`
+===
+--- main.ay
+mod main fn f() { a + b .c() }
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][19] `a` does not exist
+E [main.ay][1][23] `b` does not exist
+===
+--- main.ay
+mod main
+fn f() {
+{ a };
+<b>
+}
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][3][3] `a` does not exist
+E [main.ay][4][2] `b` does not exist
+===
+--- main.ay
+fn main() { print("{1 + 1}") }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][21] only a name can stand here, for anything else write `{}` and add the value after the text
+===
+--- main.ay
+mod main fn f() { { a }; <b> }
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][21] `a` does not exist
+E [main.ay][1][27] `b` does not exist
+===
+--- main.ay
+fn main() { let a = 1 _ = a.x }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][29] `i32` has no field `x`
+===
+--- main.ay
+fn main() { for 5 in 0..1 { } }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][17] expected a name for the loop variable, found a number
+===
+--- main.ay
+mod main
+use main
+fn main() { }
+--- answer
+E [main.ay][2][5] modules import each other: main -> main
+===
+--- main.ay
+struct P { 5 i32 } fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][12] expected a field name, found a number
+===
+--- main.ay
+fn main() { let a = 1 _ = a[0] }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][27] `i32` cannot be indexed
+===
+--- main.ay
+mod main fn f() { count = n; -1 }
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][19] `count` does not exist
+E [main.ay][1][27] `n` does not exist
+===
+--- main.ay
+fn main() { let a = 1 _ = a.<0> }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][27] `i32` cannot be indexed
+===
+--- main.ay
+mod main
+fn f() {
+count = n;
+-1
+}
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][3][1] `count` does not exist
+E [main.ay][3][9] `n` does not exist
+===
+--- main.ay
+mod main
+fn f() {
+if a { b };
+-1
+}
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][3][4] `a` does not exist
+E [main.ay][3][8] `b` does not exist
+===
+--- main.ay
+mod main
+fn f() {
+wrap { a };
+-1
+}
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][3][8] `a` does not exist
+===
+--- main.ay
+mod main fn f() { if a { b }; -1 }
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][22] `a` does not exist
+E [main.ay][1][26] `b` does not exist
+===
+--- main.ay
+mod main use shading fn main() { }
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- shading.ay
+mod shading
+
+use math { sqrt }
+
+struct Vec3 {
+    x f64,
+    y f64,
+    z f64
+}
+
+struct Color {
+    r f64,
+    g f64,
+    b f64
+}
+
+apply Vec3 {
+    fn dot(self Vec3, other Vec3) f64 {
+        self.x * other.x
+        + self.y * other.y
+        + self.z * other.z
+    }
+
+    fn normalize(self Vec3) Vec3 {
+        let len = sqrt(self.dot(self))
+
+        if len == 0.0 {
+            Vec3 { x = 0.0, y = 0.0, z = 0.0 }
+        } else {
+            Vec3 {
+                x = self.x / len,
+                y = self.y / len,
+                z = self.z / len
+            }
+        }
+    }
+
+    fn reflect(self Vec3, normal Vec3) Vec3 {
+        let amount = 2.0 * self.dot(normal)
+
+        Vec3 {
+            x = self.x - amount * normal.x,
+            y = self.y - amount * normal.y,
+            z = self.z - amount * normal.z
+        }
+    }
+}
+
+apply Color {
+    fn add(self Color, other Color) Color {
+        Color {
+            r = self.r + other.r,
+            g = self.g + other.g,
+            b = self.b + other.b
+        }
+    }
+
+    fn multiply(self Color, other Color) Color {
+        Color {
+            r = self.r * other.r,
+            g = self.g * other.g,
+            b = self.b * other.b
+        }
+    }
+
+    fn scale(self Color, amount f64) Color {
+        Color {
+            r = self.r * amount,
+            g = self.g * amount,
+            b = self.b * amount
+        }
+    }
+}
+
+fn max(a f64, b f64) f64 {
+    if a > b { a } else { b }
+}
+
+fn powi(base f64, exponent u32) f64 {
+    let i u32 = 0
+    let result f64 = 1.0
+
+    loop {
+        if i >= exponent { break }
+
+        result *= base
+        i += 1
+    }
+
+    result
+}
+
+fn phong(
+    normal      Vec3,
+    light_dir   Vec3,
+    view_dir    Vec3,
+    base        Color,
+    light       Color,
+    ambient     f64,
+    diffuse     f64,
+    specular    f64,
+    shininess   u32
+) Color {
+    let n = normal.normalize()
+    let l = light_dir.normalize()
+    let v = view_dir.normalize()
+
+    let diffuse_factor = max(n.dot(l), 0.0)
+
+    let reflected = Vec3 {
+        x = -l.x,
+        y = -l.y,
+        z = -l.z
+    }.reflect(n)
+
+    let specular_factor = if diffuse_factor > 0.0 {
+        powi(max(reflected.dot(v), 0.0), shininess)
+    } else {
+        0.0
+    }
+
+    let ambient_color = base.scale(ambient)
+
+    let diffuse_color = base
+        .multiply(light)
+        .scale(diffuse * diffuse_factor)
+
+    let specular_color = light
+        .scale(specular * specular_factor)
+
+    ambient_color
+        .add(diffuse_color)
+        .add(specular_color)
+}
+
+--- answer
+accepted
+===
+--- main.ay
+mod main fn f() { wrap { a }; -1 }
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][26] `a` does not exist
+===
+--- main.ay
+fn main() { for i in 0..true { } }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][22] a range needs two integers of one type, found `i32` and `bool`
+===
+--- main.ay
+mod main
+fn f() {
+let a = b -
+c
+a
+}
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][3][9] `b` does not exist
+E [main.ay][4][1] `c` does not exist
+===
+--- main.ay
+fn f(a i32[3, 1]) { } fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][15] only a `let` without `=` can fill with a value
+===
+--- main.ay
+mod main fn f() { let a = b - c a }
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][27] `b` does not exist
+E [main.ay][1][31] `c` does not exist
+===
+--- main.ay
+fn main() { let s = "ab" s.<0> = 1 }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][26] this is a value, not a place that can change
+===
+--- main.ay
+mod main
+fn f(a f) { }
+fn main() { }
+--- answer
+E [main.ay][2][8] `f` is not a type
+===
+--- main.ay
+struct P { } fn main() { P::Q::r() }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][32] nothing here contains `r`
+===
+--- main.ay
+fn main() { match 1 { "x" -> { } } }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][23] this pattern cannot match `i32`
+===
+--- main.ay
+fn main() { for x in <1> { x = 2 } }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][28] the loop only lends `x`, so it cannot change
+===
+--- main.ay
+fn main() { let x i32 print("{x}") }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][31] `x` may not have a value yet
+===
+--- main.ay
+mod main
+apply i32 { }
+fn main() { }
+--- answer
+E [main.ay][2][7] `i32` is not a struct or an enum
+===
+--- main.ay
+mod main
+fn f() {
+loop { break }
+-1
+}
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main
+struct str { }
+fn main() { }
+--- answer
+E [main.ay][2][8] `str` is a built-in type
+===
+--- main.ay
+mod main fn f() { loop { break } -1 }
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+fn main() { let s = "a" print(s, 1) }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][34] values can follow only a text that is written here
+===
+--- main.ay
+mod main
+fn f() { self }
+fn main() { }
+--- answer
+E [main.ay][2][10] `self` needs a function in `apply` with a `self` parameter
+===
+--- main.ay
+fn main() { let v = <1> print("{v}") }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][33] `print` cannot show `i32<>`
+===
+--- main.ay
+mod main fn main(args str<>) i32 { 0 }
+--- answer
+accepted
+===
+--- main.ay
+mod main
+enum E { a, a }
+fn main() { }
+--- answer
+E [main.ay][2][13] `a` is already declared
+===
+--- main.ay
+fn main() { let a i32[2, 0] = [1, 2] }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][26] only a `let` without `=` can fill with a value
+===
+--- main.ay
+fn main() { match "a" { "x" -> { } } }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][13] this `match` does not cover `_`
+===
+--- main.ay
+mod main
+fn f(a f32) { }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main use { a, b } fn main() { x() }
+--- a.ay
+mod a pub fn x() { }
+--- b.ay
+mod b pub fn x() { }
+--- answer
+E [main.ay][1][35] `x` is in both `a` and `b`, write which one
+===
+--- main.ay
+mod main
+fn f() { a = b }
+fn main() { }
+--- answer
+E [main.ay][2][10] `a` does not exist
+E [main.ay][2][14] `b` does not exist
+===
+--- main.ay
+mod main
+fn f() { break }
+fn main() { }
+--- answer
+E [main.ay][2][10] `break` must be inside a loop
+===
+--- main.ay
+mod main
+fn f(a Nope) { }
+fn main() { }
+--- answer
+E [main.ay][2][8] `Nope` does not exist
+===
+--- main.ay
+mod main use lib fn main() { _ = p().y }
+--- lib.ay
+mod lib pub struct P { x i32, pri y i32 } pub enum E { a, pri b }
+            pub fn p() P { P { 1, 2 } } pub fn e() E { E::a }
+--- answer
+E [main.ay][1][38] `y` is private
+===
+--- main.ay
+ext fn astry_rt_stop(a i32) fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][8] the runtime uses the C name `astry_rt_stop` itself
+===
+--- main.ay
+struct P { } pub apply P { } fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][18] `pub` and `pri` go on the functions inside `apply`
+===
+--- main.ay
+mod main
+fn f() { f64::max }
+fn main() { }
+--- answer
+E [main.ay][2][15] `f64` has no `max`
+===
+--- main.ay
+mod main
+use lexer/token
+use parser/token
+--- answer
+E [main.ay][3][12] `lexer/token` and `parser/token` are both called `token` here, rename one with `as`
+===
+--- main.ay
+mod main
+fn f() { let a = a }
+fn main() { }
+--- answer
+E [main.ay][2][18] `a` does not exist
+===
+--- main.ay
+mod main
+fn f() { self::g() }
+fn main() { }
+--- answer
+E [main.ay][2][16] `g` is not in this file
+===
+--- main.ay
+mod main
+fn f(a i32, a i32) { }
+fn main() { }
+--- answer
+E [main.ay][2][13] `a` is already declared
+===
+--- main.ay
+mod main
+use geo/shapes
+fn main() { shapes }
+--- geo/shapes.ay
+mod geo/shapes
+        pub struct Vec { x i32 }
+        apply Vec { fn zero() Vec { Vec { 0 } } pri fn secret() i32 { 1 } }
+        pub enum Kind { a, pri b }
+        struct Hidden { x i32 }
+        pub fn area() i32 { 1 }
+--- answer
+E [main.ay][3][13] `shapes` is a module, write `shapes::` and a name
+===
+--- main.ay
+mod main
+struct P { pub x i32 }
+fn main() { }
+--- answer
+E [main.ay][2][16] `x` cannot be `pub`, because its type is private
+===
+--- main.ay
+mod main
+use geo/shapes
+fn f() { Vec { 1 } }
+--- geo/shapes.ay
+mod geo/shapes
+pub struct Vec { x i32 }
+struct Hidden { x i32 }
+pub enum E { a { x i32 }, b }
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main
+use geo/shapes
+fn main() { Hidden }
+--- geo/shapes.ay
+mod geo/shapes
+        pub struct Vec { x i32 }
+        apply Vec { fn zero() Vec { Vec { 0 } } pri fn secret() i32 { 1 } }
+        pub enum Kind { a, pri b }
+        struct Hidden { x i32 }
+        pub fn area() i32 { 1 }
+--- answer
+E [main.ay][3][13] `Hidden` does not exist
+===
+--- main.ay
+mod main use lib fn main() { _ = P { 1, 2 } }
+--- lib.ay
+mod lib pub struct P { x i32, pri y i32 } pub enum E { a, pri b }
+            pub fn p() P { P { 1, 2 } } pub fn e() E { E::a }
+--- answer
+E [main.ay][1][34] the field `y` is private
+===
+--- main.ay
+mod main
+use geo/shapes
+fn main() { Kind::b }
+--- geo/shapes.ay
+mod geo/shapes
+        pub struct Vec { x i32 }
+        apply Vec { fn zero() Vec { Vec { 0 } } pri fn secret() i32 { 1 } }
+        pub enum Kind { a, pri b }
+        struct Hidden { x i32 }
+        pub fn area() i32 { 1 }
+--- answer
+E [main.ay][3][19] `b` is private
+===
+--- main.ay
+mod main
+fn a() { }
+struct a { }
+fn main() { }
+--- answer
+E [main.ay][3][8] `a` is already declared
+===
+--- main.ay
+fn main() { print("Hello, \"Astry\" \\ é\n") }
+--- answer
+accepted
+===
+--- main.ay
+mod main
+fn f() {
+match a { _ -> { b } };
+[c]
+}
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][3][7] `a` does not exist
+E [main.ay][3][18] `b` does not exist
+E [main.ay][4][2] `c` does not exist
+===
+--- main.ay
+mod main fn f() { match a { _ -> { b } }; [c] }
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][25] `a` does not exist
+E [main.ay][1][36] `b` does not exist
+E [main.ay][1][44] `c` does not exist
+===
+--- main.ay
+const N i32 = -1 fn main() { let a i32[N] = [] }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][40] the length of an array cannot be negative
+===
+--- main.ay
+mod main
+struct P { }
+fn f() { P }
+fn main() { }
+--- answer
+E [main.ay][3][10] `P` is a type, not a value
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { a
+(b)
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][42] `a` does not exist
+E [main.ay][2][2] `b` does not exist
+===
+--- main.ay
+mod main
+use geo/shapes { nope }
+fn main() {  }
+--- geo/shapes.ay
+mod geo/shapes
+        pub struct Vec { x i32 }
+        apply Vec { fn zero() Vec { Vec { 0 } } pri fn secret() i32 { 1 } }
+        pub enum Kind { a, pri b }
+        struct Hidden { x i32 }
+        pub fn area() i32 { 1 }
+--- answer
+E [main.ay][2][18] `geo/shapes` has no `nope`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { a
+[b]
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][42] `a` does not exist
+E [main.ay][2][2] `b` does not exist
+===
+--- main.ay
+mod main
+struct P { x i32, x i32 }
+fn main() { }
+--- answer
+E [main.ay][2][19] `x` is already declared
+===
+--- main.ay
+mod main
+use geo/shapes
+fn f() { Hidden { 1 } }
+--- geo/shapes.ay
+mod geo/shapes
+pub struct Vec { x i32 }
+struct Hidden { x i32 }
+pub enum E { a { x i32 }, b }
+--- answer
+E [main.ay][3][10] there is no type `Hidden` here
+  help: import it with `use`, or declare it
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { let a
+}
+--- answer
+E [main.ay][2][1] expected a type or `=`, found `}`
+===
+--- main.ay
+mod main
+fn g() { }
+fn f() { g::x }
+fn main() { }
+--- answer
+E [main.ay][3][13] only a module or a type can stand before `::`
+===
+--- main.ay
+mod main
+fn f() { { let a = 1 } a }
+fn main() { }
+--- answer
+E [main.ay][2][24] `a` does not exist
+===
+--- main.ay
+mod main use { a, b } fn main() { a::x() b::x() }
+--- a.ay
+mod a pub fn x() { }
+--- b.ay
+mod b pub fn x() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { a.b
+(c)
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][42] `a` does not exist
+E [main.ay][2][2] `c` does not exist
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { return;
+}
+--- answer
+E [main.ay][1][48] `return` takes no `;`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { v.<0>=5
+}
+--- answer
+E [main.ay][1][46] write a space between `>` and `=`
+===
+--- main.ay
+mod main
+use geo/shapes { Hidden }
+fn main() {  }
+--- geo/shapes.ay
+mod geo/shapes
+        pub struct Vec { x i32 }
+        apply Vec { fn zero() Vec { Vec { 0 } } pri fn secret() i32 { 1 } }
+        pub enum Kind { a, pri b }
+        struct Hidden { x i32 }
+        pub fn area() i32 { 1 }
+--- answer
+E [main.ay][2][18] `Hidden` is private in `geo/shapes`
+===
+--- main.ay
+mod main use a ext fn sqrt(x f64) f64 fn main() { }
+--- a.ay
+ext fn sqrt(x f64) f64
+--- answer
+accepted
+===
+--- main.ay
+mod main
+fn f(n i32) { let n = n
+ n }
+fn main() { }
+--- answer
+E [main.ay][3][2] this value is not used, write `_ =` to ignore it
+===
+--- main.ay
+mod main use a ext fn sqrt(x f64) f64 fn main() { }
+--- a.ay
+ext fn sqrt(x i32) f64
+--- answer
+E [a.ay][1][8] the C function `sqrt` is already declared with other types
+===
+--- main.ay
+mod main
+use geo/shapes { E }
+fn f() { Vec { 1 } }
+--- geo/shapes.ay
+mod geo/shapes
+pub struct Vec { x i32 }
+struct Hidden { x i32 }
+pub enum E { a { x i32 }, b }
+--- answer
+E [main.ay][3][10] there is no type `Vec` here
+  help: import it with `use`, or declare it
+===
+--- main.ay
+struct P { x i32 } fn main() { _ = P { x = 1, 2 } }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][47] expected a field name, found a number
+===
+--- main.ay
+mod main
+fn g(a i32) { }
+fn f() { a }
+fn main() { }
+--- answer
+E [main.ay][3][10] `a` does not exist
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { break
+f()
+}
+--- answer
+E [main.ay][2][1] this is never reached, `break` ends the block
+===
+--- main.ay
+mod main
+use geo/shapes
+fn main() { Vec::secret() }
+--- geo/shapes.ay
+mod geo/shapes
+        pub struct Vec { x i32 }
+        apply Vec { fn zero() Vec { Vec { 0 } } pri fn secret() i32 { 1 } }
+        pub enum Kind { a, pri b }
+        struct Hidden { x i32 }
+        pub fn area() i32 { 1 }
+--- answer
+E [main.ay][3][18] `secret` is private
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { { a } - 1
+}
+--- answer
+E [main.ay][1][48] put `( )` around the whole block to use its value here, or end it with `;`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { a < b < c
+}
+--- answer
+E [main.ay][1][48] comparisons do not chain, join them with `and`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { s as u8<>
+}
+--- answer
+E [main.ay][1][49] `as` cannot convert to a dynamic array
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { return 1;
+}
+--- answer
+E [main.ay][1][50] `return` takes no `;`
+===
+--- main.ay
+mod main
+use geo/shapes
+fn f() { shapes::Vec { 1 } }
+--- geo/shapes.ay
+mod geo/shapes
+pub struct Vec { x i32 }
+struct Hidden { x i32 }
+pub enum E { a { x i32 }, b }
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main
+use geo/shapes as g
+fn f() { g::Vec { 1 } }
+--- geo/shapes.ay
+mod geo/shapes
+pub struct Vec { x i32 }
+struct Hidden { x i32 }
+pub enum E { a { x i32 }, b }
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main
+fn f() { for a in 0..1 { } a }
+fn main() { }
+--- answer
+E [main.ay][2][28] `a` does not exist
+===
+--- main.ay
+mod main
+use geo/shapes
+fn main() { shapes::Hidden }
+--- geo/shapes.ay
+mod geo/shapes
+        pub struct Vec { x i32 }
+        apply Vec { fn zero() Vec { Vec { 0 } } pri fn secret() i32 { 1 } }
+        pub enum Kind { a, pri b }
+        struct Hidden { x i32 }
+        pub fn area() i32 { 1 }
+--- answer
+E [main.ay][3][21] `Hidden` is private in `geo/shapes`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { const a i32
+}
+--- answer
+E [main.ay][2][1] expected `=`, because a `const` needs a value, found `}`
+===
+--- main.ay
+mod main
+use geo/shapes { area }
+fn main() { area() }
+--- geo/shapes.ay
+mod geo/shapes
+        pub struct Vec { x i32 }
+        apply Vec { fn zero() Vec { Vec { 0 } } pri fn secret() i32 { 1 } }
+        pub enum Kind { a, pri b }
+        struct Hidden { x i32 }
+        pub fn area() i32 { 1 }
+--- answer
+accepted
+===
+--- main.ay
+fn main() { match "a" { "x" | "x" -> { }, _ -> { } } }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][31] an earlier arm already matches this
+===
+--- main.ay
+enum E { a(i32) } fn main() { let e = E::a(1) e.a(2) }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][49] `E` has no method `a`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b }
+^
+}
+--- answer
+E [main.ay][2][1] put `( )` around the whole `if` to use its value here, or end it with `;`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b } ^
+}
+--- answer
+E [main.ay][1][53] put `( )` around the whole `if` to use its value here, or end it with `;`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { let a, b = 1
+}
+--- answer
+E [main.ay][1][47] one name is declared at a time
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { let a = b
+-c
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][50] `b` does not exist
+E [main.ay][2][2] `c` does not exist
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b } -1
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
+===
+--- main.ay
+mod main
+use geo/shapes { E }
+fn f() { E::a { x = 1 } }
+--- geo/shapes.ay
+mod geo/shapes
+pub struct Vec { x i32 }
+struct Hidden { x i32 }
+pub enum E { a { x i32 }, b }
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main
+fn print() { }
+fn f() { print() }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main use lib fn main() { match e() { E::a -> { } } }
+--- lib.ay
+mod lib pub struct P { x i32, pri y i32 } pub enum E { a, pri b }
+            pub fn p() P { P { 1, 2 } } pub fn e() E { E::a }
+--- answer
+E [main.ay][1][30] this enum has private variants, so `_` is needed
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { let { a = 1 }
+}
+--- answer
+E [main.ay][1][46] declarations cannot be grouped, write one per name
+===
+--- main.ay
+fn main() { loop { match 1 { 1 -> return, _ -> { } } } }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][35] `return` must be inside a block: `{ return }`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b }
+-1
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b } [c]
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
+E [main.ay][1][54] `c` does not exist
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b }
++ 1
+}
+--- answer
+E [main.ay][2][1] put `( )` around the whole `if` to use its value here, or end it with `;`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { wrap { a }
+- 1
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][49] `a` does not exist
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b } - 1
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b } * 2
+}
+--- answer
+E [main.ay][1][53] put `( )` around the whole `if` to use its value here, or end it with `;`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b }
+[c]
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
+E [main.ay][2][2] `c` does not exist
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b } <c>
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
+E [main.ay][1][54] `c` does not exist
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b }
+* 2
+}
+--- answer
+E [main.ay][2][1] put `( )` around the whole `if` to use its value here, or end it with `;`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b }
+- 1
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b } + 1
+}
+--- answer
+E [main.ay][1][53] put `( )` around the whole `if` to use its value here, or end it with `;`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b }
+<c>
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
+E [main.ay][2][2] `c` does not exist
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b } (c)
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
+E [main.ay][1][54] `c` does not exist
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b }
+(c)
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][1][45] `a` does not exist
+E [main.ay][1][49] `b` does not exist
+E [main.ay][2][2] `c` does not exist
+===
+--- main.ay
+mod main
+use geo/shapes
+struct shapes { }
+fn main() {  }
+--- geo/shapes.ay
+mod geo/shapes
+        pub struct Vec { x i32 }
+        apply Vec { fn zero() Vec { Vec { 0 } } pri fn secret() i32 { 1 } }
+        pub enum Kind { a, pri b }
+        struct Hidden { x i32 }
+        pub fn area() i32 { 1 }
+--- answer
+E [main.ay][2][9] `shapes` is also a type in this file, rename the module with `as`
+===
+--- main.ay
+mod main
+enum E { a }
+apply E { fn a() { } }
+fn main() { }
+--- answer
+E [main.ay][3][14] `a` is already declared
+===
+--- main.ay
+mod main
+use geo/shapes
+fn f() { shapes::E::a { x = 1 } }
+--- geo/shapes.ay
+mod geo/shapes
+pub struct Vec { x i32 }
+struct Hidden { x i32 }
+pub enum E { a { x i32 }, b }
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b } .c()
+}
+--- answer
+E [main.ay][1][53] put `( )` around the whole `if` to use its value here, or end it with `;`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b }
+.c()
+}
+--- answer
+E [main.ay][2][1] put `( )` around the whole `if` to use its value here, or end it with `;`
+===
+--- main.ay
+mod main
+use geo/shapes { area }
+fn main() { Vec::zero() }
+--- geo/shapes.ay
+mod geo/shapes
+        pub struct Vec { x i32 }
+        apply Vec { fn zero() Vec { Vec { 0 } } pri fn secret() i32 { 1 } }
+        pub enum Kind { a, pri b }
+        struct Hidden { x i32 }
+        pub fn area() i32 { 1 }
+--- answer
+E [main.ay][3][13] `Vec` does not exist
+  help: `geo/shapes` has it, write `shapes::Vec`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { for a in b c { }
+}
+--- answer
+E [main.ay][1][53] expected `{`, found `c`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b }
+and c
+}
+--- answer
+E [main.ay][2][1] put `( )` around the whole `if` to use its value here, or end it with `;`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b } and c
+}
+--- answer
+E [main.ay][1][53] put `( )` around the whole `if` to use its value here, or end it with `;`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b }
+as i32
+}
+--- answer
+E [main.ay][2][1] put `( )` around the whole `if` to use its value here, or end it with `;`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { b } as i32
+}
+--- answer
+E [main.ay][1][53] put `( )` around the whole `if` to use its value here, or end it with `;`
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { match a { b -> 2 }
+}
+--- answer
+E [main.ay][1][52] a pattern names a variant with its type, such as `Type::b`, and `_` matches anything
+===
+--- main.ay
+mod main
+use geo/shapes { area }
+fn area() { }
+fn main() {  }
+--- geo/shapes.ay
+mod geo/shapes
+        pub struct Vec { x i32 }
+        apply Vec { fn zero() Vec { Vec { 0 } } pri fn secret() i32 { 1 } }
+        pub enum Kind { a, pri b }
+        struct Hidden { x i32 }
+        pub fn area() i32 { 1 }
+--- answer
+E [main.ay][2][18] `area` is already declared
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { if a { } elif b { }
+}
+--- answer
+E [main.ay][1][51] Astry has no `elif`, write `else if`
+===
+--- main.ay
+enum E { a(i32) } fn main() { match E::a(1) { E::a(1) -> { } } }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][52] expected a name, because a pattern cannot stand inside a pattern, found a number
+===
+--- main.ay
+use lib
+fn main() {
+    let n = -1
+    need(0)
+    print("end")
+}
+--- lib.ay
+pub fn need(n i32)
+    require { n < 5 }
+    require { n >= 0 }
+{ }
+pub fn give(n i32) i32 ensure { result > 0 } { if n < 0 { return n } 1 }
+pub fn trust(n i32) require { n > 0 } { }
+--- answer
+accepted
+===
+--- main.ay
+use lib
+fn main() {
+    let n = -1
+    need(n)
+    print("end")
+}
+--- lib.ay
+pub fn need(n i32)
+    require { n < 5 }
+    require { n >= 0 }
+{ }
+pub fn give(n i32) i32 ensure { result > 0 } { if n < 0 { return n } 1 }
+pub fn trust(n i32) require { n > 0 } { }
+--- answer
+E [main.ay][4][5] this call breaks the `require` at lib.ay:3:5
+  [4][5] `n` is -1
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { match a { _ -> b } - 1
+}
+--- answer
+E [main.ay][1][61] put `( )` around the whole `match` to use its value here, or end it with `;`
+===
+--- main.ay
+mod main
+fn f() { loop 'a { } loop { continue 'a } }
+fn main() { }
+--- answer
+E [main.ay][2][38] no loop around this is called `'a`
+===
+--- main.ay
+use lib
+fn main() {
+    let n = -1
+    trust(n)
+    print("end")
+}
+--- lib.ay
+pub fn need(n i32)
+    require { n < 5 }
+    require { n >= 0 }
+{ }
+pub fn give(n i32) i32 ensure { result > 0 } { if n < 0 { return n } 1 }
+pub fn trust(n i32) require { n > 0 } { }
+--- answer
+E [main.ay][4][5] this call breaks the `require` at lib.ay:6:21
+  [4][5] `n` is -1
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { match a { 1 -> 2 3 -> 4 }
+}
+--- answer
+E [main.ay][1][59] expected `,` or `}`, found a number
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { match a { 1 -> return 2 }
+}
+--- answer
+E [main.ay][1][57] `return` must be inside a block: `{ return }`
+===
+--- main.ay
+use lib
+fn main() {
+    let n = -1
+    _ = give(n)
+    print("end")
+}
+--- lib.ay
+pub fn need(n i32)
+    require { n < 5 }
+    require { n >= 0 }
+{ }
+pub fn give(n i32) i32 ensure { result > 0 } { if n < 0 { return n } 1 }
+pub fn trust(n i32) require { n > 0 } { }
+--- answer
+accepted
+===
+--- main.ay
+mod main
+use geo/shapes as g
+fn main() { g::Vec::zero() g::Kind::a }
+--- geo/shapes.ay
+mod geo/shapes
+        pub struct Vec { x i32 }
+        apply Vec { fn zero() Vec { Vec { 0 } } pri fn secret() i32 { 1 } }
+        pub enum Kind { a, pri b }
+        struct Hidden { x i32 }
+        pub fn area() i32 { 1 }
+--- answer
+E [main.ay][3][28] this value is not used, write `_ =` to ignore it
+===
+--- main.ay
+mod main
+fn f() { loop 'a { while true { break 'a } } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32 } fn f() { match a { 1 -> { 2 } _ -> 4 }
+}
+--- answer
+E [main.ay][1][63] expected `,` or `}`, found `_`
+===
+--- main.ay
+fn main() {
+    print("before")
+    let a = 0
+    print((1 / a).to_str())
+}
+--- answer
+E [main.ay][4][16] this divides by zero
+  [4][16] `a` is 0
+===
+--- main.ay
+fn main() { let n usize = 3 let v i32<n> = <1, 2> print(v.len().to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn main() { let n usize = 2 let v i32<n> = <1, 2> print(v.len().to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+mod main use lib fn main() { _ = p().x match e() { E::a -> { }, _ -> { } } }
+--- lib.ay
+mod lib pub struct P { x i32, pri y i32 } pub enum E { a, pri b }
+            pub fn p() P { P { 1, 2 } } pub fn e() E { E::a }
+--- answer
+accepted
+===
+--- main.ay
+enum A { x } enum B { x } fn main() { match A::x { B::x -> { }, _ -> { } } }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][52] expected a variant of `A`, found one of `B`
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((1 % n).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((1 / n).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+mod main
+use geo/shapes
+fn shapes() { }
+fn main() { shapes() shapes::area() }
+--- geo/shapes.ay
+mod geo/shapes
+        pub struct Vec { x i32 }
+        apply Vec { fn zero() Vec { Vec { 0 } } pri fn secret() i32 { 1 } }
+        pub enum Kind { a, pri b }
+        struct Hidden { x i32 }
+        pub fn area() i32 { 1 }
+--- answer
+accepted
+===
+--- main.ay
+mod main
+fn a() { let }
+fn b(self P) { }
+ext fn c() i32 in C
+use late
+fn d() { }
+--- answer
+E [main.ay][2][14] expected a name, found `}`
+E [main.ay][3][6] `self` can only be the first parameter of a function in `apply`
+E [main.ay][4][16] an `ext fn` has no `in`
+E [main.ay][5][1] `use` lines must come before everything else
+===
+--- main.ay
+mod main
+use geo/shapes
+fn main() { area() shapes::area() Vec::zero() Kind::a }
+--- geo/shapes.ay
+mod geo/shapes
+        pub struct Vec { x i32 }
+        apply Vec { fn zero() Vec { Vec { 0 } } pri fn secret() i32 { 1 } }
+        pub enum Kind { a, pri b }
+        struct Hidden { x i32 }
+        pub fn area() i32 { 1 }
+--- answer
+E [main.ay][3][47] this value is not used, write `_ =` to ignore it
+===
+--- main.ay
+mod main
+enum E { v(i32) }
+fn f(e E) { match e { E::v(a) -> a } a }
+fn main() { }
+--- answer
+E [main.ay][3][38] `a` does not exist
+===
+--- main.ay
+mod main
+struct P { }
+apply P { fn a() { } }
+apply P { fn a() { } }
+fn main() { }
+--- answer
+E [main.ay][4][14] `a` is already declared
+===
+--- main.ay
+mod main
+fn f(_ i32) { for _ in 0..1 { } let n = 1 let n = n + 1 n }
+fn main() { }
+--- answer
+E [main.ay][2][57] this value is not used, write `_ =` to ignore it
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(("ab".<n + 2>).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+mod main
+pub struct P { x i32, pri y i32 }
+apply P { pub fn new() { } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(("ab".<n - 1>).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(((n as u8) - 1).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((<1, 2>.<n - 1>).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((<1, 2>.<n + 2>).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(((n - 1) as u64).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((wrap { 1 / n }).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((-(n + i32::min)).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+mod main
+enum E { a(i32, i32) }
+fn f(e E) { match e { E::a(x, x) -> 1, } }
+fn main() { }
+--- answer
+E [main.ay][3][31] `x` is already declared
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(((n + 256) as u8).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(((n + 2) as bool).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(([1, 2, 3][n + 3]).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((n - i32::max - 2).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(([1, 2, 3][n - 1]).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((n + i32::max + 1).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((1.5 / (n as f64)).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(((n + 65536) * 65536).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+enum E { a(i32), b(i32) } fn f(e E) i32 { match e { E::a(n) | E::b(n) -> n } } fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][1][58] patterns joined with `|` cannot give names, use `_`
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(((n + 0xD800) as char).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(((1 as u8) / (n as u8)).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+mod main
+struct P { }
+apply P { fn new() { } }
+fn f() { match 1 { P::new -> 1 } }
+fn main() { }
+--- answer
+E [main.ay][4][20] `P::new` is not an enum variant
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(((n + 0x110000) as char).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(((n as f64 + 0.5) as i32).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(((n + i32::min) / (n - 1)).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(((n as f64 + 1e30) as i64).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((checked { (n as u8) - 1 }).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(((n as f64 + 1e308) * 10.0).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((checked { -(n + i32::min) }).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((checked { n - i32::max - 2 }).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(({ let v i32<> = <> v.pop() }).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((checked { n + i32::max + 1 }).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(((n as u64 + u64::max) as f64).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((str::from(<0xE2, 0x82>).len()).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((str::from(<0xC0, 0x80>).len()).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(((n as u32 + 3000000000) as i32).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+mod main use std/fs
+fn f() { print("") u8::max i32::min str::from fs::read("") ReadResult::failed }
+fn main() { }
+--- answer
+E [main.ay][2][20] this value is not used, write `_ =` to ignore it
+E [main.ay][2][28] this value is not used, write `_ =` to ignore it
+E [main.ay][2][37] `str::from` is a function, call it with `( )`
+E [main.ay][2][60] this value is not used, write `_ =` to ignore it
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((checked { (n + 65536) * 65536 }).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(({ let v = <1> _ = v.pop() v.<0> }).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+use std/process
+fn main() { let none str<> = <> print(process::run(none).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((str::from(<(n + 255) as u8>).len()).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((wrap { checked { (n as u8) - 1 } }).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((str::from(<0xED, 0xA0, 0x80>).len()).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((wrap { checked { -(n + i32::min) } }).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(((n as i64 + 9007199254740993) as f64).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((checked { (n + i32::min) / (n - 1) }).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((checked { (n as f64 + 1e308) * 10.0 }).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((wrap { checked { n - i32::max - 2 } }).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((wrap { checked { n + i32::max + 1 } }).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((wrap { checked { (n + 65536) * 65536 } }).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((str::from(<0xF4, 0x90, 0x80, 0x80>).len()).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print(((n as f64 + 9223372036854775808.0) as i64).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((wrap { checked { (n + i32::min) / (n - 1) } }).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+fn hide(n i32) i32 { n } fn main() { let n = hide(0) print((wrap { checked { (n as f64 + 1e308) * 10.0 } }).to_str()) }
+--- answer
+accepted
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+a;
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `a` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+-p^
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][2] `p` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+a -1
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `a` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+&a.b
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][2] `a` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+&&&&p
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][5] `p` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+a && b
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `a` does not exist
+E [main.ay][5][6] `b` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+a &&&b
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `a` does not exist
+E [main.ay][5][6] `b` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+pp^^.x
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `pp` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+f(a
+- b)
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][3] `a` does not exist
+E [main.ay][6][3] `b` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+v.<w.<0>>
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `v` does not exist
+E [main.ay][5][4] `w` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+a = b = c
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `a` does not exist
+E [main.ay][5][5] `b` does not exist
+E [main.ay][5][9] `c` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+v.<0> > 5
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `v` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+v.<0> = 5
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `v` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+-x as i64
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][2] `x` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+-128 as i8
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+a
++ b
+.c()
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `a` does not exist
+E [main.ay][6][3] `b` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+v.<(a > b)>
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `v` does not exist
+E [main.ay][5][5] `a` does not exist
+E [main.ay][5][9] `b` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+(a + b) * c
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][2] `a` does not exist
+E [main.ay][5][6] `b` does not exist
+E [main.ay][5][11] `c` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+<1, <2>, <>>
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+if a { b } c
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][4] `a` does not exist
+E [main.ay][5][8] `b` does not exist
+E [main.ay][5][12] `c` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+x as i32 < 5
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `x` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+let a = b;
+-c
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][9] `b` does not exist
+E [main.ay][6][2] `c` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+a + b * c - d
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `a` does not exist
+E [main.ay][5][5] `b` does not exist
+E [main.ay][5][9] `c` does not exist
+E [main.ay][5][13] `d` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+if a { b }; -1
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][4] `a` does not exist
+E [main.ay][5][8] `b` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+Point { 1, 2 }
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+x AND 255 == 0
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `x` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+a < b and c > d
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `a` does not exist
+E [main.ay][5][5] `b` does not exist
+E [main.ay][5][11] `c` does not exist
+E [main.ay][5][15] `d` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+n as i8 as char
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `n` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+a.b AND= c or d
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `a` does not exist
+E [main.ay][5][10] `c` does not exist
+E [main.ay][5][15] `d` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+Shape::circle(2)
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+loop { break } -1
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+let a i32<><> = b
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][17] `b` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+if a { return }
+b
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][4] `a` does not exist
+E [main.ay][6][1] `b` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+2.5.trunc() as i32
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+let a ^Token<> = b
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][8] `Token` does not exist
+E [main.ay][5][18] `b` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+let a = other
+{ 1 }
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][9] `other` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+let a i32[8, 0] = b
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][19] `b` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+let a i32<8, 0> = b
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][19] `b` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+self::Point { 1, 2 }
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+a || b ~~ c && d == e
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `a` does not exist
+E [main.ay][5][6] `b` does not exist
+E [main.ay][5][11] `c` does not exist
+E [main.ay][5][16] `d` does not exist
+E [main.ay][5][21] `e` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+a or b xor not c and d
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `a` does not exist
+E [main.ay][5][6] `b` does not exist
+E [main.ay][5][16] `c` does not exist
+E [main.ay][5][22] `d` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+self.tokens.<i + 1>.kind
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `self` needs a function in `apply` with a `self` parameter
+E [main.ay][5][14] `i` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+Point { x = 1, y = 2, }.x
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+let a = Shape::point
+{ 1 }
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+(if a { 1 } else { 2 }) - 1
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][5] `a` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+if (a == Point { 1 }) { 2 }
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][5] `a` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+a OR b XOR c AND d SHL 1 + 2
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][1] `a` does not exist
+E [main.ay][5][6] `b` does not exist
+E [main.ay][5][12] `c` does not exist
+E [main.ay][5][18] `d` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+Shape::rect { w = 1, h = 2 }
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+let a ^const math::Vec[3] = b
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][14] `math` does not exist
+E [main.ay][5][29] `b` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+if a == Point { 1 } else { 2 }
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][4] `a` does not exist
+E [main.ay][5][9] `Point` is a type, not a value
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+let n = if a { 1 } else { 2 } - 1
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][12] `a` does not exist
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+let Point = 1
+let a = Point
+{ 1 }
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+if a { 1 } else if b { 2 } else { 3 }
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][4] `a` does not exist
+E [main.ay][5][20] `b` does not exist
+===
+--- main.ay
+fn deep(n i32) i32 {
+    let a i32[200000, 1]
+    if n == 0 { a[5] } else { deep(n - 1) + a[7] }
+}
+fn main() {
+    print(deep(3).to_str())
+    print(deep(100).to_str())
+}
+--- answer
+accepted
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+let a i32 = 1; a = 2
+_ = f()
+while a < 3 { a += 1 }
+a
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+loop 'outer { loop { break 'outer } }
+for _ in 0..=n { continue }
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][6][14] `n` does not exist
+===
+--- main.ay
+struct P { x i32 } apply P { fn new() P { P { 1 } }
+fn set(self ^P) { self^.x = 2 } fn get(self ^const P) i32 { self^.x }
+fn value(self P) i32 { self.x } }
+fn main() { P::new().set() }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][4][13] this is a value, not a place that can change
+===
+--- main.ay
+struct Node { kids Node<> }
+fn main() {
+    let n = Node { <> }
+    n.kids.push(Node { <> })
+    n.kids.<0> = n
+    print(n.kids.<0>.kids.<0>.kids.len().to_str())
+    _ = n.kids.copy()
+}
+--- answer
+E [main.ay][5][5] `n` was handed on, so it is gone here
+  [5][5] used here
+  [5][18] handed on here
+  help: to keep it, hand on a `.copy()`
+===
+--- main.ay
+struct P { x i32 } apply P { fn new() P { P { 1 } }
+fn set(self ^P) { self^.x = 2 } fn get(self ^const P) i32 { self^.x }
+fn value(self P) i32 { self.x } }
+fn main() { const p = P { 1 } p.set() }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][4][31] `p` is a `const`, so it cannot change
+  help: to change it, declare it with `let`
+===
+--- main.ay
+struct P { x i32 } apply P { fn new() P { P { 1 } }
+fn set(self ^P) { self^.x = 2 } fn get(self ^const P) i32 { self^.x }
+fn value(self P) i32 { self.x } }
+fn f(p ^const P) { p.set() } fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][4][20] expected `^P`, found `^const P`
+===
+--- main.ay
+struct P { x i32 } apply P { fn new() P { P { 1 } }
+fn set(self ^P) { self^.x = 2 } fn get(self ^const P) i32 { self^.x }
+fn value(self P) i32 { self.x } }
+fn f(p ^P) { _ = p.value() } fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][4][20] this is a pointer, write `^.value`
+===
+--- main.ay
+struct P { x i32 } apply P { fn new() P { P { 1 } }
+fn set(self ^P) { self^.x = 2 } fn get(self ^const P) i32 { self^.x }
+fn value(self P) i32 { self.x } }
+fn main() { let v = <P { 1 }> v.<0>.set() }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+accepted
+===
+--- main.ay
+struct P { x i32 } apply P { fn new() P { P { 1 } }
+fn set(self ^P) { self^.x = 2 } fn get(self ^const P) i32 { self^.x }
+fn value(self P) i32 { self.x } }
+fn f(p P) require { p.set() true } { } fn main() { }
+--- lib.ay
+pub struct Q { x i32 }
+--- answer
+E [main.ay][4][21] a condition cannot change this, it can only look
+===
+--- main.ay
+
+struct P { x i32, y i32 }
+fn flip(p P) P
+    require { p.x > 0 }
+    ensure { result.x == p.y and result.y == p.x }
+{
+    let old = p.x
+    p.x = p.y
+    p.y = old
+    p
+}
+fn main() { print(flip(P { 1, 2 }).x.to_str()) }
+
+--- answer
+accepted
+===
+--- main.ay
+
+struct P { x i32, y i32 }
+fn main() {
+    let first = P { 1, 2 }
+    let p = &first
+    for i in 0..3 {
+        let q = P { p^.y, p^.x + i }
+        p = &q
+        print(q.x.to_str()) print(q.y.to_str()) print(" ")
+    }
+}
+
+--- answer
+E [main.ay][9][15] `q` cannot be read here, `p` can still change it
+  [9][15] read here
+  [7][21] `p` uses it here
+  help: if `p` only reads, make it a `^const`
+===
+--- main.ay
+fn main() {
+    print(down(10000).to_str())
+    print(a(1).to_str())
+}
+fn down(n i32) i32 { if n == 0 { 0 } else { 1 + down(n - 1) } }
+fn a(n i32) i32 { b(n) + 1 }
+fn b(n i32) i32 { a(n) + 1 }
+fn c(n i32) i32 require { c(n) > 0 } { n }
+--- answer
+accepted
+===
+--- main.ay
+fn main() {
+    print(down(10000).to_str())
+    print(c(1).to_str())
+}
+fn down(n i32) i32 { if n == 0 { 0 } else { 1 + down(n - 1) } }
+fn a(n i32) i32 { b(n) + 1 }
+fn b(n i32) i32 { a(n) + 1 }
+fn c(n i32) i32 require { c(n) > 0 } { n }
+--- answer
+accepted
+===
+--- main.ay
+
+ext fn abs(n i32) i32
+ext fn sqrt(x f64) f64
+ext fn frexp(x f64, exponent ^i32) f64
+fn main() {
+    print(abs(-5).to_str()) print(sqrt(2.25).to_str())
+    let exponent = 0
+    print(frexp(8.0, &exponent).to_str()) print(exponent.to_str())
+}
+
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+let a i32
+fn main() { }
+--- answer
+E [main.ay][2][5] a `let` outside functions needs a value
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+ext fn g() ^u8
+fn main() { }
+--- answer
+E [main.ay][2][12] a returned pointer must come from a parameter, and none here can give one
+  help: add a parameter with `^` before its type
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() i32 {  }
+fn main() { }
+--- answer
+E [main.ay][2][15] not all paths return a value
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g(p ^^i32) { }
+fn main() { }
+--- answer
+E [main.ay][2][9] there are no pointers to pointers
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g(x i32[]) { }
+fn main() { }
+--- answer
+E [main.ay][2][8] write the length of this array between `[` and `]`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+const A = number()
+fn main() { }
+--- answer
+E [main.ay][2][11] a value outside functions must be known while compiling
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+enum E { a(^i32) }
+fn main() { }
+--- answer
+E [main.ay][2][12] a pointer cannot be stored here, store the position of an item in a dynamic array
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g(x i32<3>) { }
+fn main() { }
+--- answer
+E [main.ay][2][12] only a `let` can set the size of a dynamic array, write `<>`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() { return 1 }
+fn main() { }
+--- answer
+E [main.ay][2][17] this function has no result type
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+struct S { p ^i32 }
+fn main() { }
+--- answer
+E [main.ay][2][14] a pointer cannot be stored here, store the position of an item in a dynamic array
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g(x i32[-1]) { }
+fn main() { }
+--- answer
+E [main.ay][2][12] `-1` does not fit in `usize`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() i32 { true }
+fn main() { }
+--- answer
+E [main.ay][2][14] expected `i32`, found `bool`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+const A i32[A] = [1]
+fn main() { }
+--- answer
+E [main.ay][2][13] this depends on itself
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+let g = 1 let h = &g
+fn main() { }
+--- answer
+E [main.ay][2][19] a value outside functions must be known while compiling
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() i32 { return }
+fn main() { }
+--- answer
+E [main.ay][2][14] `return` needs a value of type `i32`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() require { } { }
+fn main() { }
+--- answer
+E [main.ay][2][16] expected `bool`, but this gives no value
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+ext fn puts(s str) i32
+fn main() { }
+--- answer
+E [main.ay][2][15] `str` cannot cross to C, only integers, `bool`, `f32`, `f64`, `ext struct` types, pointers to those, and `raw fn` can
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g(p ^i32) ^i32 { p }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() i32 { loop { } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+const A = B const B = A
+fn main() { }
+--- answer
+E [main.ay][2][23] this depends on itself
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() i32 { number(); }
+fn main() { }
+--- answer
+E [main.ay][2][24] not all paths return a value
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() i32 { let x = 1 }
+fn main() { }
+--- answer
+E [main.ay][2][24] not all paths return a value
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() i32 { loop { } 5 }
+fn main() { }
+--- answer
+E [main.ay][2][23] this is never reached
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+struct Loop { next Loop }
+fn main() { }
+--- answer
+E [main.ay][2][15] `Loop` would contain itself without end, hold it in a dynamic array
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g(a i32[g()]) i32 { 1 }
+fn main() { }
+--- answer
+E [main.ay][2][4] this depends on itself
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+struct S { a i64[200000] }
+fn main() { }
+--- answer
+E [main.ay][2][12] this is larger than 1 MiB, hold it in a dynamic array
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+struct S { a i32[S { 1 }] }
+fn main() { }
+--- answer
+E [main.ay][2][1] this depends on itself
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() require { 1 > 2 } { }
+fn main() { }
+--- answer
+E [main.ay][2][18] this is never true
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() ensure { result } { }
+fn main() { }
+--- answer
+E [main.ay][2][17] `result` does not exist
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g(n i32) require { n } { }
+fn main() { }
+--- answer
+E [main.ay][2][23] expected `bool`, found `i32`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() i32 { while true { } }
+fn main() { }
+--- answer
+E [main.ay][2][29] not all paths return a value
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+enum E { a { p ^const i32 } }
+fn main() { }
+--- answer
+E [main.ay][2][16] a pointer cannot be stored here, store the position of an item in a dynamic array
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() i32 { { return 1 } 5 }
+fn main() { }
+--- answer
+E [main.ay][2][27] this is never reached
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() i32 { loop { break } }
+fn main() { }
+--- answer
+E [main.ay][2][29] not all paths return a value
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+struct Tree { children Tree<> }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+out fn g(n i32) require { n > 0 }
+fn main() { }
+--- answer
+E [main.ay][3][1] expected `{`, found `fn`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g(n i32) require { n > 0 } { }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+struct S { a i32[S { [1] }.a[0]] }
+fn main() { }
+--- answer
+E [main.ay][2][1] this depends on itself
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() i32 { return { return 1 } }
+fn main() { }
+--- answer
+E [main.ay][2][21] expected `i32`, but this gives no value
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+struct A { b B[2] } enum B { a(A) }
+fn main() { }
+--- answer
+E [main.ay][2][32] `A` would contain itself without end, hold it in a dynamic array
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() i32 { if true { return 1 } }
+fn main() { }
+--- answer
+E [main.ay][2][35] not all paths return a value
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() require { let x bool x } { }
+fn main() { }
+--- answer
+E [main.ay][2][29] `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+const HASH u32 = wrap { u32::max + 2 }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() i32 { let x i32 = { return 1 } }
+fn main() { }
+--- answer
+E [main.ay][2][26] expected `i32`, but this gives no value
+===
+--- main.ay
+
+fn main() {
+    let bytes = "aé".bytes()
+    print(bytes.len().to_str())
+    bytes.<0> = 'b' as u8
+    bytes.push(33)
+    print(str::from(bytes)) print("aé")
+    let none u8<> = <>
+    print(str::from(none)) print("".bytes().len().to_str())
+    print((str::from("ab".bytes()) == "ab").to_str())
+}
+
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() i32 require { result > 0 } { 1 }
+fn main() { }
+--- answer
+E [main.ay][2][22] `result` does not exist
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g(a i32[C]) i32 { 1 } const C = g([1])
+fn main() { }
+--- answer
+E [main.ay][2][4] this depends on itself
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+struct S { a i32[N] } const N = S { [1] }
+fn main() { }
+--- answer
+E [main.ay][2][1] this depends on itself
+===
+--- main.ay
+mod main
+        pub struct P { x i32, pri y i32 }
+        apply P {
+            pub fn new() P { P { 1, 2 } }
+            fn sum(self P, more i32) i32 { self.x + more }
+        }
+        ext fn sqrt(x f64) f64
+        ext fn abort()
+        const LIMIT u32 = 100
+        fn main(args str<>) i32 { 0 }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g(ok bool) i32 { if ok { return 1 } 2 }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+struct A { a i64[1000] } fn g(a A[1000]) { }
+fn main() { }
+--- answer
+E [main.ay][2][31] this is larger than 1 MiB, hold it in a dynamic array
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() i32 { loop { if true { return 1 } } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+struct Q { } apply Q { fn g(self Point) { } }
+fn main() { }
+--- answer
+E [main.ay][2][34] `self` must have the type `Q`, `^Q`, or `^const Q`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() i32 { loop 'a { loop { break 'a } } 1 }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+struct A { a i64[100000] } struct B { a A b A }
+fn main() { }
+--- answer
+E [main.ay][2][43] expected `,` or `}`, found `b`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g(result i32) i32 ensure { result > 0 } { 1 }
+fn main() { }
+--- answer
+E [main.ay][2][6] `ensure` uses the name `result` for the returned value
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+struct T { a A[1000]<> } struct A { a i64[1000] }
+fn main() { }
+--- answer
+E [main.ay][2][12] this is larger than 1 MiB, hold it in a dynamic array
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g(ok bool) require { if ok { return } true } { }
+fn main() { }
+--- answer
+E [main.ay][2][33] a condition cannot use `return`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+struct T { } apply T { fn g() i64[200000]<> { <> } }
+fn main() { }
+--- answer
+E [main.ay][2][27] this is larger than 1 MiB, hold it in a dynamic array
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g(result i32) i32 require { result > 0 } { result }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+ext fn sqrt(x f64) f64 ext fn fill(at ^u8, count usize)
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+struct Row { cells u8[WIDTH] } const WIDTH = 4 as usize
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g() i32 { loop 'a { loop { break 'a } nothing() } 5 }
+fn main() { }
+--- answer
+E [main.ay][2][42] this is never reached
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g(ok bool) i32 { if ok { return 1 } else { return 2 } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+const A i32 = B + 1 const B = 2 fn g(x i32[A]) { x[2] = 1 }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+struct Q { v i32<> } fn g(v i32<>) i32<> { let q = Q { v } q.v }
+fn main() { }
+--- answer
+E [main.ay][2][56] `v` is only lent to this function
+  [2][56] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn set(p ^i32) { p^ = 1 } fn g(n i32) require { set(&n) true } { }
+fn main() { }
+--- answer
+E [main.ay][2][53] expected `^i32`, found `^const i32`
+===
+--- main.ay
+mod main 
+struct Point { x i32, y i32 }
+enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } }
+ fn f() {
+match shape {
+            Shape::point -> 0,
+            Shape::circle(r) -> r * r,
+            Shape::rect { w, _ } -> { w },
+            -1 -> { return 2 },
+            'a' -> 3,
+            _ -> 4
+        }
+}
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+E [main.ay][5][7] `shape` does not exist
+  help: a similar name here is `Shape`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn g(p ^i32, q ^const Point, r ^i32<>) { let x = p x^ = q^.x r^.push(1) }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+const names str[] = ["a", "b"] let count = 0 const origin = Point { 0, 0 }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+let total = 0 fn g(n i32, p ^i32, v i32<>) i32 ensure { n = 1 true } { 1 }
+fn main() { }
+--- answer
+E [main.ay][2][57] a condition cannot change this, it can only look
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+let total = 0 fn g(n i32, p ^i32, v i32<>) i32 ensure { p^ = 1 true } { 1 }
+fn main() { }
+--- answer
+E [main.ay][2][57] a condition cannot change this, it can only look
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn pass(v i32<>) i32<> { v } fn g(v i32<>) { let w = pass(v) w = <1> _ = v }
+fn main() { }
+--- answer
+E [main.ay][2][26] `v` is only lent to this function
+  [2][26] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+struct Q { n i32 } apply Q { fn g(self Q) i32 require { self.n > 0 } { 1 } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+let total = 0 fn g(n i32, p ^i32, v i32<>) i32 ensure { total = 1 true } { 1 }
+fn main() { }
+--- answer
+E [main.ay][2][57] a condition cannot change this, it can only look
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+let total = 0 fn g(n i32, p ^i32, v i32<>) i32 ensure { v.push(1) true } { 1 }
+fn main() { }
+--- answer
+E [main.ay][2][57] a condition cannot change this, it can only look
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+let total = 0 fn g(n i32, p ^i32, v i32<>) i32 ensure { v.<0> = 1 true } { 1 }
+fn main() { }
+--- answer
+E [main.ay][2][57] a condition cannot change this, it can only look
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+let total = 0 fn g(n i32, p ^i32, v i32<>) i32 ensure { result = 1 true } { 1 }
+fn main() { }
+--- answer
+E [main.ay][2][57] a condition cannot change this, it can only look
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+let total = 0 fn g(n i32, p ^i32, v i32<>) i32 ensure { _ = v.pop() true } { 1 }
+fn main() { }
+--- answer
+E [main.ay][2][61] a condition cannot change this, it can only look
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+let total = 0 fn g(n i32, p ^i32, v i32<>) i32 ensure { let w = v.copy() w.push(1) true } { 1 }
+fn main() { }
+--- answer
+E [main.ay][2][74] a condition cannot change this, it can only look
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+let total = 0 fn g(n i32, p ^i32, v i32<>) i32 ensure { let w = v.copy() w.<0> = 1 true } { 1 }
+fn main() { }
+--- answer
+E [main.ay][2][74] a condition cannot change this, it can only look
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { n }
+fn main() { }
+--- answer
+E [main.ay][2][128] this value is not used, write `_ =` to ignore it
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { s; }
+fn main() { }
+--- answer
+E [main.ay][2][128] this value is not used, write `_ =` to ignore it
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { n(1) }
+fn main() { }
+--- answer
+E [main.ay][2][128] `n` is a value and cannot be called
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { n - 1; }
+fn main() { }
+--- answer
+E [main.ay][2][128] this value is not used, write `_ =` to ignore it
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { n /= 0 }
+fn main() { }
+--- answer
+E [main.ay][2][133] this divides by zero
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = &5 }
+fn main() { }
+--- answer
+E [main.ay][2][133] this is a value and has no address
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = n^ }
+fn main() { }
+--- answer
+E [main.ay][2][132] `i32` is not a pointer
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = -b }
+fn main() { }
+--- answer
+E [main.ay][2][132] `u8` has no negative values
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = &&n }
+fn main() { }
+--- answer
+E [main.ay][2][133] this is a value and has no address
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = &to }
+fn main() { }
+--- answer
+E [main.ay][2][132] there are no pointers to pointers
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = p.z }
+fn main() { }
+--- answer
+E [main.ay][2][134] `Point` has no field `z`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { if n { } }
+fn main() { }
+--- answer
+E [main.ay][2][131] expected `bool`, found `i32`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = [&n] }
+fn main() { }
+--- answer
+E [main.ay][2][133] a pointer cannot be stored here, store the position of an item in a dynamic array
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = v[0] }
+fn main() { }
+--- answer
+E [main.ay][2][132] a dynamic array is indexed with `.<` and `>`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = <&n> }
+fn main() { }
+--- answer
+E [main.ay][2][133] a pointer cannot be stored here, store the position of an item in a dynamic array
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = a[3] }
+fn main() { }
+--- answer
+E [main.ay][2][134] `3` is outside this array of 3
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = s < s }
+fn main() { }
+--- answer
+E [main.ay][2][132] `<` does not work on `str`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w = v }
+fn main() { }
+--- answer
+E [main.ay][2][136] `v` is only lent to this function
+  [2][136] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = a.<0> }
+fn main() { }
+--- answer
+E [main.ay][2][132] an array is indexed with `[` and `]`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = n / 0 }
+fn main() { }
+--- answer
+E [main.ay][2][136] this divides by zero
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { from^ = 1 }
+fn main() { }
+--- answer
+E [main.ay][2][128] this pointer only reads, so what it points to cannot change
+  help: to change it, leave out `const` in the type of `from`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = n + b }
+fn main() { }
+--- answer
+E [main.ay][2][132] `+` cannot take `i32` and `u8`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = s + s }
+fn main() { }
+--- answer
+E [main.ay][2][132] `+` does not work on `str`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = not n }
+fn main() { }
+--- answer
+E [main.ay][2][132] `not` does not work on `i32`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = 5 }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = a[ok] }
+fn main() { }
+--- answer
+E [main.ay][2][134] an index is an integer, not `bool`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = number }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = p == p }
+fn main() { }
+--- answer
+E [main.ay][2][132] `==` does not work on `Point`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = <> }
+fn main() { }
+--- answer
+E [main.ay][2][136] write the type, nothing here shows what this would hold
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = &v.<0> }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = f / 0.0 }
+fn main() { }
+--- answer
+E [main.ay][2][136] this divides by zero
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = n.len() }
+fn main() { }
+--- answer
+E [main.ay][2][134] `i32` has no `len`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = p.new() }
+fn main() { }
+--- answer
+E [main.ay][2][134] this has no `self`, call it as `Point::new`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { const w = v }
+fn main() { }
+--- answer
+E [main.ay][2][138] `v` is only lent to this function
+  [2][138] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it

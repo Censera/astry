@@ -20,7 +20,7 @@ from pathlib import Path
 PROJECT = Path(__file__).resolve().parent.parent
 OWNED, LOANS = "src/check/owned.ay", "src/check/loans.ay"
 SET = "src/check/initialized.ay"
-MOVES = "            Reach::held | Reach::pointed -> {\n                self^.program.uses"
+MOVES = "            Reach::Held | Reach::Pointed -> {\n                self^.program.uses"
 
 
 HOLLOW = "    pri fn report_hollow(self ^Owners, gone Gone) {\n"
@@ -28,7 +28,7 @@ NEVER_HOLLOW = (OWNED, HOLLOW, HOLLOW + "        if gone.path.len() > 0 { return
 
 
 def moves(reach):
-    return OWNED, MOVES, MOVES.replace("Reach::pointed ->", f"Reach::pointed | Reach::{reach} ->")
+    return OWNED, MOVES, MOVES.replace("Reach::Pointed ->", f"Reach::Pointed | Reach::{reach} ->")
 
 
 def silent(kind):
@@ -45,8 +45,8 @@ RULES = {
         OWNED, "        if self^.errors.has(self^.unit, at) { return }\n",
         "        if self^.errors.has(self^.unit, at) or is_drop { return }\n"),
     "pointer to an ended variable": (
-        OWNED, *silent("ended")),
-    "read while a pointer can change it": (OWNED, *silent("read(_)")),
+        OWNED, *silent("Ended")),
+    "read while a pointer can change it": (OWNED, *silent("Read(_)")),
     "used after it was handed on": (
         OWNED, "(self ^Owners, name str, position Position, at Position) {\n",
         "(self ^Owners, name str, position Position, at Position) {\n"
@@ -67,11 +67,11 @@ RULES = {
     "item of a temporary array": (
         OWNED, "if self.is_item(at) and self.drops(self.ty_of(at)) {",
         "if self.is_item(at) and self.drops(self.ty_of(at)) and place.path.len() > 999 {"),
-    "hands on a lent parameter": moves("lent"),
-    "hands on what can only be read": (*moves("read_only"), *NEVER_HOLLOW),
-    "hands on through any pointer": (*moves("unsure"), *NEVER_HOLLOW),
-    "hands on the variable of a loop": moves("looped"),
-    "hands on an item": moves("item"),
+    "hands on a lent parameter": moves("Lent"),
+    "hands on what can only be read": (*moves("ReadOnly"), *NEVER_HOLLOW),
+    "hands on through any pointer": (*moves("Unsure"), *NEVER_HOLLOW),
+    "hands on the variable of a loop": moves("Looped"),
+    "hands on an item": moves("Item"),
     "only one round of a loop": (
         OWNED, "            if size_of(self^.state) <= size { break }\n",
         "            if size_of(self^.state) >= size or size == 0 { break }\n"),
@@ -85,9 +85,9 @@ RULES = {
     "calls through a function value change nothing": (
         OWNED, "Effects { <>, self^.program.given_to(shape) }", "Effects { <>, <> }"),
     "pointers from calls through a function value": (
-        OWNED, "                    Maybe::some(shape) -> {\n"
+        OWNED, "                    Maybe::Some(shape) -> {\n"
         "                        for source in",
-        "                    Maybe::some(shape) -> if at == 0 {\n"
+        "                    Maybe::Some(shape) -> if at == 0 {\n"
         "                        for source in"),
     "values in the same expression": (
         OWNED, "        if not is_held { return }\n",
@@ -111,7 +111,8 @@ RULES = {
         LOANS, "        if is_new { first.push(next.copy()) }\n",
         "        if is_new and next.path.len() > 999 { first.push(next.copy()) }\n"),
     "read before it has a value": (
-        SET, "        self^.errors.add(self^.unit, position, message)\n",
+        SET, "        self^.errors.add_problem(\n            self^.unit, Problem::new(position, message)"
+        ".with_why(reasons::NO_VALUE)\n        )\n",
         "        if message == name { self^.errors.add(self^.unit, position, message) }\n"),
     "a checked pointer after a loop changed it": (
         SET, "    pri fn forget_changes(self ^Flow, body usize) {\n",
@@ -149,13 +150,13 @@ RULES = {
         "    if ty == FAILED {\n        _ = c.fail_with(\n            position, start"),
     "a value in only one of two branches": (
         SET, "        match find(first.missing, next.local) {\n"
-        "            Maybe::none -> missing.push(next.copy()),\n",
-        "        match find(first.missing, next.local) {\n            Maybe::none -> { },\n"),
+        "            Maybe::Nothing -> missing.push(next.copy()),\n",
+        "        match find(first.missing, next.local) {\n            Maybe::Nothing -> { },\n"),
 }
 EXTRA = {
     "calls change nothing outside functions":
         "\nfn at_drop(broken Broken) bool {\n    match broken {\n"
-        "        Broken::dropped(_) -> true,\n        _ -> false\n    }\n}\n",
+        "        Broken::Dropped(_) -> true,\n        _ -> false\n    }\n}\n",
 }
 EXAMPLES = {
     "returned pointer to a variable":
@@ -212,7 +213,7 @@ EXAMPLES = {
         "fn f() ^const str { &H }\n"
         "fn main() { _ = global(1) let p = f() shrink() show(p^) }\n",
     "calls to C change nothing":
-        "let rows str<> = <> ext fn emptied() { rows = <> }\n"
+        "let rows str<> = <> out fn emptied() { rows = <> }\n"
         "fn main() { rows = <\"a\" .. H> let p ^const str = &rows.<0> let done i32 = 0 "
         "_ = pthread_once(&done, emptied) show(p^) }\n",
     "a change of a part reaches the whole":

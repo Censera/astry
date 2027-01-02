@@ -1,0 +1,81 @@
+pub struct Advice {
+    name str,
+    why str
+}
+
+pub const ONLY_READ = "only_read"
+pub const IDLE_REORDER = "idle_reorder"
+pub const EXACT_F32 = "exact_f32"
+pub const FUNCTION_ARRAYS = "function_arrays"
+pub const LOOP_OVERFLOW = "loop_overflow"
+pub const ROUND_OVERFLOW = "round_overflow"
+pub const FLOAT_SUM = "float_sum"
+pub const WHILE_INDEX = "while_index"
+pub const MUDDY = "muddy"
+
+pub fn all_advice() Advice<> {
+    <
+        Advice {
+            ONLY_READ,
+            "With `^`, the function may change the value, so nothing else can use it during " ..
+            "the call. This function only reads it. With `^const`, others can read the " ..
+            "value at the same time."
+        },
+        Advice {
+            IDLE_REORDER,
+            "`reorder` lets the compiler change the order of `f32` and `f64` math. This block " ..
+            "has none, so `reorder` changes nothing. It covers only math written inside " ..
+            "the block, not the functions that the block calls."
+        },
+        Advice {
+            EXACT_F32,
+            "An `f32` keeps about 7 digits, and an `f64` about 16. `as` never changes a value " ..
+            "silently, so it stops the program when digits would be lost. This happens " ..
+            "even with 0.1."
+        },
+        Advice {
+            FUNCTION_ARRAYS,
+            "In `fn<>(i32) i32<>`, the first `<>` belongs to the functions, and the last one " ..
+            "to their result. The two are easy to confuse."
+        },
+        Advice {
+            LOOP_OVERFLOW,
+            "After each of these calculations, the program checks that the result still fits " ..
+            "into its type. This check stops the processor from calculating several " ..
+            "numbers at once."
+        },
+        Advice {
+            ROUND_OVERFLOW,
+            "Each round needs the result of the round before, so the program cannot check all " ..
+            "rounds before the loop. It checks whether the numbers are small enough for " ..
+            "the next 4 rounds, and repeats this until the loop ends."
+        },
+        Advice {
+            FLOAT_SUM,
+            "`f32` and `f64` round after every addition, so another order gives slightly " ..
+            "different last digits. The compiler keeps your order. This stops the " ..
+            "processor from adding several numbers at once."
+        },
+        Advice {
+            WHILE_INDEX,
+            "A `while` can change its variable in any way, so the program checks the index in " ..
+            "every round. In a `for` with a range, the indexes are known before the loop, " ..
+            "and the program checks them once."
+        },
+        Advice {
+            MUDDY,
+            "Astry cannot look into these places, so it has to trust the code there. A mistake " ..
+            "can damage any value of the program. The error can then show up far away, in code " ..
+            "that looks right."
+        }
+    >
+}
+
+pub fn is_advice(name str) bool { reason_for(name) != "" }
+
+pub fn reason_for(name str) str {
+    for next in all_advice() {
+        if next.name == name { return next.why.copy() }
+    }
+    ""
+}

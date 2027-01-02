@@ -90,6 +90,813 @@ MISTAKES = [
 ]
 
 
+LONG_A, LONG_B = "a" * 60, "b" * 35
+NOTHING = "fn main() { }\n"
+CHOICES = """enum Way { None, Some(u8) }
+
+fn number(text str) u8 {
+    let n u8 = 0
+    for i in 0..text.len() { n = n * 10 + (text.<i> - 48) }
+    n
+}
+
+fn next(n u8) u8 { if n % 2 == 0 { n / 2 } else { n * 3 + 1 } }
+
+fn added(n u8) u8 {
+    let sum u8 = 200
+    if n > 50 { sum += n }
+    sum
+}
+
+fn moved(n u8) u8 {
+    let place = n
+    if n > 100 { place = place + 50 + 5 } else { place = place - 1 }
+    place
+}
+
+fn fewer(n u8) i8 {
+    let left i8 = -120
+    if n >= 10 { left -= n as i8 }
+    left
+}
+
+fn way(n u8) u8 {
+    let found = if n == 0 { Way::None } else { Way::Some(n) }
+    match found {
+        Way::None -> 77,
+        Way::Some(n) -> n
+    }
+}
+
+fn main(args str<>) i32 {
+    let n = number(args.<1>)
+    match number(args.<0>) {
+        1 -> println("{}", next(n)),
+        2 -> println("{}", added(n)),
+        3 -> println("{}", moved(n)),
+        4 -> println("{}", fewer(n)),
+        _ -> println("{}", way(n))
+    }
+    0
+}
+"""
+LOOPS = """fn number(text str) usize {
+    let n usize = 0
+    for i in 0..text.len() { n = n * 10 + (text.<i> - 48) as usize }
+    n
+}
+
+fn counted(items i32<>, start i32) i32 {
+    let count = start
+    for x in items { if x >= 0 { count += 1 } }
+    count
+}
+
+fn small(items i32<>, start u8) u8 {
+    let sum = start
+    for x in items { sum += (x % 2) as u8 }
+    sum
+}
+
+fn first(items i32<>, count usize) i32 {
+    let sum = 0
+    for i in 0..count { sum += items.<i> }
+    sum
+}
+
+fn grid(items i32<>, width usize) i32 {
+    let sum = 0
+    for x in 0..width { sum += items.<1 * width + x> }
+    sum
+}
+
+fn backwards(items ^i32<>, count usize) {
+    for i in 0..count { items^.<items^.len() - 1 - i * 2> = i as i32 }
+}
+
+fn last(items i32<>, count usize) i32 {
+    let found = -1
+    for i in 0..=count {
+        if i == 8 { break }
+        found = items.<i>
+    }
+    found
+}
+
+fn apart(items i32<>, far usize) i32 {
+    let sum = 0
+    for i in 0..items.len() { if i + far < items.len() { sum += items.<i + far> } }
+    sum
+}
+
+fn main(args str<>) i32 {
+    let items i32<> = <>
+    for i in 0..8 { items.push(i) }
+    let n = number(args.<1>)
+    match number(args.<0>) {
+        1 -> println("{}", counted(items, n as i32)),
+        2 -> println("{}", small(items, n as u8)),
+        3 -> println("{}", first(items, n)),
+        4 -> println("{}", grid(items, n - 3)),
+        5 -> {
+            backwards(&items, n)
+            for x in items { println("{x}") }
+        },
+        6 -> println("{}", last(items, n)),
+        _ -> println("{}", apart(items, n))
+    }
+    0
+}
+"""
+RULES = """pub struct Player {
+    pub health i32,
+    pub place i32
+}
+
+apply Player {
+    pub fn move(self ^Player, by i32) { self^.place += by }
+}
+
+pub fn is_strong(player Player) bool { player.health > 3 }
+
+pub fn share(whole i32, parts i32) i32 { whole / parts }
+
+pub fn item(items i32<>, at usize) i32 { items.<at> }
+
+pub fn raise(sum ^i32, by i32) { sum^ += by }
+
+pub fn harm(player Player, parts i32) i32 {
+    if player.health < 2 { return -1 }
+    if player.health > 5 { return player.place % 4 }
+    player.place / parts % 9
+}
+
+pub fn cell(items i32<>, x usize, y usize) i32
+require { x < 2 and y * 2 + x < items.len() }
+{ items.<y * 2 + x> }
+
+pub fn part(whole i32, parts i32) i32
+require { parts != 0 }
+{ whole / parts }
+
+pub fn steps(n i32) i32 { if n < 2 { n } else { steps(n - 1) + steps(n - 2) } }
+
+pub struct Point {
+    pub x i32,
+    pub y i32
+}
+
+apply Point {
+    operator +(a Point, b Point) Point { Point { a.x + b.x, a.y + b.y } }
+}
+
+pub fn swapped(a Point) Point { Point { x = a.y, y = a.x } }
+
+pub fn kept_in(a Point, most i32) Point {
+    if a.x > most { return Point { most, a.y } }
+    a
+}
+
+pub fn after(items i32<>, at usize) i32 {
+    if at + 1 >= items.len() { return 50 }
+    items.<at + 1>
+}
+"""
+INSIDE = """use rules {
+    Player, Point, after, cell, harm, is_strong, item, kept_in, part, raise, share, steps, swapped
+}
+
+fn number(text str) usize {
+    let n usize = 0
+    for i in 0..text.len() { n = n * 10 + (text.<i> - 48) as usize }
+    n
+}
+
+fn strong(players Player<>, start i32) i32 {
+    let count = start
+    for i in 0..players.len() { if is_strong(players.<i>) { count += 1 } }
+    count
+}
+
+fn total(items i32<>, count usize) i32 {
+    let sum = 0
+    for i in 0..count { sum += item(items, i) % 100 }
+    sum
+}
+
+fn raised(items i32<>, start i32) i32 {
+    let sum = start
+    for i in 0..items.len() { raise(&sum, items.<i>) }
+    sum
+}
+
+fn main(args str<>) i32 {
+    let items i32<> = <>
+    let players Player<> = <>
+    for i in 0..8 {
+        items.push(i)
+        players.push(Player { health = i, place = i })
+    }
+    let n = number(args.<1>)
+    match number(args.<0>) {
+        1 -> println("{}", strong(players, n as i32)),
+        2 -> println("{}", total(items, n)),
+        3 -> println("{}", raised(items, n as i32)),
+        4 -> {
+            for i in 0..players.len() { players.<i>.move(n as i32) }
+            for player in players { println("{}", player.place) }
+        },
+        5 -> {
+            for i in 0..players.len() { players.<i + n>.move(1) }
+            println("{}", players.<7>.place)
+        },
+        7 -> {
+            let sum = n as i32
+            for i in 0..players.len() { sum += harm(players.<i>, n as i32 % 7) }
+            println("{sum}")
+        },
+        10 -> {
+            let sum = 0
+            for y in 0..n { sum += cell(items, 1, y) }
+            println("{sum}")
+        },
+        11 -> {
+            let sum = 0
+            for i in 0..items.len() { sum += part(steps(items.<i>), n as i32 - 5) % 50 }
+            println("{sum}")
+        },
+        9 -> {
+            let points Point<> = <>
+            for i in 0..8 { points.push(Point { i, 1 }) }
+            for i in 0..points.len() { points.<i> += Point { n as i32, i as i32 } }
+            for i in 0..points.len() { points.<i> = swapped(points.<7 - i>) }
+            for i in 0..points.len() { points.<i> = kept_in(points.<i>, 4) + points.<0> }
+            for point in points { println("{} {}", point.x, point.y) }
+        },
+        8 -> {
+            let sum = 0
+            for i in 0..n { sum += after(items, i) % 100 }
+            println("{sum}")
+        },
+        _ -> {
+            let sum = 0
+            for i in 0..8 { sum += share(items.<i>, n as i32) % 10 }
+            println("{sum}")
+        }
+    }
+    0
+}
+"""
+HANDS = """struct Two { first i32<>, second i32<> }
+
+fn spread(from ^const i32<>, into ^i32<>) {
+    for i in 0..into^.len() {
+        for _ in 0..3 { into^.<i> = wrap { into^.<i> * 3 + from^.<i % from^.len()> } }
+    }
+}
+
+fn traded(count usize) i32 {
+    let a i32<> = <4, 5, 6, 7>
+    let b i32<> = <1, 3, 5>
+    let sum i32 = 0
+    for i in 0..count {
+        b.<i % 2> = 7
+        let both = Two { a, b }
+        b = both.first
+        a = both.second
+        sum = wrap { sum + a.<0> * 3 + b.<0> }
+    }
+    sum
+}
+
+fn fields(two ^Two) i32 {
+    two^.first.<0> = 7
+    two^.second.<0> = 9
+    let held = two^.first.copy()
+    two^.first = two^.second.copy()
+    two^.second = held
+    two^.first.<0> * 10 + two^.second.<0>
+}
+
+fn pointed(count usize) i32 {
+    let a i32<> = <1, 2, 3>
+    let b i32<> = <4, 5, 6>
+    let sum i32 = 0
+    for i in 0..count {
+        a.<1> = 3
+        let place = &a
+        place^.<1> = i as i32
+        b.<1> = a.<1>
+        sum = wrap { sum * 5 + a.<1> + b.<1> }
+    }
+    sum
+}
+
+fn regrown(count usize) i32 {
+    let a i32<> = <1>
+    let b i32<> = <2>
+    for i in 0..count {
+        a.<0> = b.<b.len() - 1>
+        b.push(a.<0> + i as i32)
+        a.push(b.<0>)
+    }
+    a.<count> + b.<count>
+}
+
+fn main() {
+    let from i32<> = <1, 2, 3>
+    let into i32<> = <4, 5, 6, 7, 8>
+    spread(&from, &into)
+    for x in into { println("{x}") }
+    println("{} {} {}", traded(1), traded(2), traded(9))
+    let two = Two { <1, 2>, <3, 4> }
+    println("{}", fields(&two))
+    println("{} {}", pointed(6), regrown(9))
+}
+"""
+
+SUMS = """fn total(a i32<>, from i32) i32 {
+    let sum = from
+    for x in a { sum += x }
+    sum
+}
+
+fn both(a i32<>, b i32<>, from i32) i32 {
+    let sum = from
+    let most = 0
+    for i in 0..a.len() {
+        sum -= a.<i>
+        let next = a.<i> + b.<i>
+        if next > most { most = next }
+    }
+    sum + most
+}
+
+fn wide(a i32<>, b i32<>) i64 {
+    let sum i64 = 0
+    for i in 0..a.len() { sum += a.<i> as i64 * b.<i> as i64 }
+    sum
+}
+
+fn several(a ^i32<>, b i32<>, by i32) {
+    for i in 0..a^.len() {
+        a^.<i> = a^.<i> + b.<i> - by
+        a^.<i> = a^.<i> + 1
+    }
+}
+
+fn steps(start u32, most i32) i32 {
+    let n = start
+    let count = 0
+    while n != 1 and count < most {
+        n = if n % 2 == 0 { n / 2 } else { n * 3 + 1 }
+        count += 1
+    }
+    count
+}
+
+fn number(text str) u64 {
+    let n u64 = 0
+    for i in 0..text.len() { n = n * 10 + (text.<i> - 48) as u64 }
+    n
+}
+
+fn main(args str<>) i32 {
+    let a i32<> = <>
+    let b i32<> = <>
+    for i in 0..41 {
+        a.push(i - 20)
+        b.push(i * 3)
+    }
+    let n = number(args.<1>)
+    let from = (n % 2147483648) as i32
+    match args.<0> {
+        "1" -> println("{}", total(a, from)),
+        "2" -> println("{}", both(a, b, from)),
+        "3" -> println("{}", wide(a, b)),
+        "4" -> {
+            b.<30> = from
+            a.<9> = if from % 2 == 0 { -2147483648 } else { 5 }
+            several(&a, b, 4)
+            for x in a { println("{x}") }
+        },
+        _ -> println("{}", steps(n as u32, 1000))
+    }
+    0
+}
+"""
+
+UNUSED = """struct Noisy { id i32 }
+
+apply Noisy {
+    fn drop(self ^Noisy) { println("dropped") }
+}
+
+fn second(_ i32, b i32, _ ^i32, _ own Noisy) i32 { b }
+
+fn main() {
+    let n = 5
+    let taken = second(1, 2, &n, Noisy { 3 })
+    let g fn(i32, str) i32 = (_, _) |-> 7
+    let h fn(i32) i32 = _ |-> 9
+    println("{} {} {}", taken, g(1, "x"), h(n))
+}
+"""
+
+SLOW = """fn steps(start u64) i32 {
+    let n = start
+    let count = 0
+    while n != 1 {
+        n = if n % 2 == 0 { n / 2 } else { n * 3 + 1 }
+        count += 1
+    }
+    count
+}
+
+fn total(a f32<>) f32 {
+    let sum f32 = 0.0
+    for x in a { sum += x }
+    sum
+}
+
+fn scale(a ^i32<>, by i32) {
+    for i in 0..a^.len() { a^.<i> = a^.<i> * by + a^.<i> * 2 }
+}
+
+fn clear_all(a ^i32<>) {
+    let i usize = 0
+    while i < a^.len() {
+        a^.<i> = 0
+        i += 1
+    }
+}
+
+fn quiet(a ^i32<>, b i32<>, c f32<>) i32 {
+    let sum = 0
+    for i in 0..a^.len() { a^.<i> = a^.<i> + b.<i> }
+    for x in b { sum += x }
+    for i in 0..a^.len() { a^.<i> = wrap { a^.<i> * 3 } }
+    let all f32 = 0.0
+    for x in c { reorder { all += x } }
+    for i in 0..9 { a^.<0> = b.<0> * i }
+    sum + all as i32
+}
+
+fn main() {
+    let a i32<> = <1, 2, 3>
+    scale(&a, 2)
+    _ = quiet(&a, <1, 2, 3>, <1.0>)
+    clear_all(&a)
+    println("{} {} {}", steps(27), total(<1.0, 2.0>), a.<0>)
+}
+"""
+
+SLOW_ADVICE = """advice: this loop checks for overflow again after every 4 rounds
+
+  main.ay:5:44
+  5 |         n = if n % 2 == 0 { n / 2 } else { n * 3 + 1 }
+    |                                            ^^^^^^^^^ the next round needs this result
+
+  why
+    Each round needs the result of the round before, so the program cannot
+    check all rounds before the loop. It checks whether the numbers are
+    small enough for the next 4 rounds, and repeats this until the loop
+    ends.
+
+  fix
+    If the result can never be too big, put it in `wrap { }`:
+
+    5 -         n = if n % 2 == 0 { n / 2 } else { n * 3 + 1 }
+    5 +         n = if n % 2 == 0 { n / 2 } else { wrap { n * 3 + 1 } }
+
+  cost
+    A result that is too big no longer stops the program.
+
+  turn off
+    Write `round_overflow = false` under `[advice]` in `astry.toml`.
+
+
+advice: this sum adds one number at a time
+
+  main.ay:13:18
+  13 |     for x in a { sum += x }
+     |                  ^^^ another order would round differently
+
+  why
+    `f32` and `f64` round after every addition, so another order gives
+    slightly different last digits. The compiler keeps your order. This
+    stops the processor from adding several numbers at once.
+
+  fix
+    If the order does not matter, put it in `reorder { }`:
+
+    13 -     for x in a { sum += x }
+    13 +     for x in a { reorder { sum += x } }
+
+  cost
+    The last digits of the result can change.
+
+  turn off
+    Write `float_sum = false` under `[advice]` in `astry.toml`.
+
+
+advice: this loop checks for overflow in every round
+
+  main.ay:18:37
+  18 |     for i in 0..a^.len() { a^.<i> = a^.<i> * by + a^.<i> * 2 }
+     |                                     ^             - and here
+
+  why
+    After each of these calculations, the program checks that the result
+    still fits into its type. This check stops the processor from
+    calculating several numbers at once.
+
+  fix
+    If the result can never be too big, put it in `wrap { }`:
+
+    18 -     for i in 0..a^.len() { a^.<i> = a^.<i> * by + a^.<i> * 2 }
+    18 +     for i in 0..a^.len() { a^.<i> = wrap { a^.<i> * by + a^.<i> * 2 } }
+
+  cost
+    A result that is too big no longer stops the program.
+
+  turn off
+    Write `loop_overflow = false` under `[advice]` in `astry.toml`.
+
+
+advice: this `while` checks its indexes in every round
+
+  main.ay:23:11
+  23 |     while i < a^.len() {
+     |           ^
+
+  why
+    A `while` can change its variable in any way, so the program checks the
+    index in every round. In a `for` with a range, the indexes are known
+    before the loop, and the program checks them once.
+
+  fix
+    Write a `for`, and remove `let i` and `i += 1`:
+
+    23 -     while i < a^.len() {
+    23 +     for i in 0..a^.len() {
+
+  turn off
+    Write `while_index = false` under `[advice]` in `astry.toml`.
+
+
+"""
+
+PROCESSORS = [
+    ("x86-64-dynamic", set()),
+    ("x86-64", set()),
+    ("x86-64-v2", {"sse4_2", "popcnt", "ssse3", "cx16"}),
+    ("x86-64-v3", {"avx2", "bmi1", "bmi2", "fma", "f16c", "movbe", "abm"}),
+    ("x86-64-v4", {"avx2", "bmi2", "avx512f", "avx512bw", "avx512cd", "avx512dq", "avx512vl"}),
+]
+
+ROWS = """fn add(a ^i32<>, b i32<>) { for i in 0..a^.len() { a^.<i> = a^.<i> + b.<i> } }
+
+fn lower(a ^u8<>, by u8) { for i in 0..a^.len() { if a^.<i> > 9 { a^.<i> -= by } } }
+
+fn grow(a ^i16<>, by i16) { for i in 0..a^.len() { a^.<i> = a^.<i> * by } }
+
+fn run_on(a ^i32<>, b i32<>) { for i in 1..a^.len() { a^.<i> = a^.<i - 1> + b.<i> } }
+
+fn turn(a ^i32<>, b i32<>) { for i in 0..a^.len() { a^.<i> = -b.<i> } }
+
+fn two(a ^i32<>, b i32<>) {
+    for i in 0..a^.len() {
+        a^.<i> = a^.<i> + b.<i>
+        a^.<i> = 7 / (a^.<i> + 2147483647)
+    }
+}
+
+fn most(a i32<>, b i32<>) i32 {
+    let best = 0
+    for i in 0..a.len() {
+        let sum = a.<i> + b.<i>
+        if sum > best { best = sum }
+    }
+    best
+}
+
+fn number(text str) usize {
+    let n usize = 0
+    for i in 0..text.len() { n = n * 10 + (text.<i> - 48) as usize }
+    n
+}
+
+fn main(args str<>) i32 {
+    let a i32<> = <>
+    let b i32<> = <>
+    let bytes u8<> = <>
+    let small i16<> = <>
+    for i in 0..37 {
+        a.push(i)
+        b.push(i * 3)
+        bytes.push(i as u8)
+        small.push(i as i16)
+    }
+    let at = number(args.<1>)
+    if at < 37 {
+        a.<at> = 2147483647
+        b.<at> = if args.<0> == "5" { -2147483648 } else { 1 }
+        bytes.<at> = 10
+        small.<at> = 30000
+    }
+    match args.<0> {
+        "1" -> add(&a, b),
+        "2" -> lower(&bytes, 10 + (at % 2) as u8),
+        "3" -> grow(&small, 3),
+        "4" -> run_on(&a, b),
+        "5" -> turn(&a, b),
+        "6" -> two(&a, b),
+        _ -> println("{}", most(a, b))
+    }
+    for i in 0..37 { println("{} {} {}", a.<i>, bytes.<i>, small.<i>) }
+    0
+}
+"""
+
+ITSELF = """fn number(text str) i32 {
+    let n = 0
+    for i in 0..text.len() { if text.<i> != 45 { n = n * 10 + (text.<i> - 48) as i32 } }
+    if text.len() > 0 and text.<0> == 45 { 0 - n } else { n }
+}
+
+fn fibonacci(n i32) i32 { if n < 2 { n } else { fibonacci(n - 1) + fibonacci(n - 2) } }
+
+fn early(n i32) i32 {
+    if n == 0 or n == 1 { return n }
+    let first = early(n - 1)
+    first + early(n - 2)
+}
+
+fn total(n i32) i32 { if n <= 0 { 0 } else { total(n - 1) + n } }
+
+fn choose(n i32, k i32) i32 {
+    if k == 0 or n == k { 1 } else if n < 1 { 0 } else { choose(n - 1, k - 1) + choose(n - 1, k) }
+}
+
+fn small(n u8) u8 { if n < 2 { n } else { small(n - 1) + small(n - 2) } }
+
+fn below(n i32) i32 { if n < 2 { n - 5 } else { below(n - 1) + below(n - 2) } }
+
+fn large(n i32) i32 { if n < 2 { 300000000 } else { large(n - 1) + large(n - 2) } }
+
+fn mixed(n i32) i32 { if n < 2 { 2147483647 } else { (1 - n) + mixed(n - 1) } }
+
+fn main(args str<>) i32 {
+    let n = number(args.<1>)
+    match number(args.<0>) {
+        1 -> println("{}", fibonacci(n)),
+        2 -> println("{}", early(n)),
+        3 -> println("{}", total(n)),
+        4 -> println("{}", choose(n, 3)),
+        5 -> println("{}", small(n as u8)),
+        6 -> println("{}", below(n)),
+        7 -> println("{}", large(n)),
+        _ -> println("{}", mixed(n))
+    }
+    0
+}
+"""
+
+CHOSEN = """fn number(text str) usize {
+    let n usize = 0
+    for i in 0..text.len() { n = n * 10 + (text.<i> - 48) as usize }
+    n
+}
+
+fn change(items ^i32<>, step fn(i32) i32) {
+    for i in 0..items^.len() { items^.<i> = step(items^.<i>) }
+}
+
+fn visit(items i32<>, each_one fn(i32)) {
+    for x in items {
+        if x == 6 { break }
+        each_one(x)
+    }
+}
+
+fn merge(items i32<>, join fn(i32, i32) i32) i32 {
+    let sum = 0
+    for x in items { sum = join(sum, x) }
+    sum
+}
+
+fn adder(n i32) fn(i32) i32 { x |-> x + n }
+
+fn chosen(list own i32<>) fn(i32) i32 { x |-> list.<x as usize % 3> + list.len() as i32 }
+
+fn small(x i32) i32
+require { x < 7 }
+{ x * 2 }
+
+fn show(items i32<>) { for x in items { println("{x}") } }
+
+fn main(args str<>) i32 {
+    let items i32<> = <>
+    for i in 0..8 { items.push(i) }
+    let n = number(args.<1>) as i32
+    match number(args.<0>) {
+        1 -> change(&items, x |-> x + n),
+        2 -> {
+            let sum = n
+            visit(items, x |-> { sum += x * 10 })
+            println("{sum}")
+        },
+        3 -> {
+            let run = chosen(<n, 5, 9>)
+            let same = run.copy()
+            change(&items, run)
+            change(&items, same)
+            println("{}", run(n))
+        },
+        4 -> {
+            let steps fn<>(i32) i32 = <adder(n), small, adder(1)>
+            for i in 0..4 { change(&items, steps.<i % 3>) }
+        },
+        5 -> println("{}", merge(items, (sum, x) |-> if sum > n { sum - n } else { sum + x })),
+        6 -> {
+            change(&items, x |-> x XOR n)
+            change(&items, x |-> x SHR 1)
+            change(&items, x |-> if x < n { x + 1 } else { 0 })
+            change(&items, x |-> x * 2)
+        },
+        7 -> {
+            let most = n
+            for i in 0..items.len() {
+                let x = items.<i>
+                if x > most { continue }
+                items.<i> = most - x + n
+            }
+        },
+        _ -> change(&items, x |-> {
+            if x % 2 == 0 { return x }
+            x / n
+        })
+    }
+    show(items)
+    0
+}
+"""
+READABLE = [
+    (
+        "three branches",
+        "fn f(n i32) i32 {\n    if n > 2 { return 1 } else if n > 1 { 2 } else { 3 }\n}\n\nfn main() { _ = f(1) }\n",
+        "fn f(n i32) i32 {\n    if n > 2 {\n        return 1\n    } else if n > 1 {\n        2\n    } else {\n"
+        "        3\n    }\n}\n\nfn main() { _ = f(1) }\n",
+    ),
+    (
+        "three short values",
+        *["fn f(n i32) i32 {\n    if n > 2 { 1 } else if n > 1 { -n } else { n + 3 }\n}\n\nfn main() { _ = f(1) }\n"] * 2,
+    ),
+    (
+        "three long values",
+        'fn f(n i32) str {\n    if n > 2 { "a" } else if n > 1 { "b" } else { "abcdefghijklmnopqrstu" }\n}\n\n'
+        "fn main() { _ = f(1) }\n",
+        'fn f(n i32) str {\n    if n > 2 {\n        "a"\n    } else if n > 1 {\n        "b"\n    } else {\n'
+        '        "abcdefghijklmnopqrstu"\n    }\n}\n\nfn main() { _ = f(1) }\n',
+    ),
+    (
+        "three arms",
+        "fn f(n i32) i32 {\n    match n { 1 -> 2, 2 -> 3, _ -> 4 }\n}\n\nfn main() { _ = f(1) }\n",
+        "fn f(n i32) i32 {\n    match n {\n        1 -> 2,\n        2 -> 3,\n        _ -> 4\n    }\n}\n\n"
+        "fn main() { _ = f(1) }\n",
+    ),
+    (
+        "block in a block",
+        "fn main() { for i in 0..3 { if i > 1 { print(\"{i}\") } } }\n",
+        "fn main() {\n    for i in 0..3 {\n        if i > 1 { print(\"{i}\") }\n    }\n}\n",
+    ),
+    (
+        "and with or",
+        "fn f(a bool, b bool, c bool) bool {\n    let d = a\n    // d\n    a and b or not c and d or c\n}\n\n"
+        "fn main() { _ = f(true, false, true) }\n",
+        "fn f(a bool, b bool, c bool) bool {\n    let d = a\n    // d\n    (a and b) or (not c and d) or c\n}\n\n"
+        "fn main() { _ = f(true, false, true) }\n",
+    ),
+    (
+        "room for arms",
+        f'fn f(n i32) str {{\n    match n {{\n        1 -> "a",\n        _ ->\n            "{LONG_A}" .. "{LONG_B}"\n'
+        "    }\n}\n\nfn main() { _ = f(1) }\n",
+        f'fn f(n i32) str {{\n    match n {{\n        1 -> "a",\n        _ -> "{LONG_A}" .. "{LONG_B}"\n'
+        "    }\n}\n\nfn main() { _ = f(1) }\n",
+    ),
+    (
+        "room for constants",
+        f'const A = "a"\nconst B = "{LONG_A}" .. "{LONG_B}"\n\nconst C = "{LONG_A}" .. "{LONG_B}"\n\n{NOTHING}',
+        f'const A = "a"\nconst B = "{LONG_A}" .. "{LONG_B}"\n\nconst C = "{LONG_A}" ..\n    "{LONG_B}"\n\n{NOTHING}',
+    ),
+    (
+        "room for a table",
+        *[f'struct P {{ a str, b str }}\n\nfn main() {{\n    let v = <\n        P {{ "{LONG_A}", "{LONG_B}" }},\n'
+        '        P { "a", "b" }\n    >\n    _ = v\n}\n'] * 2,
+    ),
+]
+
 ONLY_READ = """fn reads(p ^i32<>) i32 { p^.<0> }
 fn grows(p ^i32<>) { p^.push(1) }
 fn lends(p ^i32<>) { grows(p) }
@@ -104,6 +911,13 @@ def run(compiler, folder, *words):
     command = [compiler, *words]
     result = subprocess.run(command, cwd=folder, capture_output=True, text=True, timeout=60)
     return result.returncode, without_time(result.stdout), without_time(result.stderr)
+
+
+def processor_flags():
+    for line in Path("/proc/cpuinfo").read_text().splitlines():
+        if line.startswith("flags"):
+            return set(line.split(":")[1].split())
+    return set()
 
 
 def without_time(text):
@@ -133,6 +947,11 @@ def shown_in_terminal(compiler, folder, *words, **variables):
     return without_time(shown.decode().replace("\r\n", "\n"))
 
 
+def shown_without_timer(*given, **variables):
+    shown = shown_in_terminal(*given, **variables)
+    return re.sub(r"\r\x1b\[K\x1b\[\?7l[^\r\n]* \d+ s\x1b\[\?7h", "", shown)
+
+
 def memory_results(compiler):
     source = "ext fn memset(p raw ^i32, n i32, count usize) raw ^i32 "
     source += "fn two(a ^i32, b ^const i32) { a^ = b^ } "
@@ -140,7 +959,7 @@ def memory_results(compiler):
     reported = ""
     for number, (words, column, message) in enumerate(MISTAKES, 1):
         source += f"![test] fn t{number}() {{\n  unsafe {{ let p = {words} }} }}\n"
-        printed += f"failed  t{number}\n"
+        printed += f"failed  t{number} in TIME\n"
         line = number * 2
         reported += f"error: {message.format(line=line)}\n  main.ay:{line}:{column}\n"
     printed += f"0 passed, {len(MISTAKES)} failed in TIME\n"
@@ -183,8 +1002,8 @@ def results_of(compiler):
     )
     other = "mod other\n" + EXPECT + "![test] pub fn inner() require { true } { }\n"
     printed = (
-        "ok      first\nhello\nfailed  second\nfailed  third\nfailed  fourth\nfailed  fifth\n"
-        "ok      inner\n2 passed, 4 failed in TIME\n"
+        "ok      first in TIME\nhello\nfailed  second in TIME\nfailed  third in TIME\n"
+        "failed  fourth in TIME\nfailed  fifth in TIME\nok      inner in TIME\n2 passed, 4 failed in TIME\n"
     )
     reported = (
         "error: this call breaks the `require` at other.ay:2:24\n  main.ay:3:41\n"
@@ -201,8 +1020,8 @@ def results_of(compiler):
             result = run(compiler, folder, "test", "main.ay", *mode)
             found.append((f"test {mode}", (1, printed, reported), result))
         shown = (
-            "error: a program needs `fn main` in its main file\n  main.ay:1:1\n"
-            "  1 | use other\n    | ^^^\n\n1 error\n"
+            "error: a program needs `fn main` in its main file\n\n  main.ay:1:1\n"
+            "  1 | use other\n    | ^^^\n\n\n1 error\n"
         )
         no_main = (1, "", shown)
         found.append(("no main", no_main, run(compiler, folder, "check", "main.ay")))
@@ -213,37 +1032,113 @@ def results_of(compiler):
         found.append(("left out", False, "main::first" in text or "other::inner" in text))
         main.write_text("ext fn no_such(x i32) i32\nfn main() { _ = no_such(1) }")
         missing = (
-            "error: there is no C function `no_such`\n  main.ay:1:8\n"
+            "error: there is no C function `no_such`\n\n  main.ay:1:8\n"
             "  1 | ext fn no_such(x i32) i32\n    |        ^^^^^^^\n"
-            "  help: check the name, or add the library that has it to `[libraries]` in `astry.toml`\n\n"
+            "\n  fix\n    Check the name, or add the library that has it to `[libraries]` in\n    `astry.toml`.\n\n\n"
             "1 error, nothing was built\n"
         )
         found.append(("no C function", (1, "", missing), run(compiler, folder, "run", "main.ay")))
         main.write_text(ONLY_READ)
         advice = (
-            "advice: `p` is only read, so `^const` is enough\n  main.ay:1:10\n"
-            "  1 | fn reads(p ^i32<>) i32 { p^.<0> }\n    |          ^\n"
-            "  help: with `^const`, others can read the value at the same time\n\n"
+            "advice: `p` is only read, so `^const` is enough\n"
+            "\n"
+            "  main.ay:1:10\n"
+            "  1 | fn reads(p ^i32<>) i32 { p^.<0> }\n"
+            "    |          ^\n"
+            "\n"
+            "  why\n"
+            "    With `^`, the function may change the value, so nothing else can use it\n"
+            "    during the call. This function only reads it. With `^const`, others can\n"
+            "    read the value at the same time.\n"
+            "\n"
+            "  fix\n"
+            "    Write `^const` in the type:\n"
+            "\n"
+            "    1 - fn reads(p ^i32<>) i32 { p^.<0> }\n"
+            "    1 + fn reads(p ^const i32<>) i32 { p^.<0> }\n"
+            "\n"
+            "  turn off\n"
+            "    Write `only_read = false` under `[advice]` in `astry.toml`.\n"
+            "\n"
+            "\n"
         )
         code, printed, shown = run(compiler, folder, "check", "main.ay")
         found.append(("advice", (0, "", advice), (code, printed, shown.split("Checked")[0])))
         main.write_text("fn f(a fn<>(i32) i32<>, b fn[1](i32) i32) { }\nfn main() { f(<>, [x |-> x]) }")
         hard = (
             "advice: an array of functions that return arrays is easier to read with a name\n"
-            "  main.ay:1:8\n  1 | fn f(a fn<>(i32) i32<>, b fn[1](i32) i32) { }\n    |        ^^\n"
-            "  help: write `type Name = fn(..) ..` and then `Name<>`\n\n"
+            "\n"
+            "  main.ay:1:8\n"
+            "  1 | fn f(a fn<>(i32) i32<>, b fn[1](i32) i32) { }\n"
+            "    |        ^^\n"
+            "\n"
+            "  why\n"
+            "    In `fn<>(i32) i32<>`, the first `<>` belongs to the functions, and the\n"
+            "    last one to their result. The two are easy to confuse.\n"
+            "\n"
+            "  fix\n"
+            "    Write `type Name = fn(..) ..`, and then `Name<>`.\n"
+            "\n"
+            "  turn off\n"
+            "    Write `function_arrays = false` under `[advice]` in `astry.toml`.\n"
+            "\n"
+            "\n"
         )
         code, printed, shown = run(compiler, folder, "check", "main.ay")
         found.append(("array advice", (0, "", hard), (code, printed, shown.split("Checked")[0])))
         main.write_text("fn main() { let n = 1 reorder { n += 1 } }")
         idle = (
             "advice: `reorder` does nothing here, the block has no `f32` or `f64` math\n"
-            "  main.ay:1:23\n  1 | fn main() { let n = 1 reorder { n += 1 } }\n"
+            "\n"
+            "  main.ay:1:23\n"
+            "  1 | fn main() { let n = 1 reorder { n += 1 } }\n"
             "    |                       ^^^^^^^\n"
-            "  help: it covers math written inside the block, not the functions it calls\n\n"
+            "\n"
+            "  why\n"
+            "    `reorder` lets the compiler change the order of `f32` and `f64` math.\n"
+            "    This block has none, so `reorder` changes nothing. It covers only math\n"
+            "    written inside the block, not the functions that the block calls.\n"
+            "\n"
+            "  fix\n"
+            "    Remove `reorder`, or put it directly around the math.\n"
+            "\n"
+            "  turn off\n"
+            "    Write `idle_reorder = false` under `[advice]` in `astry.toml`.\n"
+            "\n"
+            "\n"
         )
         code, printed, shown = run(compiler, folder, "check", "main.ay")
         found.append(("idle advice", (0, "", idle), (code, printed, shown.split("Checked")[0])))
+        main.write_text(UNUSED)
+        for mode in ([], ["--release"]):
+            found.append((f"unused parameters {mode}", (0, "dropped\n2 7 9\n", ""), run(compiler, folder, "run", "main.ay", *mode)))
+        found.append(("no advice for unused parameters", False, "advice" in run(compiler, folder, "check", "main.ay")[2]))
+        main.write_text(SLOW)
+        code, printed, shown = run(compiler, folder, "check", "main.ay")
+        found.append(("speed advice", (0, "", SLOW_ADVICE), (code, printed, shown.split("Checked")[0])))
+        main.write_text("fn main() { let x = 0.5 _ = x as f32 _ = 0.5 as f32 _ = 1 as f32 }")
+        exact = (
+            "advice: this `as` stops the program when `f32` cannot hold the value exactly\n"
+            "\n"
+            "  main.ay:1:29\n"
+            "  1 | fn main() { let x = 0.5 _ = x as f32 _ = 0.5 as f32 _ = 1 as f32 }\n"
+            "    |                             ^\n"
+            "\n"
+            "  why\n"
+            "    An `f32` keeps about 7 digits, and an `f64` about 16. `as` never changes\n"
+            "    a value silently, so it stops the program when digits would be lost.\n"
+            "    This happens even with 0.1.\n"
+            "\n"
+            "  fix\n"
+            "    To round to the nearest `f32`, write `.to_f32()`.\n"
+            "\n"
+            "  turn off\n"
+            "    Write `exact_f32 = false` under `[advice]` in `astry.toml`.\n"
+            "\n"
+            "\n"
+        )
+        code, printed, shown = run(compiler, folder, "check", "main.ay")
+        found.append(("exact advice", (0, "", exact), (code, printed, shown.split("Checked")[0])))
         code, _, shown = run(compiler, folder, "build", "main.ay")
         found.append(("no advice", (0, False), (code, "advice" in shown)))
         main.write_text("fn main() { }")
@@ -281,7 +1176,8 @@ def feedback_results(compiler):
         code, _, shown = run(compiler, folder, "check", "bad.ay")
         found.append(("bad check", (1, True), (code, shown.endswith("\n2 errors\n"))))
         printed = (
-            "ok      c::same\nfailed  crash\nok      d::same\n2 passed, 1 failed in TIME\n"
+            "ok      c::same in TIME\nfailed  crash in TIME\nok      d::same in TIME\n"
+            "2 passed, 1 failed in TIME\n"
         )
         shown = "note\nerror: `crash` ended with code 134\n"
         check("crash", (1, printed, shown), "test", "c.ay")
@@ -289,10 +1185,36 @@ def feedback_results(compiler):
         green = "\x1b[1;32mBuilt\x1b[0m"
         check(
             "terminal", steps + f"\r\x1b[K{green} a in TIME\n", "build", "a.ay",
-            use=shown_in_terminal,
+            use=shown_without_timer,
         )
-        check("terminal run", steps + "hi\n", "run", "a.ay", use=shown_in_terminal)
-        check("dumb", "Built a in TIME\n", "build", "a.ay", use=shown_in_terminal, TERM="dumb")
+        check("terminal run", steps + "hi\n", "run", "a.ay", use=shown_without_timer)
+        Path(folder, "slow.ay").write_text(
+            "use std/time\n![test] fn slow() { _ = time::sleep(time::millis(1200)) }\n"
+            '![test] fn quick() { println("said") }\n![test] fn wrong() { let v i32<> = <> _ = v.pop() }\n'
+        )
+        testing = "\x1b[1;32mTesting\x1b[0m"
+        ok = "\x1b[1;32mok\x1b[0m      "
+        steps = live("\x1b[1;32mChecking\x1b[0m slow.ay", "\x1b[1;32mCompiling\x1b[0m slow.ay")
+        steps += live(f"{testing} 1 of 3 slow") + f"{ok}slow in TIME\n"
+        steps += live(f"{testing} 2 of 3 quick") + f"said\n{ok}quick in TIME\n"
+        steps += live(f"{testing} 3 of 3 wrong") + "\x1b[1;31mfailed\x1b[0m  wrong in TIME\n\r\x1b[K"
+        steps += "error: this dynamic array is empty\n  slow.ay:4:43\n"
+        steps += "\x1b[1;32m2 passed\x1b[0m, \x1b[1;31m1 failed\x1b[0m in TIME\n"
+        check("terminal test", steps, "test", "slow.ay", use=shown_without_timer)
+        shown = shown_in_terminal(compiler, folder, "test", "slow.ay")
+        found.append(("timer", True, live(f"{testing} 1 of 3 slow 1 s")[:-4] in shown))
+        code, printed, shown = run(compiler, folder, "test", "slow.ay", "--jobs", "3")
+        lines = printed.splitlines()
+        together = (1, "ok      slow in TIME", "error: this dynamic array is empty\n  slow.ay:4:43\n")
+        found.append(("jobs", together, (code, lines[-2], shown)))
+        for words, message in (
+            (("test", "a.ay", "--jobs"), "`--jobs` needs a number from 1 to 256 after it"),
+            (("test", "a.ay", "--jobs", "0"), "`--jobs` needs a number from 1 to 256 after it"),
+            (("test", "a.ay", "--jobs", "257"), "`--jobs` needs a number from 1 to 256 after it"),
+            (("run", "a.ay", "--jobs", "2"), "`--jobs` is only for `test`"),
+        ):
+            check(" ".join(words), (1, "", f"error: {message}\n"), *words)
+        check("dumb", "Built a in TIME\n", "build", "a.ay", use=shown_without_timer, TERM="dumb")
     return found
 
 
@@ -308,7 +1230,7 @@ def project_results(compiler):
             "error: there is no `astry.toml` in this folder or above it\n"
             "write the file, as in `astry run main.ay`, or make a project with `astry init`\n"
         )
-        check("version", (0, "astry 0.1.4\n", ""), top, "--version")
+        check("version", (0, "astry 0.1.5\n", ""), top, "--version")
         code, shown, errors = run(compiler, top)
         found.append(("help", (0, True, ""), (code, "\nCommands:\n" in shown, errors)))
         found.append(("help has no color", False, "\x1b" in shown))
@@ -353,8 +1275,8 @@ def project_results(compiler):
         check("written file", (0, "Hello, world!\n", ""), hello, "run", "src/main.ay")
         (hello / "astry.toml").write_text('name = "hello"\nmain = "src/no.ay"\n')
         missing = (
-            "error: there is no file `src/no.ay`\n  astry.toml:2:8\n"
-            '  2 | main = "src/no.ay"\n    |        ^^^^^^^^^^^\n\n1 error\n'
+            "error: there is no file `src/no.ay`\n\n  astry.toml:2:8\n"
+            '  2 | main = "src/no.ay"\n    |        ^^^^^^^^^^^\n\n\n1 error\n'
         )
         check("missing main", (1, "", missing), hello, "run")
 
@@ -371,11 +1293,27 @@ def project_results(compiler):
         check("file without settings", (101, "", stopped), hello, "run", "src/main.ay", "--release")
         settings.write_text('name = "hello"\n\n[debug]\nchecks = false\n')
         unchecked = (
-            "error: a debug program always has its checks\n  astry.toml:4:10\n"
+            "error: a debug program always has its checks\n\n  astry.toml:4:10\n"
             "  4 | checks = false\n    |          ^^^^^\n"
-            "  help: for a fast program without them, build with `--release`\n\n1 error\n"
+            "\n  fix\n    For a fast program without them, build with `--release`.\n\n\n1 error\n"
         )
         check("debug without checks", (1, "", unchecked), hello, "run")
+
+        (hello / "src/main.ay").write_text('fn main() { println("new") }\n')
+        for level, needed in PROCESSORS:
+            settings.write_text(f'name = "hello"\n\n[release]\ncpu = "{level}"\n')
+            old = f"error: this program needs a newer processor ({level})\n"
+            expected = (0, "new\n", "") if needed <= processor_flags() else (101, "", old)
+            check(f"built for {level}", expected, hello, "run", "--release")
+            check(f"debug is not built for {level}", (0, "new\n", ""), hello, "run")
+        settings.write_text('name = "hello"\n\n[release]\ncpu = "haswell"\n')
+        unknown = (
+            "error: this processor is not known\n\n  astry.toml:4:7\n"
+            '  4 | cpu = "haswell"\n    |       ^^^^^^^^^\n'
+            '\n  fix\n    `cpu` is `"x86-64"`, `"x86-64-v2"`, `"x86-64-v3"`, `"x86-64-v4"`, or\n'
+            '    `"x86-64-dynamic"`.\n\n\n1 error\n'
+        )
+        check("unknown processor", (1, "", unknown), hello, "run", "--release")
 
         settings.write_text('name = "hello"\n')
         (hello / "src/parts").mkdir()
@@ -386,18 +1324,23 @@ def project_results(compiler):
         )
         wrong = (
             "advice: the name of a function is written in small letters with `_` between words\n"
-            "  src/parts/one.ay:2:8\n  2 | pub fn Go( ) i32{two::go()}\n    |        ^^\n"
-            "  help: call it `go`\n"
-            "  2 - pub fn Go( ) i32{two::go()}\n  2 + pub fn go( ) i32{two::go()}\n\n"
+            "\n  src/parts/one.ay:2:8\n  2 | pub fn Go( ) i32{two::go()}\n    |        ^^\n\n"
+            "  why\n    The form of a name shows what it is: `move_player` is a function,\n"
+            "    `MAX_SPEED` is a constant, and `PlayerState` is a type. `astry format`\n"
+            "    does not change names, because other programs can use them.\n\n"
+            "  fix\n    Call it `go`:\n\n"
+            "    2 - pub fn Go( ) i32{two::go()}\n    2 + pub fn go( ) i32{two::go()}\n\n\n"
             "advice: the spaces here do not follow the style\n"
-            "  src/parts/one.ay:2:12\n  2 | pub fn Go( ) i32{two::go()}\n    |            ^\n"
-            "  help: write it this way\n"
-            "  2 - pub fn Go( ) i32{two::go()}\n  2 + pub fn Go() i32 { two::go() }\n\n"
+            "\n  src/parts/one.ay:2:12\n  2 | pub fn Go( ) i32{two::go()}\n    |            ^\n\n"
+            "  fix\n    Write it this way:\n\n"
+            "    2 - pub·fn·Go(·)·i32{two::go()}\n    2 + pub·fn·Go()·i32·{·two::go()·}\n\n\n"
         )
         missing = (
             "advice: an empty line is missing here\n"
-            "  src/parts/one.ay:2:1\n  2 | pub fn Go( ) i32{two::go()}\n    | ^^^\n"
-            "  help: add it\n  2 + \n\n"
+            "\n  src/parts/one.ay:2:1\n  2 | pub fn Go( ) i32{two::go()}\n    | ^^^\n\n"
+            "  why\n    All Astry code has one style, so code from others is as easy to read as\n"
+            "    your own. `astry format` makes this change for you.\n\n"
+            "  fix\n    Add it:\n\n    2 + \n\n\n"
         )
         shown = missing + wrong + "error: 3 places in 1 file to change\n"
         check("format checks", (1, "", shown), hello, "format", "--check", "src/parts/one.ay")
@@ -426,6 +1369,134 @@ def project_results(compiler):
         (hello / "src/main.ay").write_text(lines.replace("\n    c * b", "\n        c * b"))
         run(compiler, hello, "format", "src/main.ay")
         found.append(("lines of a calculation", lines, (hello / "src/main.ay").read_text()))
+        for title, before, after in READABLE:
+            (hello / "src/main.ay").write_text(before)
+            code, _, _ = run(compiler, hello, "format", "src/main.ay")
+            found.append((title, (0, after), (code, (hello / "src/main.ay").read_text())))
+            code, _, _ = run(compiler, hello, "format", "src/main.ay", "--check")
+            found.append((title + " again", 0, code))
+        (hello / "src/main.ay").write_text("use parts/one\nfn main(){one::Go()}\n")
+        (hello / "src/parts/extra.ay").write_text("use parts/two\npub fn  extra() i32 { two::go() }\n")
+        for folder in ("more/inner", "more/target", "more/.hidden", "empty"):
+            (hello / folder).mkdir(parents=True)
+        for name in ("more/a.ay", "more/inner/b.ay", "more/target/c.ay", "more/.hidden/d.ay"):
+            (hello / name).write_text("fn  main() { }\n")
+        (hello / "more/text.txt").write_text("fn  main() { }\n")
+        (hello / "more/inner/again").symlink_to("..")
+        code, _, shown = run(compiler, hello, "format", "--check", "src/", "more")
+        found.append(("format checks folders", (1, "error: 8 places in 7 files to change"), (code, shown.splitlines()[-1])))
+        check("format folders", (0, "", "Formatted 5 of 7 files in TIME\n"), hello, "format", "src/", "more", "more/a.ay")
+        check("format folders again", (0, "", "Formatted 0 of 7 files in TIME\n"), hello, "format", "./src", "more/")
+        kept = [(hello / name).read_text() for name in ("more/target/c.ay", "more/.hidden/d.ay", "more/text.txt")]
+        found.append(("files that stay", ["fn  main() { }\n"] * 3, kept))
+        none = "error: there is no `.ay` file in `empty`\n"
+        check("format an empty folder", (1, "", none), hello, "format", "empty")
+        (hello / "more/a.ay").write_text("fn  main() { }\n")
+        (hello / "more/inner/b.ay").write_text("fn (\n")
+        code, _, _ = run(compiler, hello, "format", "more")
+        found.append(("a syntax error changes no file", (1, "fn  main() { }\n"), (code, (hello / "more/a.ay").read_text())))
+        (hello / "src/parts/extra.ay").unlink()
+        (hello / "src/main.ay").write_text(CHOICES)
+        for words in ("1 7", "1 8", "1 85", "1 84", "2 7", "2 100", "3 200", "3 201", "4 9", "4 10", "4 11", "5 0", "5 3"):
+            debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
+            fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
+            found.append((f"both sides of an if: {words}", debug, fast))
+        (hello / "src/main.ay").write_text(LOOPS)
+        for words in (
+            "1 0", "1 2147483639", "1 2147483640", "1 2147483647", "2 0", "2 250", "2 251", "3 0", "3 1", "3 8",
+            "3 9", "4 7", "4 8", "5 3", "5 4", "6 0", "6 8", "6 9", "7 0", "7 9",
+        ):
+            debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
+            fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
+            found.append((f"checks before a loop: {words}", debug, fast))
+        (hello / "src/main.ay").write_text(INSIDE)
+        (hello / "src/rules.ay").write_text(RULES)
+        for words in (
+            "1 5", "1 0", "1 2147483600", "1 2147483647", "2 8", "2 9", "3 0", "3 2147483640",
+            "4 0", "4 2147483647", "5 0", "5 1", "6 1", "6 0", "7 1",
+            "7 0", "7 2147483640", "7 2147483647", "8 7", "8 8", "8 9",
+            "9 0", "9 5", "9 2147483640", "9 2147483647",
+            "10 0", "10 4", "10 5", "11 5", "11 7",
+        ):
+            debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
+            fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
+            found.append((f"small functions in a loop: {words}", debug, fast))
+        other = run(compiler, hello, "run", "src/main.ay", "--release", "--", "6", "0")
+        (hello / "src/main.ay").write_text(HANDS)
+        debug = run(compiler, hello, "run", "src/main.ay")
+        fast = run(compiler, hello, "run", "src/main.ay", "--release")
+        found.append(("arrays that change hands", debug, fast))
+        (hello / "src/main.ay").write_text(CHOSEN)
+        for words in (
+            "1 5", "1 0", "1 2147483640", "1 2147483647", "2 3", "2 2147483600", "3 4", "4 2",
+            "4 2147483647", "5 3", "5 9", "6 1", "6 2147483647", "7 5", "7 2147483640", "8 4", "8 0",
+        ):
+            debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
+            fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
+            found.append((f"lambdas in a loop: {words}", debug, fast))
+        (hello / "src/main.ay").write_text(ITSELF)
+        for words in (
+            "1 -5", "1 0", "1 20", "2 1", "2 15", "3 -1", "3 1000", "3 65535", "3 65536", "4 -3",
+            "4 3", "4 12", "5 13", "5 14", "6 0", "6 9", "7 1", "7 5", "7 9", "8 1", "8 2", "8 9",
+        ):
+            debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
+            fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
+            found.append((f"a function that calls itself: {words}", debug, fast))
+        (hello / "src/main.ay").write_text(ROWS)
+        for words in (
+            "1 99", "1 0", "1 36", "2 98", "2 11", "3 99", "3 20", "4 99", "4 5", "5 99", "5 0",
+            "5 33", "6 99", "6 3", "7 99", "7 35",
+        ):
+            debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
+            fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
+            found.append((f"one check after a loop: {words}", debug, fast))
+        (hello / "src/main.ay").write_text(SUMS)
+        for words in (
+            "1 0", "1 2147483647", "1 2147483437", "1 2147483438", "2 0", "2 2147483647",
+            "2 2147483400", "3 0", "4 1", "4 2", "4 2147483647", "4 2147483646", "5 1", "5 27",
+            "5 97", "5 159487", "5 4294967295", "5 1431655765", "5 0",
+        ):
+            debug = run(compiler, hello, "run", "src/main.ay", "--", *words.split())
+            fast = run(compiler, hello, "run", "src/main.ay", "--release", "--", *words.split())
+            found.append((f"sums and several checks: {words}", debug, fast))
+        found.append(("a stop inside a small function names its file", "src/rules.ay:" in str(other), True))
+        (hello / "src/main.ay").write_text(SLOW)
+        usual = (hello / "astry.toml").read_text()
+        names = ("loop_overflow", "round_overflow", "float_sum", "while_index")
+        silent = "\n[advice]\n" + "".join(f"{name} = false\n" for name in names)
+        (hello / "astry.toml").write_text(usual + silent)
+        check("advice is turned off", (0, "", right), hello, "check")
+        check("advice is turned off for a file", (0, "", right), hello, "check", "src/main.ay")
+        (hello / "astry.toml").write_text(usual + silent.replace("float_sum = false", "float_sum = true"))
+        code, _, shown = run(compiler, hello, "check")
+        found.append(("one advice stays", (0, 1, True), (code, shown.count("advice: "), "one number at a time" in shown)))
+        (hello / "astry.toml").write_text(usual)
+        variants = "enum Key { Escape, left_shift, none }\n\nfn main() { }\n"
+        (hello / "src/main.ay").write_text(variants)
+        code, _, shown = run(compiler, hello, "format", "src/main.ay", "--check")
+        helps = [line for line in shown.splitlines() if "Call it" in line or "  1 + " in line]
+        wanted = [
+            "    Call it `LeftShift`:", "    1 + enum Key { Escape, LeftShift, none }",
+            "    Call it `None`:",
+            "    1 + enum Key { Escape, left_shift, None }",
+        ]
+        found.append(("names of variants", (1, wanted), (code, helps)))
+        nested = "fn main() {\n    let v = <1, 2>\n    print(\"{}\", v.<v.<0> as usize - 1>)\n}\n"
+        (hello / "src/main.ay").write_text(nested)
+        shown = (
+            "advice: this index holds another index and a calculation\n\n  src/main.ay:3:19\n"
+            "  3 |     print(\"{}\", v.<v.<0> as usize - 1>)\n    |                   ^\n\n"
+            "  why\n    The reader has to follow two indexes and a calculation at the same time.\n"
+            "    A name for the inner value says what it is.\n\n"
+            "  fix\n    Give the inner value a name with `let`.\n\n\n"
+            "error: 1 place in 1 file to change\n"
+        )
+        check("nested index", (1, "", shown), hello, "format", "src/main.ay", "--check")
+        (hello / "src/main.ay").write_text(nested.replace(" as usize - 1", " as usize").replace("<1, 2>", "<1, 0>"))
+        code, _, _ = run(compiler, hello, "format", "src/main.ay", "--check")
+        found.append(("nested index with a cast", 1, code))
+        (hello / "src/main.ay").write_text(nested.replace("v.<0> as usize - 1", "v.len() - 1"))
+        check("plain index", (0, "", right), hello, "format", "src/main.ay", "--check")
         (hello / "src/main.ay").write_text("fn main() {   let }\n")
         code, _, _ = run(compiler, hello, "format")
         found.append(("format with an error", 1, code))
@@ -461,6 +1532,41 @@ def project_results(compiler):
         printed = "ab 4 {}\nab\n\n\nend"
         check("println", (0, printed, "ab 4 {}\nab\n\n"), printing, "run", "main.ay")
         check("println in release", (0, printed, "ab 4 {}\nab\n\n"), printing, "run", "main.ay", "--release")
+        sizes = [0, 1, 127, 128, 129, 254, 255, 256, 257, 600]
+        texts = ", ".join(f'"{chr(97 + i) * size}"' for i, size in enumerate(sizes))
+        (printing / "long.ay").write_text(
+            f"fn main() {{\n    let all = <{texts}>\n    for a in all {{\n        for b in all {{\n"
+            '            println("{a}{b}{}{a}", 7)\n        }\n    }\n}\n'
+        )
+        lines = [chr(97 + i) * size for i, size in enumerate(sizes)]
+        lines = "".join(f"{a}{b}7{a}\n" for a in lines for b in lines)
+        check("long lines", (0, lines, ""), printing, "run", "long.ay")
+        check("long lines in release", (0, lines, ""), printing, "run", "long.ay", "--release")
+        (printing / "joined.ay").write_text(
+            "use std/env\n\nfn loud(n i32) i32 { println(\"loud\") n }\n"
+            "fn show(n i32, all i32<>) {\n"
+            '    println("start")\n    print("a ")\n    println("{}", 100 / n)\n'
+            '    println("{} {}", all.<n>, all.len())\n    println("{}", loud(n))\n'
+            '    println("sum")\n    println("{}", i32::max - 2 + n)\n    println("done")\n}\n'
+            "fn main() {\n    show(1, <5, 6>)\n"
+            "    match env::args().len() { 0 -> show(0, <5>), 1 -> show(4, <5>), _ -> "
+            "show(3, <1, 2, 3, 4>) }\n}\n"
+        )
+        first = "start\na 100\n6 2\nloud\n1\nsum\n2147483646\ndone\nstart\n"
+        stops = [
+            ("this divides by zero", "a ", []),
+            ("this index is outside this dynamic array", "a 25\n", ["x"]),
+            ("this result does not fit in `i32`", "a 33\n4 4\nloud\n3\nsum\n", ["x", "y"]),
+        ]
+        for message, more, words in stops:
+            for mode in [], ["--release"]:
+                ended, output, error = run(
+                    compiler, printing, "run", "joined.ay", *mode, "--", *words
+                )
+                found.append((
+                    f"joined prints, {message}", (101, first + more, f"error: {message}"),
+                    (ended, output, error.splitlines()[0]),
+                ))
         (printing / "own.ay").write_text(
             'fn println(n i32) { print("own {n}\\n") }\nfn main() { println(1) }\n'
         )
@@ -521,7 +1627,7 @@ def library_results(compiler):
         wanted = (0, "41 42 3.0\n", "")
         check("libraries", wanted, top, "run")
         check("libraries below", wanted, top / "src", "run", "--release")
-        check("libraries in tests", (0, "ok      works\n1 passed, 0 failed in TIME\n", ""), top, "test")
+        check("libraries in tests", (0, "ok      works in TIME\n1 passed, 0 failed in TIME\n", ""), top, "test")
         check("build with libraries", (0, "", "Built target/debug/app in TIME\n"), top, "build")
         check("build elsewhere", (0, "", "Built app in TIME\n"), top, "build", "-o", "app")
         moved = Path(start) / "moved"
@@ -531,24 +1637,24 @@ def library_results(compiler):
         moved.rename(top)
 
         missing = (
-            "error: there is no C function `first`\n  src/main.ay:1:8\n"
+            "error: there is no C function `first`\n\n  src/main.ay:1:8\n"
             "  1 | ext fn first(x i32) i32\n    |        ^^^^^\n"
-            "  help: check the name, it is not in the C library or in `twice`, `m`\n\n"
+            "\n  fix\n    Check the name, it is not in the C library or in `twice`, `m`.\n\n\n"
             "1 error, nothing was built\n"
         )
         settings.write_text(f'name = "app"\n[libraries]\n{shared}')
         check("not in the libraries", (1, "", missing), top, "build")
         no_file = (
-            "error: there is no file `../libs/no.a`\n  ../astry.toml:4:6\n"
-            '  4 | no = "libs/no.a"\n    |      ^^^^^^^^^^^\n\n1 error, nothing was built\n'
+            "error: there is no file `../libs/no.a`\n\n  ../astry.toml:4:6\n"
+            '  4 | no = "libs/no.a"\n    |      ^^^^^^^^^^^\n\n\n1 error, nothing was built\n'
         )
         settings.write_text(f'name = "app"\n[libraries]\n{both}no = "libs/no.a"\n'.replace(both, "\n"))
         check("no library file", (1, "", no_file), top / "src", "run")
         check("check needs no library", (0, "", "Checked 1 file in TIME\n"), top, "check")
         not_installed = (
-            "error: the library `astry-no` is not installed\n  astry.toml:3:12\n"
+            "error: the library `astry-no` is not installed\n\n  astry.toml:3:12\n"
             '  3 | astry-no = "system"\n    |            ^^^^^^^^\n'
-            "  help: install it with its files for development, or write the path of a file\n\n"
+            "\n  fix\n    Install it with its files for development, or write the path of a file.\n\n\n"
             "1 error, nothing was built\n"
         )
         settings.write_text('name = "app"\n[libraries]\nastry-no = "system"\n')
@@ -565,7 +1671,7 @@ def fixes_in(shown):
     fixes = []
     for line in shown.splitlines():
         row = re.match(r" +(\d+) ([-+]) (.*)", line)
-        if line.startswith("  help"):
+        if line in ("  fix", "  or"):
             fixes.append(({}, {}))
         elif row and fixes:
             fixes[-1][row[2] == "+"][int(row[1])] = row[3]
@@ -627,22 +1733,22 @@ def callback_results(compiler):
 ext fn pthread_join(thread u64, result raw ^raw ^u8) i32
 type Work = raw fn(p raw ^u8) raw ^u8
 fn deep(n i64) i64 { let a i64[8, n] if n < 0 { 0 } else { deep(n + 1) + a[1] } }
-ext fn work(p raw ^u8) raw ^u8 {
+out fn work(p raw ^u8) raw ^u8 {
     for i in 0..2000 { unsafe { let m = alloc i64<4> m.<0..4> = 3 m.<1> += 1 free m } }
     None
 }
-ext fn sink(p raw ^u8) raw ^u8 { println("{}", deep(1)) None }
-fn start(f Work) u64 { let t u64 = 0 _ = pthread_create(&t, None, f, None) t }
+out fn sink(p raw ^u8) raw ^u8 { println("{}", deep(1)) None }
+fn start(f Work) u64 { let t u64 = 0 _ = unsafe { pthread_create(&t, None, f, None) } t }
 fn main() {
     let all = <start(work), start(work), start(work), start(work)>
     _ = work(None)
-    for t in all { _ = pthread_join(t, None) }
+    for t in all { _ = unsafe { pthread_join(t, None) } }
     println("fine")
-    _ = pthread_join(start(sink), None)
+    _ = unsafe { pthread_join(start(sink), None) }
 }
 """
     empty = """type Call = raw fn(n i32) i32
-ext fn plus(n i32) i32 require { n > 0 } { n + 1 }
+out fn plus(n i32) i32 require { n > 0 } { n + 1 }
 fn main() {
     let f Call = plus
     println("{}", unsafe { f(1) })
@@ -651,7 +1757,7 @@ fn main() {
 }
 const FIRST Call = None
 """
-    broken = """ext fn plus(n i32) i32 require { n > 0 } { n + 1 }
+    broken = """out fn plus(n i32) i32 require { n > 0 } { n + 1 }
 fn main() { let f = plus unsafe { _ = f(0) } }
 """
     found = []
@@ -1104,6 +2210,204 @@ def text_overflow_results(compiler):
     return found
 
 
+def certain_results(compiler):
+    found = []
+
+    def checked(name, lines, expected):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "main.ay").write_text(lines)
+            _, _, error = run(compiler, folder, "check", "main.ay")
+        titles = [line[7:] for line in error.splitlines() if line.startswith("error: ")]
+        found.append((f"certain: {name}", expected, titles))
+
+    start = (
+        "fn safe(x i32) i32 require { x > 0 } { x }\nfn main() {\n    let items i32<> = <1, 2, 3>\n"
+        "    let fixed = [1, 2, 3]\n    let n = 0\n    let big = 2147483647\n"
+        "    let far u32 = 32\n    let at usize = 3\n    let total = 7\n"
+    )
+    zero, bits = "this divides by zero", "`i32` has only 32 bits"
+    for line, answer in [
+        ("print((5 / n).to_str())", zero),
+        ("print((5 % n).to_str())", zero),
+        ("total /= n", zero),
+        ("print((total SHL far).to_str())", bits),
+        ("total SHR= far", bits),
+        ("print((5 / n + 1).to_str())", zero),
+        ("let none = 0.0 print((5.0 / none).to_str())", zero),
+        ("let none = 0.0 print((5.0 / none + 1.0).to_str())", zero),
+        ("let none = 0.0 print((5.0 % none * 2.0).to_str())", zero),
+        ("let none = 0.0 print(wrap { 5.0 / none + 1.0 }.to_str())", zero),
+        ("let none f32 = 0.0 print((5.0 / none + 1.0).to_str())", zero),
+        ("print((big + 1).to_str())", "this result does not fit in `i32`"),
+        ("print((-(n - big - 1)).to_str())", "this result does not fit in `i32`"),
+        ("print((big as u8).to_str())", "`2147483647` does not fit in `u8`"),
+        ("print(fixed[at].to_str())", "`3` is outside this array of 3"),
+        ("print(items.<items.len()>.to_str())", "no item has the length as its index"),
+        ("print(safe(n).to_str())", "this call breaks the `require` at main.ay:1:20"),
+    ]:
+        checked(line, f"{start}    {line}\n    total = 1\n}}\n", [answer])
+    for line in [
+        "if n != 0 { print((5 / n).to_str()) }",
+        "if n != 0 and 5 / n > 1 { }",
+        "if n == 0 or 5 / n > 1 { }",
+        "if at < 3 { print(fixed[at].to_str()) }",
+        "while n > 0 { print((5 / n).to_str()) }",
+        "for i in 0..n { print((i / n).to_str()) }",
+        "match n { 0 -> { }, _ -> print((5 / n).to_str()) }",
+        "if n == 0 { return } print((5 / n).to_str())",
+        "if n > 0 { print(safe(n).to_str()) }",
+        "print(wrap { total SHL far }.to_str())",
+        "print(wrap { big + 1 }.to_str())",
+        "let p = &n p^ = 2 print((5 / n).to_str())",
+        "let m = 0 if items.len() == 3 { m = 5 } print((5 / m).to_str())",
+        "let huge = 1e308 print(wrap { huge * 10.0 }.to_str())",
+        "let huge = 1e308 print(saturate { huge * 10.0 }.to_str())",
+        "let m = 0 m += 1 print((5 / m).to_str())",
+        "let more = <1> print(items.<more.len()>.to_str())",
+    ]:
+        checked(line, f"{start}    {line}\n    total = 1\n}}\n", [])
+
+    program = (
+        "fn main(args str<>) i32 {\n    let n = args.len() as u32 + 31\n    let x i32 = -3\n"
+        '    print("{} ", wrap { x SHL n })\n    print("{} ", wrap { x SHR n })\n'
+        '    print("{}", SHIFT)\n    0\n}\n'
+    )
+    for shift in "x SHL n", "saturate { x SHL n }", "reorder { x SHL n }", "(NOT 0u32) SHR n":
+        for mode in [], ["--release"]:
+            kind = "u32" if "u32" in shift else "i32"
+            with tempfile.TemporaryDirectory() as folder:
+                (Path(folder) / "main.ay").write_text(program.replace("SHIFT", shift))
+                fine = run(compiler, folder, "run", "main.ay", *mode)
+                ended, output, error = run(compiler, folder, "run", "main.ay", *mode, "--", "a")
+            last = "1" if kind == "u32" else "-2147483648"
+            found.append((f"shift {shift} {mode}", (0, f"-2147483648 -1 {last}"), fine[:2]))
+            found.append((
+                f"shift too far {shift} {mode}",
+                (101, "-3 -3 ", f"error: this shifts `{kind}` by 32 bits or more"),
+                (ended, output, error.splitlines()[0]),
+            ))
+    return found
+
+
+def given_to_c_results(compiler):
+    found = []
+    start = (
+        "ext struct FILE\next fn abs(n i32) i32\next fn free(p raw ^u8)\n"
+        "ext fn puts(text ^const u8) i32\next fn tmpfile() raw ^FILE\n"
+        "ext fn fclose(file raw ^FILE) i32\nout fn show(p raw ^u8) { _ = p }\n"
+    )
+    refused = ["Astry cannot check what C does with a `raw` pointer"]
+    for line, answer in [
+        ("let x = 5 free((&x) as raw ^u8)", refused),
+        ("free(None)", refused),
+        ("_ = fclose(tmpfile())", refused),
+        ("let f = (p raw ^u8) |-> { free(p) } f(None)", refused),
+        ("_ = unsafe { 1 } free(None)", refused),
+        ("unsafe { _ = fclose(tmpfile()) }", []),
+        ("unsafe { free(None) }", []),
+        ("_ = abs(-1)", []),
+        ("let text = \"a\".to_c() _ = puts(&text.<0>)", []),
+        ("show(None)", []),
+        ("let f raw fn(raw ^u8) = free _ = f", []),
+    ]:
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "main.ay").write_text(f"{start}fn main() {{ {line} }}\n")
+            _, _, error = run(compiler, folder, "check", "main.ay")
+        titles = [shown[7:] for shown in error.splitlines() if shown.startswith("error: ")]
+        found.append((f"given to C: {line}", answer, titles))
+        if answer:
+            found.append((f"no way around: {line}", False, "unsafe" in error.split("why")[-1]))
+    return found
+
+
+def titles_of(compiler, source, *words):
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "main.ay").write_text(source)
+        ended, output, error = run(compiler, folder, *(words or ("check",)), "main.ay")
+    return ended, output, [line for line in error.splitlines() if re.match("(error|advice): ", line)]
+
+
+def assembly_results(compiler):
+    found = []
+    for line, answer in [
+        ('asm out {n = "eaxx"} { nop }', "`eaxx` is no register that Astry knows"),
+        ("asm in {eax = n} { nop }", 'a register stands in `"`'),
+        ('asm in {"rax" = n} { nop }', "`u32` does not fit in `rax`"),
+        ("asm { mov rdx, 5 }", "the assembly uses `rdx`, but no list names it"),
+        ("asm { cpuid }", "`cpuid` overwrites `rax`, but no list names it"),
+        ('asm changes {"rsp"} { nop }', "`rsp` belongs to the stack of the program"),
+        ('asm changes {"rax", "eax"} { nop }', "`eax` and `rax` are parts of the same register"),
+        ("asm out {FIXED} { nop }", "`FIXED` is a `const`, so it cannot change"),
+        ("let m u32 asm out {m} { nop }", "`m` may not have a value yet"),
+        ("let x = asm { mov {result}, 1 } _ = x", "nothing here shows the type of the result"),
+        ('asm out {n} in {"eax" = n} { nop }', "the lists stand in this order: `in`, `out`, `changes`"),
+        ("asm { }", "this `asm` is empty"),
+        ("asm { mov eax, {n + 1} }", "`{ }` holds the name of a variable, or `result`"),
+        ("asm { again: jmp again }", "a label is a number, because the compiler can copy the assembly"),
+        ("asm { 1: jmp 1b }", "`1b` would be read as a binary number, not as this label"),
+        ("let f = _good _ = f", "`_good` is assembly, so it can only be called"),
+    ]:
+        source = f"const FIXED = 1\nasm fn _good() {{ nop }}\nfn main() {{ let n u32 = 1 _ = n unsafe {{ {line} }} }}\n"
+        _, _, titles = titles_of(compiler, source)
+        found.append((f"assembly: {line}", [f"error: {answer}"], [x for x in titles if x[:5] == "error"]))
+    for source, answer in [
+        ("fn main() { asm { nop } }", "Astry cannot check what assembly does"),
+        ("asm fn _a() { nop }\nfn main() { _a() }", "Astry cannot check what assembly does"),
+        ("asm fn a() { nop }\nfn main() { }", "the name of an `asm fn` begins with `_`"),
+        ("asm fn _a() u32 { nop }\nfn main() { }", "the assembly sets no result"),
+        ("asm fn _a(x u32) { nop }\nfn main() { }", "the assembly does not use `x`"),
+        ("struct P { a u32, b u32 }\nasm fn _a() P out {a = \"eax\"} { nop }\nfn main() { }",
+         "the assembly does not set `b`"),
+    ]:
+        found.append((f"assembly: {source}", [f"error: {answer}"], titles_of(compiler, source)[2]))
+
+    start = "fn main() { let n = 1 let p = &n "
+    for line, is_refused in [
+        ("unsafe { asm out {n} { add {n}, 1 } } println(\"{}\", p^) }", True),
+        ("println(\"{}\", p^) unsafe { asm out {n} { add {n}, 1 } } println(\"{n}\") }", False),
+    ]:
+        titles = titles_of(compiler, start + line)[2]
+        found.append((f"assembly: {line}", is_refused, any(x[:5] == "error" for x in titles)))
+
+    for mode in [], ["--release"]:
+        for value, kind in ("2", "bool"), ("0xD800", "char"):
+            source = f"asm fn _bad() {kind} {{ mov {{result}}, {value} }}\nfn main() {{ println(\"{{}}\", unsafe {{ _bad() }}) }}"
+            ended, _, titles = titles_of(compiler, source, "run", *mode)
+            answer = f"error: the assembly left no valid `{kind}` as the result"
+            found.append((f"assembly leaves a bad {kind} {mode}", (101, [answer]), (ended, titles)))
+        with tempfile.TemporaryDirectory() as folder:
+            lines = "fn main() {\n    unsafe {\n        asm {\n            nop\n            movv {n}, 1\n"
+            source = lines.replace("unsafe", "let n = 1\n    unsafe") + "        }\n    }\n}\n"
+            (Path(folder) / "main.ay").write_text(source)
+            _, _, error = run(compiler, folder, "build", "main.ay", *mode)
+        found.append((f"assembler error {mode}", True, "the assembler refuses this" in error and "main.ay:6:13" in error))
+    return found
+
+
+def muddy_results(compiler):
+    found = []
+    clean = "fn main() { unsafe { println(\"{}\", 1) } }"
+    programs = {
+        "Assembly can": "fn main() { unsafe { asm { nop } } }",
+        "C can": "ext fn free(p raw ^u8)\nfn main() { unsafe { free(None) } }",
+        "A `raw` pointer": "fn main() { let x = 1 let p = (&x) as raw ^i32 unsafe { p^ = 2 } }",
+        "Memory managed": "fn main() { unsafe { _ = alloc i32<1> } }",
+        "`trusted` gives": "fn main() { let x = 1 println(\"{}\", unsafe { trusted { x + 1 } }) }",
+    }
+    for start, source in programs.items():
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "main.ay").write_text(source)
+            ended, _, error = run(compiler, folder, "check", "main.ay")
+            (Path(folder) / "astry.toml").write_text('name = "app"\nmain = "main.ay"\n[advice]\nmuddy = false\n')
+            _, _, silent = run(compiler, folder, "check", "main.ay")
+        has_all = "advice: this program is muddy, Astry cannot check 1 place in it" in error
+        has_all = has_all and f"  unsafe now\n    {start}" in error and "`muddy = false`" in error
+        found.append((f"muddy: {start}", (0, True), (ended, has_all)))
+        found.append((f"muddy turned off: {start}", False, "muddy" in silent))
+    found.append(("not muddy", [], titles_of(compiler, clean)[2]))
+    return found
+
+
 def main():
     compiler = str(Path(sys.argv[1]).resolve())
     results = results_of(compiler) + memory_results(compiler) + feedback_results(compiler)
@@ -1112,6 +2416,9 @@ def main():
     results += fs_results(compiler) + process_results(compiler) + argument_results(compiler)
     results += text_overflow_results(compiler) + heap_results(compiler) + storage_results(compiler)
     results += embed_results(compiler) + tracker_results(compiler)
+    results += certain_results(compiler)
+    results += given_to_c_results(compiler)
+    results += assembly_results(compiler) + muddy_results(compiler)
     wrong = [result for result in results if result[1] != result[2]]
     for name, wanted, found in wrong:
         print(f"--- {name}\nwanted: {wanted}\nfound:  {found}")

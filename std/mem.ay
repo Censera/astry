@@ -57,11 +57,11 @@ fn resize(memory raw ^u8, count usize, size usize) raw ^u8 {
     if bytes == 0 {
         bytes = 1
     }
-    realloc(memory, bytes)
+    unsafe { realloc(memory, bytes) }
 }
 
 fn release(memory raw ^u8) {
-    self::free(memory)
+    unsafe { self::free(memory) }
 }
 
 fn buffer(length usize) raw ^u8 {

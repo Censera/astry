@@ -1,7 +1,7 @@
 +++
 title = "Files and directories"
 description = "Read and write whole files or open descriptors for use with std/io."
-weight = 18
+weight = 19
 +++
 
 Import `std/fs` to work with files and directories. Relative paths start at the process's working directory. Empty paths and paths containing a zero byte fail.

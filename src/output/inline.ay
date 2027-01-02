@@ -1,0 +1,473 @@
+use check/typed { Condition, Expr, ExprKind, FieldValue, Overflow, Statement, StatementKind }
+use check/types { NOTHING, Type }
+use common/map { Maybe }
+use output/plain { is_apart, is_instruction, is_plain, parts_inside, parts_of }
+use output/writer { Choice, Writer }
+use syntax/ast { Compound, ConditionKind }
+
+const MOST_PARTS usize = 100
+const MOST_DEPTH usize = 3
+const MOST_CHOICES usize = 4
+
+pub struct Captured {
+    local usize,
+    is_value bool,
+    is_written bool
+}
+
+pub struct Version {
+    body usize,
+    captured Captured<>
+}
+
+struct Size {
+    parts usize,
+    calls usize,
+    choices Choice<>
+}
+
+struct Renamed {
+    from usize,
+    to usize
+}
+
+struct Renames {
+    path usize<>,
+    all Renamed<>,
+    choices Choice<>,
+    values usize<>
+}
+
+pub fn opened(w ^Writer, body usize) Maybe {
+    let size = Size { 0, 0, <> }
+    if not can_open(w, body, <>, &size) or size.calls == 0 { return Maybe::Nothing }
+    Maybe::Some(copied(w, body, Renames { <>, <>, <>, <> }))
+}
+
+pub fn choices(w ^const Writer, body usize, variable Maybe) Choice<> {
+    let found = fitting(w, body, variable)
+    for next in found {
+        for known in w^.known {
+            if known.local == next.local and known.function == next.function { return <next> }
+        }
+    }
+    if found.len() > MOST_CHOICES { <> } else { found }
+}
+
+pub fn find_crowded(w ^Writer) {
+    for turning in w^.program.loops.copy() {
+        let found = fitting(w, turning.body, Maybe::Nothing)
+        if found.len() <= MOST_CHOICES { continue }
+        for next in found { w^.crowded.push(next) }
+    }
+}
+
+fn fitting(w ^const Writer, body usize, variable Maybe) Choice<> {
+    let callees usize<> = <>
+    let none Choice<> = <>
+    if not find_callees(w, body, &callees) or callees.len() == 0 { return none }
+    let callee = callees.<0>
+    let local = match w^.program.exprs.<callee>.kind {
+        ExprKind::Local(local) -> local,
+        _ -> { return none }
+    }
+    for next in callees {
+        if not is_local(w, next, local) or w^.program.uses.<next>.is_shared { return none }
+    }
+    match variable {
+        Maybe::Some(variable) -> if variable == local { return none },
+        Maybe::Nothing -> { }
+    }
+    let shape = match w^.program.types.kinds.<w^.program.locals.<local>> {
+        Type::Function(at) -> w^.program.types.functions.<at>.copy(),
+        _ -> { return none }
+    }
+    if shape.is_raw { return none }
+    let found Choice<> = <>
+    for next in w^.program.given {
+        if not w^.program.types.functions.<next.shape>.takes_same(shape) { continue }
+        let choice = Choice { local, next.function, next.captures, next.is_kept }
+        let size = Size { 0, 0, <choice.copy()> }
+        if can_open(w, body, <>, &size) { found.push(choice) }
+    }
+    found
+}
+
+fn find_callees(w ^const Writer, at usize, found ^usize<>) bool {
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::CallPointer { callee, arguments } -> {
+            found^.push(callee)
+            return find_all_callees(w, arguments, found)
+        },
+        ExprKind::Call { _, arguments } -> { return find_all_callees(w, arguments, found) },
+        ExprKind::Update { place, value } -> {
+            return find_all_callees(w, <place, value>, found)
+        },
+        _ -> { }
+    }
+    let parts = parts_of(w, at)
+    if not parts.is_known { return false }
+    for part in parts.all {
+        if not find_callees(w, part.at, found) { return false }
+    }
+    true
+}
+
+fn find_all_callees(w ^const Writer, all usize<>, found ^usize<>) bool {
+    for at in all {
+        if not find_callees(w, at, found) { return false }
+    }
+    true
+}
+
+fn is_local(w ^const Writer, at usize, local usize) bool {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::Local(found) -> found == local,
+        _ -> false
+    }
+}
+
+pub fn opened_with(w ^Writer, body usize, choice Choice) Version {
+    let captured Captured<> = <>
+    let renamed = Renames { <>, <>, <choice.copy()>, <> }
+    for i in 0..choice.captures {
+        let from = w^.program.functions.<choice.function>.parameters.<i>
+        let target = w^.program.captured_type(choice.function, i)
+        let is_value = is_plain(w, target)
+        let to = fresh(w, from)
+        if is_value {
+            w^.program.locals.<to> = target
+            renamed.values.push(from)
+        }
+        renamed.all.push(Renamed { from, to })
+        captured.push(Captured { to, is_value, false })
+    }
+    let body = copied(w, body, renamed)
+    for i in 0..captured.len() {
+        captured.<i>.is_written = captured.<i>.is_value and writes(w, body, captured.<i>.local)
+    }
+    Version { body, captured }
+}
+
+pub fn has_calls(w ^const Writer, at usize) bool {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::Call { function, _ } -> if not is_instruction(w, function) { return true },
+        _ -> { }
+    }
+    for part in parts_of(w, at).all {
+        if has_calls(w, part.at) { return true }
+    }
+    false
+}
+
+fn writes(w ^const Writer, at usize, local usize) bool {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::Assign { _, _, place, _ } -> if is_inside(w, place, local) { return true },
+        ExprKind::AddressOf(target) -> if is_inside(w, target, local) { return true },
+        _ -> { }
+    }
+    for part in parts_of(w, at).all {
+        if writes(w, part.at, local) { return true }
+    }
+    false
+}
+
+fn is_inside(w ^const Writer, at usize, local usize) bool {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::Local(found) -> found == local,
+        ExprKind::Field { base, _ } -> is_inside(w, base, local),
+        ExprKind::Viewed(base) -> is_inside(w, base, local),
+        _ -> false
+    }
+}
+
+fn can_open(w ^const Writer, at usize, path usize<>, size ^Size) bool {
+    size^.parts += 1
+    if size^.parts > MOST_PARTS { return false }
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Call { function, arguments } -> {
+            for argument in arguments {
+                if not can_open(w, argument, path, size) { return false }
+            }
+            let inside = size_inside(w, function, arguments, 0, path)
+            if inside == 0 { return is_apart(w, function) }
+            size^.calls += 1
+            size^.parts += inside
+            return size^.parts <= MOST_PARTS
+        },
+        ExprKind::CallPointer { callee, arguments } -> {
+            if size^.choices.len() == 0 or not is_local(w, callee, size^.choices.<0>.local) {
+                return false
+            }
+            for argument in arguments {
+                if not can_open(w, argument, path, size) { return false }
+            }
+            let choice = size^.choices.<0>.copy()
+            let inside = size_inside(w, choice.function, arguments, choice.captures, path)
+            if inside == 0 { return false }
+            size^.calls += 1
+            size^.parts += inside
+            return size^.parts <= MOST_PARTS
+        },
+        ExprKind::Update { place, value } -> {
+            let is_simple = is_quiet(w, place) and is_plain(w, w^.program.exprs.<place>.ty)
+            return is_simple and can_open(w, place, path, size) and can_open(w, value, path, size)
+        },
+        _ -> { }
+    }
+    let parts = parts_inside(w, at, path.len() > 0)
+    if not parts.is_known { return false }
+    for part in parts.all {
+        if not can_open(w, part.at, path, size) { return false }
+    }
+    true
+}
+
+fn size_inside(
+    w ^const Writer, at usize, arguments usize<>, captures usize, path usize<>
+) usize {
+    if path.len() == MOST_DEPTH or not is_small(w, at, arguments, captures) { return 0 }
+    for next in path {
+        if next == at { return 0 }
+    }
+    let inner = path.copy()
+    inner.push(at)
+    let size = Size { 0, 0, <> }
+    let function = w^.program.functions.<at>.copy()
+    for condition in function.conditions {
+        if not can_open(w, condition.value, inner, &size) { return 0 }
+    }
+    let can_open = match function.body {
+        Maybe::Some(body) -> self::can_open(w, body, inner, &size),
+        Maybe::Nothing -> false
+    }
+    if can_open { size.parts } else { 0 }
+}
+
+fn is_small(w ^const Writer, at usize, arguments usize<>, captures usize) bool {
+    let function = w^.program.functions.<at>.copy()
+    let signature = function.signature
+    for condition in function.conditions {
+        match condition.kind {
+            ConditionKind::Ensures -> { return false },
+            ConditionKind::Requires -> { }
+        }
+    }
+    if signature.result != NOTHING and not is_plain(w, signature.result) { return false }
+    for i in 0..arguments.len() {
+        let ty = signature.parameters.<captures + i>
+        if w.is_tracked(ty) { continue }
+        let usage = w^.program.uses.<arguments.<i>>
+        if is_plain(w, ty) and not usage.is_moved { continue }
+        if signature.kept.<captures + i> or usage.is_moved or usage.is_temporary { return false }
+        if not is_lent(w, ty) { return false }
+        for argument in arguments {
+            if not is_quiet(w, argument) { return false }
+        }
+    }
+    true
+}
+
+fn is_quiet(w ^const Writer, at usize) bool {
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Assign { _, _, _, _ } | ExprKind::Update { _, _ } -> { return false },
+        ExprKind::Call { function, arguments } -> if not is_instruction(w, function) {
+            for argument in arguments {
+                if not is_quiet(w, argument) { return false }
+            }
+            return match w^.program.functions.<function>.body {
+                Maybe::Some(body) -> is_quiet(w, body),
+                Maybe::Nothing -> false
+            }
+        },
+        _ -> { }
+    }
+    let parts = parts_inside(w, at, true)
+    if not parts.is_known { return false }
+    for part in parts.all {
+        if not is_quiet(w, part.at) { return false }
+    }
+    true
+}
+
+pub fn is_lent(w ^const Writer, ty usize) bool {
+    match w^.program.types.kinds.<ty> {
+        Type::DynamicArray(_) -> true,
+        _ -> w.is_in_memory(ty) and not is_plain(w, ty)
+    }
+}
+
+fn copied(w ^Writer, at usize, renamed Renames) usize {
+    let expr = w^.program.exprs.<at>.copy()
+    let kind = match expr.kind {
+        ExprKind::Local(local) -> if is_value(local, renamed) {
+            let target = match w^.program.types.kinds.<expr.ty> {
+                Type::Pointer { _, target } -> target,
+                _ -> expr.ty
+            }
+            w^.program.exprs.push(
+                Expr { target, expr.position, ExprKind::Local(name_of(local, renamed)) }
+            )
+            w^.program.uses.push(w^.program.uses.<at>.copy())
+            ExprKind::AddressOf(w^.program.exprs.len() - 1)
+        } else {
+            ExprKind::Local(name_of(local, renamed))
+        },
+        ExprKind::Field { base, field } -> ExprKind::Field { base = copied(w, base, renamed), field = field },
+        ExprKind::Viewed(base) -> ExprKind::Viewed(copied(w, base, renamed)),
+        ExprKind::Structure(fields) -> {
+            let all FieldValue<> = <>
+            for next in fields {
+                all.push(FieldValue { next.field, copied(w, next.value, renamed) })
+            }
+            ExprKind::Structure(all)
+        },
+        ExprKind::AddressOf(target) -> ExprKind::AddressOf(copied(w, target, renamed)),
+        ExprKind::Dereference(pointer) -> match w^.program.exprs.<pointer>.kind {
+            ExprKind::Local(local) -> if is_value(local, renamed) {
+                ExprKind::Local(name_of(local, renamed))
+            } else {
+                ExprKind::Dereference(copied(w, pointer, renamed))
+            },
+            _ -> ExprKind::Dereference(copied(w, pointer, renamed))
+        },
+        ExprKind::CallPointer { callee, arguments } -> {
+            let values = all_copied(w, arguments, renamed)
+            if renamed.choices.len() == 0 {
+                ExprKind::CallPointer { callee = callee, arguments = values }
+            } else {
+                inlined(w, renamed.choices.<0>.function, values, renamed)
+            }
+        },
+        ExprKind::ArrayIndex { base, index } -> ExprKind::ArrayIndex {
+            base = copied(w, base, renamed), index = copied(w, index, renamed)
+        },
+        ExprKind::DynamicArrayIndex { base, index } -> ExprKind::DynamicArrayIndex {
+            base = copied(w, base, renamed), index = copied(w, index, renamed)
+        },
+        ExprKind::Cast { value, overflow } -> ExprKind::Cast {
+            value = copied(w, value, renamed), overflow = overflow
+        },
+        ExprKind::Unary { operator, overflow, operand } -> ExprKind::Unary {
+            operator = operator, overflow = overflow, operand = copied(w, operand, renamed)
+        },
+        ExprKind::Binary { operator, overflow, left, right } -> ExprKind::Binary {
+            operator = operator, overflow = overflow, left = copied(w, left, renamed),
+            right = copied(w, right, renamed)
+        },
+        ExprKind::Assign { operator, overflow, place, value } -> ExprKind::Assign {
+            operator = operator, overflow = overflow, place = copied(w, place, renamed),
+            value = copied(w, value, renamed)
+        },
+        ExprKind::Update { place, value } -> ExprKind::Assign {
+            operator = Compound::Plain, overflow = Overflow::Nothing,
+            place = copied(w, place, renamed), value = copied(w, value, renamed)
+        },
+        ExprKind::Builtin { function, arguments } -> ExprKind::Builtin {
+            function = function, arguments = all_copied(w, arguments, renamed)
+        },
+        ExprKind::Condition { condition, then, otherwise } -> ExprKind::Condition {
+            condition = copied(w, condition, renamed), then = copied(w, then, renamed),
+            otherwise = maybe_copied(w, otherwise, renamed)
+        },
+        ExprKind::Block { statements, value } -> block_copied(w, statements, value, renamed),
+        ExprKind::Call { function, arguments } -> {
+            let is_opened = size_inside(w, function, arguments, 0, renamed.path) > 0
+            let values = all_copied(w, arguments, renamed)
+            if is_opened {
+                inlined(w, function, values, Renames { renamed.path.copy(), <>, <>, <> })
+            } else {
+                ExprKind::Call { function = function, arguments = values }
+            }
+        },
+        _ -> expr.kind.copy()
+    }
+    w^.program.exprs.push(Expr { expr.ty, expr.position, kind })
+    w^.program.uses.push(w^.program.uses.<at>.copy())
+    w^.program.exprs.len() - 1
+}
+
+fn inlined(w ^Writer, at usize, values own usize<>, outer Renames) ExprKind {
+    let function = w^.program.functions.<at>.copy()
+    let renamed = Renames { outer.path.copy(), outer.all.copy(), <>, outer.values.copy() }
+    renamed.path.push(at)
+    let locals usize<> = <>
+    let captures usize = if outer.choices.len() == 0 { 0 } else { outer.choices.<0>.captures }
+    for i in captures..function.parameters.len() {
+        let from = function.parameters.<i>
+        let to = fresh(w, from)
+        renamed.all.push(Renamed { from, to })
+        locals.push(to)
+    }
+    let needed Condition<> = <>
+    for condition in function.conditions {
+        let value = copied(w, condition.value, renamed)
+        needed.push(
+            Condition { condition.position, ConditionKind::Requires, value, Maybe::Nothing }
+        )
+    }
+    let body = match function.body {
+        Maybe::Some(body) -> copied(w, body, renamed),
+        Maybe::Nothing -> 0
+    }
+    let unit = w^.declarations.unit_of(w^.declarations.functions.<at>.item)
+    ExprKind::Inlined {
+        unit = unit, locals = locals, values = values, needed = needed, body = body
+    }
+}
+
+fn block_copied(
+    w ^Writer, statements Statement<>, value Maybe, renamed Renames
+) ExprKind {
+    let renamed = renamed.copy()
+    let all Statement<> = <>
+    for statement in statements {
+        let kind = match statement.kind {
+            StatementKind::Declare { local, value } -> {
+                let value = maybe_copied(w, value, renamed)
+                let to = if renamed.path.len() > 0 { fresh(w, local) } else { local }
+                if renamed.path.len() > 0 { renamed.all.push(Renamed { local, to }) }
+                StatementKind::Declare { local = to, value = value }
+            },
+            StatementKind::Expr(at) -> StatementKind::Expr(copied(w, at, renamed)),
+            StatementKind::Leave(value) -> StatementKind::Answer(maybe_copied(w, value, renamed)),
+            _ -> statement.kind.copy()
+        }
+        all.push(Statement { statement.position, kind })
+    }
+    let value = maybe_copied(w, value, renamed)
+    ExprKind::Block { statements = all, value = value }
+}
+
+fn all_copied(w ^Writer, values usize<>, renamed Renames) usize<> {
+    let all usize<> = <>
+    for value in values { all.push(copied(w, value, renamed)) }
+    all
+}
+
+fn maybe_copied(w ^Writer, value Maybe, renamed Renames) Maybe {
+    match value {
+        Maybe::Some(value) -> Maybe::Some(copied(w, value, renamed)),
+        Maybe::Nothing -> Maybe::Nothing
+    }
+}
+
+fn fresh(w ^Writer, local usize) usize {
+    w^.program.locals.push(w^.program.locals.<local>)
+    w^.program.captured.push(false)
+    w^.program.locals.len() - 1
+}
+
+fn is_value(local usize, renamed Renames) bool {
+    for next in renamed.values {
+        if next == local { return true }
+    }
+    false
+}
+
+fn name_of(local usize, renamed Renames) usize {
+    for next in renamed.all {
+        if next.from == local { return next.to }
+    }
+    local
+}

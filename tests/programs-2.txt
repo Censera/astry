@@ -1,0 +1,2138 @@
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = b SHL 8 }
+fn main() { }
+--- answer
+E [main.ay][2][138] `u8` has only 8 bits
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = b SHL n }
+fn main() { }
+--- answer
+E [main.ay][2][138] a shift count is an unsigned integer, not `i32`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = p.nope() }
+fn main() { }
+--- answer
+E [main.ay][2][134] `Point` has no `nope`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = n and ok }
+fn main() { }
+--- answer
+E [main.ay][2][132] expected `bool`, found `i32`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = s as i32 }
+fn main() { }
+--- answer
+E [main.ay][2][132] `as` cannot convert `str` to `i32`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = a.copy() }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = p.copy() }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { number() = 1 }
+fn main() { }
+--- answer
+E [main.ay][2][128] this is a value, not a place that can change
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x f64 = 1 }
+fn main() { }
+--- answer
+E [main.ay][2][140] a whole number does not become `f64` by itself, write `1.0`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w = { v } }
+fn main() { }
+--- answer
+E [main.ay][2][138] `v` is only lent to this function
+  [2][138] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = ok AND ok }
+fn main() { }
+--- answer
+E [main.ay][2][132] `AND` does not work on `bool`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = p.sum(ok) }
+fn main() { }
+--- answer
+E [main.ay][2][138] expected `i32`, found `bool`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = 300 as u8 }
+fn main() { }
+--- answer
+E [main.ay][2][132] `300` does not fit in `u8`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = -i32::min }
+fn main() { }
+--- answer
+E [main.ay][2][132] this result does not fit in `i32`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = v.copy(1) }
+fn main() { }
+--- answer
+E [main.ay][2][134] expected 0 arguments, found 1
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = number(1) }
+fn main() { }
+--- answer
+E [main.ay][2][132] expected 0 arguments, found 1
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = f as bool }
+fn main() { }
+--- answer
+E [main.ay][2][132] `as` cannot convert `f64` to `bool`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = 1 + b }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x u8 = -1 }
+fn main() { }
+--- answer
+E [main.ay][2][139] `-1` does not fit in `u8`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = 2 as bool }
+fn main() { }
+--- answer
+E [main.ay][2][132] `2` is not a `bool`, only 0 and 1 convert
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = b + 1 }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = n + 1 }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = NOT 0 }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i8 = 128 }
+fn main() { }
+--- answer
+E [main.ay][2][139] `128` does not fit in `i8`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = n as Point }
+fn main() { }
+--- answer
+E [main.ay][2][132] `as` cannot convert to `Point`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = 2.5 as i32 }
+fn main() { }
+--- answer
+E [main.ay][2][132] `2.5` has a fraction, remove it first, such as with `.trunc()`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = u8::max + 1 }
+fn main() { }
+--- answer
+E [main.ay][2][132] this result does not fit in `u8`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = u8::max }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 _ = x }
+fn main() { }
+--- answer
+E [main.ay][2][142] `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = if ok { 1 } }
+fn main() { }
+--- answer
+E [main.ay][2][140] this value is not used, write `_ =` to ignore it
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 = { } }
+fn main() { }
+--- answer
+E [main.ay][2][140] expected `i32`, but this gives no value
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = Point { 1 } }
+fn main() { }
+--- answer
+E [main.ay][2][132] expected 2 values, found 1
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = [1, ok] }
+fn main() { }
+--- answer
+E [main.ay][2][140] expected `i32`, found `bool`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w i32<> = v }
+fn main() { }
+--- answer
+E [main.ay][2][142] `v` is only lent to this function
+  [2][142] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w i32<2> = v }
+fn main() { }
+--- answer
+E [main.ay][2][143] `v` is only lent to this function
+  [2][143] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = i64::min }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = -8 SHR 1 }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32[u] = a }
+fn main() { }
+--- answer
+E [main.ay][2][138] the length of an array must be a whole number known while compiling
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32[n] = a }
+fn main() { }
+--- answer
+E [main.ay][2][138] the length of an array must be a whole number known while compiling
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { Shape::circle(1) }
+fn main() { }
+--- answer
+E [main.ay][2][128] this value is not used, write `_ =` to ignore it
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 _ = &x }
+fn main() { }
+--- answer
+E [main.ay][2][143] `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 x += 1 }
+fn main() { }
+--- answer
+E [main.ay][2][138] `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = u64::max * 2 }
+fn main() { }
+--- answer
+E [main.ay][2][132] this result does not fit in `u64`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = 3 as f64 }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = 1e308 * 10.0 }
+fn main() { }
+--- answer
+E [main.ay][2][132] this result does not fit in `f64`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = 1e300 as i32 }
+fn main() { }
+--- answer
+E [main.ay][2][132] `170141183460469231731687303715884105727` does not fit in `i32`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = Shape::circle }
+fn main() { }
+--- answer
+E [main.ay][2][132] this variant is written with `( )`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let q ^i32 = from }
+fn main() { }
+--- answer
+E [main.ay][2][141] expected `^i32`, found `^const i32`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = nothing() }
+fn main() { }
+--- answer
+E [main.ay][2][136] this gives no value
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { const k = 1 k = 2 }
+fn main() { }
+--- answer
+E [main.ay][2][140] `k` is a `const`, so it cannot change
+  help: to change it, declare it with `let`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = 1.5 + 1.0 }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = 2 + 3 * 4 }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w i32<> w = v }
+fn main() { }
+--- answer
+E [main.ay][2][144] `v` is only lent to this function
+  [2][144] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = i32::min % -1 }
+fn main() { }
+--- answer
+E [main.ay][2][132] this result does not fit in `i32`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = Shape::point() }
+fn main() { }
+--- answer
+E [main.ay][2][132] this variant holds nothing, write only its name
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = 3000000000 }
+fn main() { }
+--- answer
+E [main.ay][2][136] `3000000000` does not fit in `i32`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let q = &p _ = q.x }
+fn main() { }
+--- answer
+E [main.ay][2][145] this is a pointer, write `^.x`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = '1' as i32 }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = 65 as char }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32<2> = <1> }
+fn main() { }
+--- answer
+E [main.ay][2][143] expected 2 values, found 1
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32[0] _ = x }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = 0xD800 as char }
+fn main() { }
+--- answer
+E [main.ay][2][132] `55296` is not the number of a character
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = wrap { n % 0 } }
+fn main() { }
+--- answer
+E [main.ay][2][143] this divides by zero
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32[2] _ = x }
+fn main() { }
+--- answer
+E [main.ay][2][145] `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = (1 + 2) * b }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = true as i32 }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = Point { x = 1 } }
+fn main() { }
+--- answer
+E [main.ay][2][132] no value for `y`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x Point x.x = 1 }
+fn main() { }
+--- answer
+E [main.ay][2][140] `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { match f { _ -> { } } }
+fn main() { }
+--- answer
+E [main.ay][2][134] `match` does not work on `f64`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32[1000000]<> }
+fn main() { }
+--- answer
+E [main.ay][2][132] this is larger than 1 MiB, hold it in a dynamic array
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x u8[1048577, 0] }
+fn main() { }
+--- answer
+E [main.ay][2][132] this is larger than 1 MiB, hold it in a dynamic array
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { match n { 1 -> { } } }
+fn main() { }
+--- answer
+E [main.ay][2][128] this `match` does not cover `_`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 x = 1 _ = x }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 _ = x _ = x }
+fn main() { }
+--- answer
+E [main.ay][2][142] `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let p = &v let w = p^ }
+fn main() { }
+--- answer
+E [main.ay][2][147] `p^` can only be read through this pointer
+  [2][147] handed on here
+  help: to hand it on, write `.copy()`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32[2] _ = x[0] }
+fn main() { }
+--- answer
+E [main.ay][2][145] `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32[2] x[n] = 1 }
+fn main() { }
+--- answer
+E [main.ay][2][141] `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = n + wrap { 1 } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = wrap { n + 1 } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = checked { -n } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = wrap { 300 as u8 } }
+fn main() { }
+--- answer
+E [main.ay][2][139] `300` does not fit in `u8`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { for i in 0..3 { i = 1 } }
+fn main() { }
+--- answer
+E [main.ay][2][144] the loop sets `i`, so it cannot change
+  help: to choose each step, write a `while` loop
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32[2] = [1, 2, 3] }
+fn main() { }
+--- answer
+E [main.ay][2][143] expected `i32[2]`, found `i32[3]`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { match ok { true -> { } } }
+fn main() { }
+--- answer
+E [main.ay][2][128] this `match` does not cover `false`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32[] = { return } }
+fn main() { }
+--- answer
+E [main.ay][2][142] expected `i32[0]`, but this gives no value
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = 3000000000 as u32 }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = checked { 2 + 3 } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 _ = (x = 1) + x }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 _ = x + (x = 1) }
+fn main() { }
+--- answer
+E [main.ay][2][142] `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = checked { n + 1 } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = if ok { 1 } else { c } }
+fn main() { }
+--- answer
+E [main.ay][2][151] expected `i32`, found `char`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = 2.5.trunc() as i32 }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w Point<> _ = &w.<0>.x }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = Point { z = 1, y = ok } }
+fn main() { }
+--- answer
+E [main.ay][2][140] `Point` has no field `z`
+E [main.ay][2][151] expected `i32`, found `bool`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = Point { { return }, 1 } }
+fn main() { }
+--- answer
+E [main.ay][2][140] expected `i32`, but this gives no value
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32[2] x[0] = 1 _ = x }
+fn main() { }
+--- answer
+E [main.ay][2][154] some elements of `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = checked { u8::max + 1 } }
+fn main() { }
+--- answer
+E [main.ay][2][142] this result does not fit in `u8`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = 9007199254740993 as f64 }
+fn main() { }
+--- answer
+E [main.ay][2][132] `f64` cannot hold `9007199254740993` exactly
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = wrap { u8::max + 1 } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { checked { n += 1 nothing() } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let rows i32<><> rows.<0> = v }
+fn main() { }
+--- answer
+E [main.ay][2][156] `v` is only lent to this function
+  [2][156] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 = ok let y bool = n }
+fn main() { }
+--- answer
+E [main.ay][2][140] expected `i32`, found `bool`
+E [main.ay][2][156] expected `bool`, found `i32`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { const k = 1 let q = &k q^ = 2 }
+fn main() { }
+--- answer
+E [main.ay][2][151] this pointer only reads, so what it points to cannot change
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { const w i32<> = <1> w.push(2) }
+fn main() { }
+--- answer
+E [main.ay][2][148] `w` is a `const`, so it cannot change
+  help: to change it, declare it with `let`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32[2] x[0] = 1 _ = x[1] }
+fn main() { }
+--- answer
+E [main.ay][2][154] some elements of `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { if ok { n } else { nothing() } }
+fn main() { }
+--- answer
+E [main.ay][2][136] this value is not used, write `_ =` to ignore it
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { match n { _ -> { }, 1 -> { } } }
+fn main() { }
+--- answer
+E [main.ay][2][148] an earlier arm already matches this
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = wrap { i32::min / -1 } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32[2] x[0] = 1 _ = x[n] }
+fn main() { }
+--- answer
+E [main.ay][2][154] some elements of `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = wrap { i32::min % -1 } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = match n { 1 -> 2, _ -> ok } }
+fn main() { }
+--- answer
+E [main.ay][2][155] expected `i32`, found `bool`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 if ok { x = 1 } _ = x }
+fn main() { }
+--- answer
+E [main.ay][2][158] `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { match b { 256 -> { }, _ -> { } } }
+fn main() { }
+--- answer
+E [main.ay][2][138] `256` does not fit in `u8`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w = if ok { <1> } else { v } }
+fn main() { }
+--- answer
+E [main.ay][2][157] `v` is only lent to this function
+  [2][157] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { match n { 'a' -> { }, _ -> { } } }
+fn main() { }
+--- answer
+E [main.ay][2][138] this pattern cannot match `i32`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = "a" == "a" and 'a' < 'b' }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = Point { x = 1, x = 2, y = 3 } }
+fn main() { }
+--- answer
+E [main.ay][2][147] `x` already has a value
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let q = &p _ = q^.x _ = q^.sum(1) }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { for i in 0..v.len() { _ = v.<i> } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = wrap { checked { n + 1 } } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = n + ok let y = x + 1 _ = y }
+fn main() { }
+--- answer
+E [main.ay][2][136] `+` cannot take `i32` and `bool`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 while ok { x = 1 } _ = x }
+fn main() { }
+--- answer
+E [main.ay][2][161] `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = checked { wrap { n + 1 } } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let rows i32<><> let row = rows.<0> }
+fn main() { }
+--- answer
+E [main.ay][2][155] this belongs to the array it is in
+  [2][155] handed on here
+  help: to hand it on, write `.copy()`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = wrap { u64::max * u64::max } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 loop { x = 1 break } _ = x }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 while true { x = 1 _ = x } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = wrap { checked { u8::max + 1 } } }
+fn main() { }
+--- answer
+E [main.ay][2][149] this result does not fit in `u8`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 for i in 0..3 { x = i } _ = x }
+fn main() { }
+--- answer
+E [main.ay][2][166] `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let q ^const i32 = to _ = from^ to = &n }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { loop { let x i32 if ok { _ = x } x = 1 } }
+fn main() { }
+--- answer
+E [main.ay][2][157] `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { match n { 1 -> { }, 1 -> { }, _ -> { } } }
+fn main() { }
+--- answer
+E [main.ay][2][148] an earlier arm already matches this
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x u8[1048576, 0] let y u8<100000000> }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 if ok or (x = 1) == 1 { } _ = x }
+fn main() { }
+--- answer
+E [main.ay][2][168] `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { number(); n = 1; _ = n _ = v.pop() v.pop() }
+fn main() { }
+--- answer
+E [main.ay][2][155] this is only lent to this function, so it cannot change
+  help: to change it, write `own` or `^` before its type
+E [main.ay][2][163] this is only lent to this function, so it cannot change
+  help: to change it, write `own` or `^` before its type
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w = match ok { true -> v, false -> <1> } }
+fn main() { }
+--- answer
+E [main.ay][2][155] `v` is only lent to this function
+  [2][155] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x u8[2][2] = [[1, 2], [3, 4]] _ = x[0][1] }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 loop { if ok { break } x = 1 } _ = x }
+fn main() { }
+--- answer
+E [main.ay][2][173] `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 if ok { x = 1 } else { x = 2 } _ = x }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 loop { if ok { x = 1 break } } _ = x }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 if ok { x = 1 } else { return } _ = x }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 if ok and (x = 1) == 1 { } x = 2 _ = x }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { match shape { Shape::rect { w } -> { }, _ -> { } } }
+fn main() { }
+--- answer
+E [main.ay][2][142] expected 2 names, found 1, `_` skips a value
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x u8[18446744073709551615][18446744073709551615] }
+fn main() { }
+--- answer
+E [main.ay][2][132] this is larger than 1 MiB, hold it in a dynamic array
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 match n { 1 -> { x = 1 }, _ -> { } } _ = x }
+fn main() { }
+--- answer
+E [main.ay][2][179] `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32[2] x[0] = 1 _ = x[0] x[1] = 2 _ = x _ = x[n] }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { match shape { Shape::circle(r) -> { r = 1 }, _ -> { } } }
+fn main() { }
+--- answer
+E [main.ay][2][164] `r` only reads what the pattern found, so it cannot change
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let rows i32<><> let more i32<><> = rows.copy() _ = more }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = Shape::rect { h = 1, w = 2 } _ = Shape::rect { 1, 2 } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { match shape { Shape::point -> { }, Shape::circle(_) -> { } } }
+fn main() { }
+--- answer
+E [main.ay][2][128] this `match` does not cover `empty`, `rect`
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = { let t = 1 t * 2 } if ok { n = 1 } else { nothing() } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i8 = -128 let y u8 = 255 let z u64 = 18446744073709551615 }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let w = v.copy() w.push(1) const k = v.copy() _ = k.copy().len() }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { const size = 3 let x i32[size] = [1, 2, 3] let w i32<3> = v.copy() }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { if u < 10 { nothing() } if 10 > u { nothing() } _ = a[2] _ = v.<n> }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32[2] if ok { x[0] = 1 x[1] = 1 } else { x[0] = 2 } _ = x[1] }
+fn main() { }
+--- answer
+E [main.ay][2][191] some elements of `x` may not have a value yet
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32[2] if ok { x[0] = 1 x[1] = 1 } else { x[0] = 2 } _ = x[0] }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32[2, 0] let q = &x[0] let r = if ok { q } else { &n } _ = &p.x }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32<> let y i32<4> let z i32[2, 0] _ = x.len() y.push(1) _ = z[n] }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let rows i32<><> rows.push(v) let row = rows.pop() rows.<0> = row.copy() }
+fn main() { }
+--- answer
+E [main.ay][2][155] `v` is only lent to this function
+  [2][155] handed on here
+  help: write `.copy()`, or `own` before the type of `v` to keep it
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 match shape { Shape::point -> { x = 1 }, _ -> { x = 2 } } _ = x }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 loop 'a { loop { if ok { break 'a } x = 1 break } break } _ = x }
+fn main() { }
+--- answer
+E [main.ay][2][200] `x` may not have a value yet
+===
+--- main.ay
+mod main use std/fs struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { print(n.to_str()) _ = f.round() _ = ok.to_str() _ = fs::write_bytes(s, s.bytes()) }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = n as u8 _ = f as i32 _ = n as f64 _ = c as u32 _ = ok as u8 _ = n as bool }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = s == s _ = c >= 'a' _ = &n == from _ = ok != true _ = b SHL 7 _ = n SHR b }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { n = 1 p.x = 2 a[0] = 3 v.<0> = 4 to^ = 5 n += 1 b SHL= 1 v.push(1) _ = v.pop() }
+fn main() { }
+--- answer
+E [main.ay][2][151] this is only lent to this function, so it cannot change
+  help: to change it, write `own` or `^` before its type
+E [main.ay][2][185] this is only lent to this function, so it cannot change
+  help: to change it, write `own` or `^` before its type
+E [main.ay][2][199] this is only lent to this function, so it cannot change
+  help: to change it, write `own` or `^` before its type
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32[] = [1, 2] let y i32[2] = x let z u8[4, 0] let e i32<> let g u8<u, 0> }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = Point::new().sum(1) _ = Point::sum(p, 1) _ = s.len() _ = str::from(s.bytes()) }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { _ = Point { y = 1, x = 2 } _ = Shape::point _ = Shape::empty() _ = Shape::circle(1) }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = if ok { 1 } else if ok { return } else { 3 } let y u8 = if ok { 1 } else { 2 } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn item(v i32<>, i usize) i32
+            require { i < v.len() }
+            ensure { result >= 0 and i < v.len() }
+            require { let limit = 10 limit += 1 v.len() < limit as usize }
+        { i = 0 v.<i> }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+
+fn main() {
+    print(i64::min.to_str()) print(" ") print(u64::max.to_str()) print(" ")
+    print((200 as u8).to_str()) print(" ") print((-7 as i8).to_str()) print("\n")
+    print(0.1.to_str()) print(" ") print((0.1 + 0.2).to_str()) print(" ")
+    print(2.0.to_str()) print(" ") print((-0.0).to_str()) print(" ")
+    print(1e300.to_str()) print(" ") print(2.5.round().to_str()) print("\n")
+    print('A'.to_str()) print('é'.to_str()) print('€'.to_str()) print('😀'.to_str())
+}
+
+--- answer
+accepted
+===
+--- main.ay
+
+let calls = 0
+fn seen(ok bool) bool { calls += 1 ok }
+fn lower(n i32) i32
+    require { n > 0 }
+    ensure { result == n - 1 }
+    ensure { let expected = n - 1 result == expected }
+    require { for i in 0..n { if i > 100 { break } } true }
+{
+    n -= 1
+    if n > 5 { return n }
+    n
+}
+fn nothing(n i32) ensure { n == 3 } { n = 4 }
+fn main() i32 require { seen(true) } ensure { result == 0 and seen(true) and calls == 2 } {
+    print(lower(9).to_str()) print(lower(2).to_str())
+    nothing(3)
+    0
+}
+
+--- answer
+accepted
+===
+--- main.ay
+
+use geo/shapes
+let count = 10
+const STEP = 5
+
+struct Tool { }
+apply Tool { fn new() i32 { 3 } }
+fn bump(p ^i32) i32 { p^ += STEP p^ }
+fn total() i32 { count *= 2 count }
+fn main() {
+    let a = 1
+    { let a = 2 print(a.to_str()) }
+    a = a + (a = 7)
+    print(a.to_str())
+    print(bump(&a).to_str()) print(a.to_str())
+    a += { a = 100 1 }
+    print(a.to_str())
+    print((count + self::total()).to_str())
+    print(Tool::new().to_str()) print(shapes::new().to_str())
+    print((&a == &count).to_str()) print((&a == &a).to_str())
+}
+
+--- geo/shapes.ay
+pub fn new() i32 { hidden } const hidden = 4
+--- answer
+accepted
+===
+--- main.ay
+
+fn i(n i64) i64 { n }
+fn f(x f64) f64 { x }
+fn show(ok bool) { print(ok.to_str()) print(" ") }
+fn main() {
+    show(i(255) as u8 == 255) show(i(-128) as i8 == -128) show(i(65) as char == 'A')
+    show(i(1) as bool) show(f(3.0) as i32 == 3) show(f(-9223372036854775808.0) as i64 == i64::min)
+    show(i(9007199254740992) as f64 == 9007199254740992.0) show(i(i64::min) as f64 < 0.0)
+    show(i(0) as f64 == 0.0) show((i(200) as u8) as char == 'È') show('é' as u8 == 233)
+    show((i(-5) as i32) as i64 == -5) show(true as i32 == 1) show(i(0x10FFFF) as char as i32 == 1114111)
+}
+
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { n } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+
+struct Row { cells i32[3] }
+let table i32[3][2] = [[1, 2, 3], [4, 5, 6]]
+fn sum(a i32[3]) i32 { let s = 0 for i in 0..3 { s += a[i] a[i] = 0 } s }
+fn main() {
+    let a = [1, 2, 3]
+    let b = a
+    b[1] = 20
+    print(sum(a).to_str()) print(" ") print(sum(a).to_str()) print(" ") print(sum(b).to_str()) print(" ")
+    let row = Row { cells = b }
+    let i = 2
+    row.cells[i] *= 5
+    print(sum(row.cells).to_str()) print(" ") print(b[2].to_str()) print(" ")
+    print(sum(table[1]).to_str()) print(" ")
+    table[i - 1][i] = 60
+    print(table[1][2].to_str()) print(" ")
+    let p = &a[0]
+    p^ = 9
+    print(a[0].to_str())
+}
+
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x i32 = match shape {
+            Shape::point -> 0,
+            Shape::circle(r) -> r,
+            Shape::empty() -> { return },
+            Shape::rect { h, _ } -> h
+        }
+        match ok { true -> nothing(), false -> { } }
+        match b { 1 -> nothing(), _ -> { } } }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+
+enum E { a, b(i32), c { x i32 }, d }
+fn word(s str) i32 { match s { "let" | "const" -> 1, "" -> 2, "é" -> 3, _ -> 4 } }
+fn size(e E) str { match e { E::a | E::b(_) -> "small", E::c { _ } | E::d -> "big" } }
+fn number(n i32) str { match n { 1 | 2 | -3 -> "few", 0 -> "none", _ -> "many" } }
+fn letter(c char) bool { match c { 'a' | 'e' -> true, _ -> false } }
+fn both(ok bool) i32 { match ok { true | false -> 7 } }
+fn main() {
+    for w in <"let", "const", "", "é", "le", "lett", "co" .. "nst"> { print("{}", word(w)) }
+    for e in [E::a, E::b(1), E::c { x = 2 }, E::d] { print(" {}", size(e)) }
+    for n in [2, -3, 0, 3] { print(" {}", number(n)) }
+    print(" {} {} {}", letter('e'), letter('b'), both(false))
+    print(match "x" .. "y" { "xy" -> { "!" }, _ -> "?" })
+}
+
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { let x = n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n + n }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+
+const NAME = "Astry" .. " " .. "0"
+struct P { x i32, name str }
+let count = 3
+fn note(n i32) i32 { print("<{n}>") n }
+fn quote(s str) str { "`" .. s .. "`" }
+apply P { fn show(self ^const P) { print("{} is {}, ", self^.name, self^.x) } }
+fn main() {
+    let x = 5
+    let y = 2.5
+    let ok = true
+    let c = 'é'
+    print("{x}, {}\n", y)
+    print("{ok}{c}{NAME}{count}{}{}\n", i64::min, "end")
+    print("{{}} {{x}} \"{x}\"\n")
+    let plain = "{} {x}\n"
+    print(plain)
+    print("{} {}\n", note(1), { x = 6 note(2) }) print("{x}\n")
+    print(quote(NAME .. "!") .. "{x}\n")
+    let p = P { 1, "p" }
+    p.show()
+    let all = ""
+    for i in 0..3 { all = all .. i.to_str() .. "," }
+    print(all)
+    if all .. "x" == "0,1,2,x" and "a" .. "b" != "a" { print(" same") }
+    print("{}{}{}", "a".<0>, "" .. "", (all .. "é").len())
+}
+
+--- answer
+accepted
+===
+--- main.ay
+
+struct P { x i32, y i32 }
+const names str[3] = ["a", "b", "c"]
+fn list(n i32) i32<> { print("once "); <n, n + 1> }
+fn add(v ^i32<>) { for x in v^ { if x < 3 { v^.push(x + 10) } } }
+fn main() {
+    for name in names { print(name) }
+    for x in list(4) { print("{x}") }
+    let none i32<> = <>
+    for x in none { print("never") }
+    let v = <1, 2, 3>
+    add(&v)
+    for x in v { print(" {x}") }
+    let todo = <3>
+    for n in todo { print(" {n}") if n > 0 { todo.push(n - 1) } }
+    for n in todo { _ = todo.pop() print(".{n}") }
+    let rows = <<1, 2>, <>, <3>>
+    for row in rows { for x in row { if x == 2 { continue } print("|{x}") } }
+    for p in [P { 1, 2 }, P { 3, 4 }] { print("({} {})", p.x, p.y) if p.x == 1 { continue } break }
+    let i = 0
+    for x in rows.<i> { i = 2 print("{x}") }
+    for _ in names { print("_") }
+    loop 'out { for x in v { if x > 2 { break 'out } } }
+}
+
+--- answer
+E [main.ay][5][45] `v^` cannot change here, the loop still uses it
+  [5][45] changed here
+  [5][29] the loop uses it here
+  help: to change it in every round, let the loop go over a `.copy()`
+E [main.ay][15][46] `todo` cannot change here, the loop still uses it
+  [15][46] changed here
+  [15][14] the loop uses it here
+  help: to change it in every round, let the loop go over a `.copy()`
+E [main.ay][16][25] `todo` cannot change here, the loop still uses it
+  [16][25] changed here
+  [16][14] the loop uses it here
+  help: to change it in every round, let the loop go over a `.copy()`
+===
+--- main.ay
+fn main() {
+    _ = read_file("old")
+    _ = write_file("old", "".bytes())
+    _ = ReadResult::failed
+    _ = run(<"true">)
+}
+--- answer
+E [main.ay][2][9] `read_file` does not exist
+E [main.ay][3][9] `write_file` does not exist
+E [main.ay][4][9] `ReadResult` does not exist
+E [main.ay][5][9] `run` does not exist
+===
+--- main.ay
+use std/fs
+use std/process
+
+fn show(path str) {
+    match fs::read(path) {
+        ReadResult::ok(bytes) -> { print(bytes.len().to_str()) print(" ") },
+        ReadResult::failed -> print("failed ")
+    }
+}
+fn main() {
+    let path = "/tmp/astry-331447-196/fïle"
+    let bytes = <0 as u8, 255, 10>
+    show(path)
+    print(fs::write_bytes(path, bytes).to_str()) show(path)
+    for _ in 0..20000 { bytes.push(7) }
+    print(fs::write_bytes(path, bytes).to_str()) show(path)
+    print(fs::write_bytes(path, "".bytes()).to_str()) show(path)
+    show("/tmp/astry-331447-196") show("") show("a\0b")
+    print(fs::write_bytes("/tmp/astry-331447-196", bytes).to_str()) print(fs::write_bytes("a\0b", bytes).to_str())
+    print("\n")
+    print(process::run(<"sh", "-c", "echo \"$1\"; exit 7", "sh", "two  words">).to_str()) print(" ")
+    print(process::run(<"sh", "-c", "kill -9 $$">).to_str()) print(" ")
+    print(process::run(<"no such program">).to_str()) print(" ")
+    print(process::run(<"sh", "a\0b">).to_str())
+}
+
+--- answer
+accepted
+===
+--- main.ay
+
+fn i(n i32) i32 { n }
+fn u(n u8) u8 { n }
+fn f(x f64) f64 { x }
+fn s(t str) str { t }
+fn show(n i32) { print(n.to_str()) print(" ") }
+fn main() {
+    show(i(-7) / 2) show(i(-7) % 2) show(i(-8) SHR 1) show(i(1) SHL 4)
+    show((u(200) SHR 3) as i32) show((NOT u(1)) as i32) show(i(6) AND 3) show(i(6) XOR 3) show(i(6) OR 1)
+    show(i(1) SHL (u(33) - 0)) show(wrap { i32::max + i(1) }) show(wrap { i32::min / i(-1) })
+    show(wrap { i32::min % i(-1) }) show(wrap { u(0) - u(200) } as i32) show(-i(5))
+    print("\n")
+    print((u(200) > u(100)).to_str()) print((i(-1) < i(1)).to_str()) print((f(1.5) >= 1.5).to_str())
+    print((s("ab") == s("ab")).to_str()) print((s("ab") != s("ac")).to_str())
+    print((s("") == s("")).to_str()) print(s("é").len().to_str())
+    print("\n")
+    print((f(7.5) % 2.0).to_str()) print(f(-1.5).trunc().to_str()) print(f(-1.5).floor().to_str())
+    print(f(1.2).ceil().to_str()) print((-f(2.0) * 3.0).to_str())
+}
+
+--- answer
+E [main.ay][5][19] `t` is only lent to this function
+  [5][19] handed on here
+  help: write `.copy()`, or `own` before the type of `t` to keep it
+===
+--- main.ay
+
+struct Pair { a i32, b f64 }
+enum Shape { point, circle(f64), rect { w i32, h i32 }, tagged(u8, Pair, str) }
+const first = Shape::rect { w = 2, h = 5 }
+const list Shape[3] = [Shape::point, Shape::circle(2.5), Shape::tagged(9, Pair { 1, 2.0 }, "hi")]
+fn show(s Shape) str {
+    match s {
+        Shape::point -> "point ",
+        Shape::circle(r) -> { print(r.to_str()) " circle " },
+        Shape::rect { h, w } -> { print((w * h).to_str()) " rect " },
+        Shape::tagged(n, pair, text) -> {
+            print(n.to_str()) print(pair.b.to_str()) text
+        }
+    }
+}
+fn grow(s Shape) Shape {
+    match s { Shape::circle(r) -> Shape::circle(r * 2.0), Shape::point -> Shape::circle(1.0), _ -> s }
+}
+fn main() {
+    print(show(first)) for i in 0..3 { print(show(list[i])) }
+    let s = Shape::point
+    for _ in 0..3 { s = grow(s) }
+    print(show(s)) print(show(grow(first)))
+    s = match s { Shape::circle(r) -> Shape::rect { w = r as i32, h = 3 }, _ -> Shape::point }
+    print(show(s))
+}
+
+--- answer
+E [main.ay][12][54] `s` is only lent to this function
+  [12][54] handed on here
+  help: write `.copy()`, or `own` before the type of `s` to keep it
+E [main.ay][17][100] `s` is only lent to this function
+  [17][100] handed on here
+  help: write `.copy()`, or `own` before the type of `s` to keep it
+===
+--- main.ay
+
+struct Empty { }
+enum One { only }
+struct Tail { a u8, b i32[0] }
+enum Big { small(u8), large(i64[4], u8) }
+struct S { t Tail, e Empty, o One, b Big, z bool }
+const s = S { Tail { 7, [] }, Empty { }, One::only, Big::small(3), true }
+let many S[2] = [s, S { Tail { 8, [] }, Empty { }, One::only, Big::large([1, 1, 1, 1], 9), false }]
+fn show(s S) {
+    print(s.t.a.to_str())
+    match s.b {
+        Big::small(n) -> print(n.to_str()),
+        Big::large(a, n) -> { print(a[3].to_str()) print(n.to_str()) }
+    }
+    print(s.z.to_str()) print(" ")
+}
+fn main() {
+    show(s) show(many[1])
+    let v = <s, many[1]>
+    for _ in 0..5 { v.push(v.<1>) v.push(v.<0>) }
+    show(v.<10>) show(v.<11>)
+    let e = <Empty { }> e.push(Empty { }) print(e.len().to_str())
+    let i = 1
+    many[i] = many[i - 1] show(many[1])
+    let c i32<4> c.push(1) print(c.len().to_str())
+    let n usize = 3
+    let f i32<n, 6> f.push(5) print(f.<2>.to_str()) print(f.len().to_str())
+    let a i32[4, 8] print((a[0] + a[3]).to_str())
+}
+
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+const C0 = C1 const C1 = C2 const C2 = C3 const C3 = C4 const C4 = C5 const C5 = C6 const C6 = C7 const C7 = C8 const C8 = C9 const C9 = C10 const C10 = C11 const C11 = C12 const C12 = C13 const C13 = C14 const C14 = C15 const C15 = C16 const C16 = C17 const C17 = C18 const C18 = C19 const C19 = C20 const C20 = C21 const C21 = C22 const C22 = C23 const C23 = C24 const C24 = C25 const C25 = C26 const C26 = C27 const C27 = C28 const C28 = C29 const C29 = C30 const C30 = C31 const C31 = C32 const C32 = C33 const C33 = C34 const C34 = C35 const C35 = C36 const C36 = C37 const C37 = C38 const C38 = C39 const C39 = C40 const C40 = C41 const C41 = C42 const C42 = C43 const C43 = C44 const C44 = C45 const C45 = C46 const C46 = C47 const C47 = C48 const C48 = C49 const C49 = C50  const C50 = 1
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+const N = 3 let total i64 = 0
+struct Point { x i32, pri y i32 }
+enum Shape { point, circle(i32), rect { w i32, h f64 } }
+apply Point {
+    fn new() Point { Point { x = 1, y = -2 } }
+    fn sum(self Point, more i32) i32 { self.x + self.y * more }
+}
+ext fn abs(x i32) i32
+fn area(shape Shape, out ^i32) i32 require { out^ >= 0 } ensure { result > -1 } require { N == 3 } {
+    match shape {
+        Shape::circle(r) -> 3 * r,
+        Shape::rect { w, _ } -> { out^ = w return 1 },
+        _ -> 0
+    }
+}
+fn show(name str, list i32<>) {
+    for x in list { print("{x} {}!\n", name .. "?") }
+    match name { "a" | "b" -> { }, _ -> { _ = name.<0> } }
+}
+fn main(args str<>) i32 {
+    let grid u8[N][2] = [[1, 2, 3], [4, 5, 6]]
+    let items i32<> = <1, 2> let later i32 let text = "a\n"
+    items.push(grid[0][1] as i32)
+    for i in 0..items.len() { if i > 1 and not false { continue } later = items.<i> }
+    loop 'outer { while true { break } break 'outer }
+    if args.len() == 0 { later = 1 } else if text == "b" { return 2 } else { later = 2 }
+    wrap { checked { later * 7 } SHL 2 } + Point::new().sum(area(Shape::point, &later))
+}
+
+--- answer
+accepted
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+struct S0 { a S1 } struct S1 { a S2 } struct S2 { a S3 } struct S3 { a S4 } struct S4 { a S5 } struct S5 { a S6 } struct S6 { a S7 } struct S7 { a S8 } struct S8 { a S9 } struct S9 { a S10 } struct S10 { a S11 } struct S11 { a S12 } struct S12 { a S13 } struct S13 { a S14 } struct S14 { a S15 } struct S15 { a S16 } struct S16 { a S17 } struct S17 { a S18 } struct S18 { a S19 } struct S19 { a S20 } struct S20 { a S21 } struct S21 { a S22 } struct S22 { a S23 } struct S23 { a S24 } struct S24 { a S25 } struct S25 { a S26 } struct S26 { a S27 } struct S27 { a S28 } struct S28 { a S29 } struct S29 { a S30 } struct S30 { a S31 } struct S31 { a S32 } struct S32 { a S33 } struct S33 { a S34 } struct S34 { a S35 } struct S35 { a S36 } struct S36 { a S37 } struct S37 { a S38 } struct S38 { a S39 } struct S39 { a S40 } struct S40 { a S41 } struct S41 { a S42 } struct S42 { a S43 } struct S43 { a S44 } struct S44 { a S45 } struct S45 { a S46 } struct S46 { a S47 } struct S47 { a S48 } struct S48 { a S49 } struct S49 { a S50 }  struct S50 { a i32 }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+
+struct Point { x i32, y i32 }
+struct Mixed { a u8, line Line, b bool, c f64, d u16 }
+struct Line { from Point, to Point }
+let origin = Point { 1, 2 }
+apply Point {
+    fn swap(self Point) Point { Point { x = self.y, y = self.x } }
+    fn move_by(self Point, n i32) Point { self.x += n self }
+    fn text(self Point) str { print(self.x.to_str()) print(",") print(self.y.to_str()) " " }
+}
+fn change(p ^Point) { p^.x = 50 }
+fn pick(first bool) Point { if first { return Point { 7, 8 } } match first { true -> origin, false -> Point { 9, 9 } } }
+fn main() {
+    let a = Point { y = 4, x = 3 }
+    let b = a
+    b.x = 30
+    print(a.text()) print(b.text()) print(a.swap().text())
+    print(a.move_by(10).text()) print(a.text())
+    a = Point { x = a.y, y = a.x }
+    print(a.text())
+    change(&a) print(a.text())
+    let m = Mixed { a = 200, line = Line { a, origin }, b = true, c = 1.5, d = 65535 }
+    let copy = m
+    copy.line.to.y = 77
+    print(m.line.to.text()) print(copy.line.to.text())
+    print(copy.a.to_str()) print(copy.b.to_str()) print(copy.c.to_str()) print(copy.d.to_str())
+    print("\n")
+    print(pick(true).text()) print(pick(false).text()) print({ let t = b t }.text())
+    origin.x = 5 print(origin.text())
+    let old = a
+    a = { a.x = 1 Point { a.y, a.x } }
+    print(a.text()) print(old.text())
+    print((a = old).text()) print(a.text())
+}
+
+--- answer
+accepted
+===
+--- main.ay
+
+fn show(n i32) { print(n.to_str()) print(" ") }
+fn fib(n i32) i32 { if n < 2 { return n } fib(n - 1) + fib(n - 2) }
+fn sign(n i32) i32 { if n < 0 { -1 } else if n == 0 { 0 } else { 1 } }
+fn name(n i32) str { match n { 1 -> "one", -2 -> "minus two", _ -> { return "other" } } }
+fn forever() i32 { let i = 0 loop { i += 1 if i == 5 { return i } } }
+fn is(c char) bool { match c { 'é' -> true, _ -> false } }
+fn loud(ok bool) bool { print("!") ok }
+fn main() {
+    show(fib(15)) show(sign(-9)) show(sign(0)) show(sign(4)) show(forever())
+    print(name(1)) print(name(-2)) print(name(3)) print("\n")
+
+    for i in 0..3 { show(i) }
+    for i in 3..3 { show(i) }
+    for i in 5..2 { show(i) }
+    for i in 5..=2 { show(i) }
+    for i in 2..=2 { show(i) }
+    let count = 0
+    for i in 250 as u8..=255 { count += i as i32 }
+    show(count)
+    for _ in 0..2 { print("x") }
+    print("\n")
+
+    let i = 0
+    while i < 10 { i += 1 if i % 2 == 0 { continue } if i > 7 { break } show(i) }
+    loop 'outer { loop { i += 1 if i > 20 { break 'outer } if i > 12 { continue 'outer } } }
+    show(i)
+    print("\n")
+
+    if loud(false) and loud(true) { print("no") }
+    if loud(true) or loud(false) { print("yes") }
+    print((is('é') xor is('e')).to_str())
+    let picked = match true { true -> { let t = 4 t * 2 }, false -> 0 }
+    show(picked)
+    show({ let inner = picked inner + 1 })
+}
+
+--- answer
+accepted
+===
+--- main.ay
+
+struct Bag { items i32<>, name str }
+enum Tree { leaf(i32), node(i32<>) }
+fn show(v i32<>) { for i in 0..v.len() { print(v.<i>.to_str()) print(" ") } print("| ") }
+fn set(v i32<>) { v.<0> = 70 }
+fn add(v ^i32<>, n i32) { v^.push(n) }
+fn main() {
+    let v i32<> = <>
+    for i in 0..10 { v.push(i * i) }
+    show(v)
+    let last = v.pop()
+    print(last.to_str()) print(v.len().to_str()) print("\n")
+
+    let copy = v.copy()
+    copy.<0> = 100
+    show(<v.<0>, copy.<0>>)
+    add(&copy, 5)
+    print(copy.len().to_str()) print(v.len().to_str())
+
+    let rows = <<1, 2>, <3>>
+    let deep = rows.copy()
+    deep.<0>.<1> = 9
+    deep.<1>.push(4)
+    show(rows.<0>) show(rows.<1>) show(deep.<0>) show(deep.<1>)
+    print("\n")
+
+    let bags = <Bag { items = <1>, name = "a" }>
+    let other = bags.copy()
+    other.<0>.items.<0> = 2
+    show(bags.<0>.items) show(other.<0>.items) print(other.pop().name)
+    let trees = <Tree::leaf(1), Tree::node(<7, 8>)>
+    let grown = trees.copy()
+    match grown.<1> { Tree::node(items) -> set(items), _ -> { } }
+    match trees.<1> { Tree::node(items) -> show(items), _ -> { } }
+    match grown.<1> { Tree::node(items) -> show(items), _ -> { } }
+
+    let w = <1, 2, 3>
+    w.<0> = { for i in 0..100 { w.push(i) } 42 }
+    print(w.<0>.to_str()) print(w.len().to_str())
+    let texts = <"x", "yz">
+    texts.push("w")
+    print(texts.<1>) print(texts.<2>)
+}
+
+--- answer
+E [main.ay][5][19] this is only lent to this function, so it cannot change
+  help: to change it, write `own` or `^` before its type
+===
+--- main.ay
+
+struct Counter { count i32, steps i32<> }
+struct Pair { left Counter, right Counter }
+enum Light { on, off }
+let lamp = Light::off
+apply Counter {
+    fn add(self ^Counter, n i32) i32 { self^.steps.push(n) self^.count += n self.total() }
+    fn twice(self ^Counter, n i32) { _ = self.add(n) _ = self^.add(n) }
+    fn total(self ^const Counter) i32 { self^.count }
+    fn copy_total(self Counter) i32 { self.count += 1000 self.count }
+}
+apply Light {
+    fn text(self Light) str { match self { Light::on -> "on", Light::off -> "off" } }
+    fn flip(self ^Light) { self^ = match self^ { Light::on -> Light::off, _ -> Light::on } }
+}
+fn through(p ^Counter) i32 { p.twice(5) p^.copy_total() + p.total() }
+fn main() {
+    let c = Counter { 0, <> }
+    print(c.add(3).to_str()) print(" ")
+    c.twice(2) print(c.total().to_str()) print(" ") print(c.steps.len().to_str()) print(" ")
+    print(c.copy_total().to_str()) print(" ") print(through(&c).to_str()) print(" ")
+    let pair = Pair { Counter { 1, <> }, Counter { 2, <> } }
+    _ = pair.right.add(40) print(pair.right.count.to_str()) print(pair.left.count.to_str()) print(" ")
+    lamp.flip() print(lamp.text()) print(" ")
+    let row = [pair.left, pair.right]
+    let i = 1
+    _ = row[i].add(7) print(row[1].count.to_str()) print(" ")
+    const fixed = Counter { 9, <> }
+    print(fixed.total().to_str())
+    let light = Light::on
+    light.flip()
+    print(light.text())
+}
+
+--- answer
+E [main.ay][10][39] this is only lent to this function, so it cannot change
+  help: to change it, write `own` or `^` before its type
+===
+--- main.ay
+mod main struct Point { x i32, y i32 } enum Shape { point, circle(i32), empty(), rect { w i32, h i32 } } apply Point { fn new() Point { Point { 1, 2 } } fn sum(self Point, more i32) i32 { self.x + more } } fn number() i32 { 1 } fn nothing() { }
+fn f(n i32, b u8, u usize, f f64, ok bool, c char, s str, p Point, shape Shape, v i32<>, a i32[3], to ^i32, from ^const i32) { if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { } else if ok { }  }
+fn main() { }
+--- answer
+accepted
+===
+--- main.ay
+
+struct P { x i32, y i32 }
+struct Big { p P, v i32<>, a i32[4] }
+enum E { one(P), two { a i32<>, b P }, none }
+apply P {
+    fn add(self ^P, n i32) i32 { self^.x += n self^.x }
+    fn reset(self ^P, other ^P) { self^ = P { other^.y, other^.x } }
+}
+let log = 0
+fn note(n i32) i32 { log = log * 10 + n n }
+fn show(n i32) { print(n.to_str()) print(" ") }
+fn sub(a i32, b i32) i32 { a - b }
+fn first(p P, q ^P) i32 { q^.x = 99 p.x }
+fn build(n i32) Big { if n == 0 { return Big { P { 0, 1 }, <7>, [1, 2, 3, 4] } } let b = build(n - 1) b.p.x += n b.v.push(n) b.a[n % 4] = n b }
+fn early(v ^i32<>) P { for i in 0..5 { v^.push(i) if i == 3 { return P { x = v^.pop(), y = v^.len() as i32 } } } P { 0, 0 } }
+fn main() {
+    let v = <1, 2, 3, 4, 5>
+    show(sub(v.pop(), v.pop()))
+    v.<(v.pop() - 3) as usize> = v.pop() + 40
+    show(v.len() as i32)
+    let w = <5, 6>
+    w.push(w.<0>) w.push(w.len() as i32) w.<0> = w.<3> show(w.<0>) show(w.<2>)
+    let s = P { 1, 2 }
+    show(s.add({ s.x = 50 1 })) show(first(s, &s)) show(s.x)
+    s.reset(&s) show(s.x) show(s.y)
+    let e = E::one(P { 3, 4 })
+    show(match e { E::one(p) -> { e = E::two { a = <1>, b = P { 9, 9 } } p.x + p.y }, _ -> 0 })
+    show(match e { E::two { b, a } -> { e = E::none a.len() as i32 + b.x }, _ -> 0 })
+    _ = note(1) + note(2) * note(3) _ = [note(4), note(5)] _ = P { y = note(6), x = note(7) }
+    show(log)
+    let b = build(6) show(b.p.x) show(b.v.len() as i32) show(b.a[1] + b.a[2])
+    let r i32<> = <> let q = early(&r) show(q.x) show(q.y)
+    let ps = <P { 1, 2 }, P { 3, 4 }>
+    for _ in 0..6 { ps.push(ps.<0>) ps.<0> = ps.<1> ps.<1> = P { ps.<0>.y, ps.<0>.x } }
+    show(ps.<0>.x) show(ps.<7>.y)
+    let grid i32[3][3, [0, 0, 0]]
+    for i in 0..3 { for k in 0..3 { grid[i][k] = i * 3 + k } }
+    let old = grid grid[1] = old[2] grid[2] = grid[1] show(grid[2][0]) show(old[1][1])
+    let x = 5 x += { x = 100 1 } show(x)
+    let t = if x > 5 { let u = P { x, 1 } u } else { P { 0, 0 } }
+    show(t.x)
+    loop 'o { for i in 0..9 { let c = P { i, i } match c.x { 4 -> { show(c.y) break 'o }, _ -> { continue } } } }
+}
+
+--- answer
+E [main.ay][25][5] `s` cannot change here, the same expression still uses it
+  [25][5] changed here
+  [25][13] the same expression uses it here
+  help: change it on a line of its own
+E [main.ay][28][41] `e` cannot change here, `a` still uses it
+  [28][41] changed here
+  [28][53] `a` uses it here
+  help: change it after the last use of `a`
+===
+--- main.ay
+mod main
+
+use math { sqrt }
+
+struct Vec3 {
+    x f64,
+    y f64,
+    z f64
+}
+
+struct Color {
+    r f64,
+    g f64,
+    b f64
+}
+
+apply Vec3 {
+    fn dot(self Vec3, other Vec3) f64 {
+        self.x * other.x
+        + self.y * other.y
+        + self.z * other.z
+    }
+
+    fn normalize(self Vec3) Vec3 {
+        let len = sqrt(self.dot(self))
+
+        if len == 0.0 {
+            Vec3 { x = 0.0, y = 0.0, z = 0.0 }
+        } else {
+            Vec3 {
+                x = self.x / len,
+                y = self.y / len,
+                z = self.z / len
+            }
+        }
+    }
+
+    fn reflect(self Vec3, normal Vec3) Vec3 {
+        let amount = 2.0 * self.dot(normal)
+
+        Vec3 {
+            x = self.x - amount * normal.x,
+            y = self.y - amount * normal.y,
+            z = self.z - amount * normal.z
+        }
+    }
+}
+
+apply Color {
+    fn add(self Color, other Color) Color {
+        Color {
+            r = self.r + other.r,
+            g = self.g + other.g,
+            b = self.b + other.b
+        }
+    }
+
+    fn multiply(self Color, other Color) Color {
+        Color {
+            r = self.r * other.r,
+            g = self.g * other.g,
+            b = self.b * other.b
+        }
+    }
+
+    fn scale(self Color, amount f64) Color {
+        Color {
+            r = self.r * amount,
+            g = self.g * amount,
+            b = self.b * amount
+        }
+    }
+}
+
+fn max(a f64, b f64) f64 {
+    if a > b { a } else { b }
+}
+
+fn powi(base f64, exponent u32) f64 {
+    let i u32 = 0
+    let result f64 = 1.0
+
+    loop {
+        if i >= exponent { break }
+
+        result *= base
+        i += 1
+    }
+
+    result
+}
+
+fn phong(
+    normal      Vec3,
+    light_dir   Vec3,
+    view_dir    Vec3,
+    base        Color,
+    light       Color,
+    ambient     f64,
+    diffuse     f64,
+    specular    f64,
+    shininess   u32
+) Color {
+    let n = normal.normalize()
+    let l = light_dir.normalize()
+    let v = view_dir.normalize()
+
+    let diffuse_factor = max(n.dot(l), 0.0)
+
+    let reflected = Vec3 {
+        x = -l.x,
+        y = -l.y,
+        z = -l.z
+    }.reflect(n)
+
+    let specular_factor = if diffuse_factor > 0.0 {
+        powi(max(reflected.dot(v), 0.0), shininess)
+    } else {
+        0.0
+    }
+
+    let ambient_color = base.scale(ambient)
+
+    let diffuse_color = base
+        .multiply(light)
+        .scale(diffuse * diffuse_factor)
+
+    let specular_color = light
+        .scale(specular * specular_factor)
+
+    ambient_color
+        .add(diffuse_color)
+        .add(specular_color)
+}
+
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+mod main  use math { sqrt }  struct Vec3 {     x f64,     y f64,     z f64 }  struct Color {     r f64,     g f64,     b f64 }  apply Vec3 {     fn dot(self Vec3, other Vec3) f64 {         self.x * other.x         + self.y * other.y         + self.z * other.z     }      fn normalize(self Vec3) Vec3 {         let len = sqrt(self.dot(self))          if len == 0.0 {             Vec3 { x = 0.0, y = 0.0, z = 0.0 }         } else {             Vec3 {                 x = self.x / len,                 y = self.y / len,                 z = self.z / len             }         }     }      fn reflect(self Vec3, normal Vec3) Vec3 {         let amount = 2.0 * self.dot(normal)          Vec3 {             x = self.x - amount * normal.x,             y = self.y - amount * normal.y,             z = self.z - amount * normal.z         }     } }  apply Color {     fn add(self Color, other Color) Color {         Color {             r = self.r + other.r,             g = self.g + other.g,             b = self.b + other.b         }     }      fn multiply(self Color, other Color) Color {         Color {             r = self.r * other.r,             g = self.g * other.g,             b = self.b * other.b         }     }      fn scale(self Color, amount f64) Color {         Color {             r = self.r * amount,             g = self.g * amount,             b = self.b * amount         }     } }  fn max(a f64, b f64) f64 {     if a > b { a } else { b } }  fn powi(base f64, exponent u32) f64 {     let i u32 = 0     let result f64 = 1.0      loop {         if i >= exponent { break }          result *= base         i += 1     }      result }  fn phong(     normal      Vec3,     light_dir   Vec3,     view_dir    Vec3,     base        Color,     light       Color,     ambient     f64,     diffuse     f64,     specular    f64,     shininess   u32 ) Color {     let n = normal.normalize()     let l = light_dir.normalize()     let v = view_dir.normalize()      let diffuse_factor = max(n.dot(l), 0.0)      let reflected = Vec3 {         x = -l.x,         y = -l.y,         z = -l.z     }.reflect(n)      let specular_factor = if diffuse_factor > 0.0 {         powi(max(reflected.dot(v), 0.0), shininess)     } else {         0.0     }      let ambient_color = base.scale(ambient)      let diffuse_color = base         .multiply(light)         .scale(diffuse * diffuse_factor)      let specular_color = light         .scale(specular * specular_factor)      ambient_color         .add(diffuse_color)         .add(specular_color) } 
+--- math.ay
+mod math pub ext fn sqrt(x f64) f64
+--- answer
+E [main.ay][1][5] a program needs `fn main` in its main file
+===
+--- main.ay
+![tset] fn f() { }
+fn main() { }
+--- answer
+E [main.ay][1][3] `tset` is not an attribute
+===
+--- main.ay
+![] fn f() { }
+fn main() { }
+--- answer
+E [main.ay][1][3] expected the name of an attribute, found `]`
+===
+--- main.ay
+! fn f() { }
+fn main() { }
+--- answer
+E [main.ay][1][3] expected `[`, found `fn`
+===
+--- main.ay
+![test fn f() { }
+fn main() { }
+--- answer
+E [main.ay][1][8] expected `,` or `]`, found `fn`
+===
+--- main.ay
+![test | test] fn f() { }
+fn main() { }
+--- answer
+E [main.ay][1][8] expected `,` or `]`, found `|`
+===
+--- main.ay
+![test, test] fn f() { }
+fn main() { }
+--- answer
+E [main.ay][1][9] `test` is already written here
+===
+--- main.ay
+![test]
+![test] fn f() { }
+fn main() { }
+--- answer
+E [main.ay][2][3] `test` is already written here
+===
+--- main.ay
+![test(1)] fn f() { }
+fn main() { }
+--- answer
+E [main.ay][1][7] `test` takes no values
+===
+--- main.ay
+![test { a = 1 }] fn f() { }
+fn main() { }
+--- answer
+E [main.ay][1][8] `test` takes no values
+===
+--- main.ay
+![test] fn f(a i32) { }
+fn main() { }
+--- answer
+E [main.ay][1][12] a test has no parameters and returns nothing
+===
+--- main.ay
+![test] fn f() i32 { 1 }
+fn main() { }
+--- answer
+E [main.ay][1][12] a test has no parameters and returns nothing
+===
+--- main.ay
+![test] struct A { }
+fn main() { }
+--- answer
+E [main.ay][1][1] `test` can only be written above a function
+===
+--- main.ay
+![test] let a = 1
+fn main() { }
+--- answer
+E [main.ay][1][1] `test` can only be written above a function
+===
+--- main.ay
+![test] ext fn f()
+fn main() { }
+--- answer
+E [main.ay][1][1] `test` can only be written above a function
+===
+--- main.ay
+![test]
+--- answer
+E [main.ay][1][8] expected a function, a type, `apply`, `let`, or `const`, found the end of the file
+===
+--- main.ay
+struct A { } apply A { ![test] fn f() { } }
+fn main() { }
+--- answer
+E [main.ay][1][24] functions inside `apply` cannot have attributes
+===
+--- main.ay
+![test] fn f() { }
+fn g() { f() }
+fn main() { }
+--- answer
+E [main.ay][2][10] `f` is a test, only `astry test` runs it
+===
+--- main.ay
+![test] fn f() { let a i32 = true }
+fn main() { }
+--- answer
+E [main.ay][1][30] expected `i32`, found `bool`
+===
+--- main.ay
+mod main use a::b fn main() { }
+--- answer
+E [main.ay][1][15] the path of a module is written with `/`, not `::`

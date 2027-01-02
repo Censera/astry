@@ -6,26 +6,28 @@ pub const IO str = embed("../std/io.ay")
 pub const MATH str = embed("../std/math.ay")
 pub const MEM str = embed("../std/mem.ay")
 pub const PROCESS str = embed("../std/process.ay")
+pub const RANDOM str = embed("../std/random.ay")
 pub const RUNTIME str = embed("../std/runtime.ay")
 pub const STACK str = embed("../std/stack.ay")
 pub const TEXT str = embed("../std/text.ay")
 pub const TIME str = embed("../std/time.ay")
 pub const UTF8 str = embed("../std/utf8.ay")
 
-pub enum Module { found(str), missing }
+pub enum Module { Found(str), Missing }
 
 pub fn source(name str) Module {
     match name {
-        "env" -> Module::found(ENV),
-        "fmt" -> Module::found(FMT),
-        "fs" -> Module::found(FS),
-        "io" -> Module::found(IO),
-        "math" -> Module::found(MATH),
-        "mem" -> Module::found(MEM),
-        "process" -> Module::found(PROCESS),
-        "text" -> Module::found(TEXT),
-        "time" -> Module::found(TIME),
-        "utf8" -> Module::found(UTF8),
-        _ -> Module::missing
+        "env" -> Module::Found(ENV),
+        "fmt" -> Module::Found(FMT),
+        "fs" -> Module::Found(FS),
+        "io" -> Module::Found(IO),
+        "math" -> Module::Found(MATH),
+        "mem" -> Module::Found(MEM),
+        "process" -> Module::Found(PROCESS),
+        "random" -> Module::Found(RANDOM),
+        "text" -> Module::Found(TEXT),
+        "time" -> Module::Found(TIME),
+        "utf8" -> Module::Found(UTF8),
+        _ -> Module::Missing
     }
 }

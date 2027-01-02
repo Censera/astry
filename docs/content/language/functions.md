@@ -33,10 +33,11 @@ fn first_even(numbers i32<>) i32 {
 - A function with a result type must give a result on every path.
 - The order of functions in a file does not matter.
 - Each name is declared once. Two functions cannot share a name with different parameters.
+- `_` in place of a parameter name marks a value that the function does not use: `fn on_click(_ i32, y i32)`. Several parameters can be `_`.
 
 ## Parameters
 
-A parameter cannot change inside the function. To change a value of the caller, the function takes a pointer:
+A number, a `bool`, a `char`, or a type that contains only these is copied into its parameter. The function can change its copy, and the value of the caller stays the same. To change a value of the caller, the function takes a pointer:
 
 ```astry
 fn double(n ^i32) {
@@ -55,7 +56,7 @@ $ astry run main.ay
 8
 ```
 
-Numbers are copied into a parameter. Text and dynamic arrays are lent to the function, see [Ownership](@/language/ownership.md).
+Text and dynamic arrays are lent to the function, which can only read them, see [Ownership](@/language/ownership.md).
 
 ## Functions as values
 
@@ -319,6 +320,7 @@ Both functions convert the line with `str::from`. Invalid UTF-8 stops the progra
 | `print(text)` | Writes to standard output |
 | `println(text)` | Writes to standard output and ends the line. Without a text, it writes an empty line |
 | `eprint(text)` `eprintln(text)` | The same as `print` and `println`, but writes to standard error |
+| `format(text)` | Writes nothing and returns the finished text as a `str` |
 
 ### Writing literal text
 

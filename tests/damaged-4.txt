@@ -1,0 +1,2342 @@
+=== 4 1
+E [main.ay][31][21] expected a value, found `.`
+=== 4 2
+E [main.ay][31][19] expected `=`, found `l`
+E [main.ay][59][34] expected `)`, found `,`
+E [main.ay][107][36] expected a value, found `=`
+=== 4 3
+accepted
+=== 4 4
+E [main.ay][65][19] expected a type, found `,`
+=== 4 5
+E [main.ay][107][36] expected `)`, found `,`
+=== 4 6
+E [main.ay][110][17] expected a value, found `,`
+E [main.ay][121][31] expected a field, a method, or `<` after `.`, found `(`
+E [main.ay][130][5] expected a function, a type, `apply`, `let`, or `const`, found `ambient_color`
+=== 4 7
+E [main.ay][27][13] there is no type `Color` here
+  help: import it with `use`, or declare it
+E [main.ay][50][9] there is no type `Color` here
+  help: import it with `use`, or declare it
+E [main.ay][92][1] expected a value, found `fn`
+=== 4 8
+E [main.ay][107][40] `l0` cannot follow a number, only a number type such as `u8` can
+=== 4 9
+accepted
+=== 4 10
+E [main.ay][29][6] `u32` is a type, not a value
+=== 4 11
+E [main.ay][42][16] expected `=`, found `y`
+=== 4 12
+E [main.ay][67][32] expected a value, found `,`
+=== 4 13
+accepted
+=== 4 14
+E [main.ay][69][13] expected `,` or `}`, found `b`
+=== 4 15
+E [main.ay][10][1] expected a function, a type, `apply`, `let`, or `const`, found `structColor`
+E [main.ay][34][9] expected a value, found `}`
+=== 4 16
+E [main.ay][43][8] expected a field name, found `(`
+=== 4 17
+E [main.ay][45][6] expected `fn` or `}`, found `=`
+E [main.ay][49][4] expected `fn` or `}`, found `selffn`
+=== 4 18
+E [main.ay][12][3] expected a field name, found `*`
+E [main.ay][41][35] expected `,` or `}`, found `normal`
+=== 4 19
+E [main.ay][48][7] expected a type name, found `{`
+E [main.ay][135][1] expected a value, found `fn`
+=== 4 20
+E [main.ay][33][2] expected a field, a method, or `<` after `.`, found `/`
+E [main.ay][53][5] expected a field name, found `.`
+E [main.ay][93][27] expected `,` or `)`, found `Vec3`
+=== 4 21
+accepted
+=== 4 22
+E [main.ay][66][6] expected a value, found `.`
+E [main.ay][100][20] expected `,` or `)`, found `f64`
+=== 4 23
+E [main.ay][53][23] expected a field, a method, or `<` after `.`, found `+`
+=== 4 24
+accepted
+=== 4 25
+E [main.ay][121][31] expected a field, a method, or `<` after `.`, found `(`
+=== 4 26
+accepted
+=== 4 27
+E [main.ay][42][26] expected `,` or `}`, found `amount`
+E [main.ay][62][9] expected a value, found `}`
+=== 4 28
+E [main.ay][27][46] expected a field, a method, or `<` after `.`, found `}`
+E [main.ay][112][4] expected a field name, found a number
+=== 4 29
+E [main.ay][44][2] expected `,` or `}`, found `normal`
+E [main.ay][95][5] expected a parameter name, found `-`
+=== 4 30
+E [main.ay][105][12] expected a field, a method, or `<` after `.`, found `=`
+=== 4 31
+E [main.ay][31][13] expected a field name, found `=`
+E [main.ay][128][9] expected a value, found `.`
+=== 4 32
+E [main.ay][16][2] expected a function, a type, `apply`, `let`, or `const`, found `Vec3`
+E [main.ay][96][18] expected a type, found `,`
+=== 4 33
+E [main.ay][112][16] expected a value, found `.`
+=== 4 34
+E [main.ay][31][20] expected `=`, found `self`
+E [main.ay][75][22] expected a value, found `else`
+=== 4 35
+E [main.ay][97][11] expected a type, found `,`
+=== 4 36
+accepted
+=== 4 37
+accepted
+=== 4 38
+E [main.ay][37][5] expected a value, found `fn`
+=== 4 39
+E [main.ay][27][23] expected `,` or `}`, found a number
+=== 4 40
+E [main.ay][52][23] expected a field, a method, or `<` after `.`, found `+`
+=== 4 41
+E [main.ay][67][15] expected a value, found `=`
+=== 4 42
+accepted
+=== 4 43
+E [main.ay][125][11] expected a value, found `.`
+=== 4 44
+E [main.ay][69][26] expected `,` or `}`, found `amount`
+=== 4 45
+E [main.ay][69][15] expected `=`, found `normalize`
+E [main.ay][104][23] expected a field, a method, or `<` after `.`, found `=`
+=== 4 46
+E [main.ay][124][9] expected a value, found `.`
+=== 4 47
+E [main.ay][117][5] expected `,` or `)`, found `}`
+=== 4 48
+E [main.ay][32][20] expected `=`, found `self`
+E [main.ay][53][15] expected `=`, found `b`
+E [main.ay][109][5] expected a value, found `let`
+=== 4 49
+E [main.ay][32][10] expected a field name, found `=`
+E [main.ay][37][16] `self` can only be the first parameter of a function in `apply`
+E [main.ay][59][18] expected `,` or `}`, found `r`
+E [main.ay][85][9] this is never reached, `break` ends the block
+=== 4 50
+E [main.ay][85][5] `f64` is a type, not a value
+=== 4 51
+E [main.ay][31][17] expected `,` or `}`, found `y`
+E [main.ay][52][2] expected a field name, found `,`
+E [main.ay][110][15] expected `,` or `}`, found `x`
+=== 4 52
+E [main.ay][121][6] expected a value, found `let`
+=== 4 53
+accepted
+=== 4 54
+accepted
+=== 4 55
+accepted
+=== 4 56
+accepted
+=== 4 57
+E [main.ay][33][13] expected a value, found `}`
+E [main.ay][52][15] expected `=`, found `g`
+=== 4 58
+E [main.ay][23][3] expected `fn` or `}`, found `)`
+E [main.ay][107][5] expected a value, found `let`
+=== 4 59
+E [main.ay][95][15] expected a type, found `=`
+=== 4 60
+accepted
+=== 4 61
+accepted
+=== 4 62
+E [main.ay][80][22] `result` cannot follow a number, only a number type such as `u8` can
+=== 4 63
+E [main.ay][59][33] expected a value, found `,`
+=== 4 64
+accepted
+=== 4 65
+E [main.ay][7][5] expected `,` or `}`, found `z`
+E [main.ay][115][1] expected a value, found `,`
+=== 4 66
+E [main.ay][40][7] this value is not used, write `_ =` to ignore it
+=== 4 67
+E [main.ay][107][5] expected a value, found `let`
+=== 4 68
+E [main.ay][79][6] `i` does not exist
+E [main.ay][79][8] `u32` is a type, not a value
+E [main.ay][83][12] `i` does not exist
+E [main.ay][86][9] `i` does not exist
+=== 4 69
+accepted
+=== 4 70
+accepted
+=== 4 71
+E [main.ay][85][9] `*` cannot take `f64` and `u32`
+=== 4 72
+accepted
+=== 4 73
+E [main.ay][37][9] expected a function name, found `(`
+=== 4 74
+accepted
+=== 4 75
+E [main.ay][61][19] expected `=`, found `b`
+=== 4 76
+accepted
+=== 4 77
+E [main.ay][80][6] `result` does not exist
+E [main.ay][80][13] `f64` is a type, not a value
+E [main.ay][85][9] `result` does not exist
+E [main.ay][89][5] `result` does not exist
+=== 4 78
+accepted
+=== 4 79
+E [main.ay][113][7] `reflect` does not exist
+=== 4 80
+E [main.ay][43][9] expected a field, a method, or `<` after `.`, found `}`
+=== 4 81
+accepted
+=== 4 82
+accepted
+=== 4 83
+E [main.ay][97][18] expected `,` or `)`, found `Color`
+=== 4 84
+accepted
+=== 4 85
+E [main.ay][104][11] expected a type or `=`, found `*`
+=== 4 86
+E [main.ay][41][43] expected a value, found `,`
+E [main.ay][98][16] expected a type, found `{`
+=== 4 87
+E [main.ay][85][9] `g` does not exist
+=== 4 88
+E [main.ay][80][6] expected a value, found `let`
+=== 4 89
+E [main.ay][97][10] expected a type, found `=`
+=== 4 90
+E [main.ay][52][27] expected a value, found `.`
+=== 4 91
+E [main.ay][78][8] expected `(`, found `,`
+=== 4 92
+E [main.ay][83][17] `g` does not exist
+=== 4 93
+accepted
+=== 4 94
+E [main.ay][110][17] expected a value, found `,`
+E [main.ay][130][5] expected a function, a type, `apply`, `let`, or `const`, found `ambient_color`
+=== 4 95
+accepted
+=== 4 96
+accepted
+=== 4 97
+E [main.ay][123][23] expected a type or `=`, found a number
+=== 4 98
+E [main.ay][8][5] expected `,` or `}`, found `z`
+E [main.ay][62][5] expected a field name, found `(`
+E [main.ay][104][31] expected a value, found `,`
+=== 4 99
+E [main.ay][79][9] expected a name, found `=`
+=== 4 100
+E [main.ay][24][42] expected a value, found `)`
+=== 4 101
+E [main.ay][49][26] expected a type, found `,`
+E [main.ay][131][10] expected a value, found `.`
+=== 4 102
+E [main.ay][37][26] expected a parameter name, found `{`
+=== 4 103
+E [main.ay][117][2] expected `,` or `)`, found `shininess`
+=== 4 104
+E [main.ay][59][26] expected `,` or `}`, found `other`
+E [main.ay][132][9] expected a value, found `.`
+=== 4 105
+E [main.ay][27][41] expected `=`, found a number
+=== 4 106
+E [main.ay][24][29] expected `,` or `)`, found `dot`
+E [main.ay][75][24] expected `{`, found `*`
+=== 4 107
+accepted
+=== 4 108
+E [main.ay][14][1] expected a type, found `}`
+=== 4 109
+E [main.ay][109][3] `r` does not exist
+=== 4 110
+accepted
+=== 4 111
+E [main.ay][118][9] this value is not used, write `_ =` to ignore it
+E [main.ay][118][11] a whole number does not become `f64` by itself, write `0.0`
+=== 4 112
+E [main.ay][112][17] `z` does not exist
+=== 4 113
+accepted
+=== 4 114
+accepted
+=== 4 115
+accepted
+=== 4 116
+E [main.ay][135][14] expected a function, a type, `apply`, `let`, or `const`, found `+`
+=== 4 117
+accepted
+=== 4 118
+accepted
+=== 4 119
+accepted
+=== 4 120
+E [main.ay][31][19] expected `=`, found `amount`
+E [main.ay][115][51] expected a field, a method, or `<` after `.`, found `{`
+=== 4 121
+E [main.ay][17][16] expected a type, found `.`
+E [main.ay][68][26] expected a value, found `,`
+=== 4 122
+E [main.ay][6][8] expected a type, found `,`
+E [main.ay][33][5] expected `,` or `}`, found `Color`
+E [main.ay][96][18] expected a type, found `,`
+=== 4 123
+E [main.ay][18][9] this value is not used, write `_ =` to ignore it
+E [main.ay][20][2] `+` cannot take `fn(f64, f64) f64` and `f64`
+=== 4 124
+E [main.ay][109][6] expected a value, found `let`
+=== 4 125
+E [main.ay][54][10] expected a field, a method, or `<` after `.`, found `}`
+=== 4 126
+E [main.ay][42][17] expected `=`, found `self`
+E [main.ay][57][21] expected a type, found `=`
+E [main.ay][96][17] expected `,` or `)`, found `Color`
+=== 4 127
+E [main.ay][38][27] expected `,` or `)`, found `normal`
+=== 4 128
+E [main.ay][42][33] expected a field, a method, or `<` after `.`, found `*`
+E [main.ay][116][38] expected `,` or `)`, found a number
+=== 4 129
+accepted
+=== 4 130
+E [main.ay][32][26] expected `,` or `}`, found `z`
+E [main.ay][121][8] expected a name, found `.`
+=== 4 131
+E [main.ay][75][4] `self` needs a function in `apply` with a `self` parameter
+=== 4 132
+E [main.ay][51][25] expected `,` or `}`, found `other`
+=== 4 133
+E [main.ay][61][14] expected a field name, found `=`
+=== 4 134
+E [main.ay][27][37] expected a field name, found `=`
+E [main.ay][103][19] expected a value, found `.`
+=== 4 135
+E [main.ay][30][30] expected a value, found `=`
+=== 4 136
+E [main.ay][2][12] `math` has no `sqrtamount`
+E [main.ay][24][19] `sqrt` does not exist
+  help: `math` has it, write `math::sqrt`
+=== 4 137
+E [main.ay][31][17] expected `,` or `}`, found `y`
+=== 4 138
+E [main.ay][57][5] expected `fn` or `}`, found `{`
+=== 4 139
+E [main.ay][26][1] this value is not used, write `_ =` to ignore it
+=== 4 140
+E [main.ay][19][36] expected a field, a method, or `<` after `.`, found `+`
+=== 4 141
+E [main.ay][30][30] expected `,` or `}`, found `len`
+E [main.ay][127][23] expected a type or `=`, found `/=`
+=== 4 142
+E [main.ay][32][2] expected `,` or `}`, found `len`
+E [main.ay][109][5] expected a value, found `let`
+=== 4 143
+accepted
+=== 4 144
+E [main.ay][49][43] expected a type, found `{`
+=== 4 145
+accepted
+=== 4 146
+E [main.ay][61][22] expected `,` or `}`, found `b`
+E [main.ay][125][9] expected a field, a method, or `<` after `.`, found `.`
+=== 4 147
+accepted
+=== 4 148
+accepted
+=== 4 149
+E [main.ay][110][14] expected a value, found `.`
+=== 4 150
+E [main.ay][43][36] expected a value, found `.`
+=== 4 151
+E [main.ay][61][17] `selfb` does not exist
+  help: a similar name here is `self`
+=== 4 152
+accepted
+=== 4 153
+accepted
+=== 4 154
+E [main.ay][115][49] expected `{`, found a number
+=== 4 155
+E [main.ay][116][9] expected `{`, found `powi`
+E [main.ay][130][5] expected a function, a type, `apply`, `let`, or `const`, found `ambient_color`
+=== 4 156
+E [main.ay][96][9] expected a type, found `*`
+=== 4 157
+E [main.ay][42][13] expected `,` or `}`, found `x`
+E [main.ay][113][15] expected a value, found `.`
+=== 4 158
+E [main.ay][85][9] `result` does not exist
+E [main.ay][89][5] `result` does not exist
+=== 4 159
+E [main.ay][99][21] expected a parameter name, found `{`
+=== 4 160
+E [main.ay][24][9] expected a value, found `.`
+E [main.ay][110][17] expected a value, found `,`
+=== 4 161
+E [main.ay][18][9] `specular_factorself` does not exist
+E [main.ay][20][16] `z` does not exist
+=== 4 162
+E [main.ay][72][1] expected a function, a type, `apply`, `let`, or `const`, found `}`
+=== 4 163
+E [main.ay][23][5] expected `fn` or `}`, found `)`
+=== 4 164
+E [main.ay][118][3] this value is not used, write `_ =` to ignore it
+=== 4 165
+E [main.ay][45][2] expected a value, found `,`
+=== 4 166
+accepted
+=== 4 167
+accepted
+=== 4 168
+E [main.ay][17][5] expected `{`, found `fn`
+E [main.ay][17][12] `self` can only be the first parameter of a function in `apply`
+E [main.ay][23][18] `self` can only be the first parameter of a function in `apply`
+E [main.ay][37][16] `self` can only be the first parameter of a function in `apply`
+=== 4 169
+E [main.ay][48][1] expected `fn` or `}`, found `apply`
+=== 4 170
+accepted
+=== 4 171
+accepted
+=== 4 172
+accepted
+=== 4 173
+E [main.ay][59][14] expected a value, found `=`
+=== 4 174
+E [main.ay][46][2] expected a function, a type, `apply`, `let`, or `const`, found `amount`
+E [main.ay][66][32] expected a value, found `,`
+E [main.ay][97][1] expected a type, found `,`
+=== 4 175
+E [main.ay][57][5] expected `fn` or `}`, found `Color`
+=== 4 176
+accepted
+=== 4 177
+E [main.ay][85][5] expected a value, found `)`
+=== 4 178
+E [main.ay][96][17] expected a type, found `,`
+=== 4 179
+E [main.ay][83][26] `ifbreak` does not exist
+=== 4 180
+accepted
+=== 4 181
+accepted
+=== 4 182
+E [main.ay][30][30] expected `,` or `}`, found `len`
+E [main.ay][127][5] expected a value, found `let`
+=== 4 183
+E [main.ay][27][19] expected a value, found `.`
+E [main.ay][60][22] expected `,` or `}`, found `g`
+=== 4 184
+E [main.ay][70][10] expected a value, found `,`
+=== 4 185
+accepted
+=== 4 186
+E [main.ay][52][16] expected `=`, found `self`
+=== 4 187
+accepted
+=== 4 188
+accepted
+=== 4 189
+E [main.ay][131][10] expected a value, found `.`
+=== 4 190
+E [main.ay][28][3] expected a value, found `,`
+=== 4 191
+E [main.ay][42][43] expected a field, a method, or `<` after `.`, found `,`
+=== 4 192
+accepted
+=== 4 193
+E [main.ay][110][10] expected a value, found `=`
+=== 4 194
+accepted
+=== 4 195
+accepted
+=== 4 196
+accepted
+=== 4 197
+accepted
+=== 4 198
+E [main.ay][43][13] expected `=`, found `z`
+E [main.ay][96][17] expected a type, found `}`
+=== 4 199
+E [main.ay][34][10] expected a value, found `}`
+=== 4 200
+E [main.ay][11][5] expected `{`, found `r`
+E [main.ay][67][13] expected `fn` or `}`, found `r`
+E [main.ay][101][4] expected a parameter name, found `{`
+=== 4 201
+E [main.ay][44][3] expected `,` or `}`, found `let`
+=== 4 202
+E [main.ay][31][21] expected `=`, found `self`
+E [main.ay][52][31] expected `=`, found `.`
+E [main.ay][101][4] expected a parameter name, found `=`
+=== 4 203
+E [main.ay][40][8] `result` does not exist
+=== 4 204
+accepted
+=== 4 205
+E [main.ay][118][9] expected `{`, found a number
+E [main.ay][130][5] expected a function, a type, `apply`, `let`, or `const`, found `ambient_color`
+=== 4 206
+accepted
+=== 4 207
+accepted
+=== 4 208
+accepted
+=== 4 209
+E [main.ay][65][36] expected `,` or `)`, found `.`
+=== 4 210
+accepted
+=== 4 211
+E [main.ay][18][16] expected a field, a method, or `<` after `.`, found `*`
+=== 4 212
+E [main.ay][10][15] expected a field name, found `self`
+=== 4 213
+accepted
+=== 4 214
+E [main.ay][49][21] expected a type, found `,`
+=== 4 215
+E [main.ay][115][47] a whole number does not become `f64` by itself, write `0.0`
+=== 4 216
+E [main.ay][137][2] expected a function, a type, `apply`, `let`, or `const`, found `main`
+=== 4 217
+E [main.ay][31][12] expected a field name, found `,`
+E [main.ay][69][13] expected `,` or `}`, found `b`
+=== 4 218
+accepted
+=== 4 219
+accepted
+=== 4 220
+E [main.ay][86][1] `other` does not exist
+=== 4 221
+E [main.ay][44][2] expected `,` or `}`, found `normal`
+E [main.ay][70][17] expected `=`, found `self`
+E [main.ay][100][13] expected a type, found `=`
+=== 4 222
+accepted
+=== 4 223
+E [main.ay][27][1] `-` does not work on `Vec3`
+=== 4 224
+E [main.ay][41][22] expected `,` or `}`, found `x`
+=== 4 225
+E [main.ay][135][1] expected a value, found `fn`
+=== 4 226
+E [main.ay][30][14] expected a value, found `/`
+=== 4 227
+E [main.ay][83][10] this value is not used, write `_ =` to ignore it
+E [main.ay][85][9] this is never reached
+=== 4 228
+E [main.ay][6][10] expected a type, found `,`
+=== 4 229
+E [main.ay][45][5] expected a value, found `}`
+E [main.ay][69][26] expected `,` or `}`, found `amount`
+=== 4 230
+E [main.ay][118][17] expected a value, found `}`
+=== 4 231
+E [main.ay][41][13] expected `,` or `}`, found `x`
+=== 4 232
+E [main.ay][38][22] `other` cannot follow a number, only a number type such as `u8` can
+=== 4 233
+E [main.ay][31][14] expected a field name, found `)`
+E [main.ay][69][24] expected a field, a method, or `<` after `.`, found `*`
+=== 4 234
+E [main.ay][61][4] expected a field name, found `)`
+=== 4 235
+accepted
+=== 4 236
+E [main.ay][79][11] `diffuse_factor` does not exist
+E [main.ay][115][30] `u32` is a type, not a value
+=== 4 237
+accepted
+=== 4 238
+E [main.ay][65][4] expected `fn` or `}`, found `g`
+=== 4 239
+E [main.ay][17][16] expected a type, found `}`
+E [main.ay][23][18] `self` can only be the first parameter of a function in `apply`
+E [main.ay][37][16] `self` can only be the first parameter of a function in `apply`
+E [main.ay][65][5] expected a value, found `fn`
+=== 4 240
+accepted
+=== 4 241
+E [main.ay][27][32] expected a value, found `}`
+E [main.ay][37][16] `self` can only be the first parameter of a function in `apply`
+E [main.ay][115][5] expected `,` or `}`, found `let`
+=== 4 242
+accepted
+=== 4 243
+accepted
+=== 4 244
+accepted
+=== 4 245
+E [main.ay][109][4] `Color` is a type, not a value
+=== 4 246
+accepted
+=== 4 247
+E [main.ay][27][39] expected a field name, found `=`
+=== 4 248
+E [main.ay][124][4] `Vec3` is a type, not a value
+=== 4 249
+E [main.ay][31][21] expected a value, found `.`
+=== 4 250
+accepted
+=== 4 251
+E [main.ay][117][8] expected a value, found `else`
+=== 4 252
+E [main.ay][57][36] expected a type, found `)`
+=== 4 253
+E [main.ay][94][22] expected `,` or `)`, found `Vec3`
+=== 4 254
+E [main.ay][38][42] expected a value, found `)`
+=== 4 255
+E [main.ay][67][24] expected a field, a method, or `<` after `.`, found `*`
+E [main.ay][111][9] expected `=`, found `y`
+=== 4 256
+accepted
+=== 4 257
+E [main.ay][59][33] expected `)`, found `,`
+=== 4 258
+accepted
+=== 4 259
+E [main.ay][2][18] expected a function, a type, `apply`, `let`, or `const`, found `=`
+=== 4 260
+E [main.ay][127][6] `specular_color` does not exist
+E [main.ay][132][14] `specular_color` does not exist
+=== 4 261
+E [main.ay][17][29] expected a type, found `)`
+=== 4 262
+E [main.ay][78][30] expected a type, found `)`
+E [main.ay][127][5] expected a field, a method, or `<` after `.`, found `let`
+=== 4 263
+E [main.ay][3][4] cannot read `sqrt` from sqrt.ay: the file does not exist or cannot be read
+=== 4 264
+E [main.ay][27][21] expected a value, found `=`
+E [main.ay][49][16] expected a type, found `)`
+E [main.ay][90][2] expected a function, a type, `apply`, `let`, or `const`, found `}`
+E [main.ay][117][5] expected `,` or `)`, found `}`
+=== 4 265
+E [main.ay][67][17] expected a value, found `.`
+E [main.ay][95][31] expected `,` or `)`, found `Vec3`
+=== 4 266
+E [main.ay][65][5] expected a value, found `fn`
+=== 4 267
+E [main.ay][56][17] `self` can only be the first parameter of a function in `apply`
+E [main.ay][64][14] `self` can only be the first parameter of a function in `apply`
+E [main.ay][115][5] expected a value, found `,`
+=== 4 268
+accepted
+=== 4 269
+E [main.ay][54][9] expected `,` or `}`, found `result`
+=== 4 270
+E [main.ay][116][39] expected a field, a method, or `<` after `.`, found `)`
+=== 4 271
+accepted
+=== 4 272
+E [main.ay][67][17] expected a value, found `.`
+=== 4 273
+E [main.ay][6][5] expected `,` or `}`, found `y`
+E [main.ay][31][18] expected `=`, found `{`
+E [main.ay][67][4] expected a value, found `,`
+=== 4 274
+E [main.ay][34][9] expected a field, a method, or `<` after `.`, found `}`
+E [main.ay][51][22] expected `,` or `}`, found `r`
+=== 4 275
+accepted
+=== 4 276
+E [main.ay][113][16] expected a value, found `)`
+=== 4 277
+accepted
+=== 4 278
+accepted
+=== 4 279
+E [main.ay][70][2] expected a field, a method, or `<` after `.`, found `*`
+=== 4 280
+E [main.ay][94][15] expected a type, found `(`
+=== 4 281
+accepted
+=== 4 282
+E [main.ay][135][1] expected a function, a type, `apply`, `let`, or `const`, found `fnamountmain`
+=== 4 283
+accepted
+=== 4 284
+E [main.ay][89][5] expected a function, a type, `apply`, `let`, or `const`, found `result`
+E [main.ay][117][7] expected a value, found `else`
+=== 4 285
+E [main.ay][18][9] expected `{`, found `self`
+E [main.ay][23][18] `self` can only be the first parameter of a function in `apply`
+E [main.ay][37][16] `self` can only be the first parameter of a function in `apply`
+=== 4 286
+E [main.ay][17][21] expected `,` or `)`, found `=`
+E [main.ay][49][24] expected a parameter name, found `.`
+=== 4 287
+accepted
+=== 4 288
+E [main.ay][117][38] expected a field, a method, or `<` after `.`, found `)`
+=== 4 289
+E [main.ay][30][21] expected `,` or `}`, found `self`
+E [main.ay][52][1] expected a field name, found `=`
+=== 4 290
+accepted
+=== 4 291
+E [main.ay][63][6] expected a field, a method, or `<` after `.`, found `}`
+E [main.ay][111][15] expected a value, found `.`
+=== 4 292
+accepted
+=== 4 293
+E [main.ay][24][14] expected a name, found `=`
+=== 4 294
+accepted
+=== 4 295
+E [main.ay][74][1] expected a function, a type, `apply`, `let`, or `const`, found `fnmaxmax`
+=== 4 296
+E [main.ay][104][5] expected a value, found `let`
+=== 4 297
+E [main.ay][125][24] expected a field, a method, or `<` after `.`, found `*`
+=== 4 298
+E [main.ay][66][9] this value is not used, write `_ =` to ignore it
+E [main.ay][121][25] this gives no value
+E [main.ay][123][25] this gives no value
+E [main.ay][127][26] this gives no value
+=== 4 299
+E [main.ay][96][9] expected a type, found `,`
+=== 4 300
+E [main.ay][51][16] expected a value, found `}`
+E [main.ay][57][17] `self` can only be the first parameter of a function in `apply`
+=== 4 301
+E [main.ay][17][21] expected a type, found `,`
+E [main.ay][112][11] expected a field name, found `=`
+=== 4 302
+accepted
+=== 4 303
+accepted
+=== 4 304
+E [main.ay][79][11] `i` does not exist
+E [main.ay][83][12] `u32` is a type, not a value
+=== 4 305
+accepted
+=== 4 306
+E [main.ay][116][39] expected a value, found `,`
+=== 4 307
+E [main.ay][117][7] expected a value, found `else`
+=== 4 308
+accepted
+=== 4 309
+E [main.ay][49][5] expected `fn` or `}`, found `g`
+E [main.ay][115][47] expected a value, found `.`
+=== 4 310
+accepted
+=== 4 311
+E [main.ay][52][14] expected a field name, found `=`
+=== 4 312
+accepted
+=== 4 313
+E [main.ay][60][5] expected a field name, found `=`
+=== 4 314
+E [main.ay][32][13] expected a field name, found `,`
+E [main.ay][76][2] expected a function, a type, `apply`, `let`, or `const`, found `normal`
+E [main.ay][94][5] expected `,` or `)`, found `view_dir`
+=== 4 315
+E [main.ay][66][1] expected a type, found `,`
+=== 4 316
+accepted
+=== 4 317
+E [main.ay][2][12] expected a function, a type, `apply`, `let`, or `const`, found `sqrt`
+E [main.ay][85][17] expected a value, found `*=`
+=== 4 318
+E [main.ay][59][17] expected a value, found `..`
+=== 4 319
+accepted
+=== 4 320
+E [main.ay][60][3] expected a field name, found `)`
+=== 4 321
+accepted
+=== 4 322
+accepted
+=== 4 323
+accepted
+=== 4 324
+E [main.ay][50][8] expected a value, found `*`
+E [main.ay][93][16] expected a type, found `,`
+=== 4 325
+E [main.ay][50][9] expected `{`, found `Color`
+E [main.ay][57][17] `self` can only be the first parameter of a function in `apply`
+=== 4 326
+E [main.ay][42][26] expected `,` or `}`, found `amount`
+=== 4 327
+accepted
+=== 4 328
+E [main.ay][97][5] expected `,` or `)`, found `light`
+=== 4 329
+accepted
+=== 4 330
+E [main.ay][83][12] expected `bool`, found `u32`
+=== 4 331
+accepted
+=== 4 332
+E [main.ay][55][3] expected a value, found `)`
+E [main.ay][124][23] expected a value, found `)`
+=== 4 333
+E [main.ay][43][24] expected a field, a method, or `<` after `.`, found `-`
+=== 4 334
+accepted
+=== 4 335
+E [main.ay][58][5] expected a value, found `fn`
+=== 4 336
+E [main.ay][57][5] expected a value, found `fn`
+=== 4 337
+E [main.ay][50][9] this value is not used, write `_ =` to ignore it
+=== 4 338
+accepted
+=== 4 339
+E [main.ay][75][20] `v` does not exist
+=== 4 340
+E [main.ay][27][24] expected `,` or `}`, found a number
+E [main.ay][71][5] expected a value, found `}`
+=== 4 341
+accepted
+=== 4 342
+accepted
+=== 4 343
+E [main.ay][18][10] expected a value, found `.`
+E [main.ay][60][10] expected a field name, found `self`
+=== 4 344
+accepted
+=== 4 345
+accepted
+=== 4 346
+E [main.ay][120][11] expected a name, found `=`
+=== 4 347
+E [main.ay][107][38] expected a field, a method, or `<` after `.`, found `)`
+=== 4 348
+accepted
+=== 4 349
+E [main.ay][57][36] expected a type, found `)`
+=== 4 350
+accepted
+=== 4 351
+E [main.ay][99][23] expected `,` or `)`, found `f64`
+=== 4 352
+E [main.ay][86][2] `diffuse_factor` does not exist
+=== 4 353
+accepted
+=== 4 354
+E [main.ay][35][4] `b` does not exist
+=== 4 355
+E [main.ay][13][10] expected `,` or `}`, found `.`
+E [main.ay][31][1] expected a value, found `.`
+=== 4 356
+accepted
+=== 4 357
+accepted
+=== 4 358
+E [main.ay][59][13] expected `,` or `}`, found `r`
+=== 4 359
+E [main.ay][57][40] expected a type, found `)`
+E [main.ay][75][20] expected `{`, found `else`
+=== 4 360
+accepted
+=== 4 361
+accepted
+=== 4 362
+E [main.ay][7][4] expected a field name, found `.`
+E [main.ay][60][1] expected a field name, found `self`
+=== 4 363
+accepted
+=== 4 364
+E [main.ay][83][9] expected a value, found `.`
+=== 4 365
+E [main.ay][75][16] this value is not used, write `_ =` to ignore it
+=== 4 366
+accepted
+=== 4 367
+E [main.ay][41][17] expected a value, found `.`
+=== 4 368
+E [main.ay][97][5] expected `,` or `)`, found `light`
+=== 4 369
+E [main.ay][60][22] expected `,` or `}`, found `r`
+E [main.ay][86][18] expected a value, found `.`
+=== 4 370
+accepted
+=== 4 371
+E [main.ay][38][27] expected a value, found `.`
+=== 4 372
+accepted
+=== 4 373
+E [main.ay][79][17] `dot0` does not exist
+=== 4 374
+E [main.ay][24][42] expected a value, found `)`
+=== 4 375
+E [main.ay][27][42] expected a value, found `.`
+=== 4 376
+E [main.ay][97][23] expected a parameter name, found `if`
+=== 4 377
+E [main.ay][85][10] expected a value, found `*=`
+=== 4 378
+accepted
+=== 4 379
+accepted
+=== 4 380
+E [main.ay][55][6] expected `fn` or `}`, found a number
+E [main.ay][80][5] expected a value, found `let`
+=== 4 381
+accepted
+=== 4 382
+E [main.ay][17][7] expected `fn` or `}`, found `dot`
+=== 4 383
+E [main.ay][65][3] expected `fn` or `}`, found `other`
+=== 4 384
+E [main.ay][24][11] `len` does not exist
+E [main.ay][26][12] `len` does not exist
+E [main.ay][30][30] `len` does not exist
+E [main.ay][31][30] `len` does not exist
+E [main.ay][32][30] `len` does not exist
+E [main.ay][128][26] `letspecular_factor` does not exist
+=== 4 385
+E [main.ay][86][9] expected `{`, found `result`
+=== 4 386
+E [main.ay][53][22] expected `,` or `}`, found `b`
+=== 4 387
+accepted
+=== 4 388
+E [main.ay][41][3] expected a value, found `=`
+E [main.ay][71][5] expected a field, a method, or `<` after `.`, found `}`
+E [main.ay][107][38] expected `)`, found `,`
+=== 4 389
+accepted
+=== 4 390
+E [main.ay][27][44] `i32` has no field `g0`
+=== 4 391
+E [main.ay][17][24] expected a type, found `,`
+=== 4 392
+E [main.ay][17][22] expected a parameter name, found `.`
+=== 4 393
+E [main.ay][19][10] expected a field, a method, or `<` after `.`, found `+`
+=== 4 394
+E [main.ay][82][5] `scale` does not exist
+E [main.ay][83][28] `break` must be inside a loop
+=== 4 395
+accepted
+=== 4 396
+E [main.ay][75][25] expected `f64`, but this gives no value
+=== 4 397
+E [main.ay][119][5] expected a field, a method, or `<` after `.`, found `}`
+=== 4 398
+accepted
+=== 4 399
+accepted
+=== 4 400
+E [main.ay][94][16] expected a type, found `*`
+=== 4 401
+accepted
+=== 4 402
+E [main.ay][51][15] expected `,` or `}`, found `{`
+=== 4 403
+accepted
+=== 4 404
+accepted
+=== 4 405
+accepted
+=== 4 406
+E [main.ay][37][21] expected a type, found `,`
+E [main.ay][95][18] expected `{`, found `Vec3`
+=== 4 407
+accepted
+=== 4 408
+E [main.ay][57][5] expected `fn` or `}`, found `fnmultiply`
+E [main.ay][78][5] expected a type, found `,`
+E [main.ay][118][8] expected a value, found `=`
+=== 4 409
+E [main.ay][103][13] `normal` does not exist
+=== 4 410
+accepted
+=== 4 411
+E [main.ay][53][14] expected `=`, found `b`
+=== 4 412
+E [main.ay][99][12] expected a type, found `=`
+=== 4 413
+E [main.ay][69][9] expected a field name, found `(`
+E [main.ay][116][18] expected `,` or `)`, found `reflected`
+=== 4 414
+accepted
+=== 4 415
+accepted
+=== 4 416
+E [main.ay][59][17] expected a value, found `.`
+=== 4 417
+E [main.ay][41][5] expected a value, found `.`
+E [main.ay][107][39] expected a value, found `=`
+=== 4 418
+E [main.ay][65][5] expected `fn` or `}`, found `otherfn`
+=== 4 419
+E [main.ay][27][13] this value is not used, write `_ =` to ignore it
+=== 4 420
+accepted
+=== 4 421
+E [main.ay][38][27] expected a value, found `*`
+E [main.ay][49][34] expected a type, found `)`
+=== 4 422
+E [main.ay][17][17] expected a type, found `.`
+=== 4 423
+accepted
+=== 4 424
+E [main.ay][80][5] `letresult` does not exist
+E [main.ay][80][15] `f64` is a type, not a value
+E [main.ay][85][9] `result` does not exist
+E [main.ay][89][5] `result` does not exist
+=== 4 425
+E [main.ay][12][3] expected a field name, found `)`
+=== 4 426
+accepted
+=== 4 427
+accepted
+=== 4 428
+E [main.ay][93][15] expected a type, found `*`
+=== 4 429
+E [main.ay][60][17] expected `=`, found `self`
+=== 4 430
+accepted
+=== 4 431
+accepted
+=== 4 432
+accepted
+=== 4 433
+E [main.ay][52][25] expected a value, found `let`
+=== 4 434
+E [main.ay][32][30] expected `,` or `}`, found `len`
+E [main.ay][75][10] expected a value, found `>`
+=== 4 435
+E [main.ay][61][24] this `*/` closes no comment
+=== 4 436
+E [main.ay][68][4] expected a field name, found `)`
+E [main.ay][78][33] expected `,` or `)`, found `f64`
+=== 4 437
+E [main.ay][117][12] expected `{`, found `-`
+=== 4 438
+accepted
+=== 4 439
+E [main.ay][6][10] expected `,` or `}`, found `{`
+=== 4 440
+E [main.ay][97][17] expected `,` or `)`, found `Color`
+=== 4 441
+E [main.ay][51][33] expected a field, a method, or `<` after `.`, found `,`
+=== 4 442
+E [main.ay][98][14] expected a type, found `,`
+=== 4 443
+E [main.ay][11][10] expected a type, found `,`
+E [main.ay][112][9] expected `=`, found `z`
+=== 4 444
+E [main.ay][17][28] expected a type, found `)`
+E [main.ay][79][9] expected a name, found `(`
+=== 4 445
+E [main.ay][61][14] expected a field name, found `=`
+=== 4 446
+accepted
+=== 4 447
+E [main.ay][67][22] expected `,` or `}`, found `r`
+=== 4 448
+E [main.ay][27][2] expected a value, found `,`
+=== 4 449
+E [main.ay][125][9] expected a value, found `.`
+=== 4 450
+accepted
+=== 4 451
+accepted
+=== 4 452
+E [main.ay][24][37] expected a value, found `)`
+=== 4 453
+E [main.ay][53][21] expected `,` or `}`, found `{`
+=== 4 454
+E [main.ay][128][42] expected a value, found `)`
+=== 4 455
+E [main.ay][110][13] `zl` does not exist
+=== 4 456
+accepted
+=== 4 457
+E [main.ay][24][6] expected a type, found `)`
+E [main.ay][68][33] expected a field name, found `self`
+=== 4 458
+E [main.ay][37][15] expected `(`, found `.`
+E [main.ay][70][9] expected `,` or `)`, found `}`
+=== 4 459
+accepted
+=== 4 460
+E [main.ay][31][30] expected `,` or `}`, found `len`
+E [main.ay][68][12] expected a field name, found `/`
+=== 4 461
+accepted
+=== 4 462
+E [main.ay][37][41] expected a type, found `)`
+E [main.ay][68][18] expected a value, found `.`
+=== 4 463
+accepted
+=== 4 464
+E [main.ay][24][29] expected a field, a method, or `<` after `.`, found `=`
+=== 4 465
+E [main.ay][23][5] expected a value, found `fn`
+=== 4 466
+E [main.ay][72][1] expected a function, a type, `apply`, `let`, or `const`, found `}`
+E [main.ay][92][1] expected a value, found `fn`
+=== 4 467
+accepted
+=== 4 468
+E [main.ay][116][36] a whole number does not become `f64` by itself, write `0.0`
+=== 4 469
+E [main.ay][78][33] expected `,` or `)`, found `f64`
+=== 4 470
+accepted
+=== 4 471
+E [main.ay][57][23] expected a type, found `,`
+=== 4 472
+E [main.ay][99][9] expected a type, found `,`
+=== 4 473
+E [main.ay][51][33] expected `)`, found `,`
+E [main.ay][116][41] expected `)`, found `,`
+=== 4 474
+accepted
+=== 4 475
+accepted
+=== 4 476
+accepted
+=== 4 477
+E [main.ay][59][53] expected `=`, found `g`
+E [main.ay][74][20] expected a function, a type, `apply`, `let`, or `const`, found `else`
+E [main.ay][99][9] expected a type, found `,`
+=== 4 478
+E [main.ay][10][10] expected a struct name, found `{`
+E [main.ay][50][9] there is no type `Color` here
+  help: import it with `use`, or declare it
+=== 4 479
+accepted
+=== 4 480
+E [main.ay][51][18] expected a value, found `.`
+=== 4 481
+accepted
+=== 4 482
+accepted
+=== 4 483
+E [main.ay][41][35] expected `,` or `}`, found `normal`
+E [main.ay][75][14] expected `{`, found `let`
+=== 4 484
+E [main.ay][4][12] expected `{`, found `-`
+E [main.ay][43][26] expected `,` or `}`, found `amount`
+E [main.ay][79][15] expected a value, found `.`
+=== 4 485
+E [main.ay][58][7] this value is not used, write `_ =` to ignore it
+=== 4 486
+E [main.ay][59][25] expected `,` or `}`, found `r`
+E [main.ay][74][19] expected a type, found `)`
+E [main.ay][121][11] expected a name, found `=`
+=== 4 487
+E [main.ay][26][30] expected a field, a method, or `<` after `.`, found a number
+E [main.ay][109][11] expected a name, found `=`
+=== 4 488
+accepted
+=== 4 489
+E [main.ay][51][33] expected a field, a method, or `<` after `.`, found `,`
+=== 4 490
+accepted
+=== 4 491
+accepted
+=== 4 492
+accepted
+=== 4 493
+E [main.ay][97][1] expected a parameter name, found `.`
+=== 4 494
+E [main.ay][17][28] expected a type, found `)`
+E [main.ay][95][18] expected a type, found `,`
+=== 4 495
+E [main.ay][30][1] expected a value, found `.`
+=== 4 496
+E [main.ay][110][16] expected a field, a method, or `<` after `.`, found `,`
+=== 4 497
+E [main.ay][75][9] expected a value, found `>`
+=== 4 498
+E [main.ay][54][9] expected `=`, found `}`
+=== 4 499
+E [main.ay][115][25] one name is declared at a time
+=== 4 500
+accepted
+=== 4 501
+accepted
+=== 4 502
+accepted
+=== 4 503
+E [main.ay][53][18] expected a value, found `.`
+=== 4 504
+E [main.ay][83][9] `ifi` does not exist
+=== 4 505
+E [main.ay][69][27] expected a value, found `,`
+=== 4 506
+accepted
+=== 4 507
+E [main.ay][24][9] expected `{`, found `let`
+E [main.ay][37][16] `self` can only be the first parameter of a function in `apply`
+E [main.ay][92][1] expected a value, found `fn`
+=== 4 508
+E [main.ay][44][9] expected a field, a method, or `<` after `.`, found `}`
+E [main.ay][78][9] expected `(`, found `base`
+=== 4 509
+E [main.ay][96][20] expected `,` or `)`, found `Color`
+=== 4 510
+accepted
+=== 4 511
+E [main.ay][78][1] expected a function, a type, `apply`, `let`, or `const`, found `fnmaxpowi`
+E [main.ay][116][32] expected `)`, found `,`
+=== 4 512
+E [main.ay][74][21] expected `,` or `)`, found `f64`
+=== 4 513
+E [main.ay][27][45] expected a field, a method, or `<` after `.`, found a number
+=== 4 514
+E [main.ay][30][27] expected a field, a method, or `<` after `.`, found `/`
+=== 4 515
+E [main.ay][6][5] expected `,` or `}`, found `y`
+=== 4 516
+E [main.ay][43][26] expected `,` or `}`, found `amount`
+E [main.ay][65][28] expected `,` or `)`, found `amount`
+E [main.ay][132][10] expected a field, a method, or `<` after `.`, found `,`
+=== 4 517
+accepted
+=== 4 518
+E [main.ay][12][9] expected a type, found `,`
+E [main.ay][42][44] expected a field name, found `,`
+E [main.ay][100][13] expected a type, found `,`
+=== 4 519
+accepted
+=== 4 520
+E [main.ay][11][4] expected a field name, found `.`
+E [main.ay][52][32] expected `,` or `}`, found `g`
+=== 4 521
+accepted
+=== 4 522
+E [main.ay][27][7] expected a value, found `.`
+E [main.ay][106][5] expected a value, found `let`
+=== 4 523
+E [main.ay][32][17] expected `,` or `}`, found `z`
+=== 4 524
+accepted
+=== 4 525
+E [main.ay][17][5] expected `{`, found `fn`
+E [main.ay][17][12] `self` can only be the first parameter of a function in `apply`
+E [main.ay][23][18] `self` can only be the first parameter of a function in `apply`
+E [main.ay][37][16] `self` can only be the first parameter of a function in `apply`
+E [main.ay][92][1] expected a value, found `fn`
+=== 4 526
+E [main.ay][18][18] expected a value, found `.`
+=== 4 527
+E [main.ay][67][9] expected a value, found `.`
+=== 4 528
+E [main.ay][53][14] expected a field name, found `=`
+=== 4 529
+accepted
+=== 4 530
+accepted
+=== 4 531
+E [main.ay][103][30] expected a value, found `)`
+=== 4 532
+E [main.ay][41][17] expected `,` or `}`, found `x`
+E [main.ay][53][13] expected a field name, found `self`
+=== 4 533
+E [main.ay][38][2] expected `fn` or `}`, found `reflect`
+=== 4 534
+accepted
+=== 4 535
+accepted
+=== 4 536
+accepted
+=== 4 537
+accepted
+=== 4 538
+E [main.ay][79][5] expected `{`, found `let`
+E [main.ay][82][5] expected a function, a type, `apply`, `let`, or `const`, found `loop`
+=== 4 539
+E [main.ay][7][5] expected `,` or `}`, found `z`
+=== 4 540
+E [main.ay][95][17] expected a type, found `,`
+=== 4 541
+E [main.ay][37][22] expected a type, found `,`
+E [main.ay][135][13] expected `{`, found `}`
+=== 4 542
+E [main.ay][2][5] `math` cannot follow a number, only a number type such as `u8` can
+=== 4 543
+accepted
+=== 4 544
+E [main.ay][27][24] `reflected0` cannot follow a number, only a number type such as `u8` can
+=== 4 545
+E [main.ay][79][7] expected a function, a type, `apply`, `let`, or `const`, found `i`
+E [main.ay][82][5] expected a function, a type, `apply`, `let`, or `const`, found `loop`
+E [main.ay][113][5] expected `,` or `}`, found `let`
+=== 4 546
+E [main.ay][50][1] `Color` is a type, not a value
+=== 4 547
+E [main.ay][70][1] expected `,` or `}`, found `fn`
+=== 4 548
+E [main.ay][26][18] expected a value, found `=`
+=== 4 549
+E [main.ay][52][25] expected `=`, found `g`
+E [main.ay][117][7] expected a value, found `else`
+=== 4 550
+E [main.ay][77][1] expected `)`, found `}`
+=== 4 551
+accepted
+=== 4 552
+accepted
+=== 4 553
+E [main.ay][31][28] expected a field, a method, or `<` after `.`, found `/`
+=== 4 554
+accepted
+=== 4 555
+E [main.ay][28][11] expected a value, found `else`
+E [main.ay][105][23] expected a field, a method, or `<` after `.`, found `(`
+=== 4 556
+accepted
+=== 4 557
+accepted
+=== 4 558
+E [main.ay][65][34] expected `{`, found `f64`
+=== 4 559
+E [main.ay][33][14] `Vec3` is a type, not a value
+=== 4 560
+accepted
+=== 4 561
+E [main.ay][42][13] expected `=`, found `y`
+E [main.ay][61][16] expected `=`, found `self`
+=== 4 562
+E [main.ay][58][6] `light` does not exist
+=== 4 563
+E [main.ay][108][40] expected `,` or `)`, found a number
+=== 4 564
+E [main.ay][109][1] `Color` is a type, not a value
+=== 4 565
+E [main.ay][104][5] expected a value, found `let`
+=== 4 566
+E [main.ay][83][27] this value is not used, write `_ =` to ignore it
+=== 4 567
+E [main.ay][43][13] expected `,` or `}`, found `z`
+E [main.ay][104][12] expected a value, found `,`
+=== 4 568
+E [main.ay][68][27] expected a value, found `,`
+E [main.ay][128][17] expected a value, found `*`
+=== 4 569
+E [main.ay][107][40] `let0` cannot follow a number, only a number type such as `u8` can
+=== 4 570
+E [main.ay][115][6] `specular_factor` does not exist
+E [main.ay][128][27] `specular_factor` does not exist
+=== 4 571
+accepted
+=== 4 572
+accepted
+=== 4 573
+accepted
+=== 4 574
+E [main.ay][69][26] `amountfn` does not exist
+=== 4 575
+E [main.ay][40][15] expected `fn` or `}`, found `{`
+=== 4 576
+E [main.ay][18][15] expected a field, a method, or `<` after `.`, found `*`
+=== 4 577
+E [main.ay][89][5] this value is not used, write `_ =` to ignore it
+E [main.ay][118][9] expected `nothing`, found `f64`
+=== 4 578
+E [main.ay][37][5] expected `fn` or `}`, found `fnz`
+=== 4 579
+accepted
+=== 4 580
+E [main.ay][43][10] expected a field name, found `if`
+=== 4 581
+accepted
+=== 4 582
+E [main.ay][82][1] expected a value, found `fn`
+=== 4 583
+E [main.ay][53][26] expected a value, found `loop`
+E [main.ay][74][15] expected `,` or `)`, found `b`
+E [main.ay][116][41] expected a value, found `,`
+=== 4 584
+E [main.ay][97][5] expected `,` or `)`, found `light`
+=== 4 585
+E [main.ay][37][46] expected a value, found `=`
+=== 4 586
+accepted
+=== 4 587
+E [main.ay][96][22] expected `,` or `)`, found `Color`
+=== 4 588
+accepted
+=== 4 589
+accepted
+=== 4 590
+E [main.ay][41][43] expected a value, found `,`
+=== 4 591
+E [main.ay][132][27] expected a value, found `)`
+=== 4 592
+E [main.ay][27][45] expected a field, a method, or `<` after `.`, found `}`
+=== 4 593
+E [main.ay][59][27] expected a value, found `.`
+=== 4 594
+accepted
+=== 4 595
+E [main.ay][36][16] `self` can only be the first parameter of a function in `apply`
+E [main.ay][135][1] expected a value, found `fn`
+=== 4 596
+accepted
+=== 4 597
+accepted
+=== 4 598
+accepted
+=== 4 599
+E [main.ay][13][11] expected a function, a type, `apply`, `let`, or `const`, found `}`
+=== 4 600
+accepted
+=== 4 601
+E [main.ay][28][11] expected a value, found `else`
+E [main.ay][98][17] expected a type, found `,`
+=== 4 602
+E [main.ay][51][33] expected `,` or `}`, found `r`
+E [main.ay][97][13] expected a type, found `,`
+=== 4 603
+accepted
+=== 4 604
+E [main.ay][13][3] expected a field name, found `=`
+E [main.ay][27][24] expected `,` or `}`, found a number
+E [main.ay][70][9] expected a value, found `}`
+=== 4 605
+E [main.ay][17][38] expected `{`, found `=`
+=== 4 606
+E [main.ay][10][14] expected `{`, found `normal`
+E [main.ay][24][13] expected a name, found `}`
+E [main.ay][37][16] `self` can only be the first parameter of a function in `apply`
+E [main.ay][92][1] expected a value, found `fn`
+=== 4 607
+E [main.ay][61][26] expected a value, found `.`
+=== 4 608
+accepted
+=== 4 609
+E [main.ay][79][17] `specular_factor` cannot follow a number, only a number type such as `u8` can
+=== 4 610
+accepted
+=== 4 611
+E [main.ay][125][25] expected a value, found `*`
+=== 4 612
+E [main.ay][51][32] `Color` has no field `rr`
+=== 4 613
+E [main.ay][28][11] expected a value, found `else`
+E [main.ay][96][19] expected a type, found `,`
+=== 4 614
+E [main.ay][12][3] expected a field name, found `(`
+E [main.ay][24][25] expected a value, found `.`
+E [main.ay][132][28] expected a value, found `)`
+=== 4 615
+E [main.ay][125][9] `scale` does not exist
+=== 4 616
+E [main.ay][24][34] expected a value, found `)`
+E [main.ay][116][43] expected a value, found `,`
+=== 4 617
+E [main.ay][6][2] expected a field name, found a number
+E [main.ay][27][27] expected a field, a method, or `<` after `.`, found `,`
+=== 4 618
+E [main.ay][51][16] expected `,` or `}`, found `self`
+=== 4 619
+E [main.ay][118][2] expected a value, found `,`
+=== 4 620
+accepted
+=== 4 621
+accepted
+=== 4 622
+accepted
+=== 4 623
+E [main.ay][70][10] `f64` is a type, not a value
+E [main.ay][75][27] `n` does not exist
+E [main.ay][107][30] `b` does not exist
+=== 4 624
+E [main.ay][67][17] expected a value, found `.`
+=== 4 625
+accepted
+=== 4 626
+E [main.ay][12][3] expected a field name, found `.`
+=== 4 627
+E [main.ay][51][16] expected `,` or `}`, found `r`
+=== 4 628
+E [main.ay][48][3] expected a function, a type, `apply`, `let`, or `const`, found `Color`
+=== 4 629
+E [main.ay][11][8] expected a type, found `,`
+=== 4 630
+E [main.ay][83][9] expected `{`, found `if`
+E [main.ay][93][5] expected `(`, found `normal`
+=== 4 631
+E [main.ay][83][12] `i` does not exist
+E [main.ay][86][9] `i` does not exist
+=== 4 632
+E [main.ay][38][5] expected a value, found `,`
+=== 4 633
+E [main.ay][116][38] `i32` has no field `let0`
+=== 4 634
+accepted
+=== 4 635
+accepted
+=== 4 636
+accepted
+=== 4 637
+E [main.ay][94][15] expected a type, found `)`
+=== 4 638
+accepted
+=== 4 639
+accepted
+=== 4 640
+E [main.ay][61][17] expected `=`, found `b`
+E [main.ay][117][5] expected `,` or `)`, found `}`
+=== 4 641
+accepted
+=== 4 642
+E [main.ay][96][5] expected `,` or `)`, found `base`
+=== 4 643
+E [main.ay][32][28] expected `,` or `}`, found `Vec3`
+E [main.ay][86][9] expected `)`, found `i`
+=== 4 644
+E [main.ay][31][26] expected a value, found `.`
+E [main.ay][71][4] expected a value, found `,`
+E [main.ay][97][5] expected `,` or `)`, found `light`
+=== 4 645
+accepted
+=== 4 646
+accepted
+=== 4 647
+E [main.ay][74][2] expected a function, a type, `apply`, `let`, or `const`, found `max`
+E [main.ay][128][1] expected a value, found `)`
+=== 4 648
+E [main.ay][52][16] expected `=`, found `g`
+=== 4 649
+E [main.ay][119][5] `Vec3` is a type, not a value
+=== 4 650
+E [main.ay][16][9] expected a type name, found `{`
+=== 4 651
+E [main.ay][60][24] expected a field, a method, or `<` after `.`, found `*`
+E [main.ay][95][14] expected a type, found `,`
+=== 4 652
+E [main.ay][19][11] `resultself` does not exist
+=== 4 653
+E [main.ay][59][24] expected a field, a method, or `<` after `.`, found `*`
+=== 4 654
+E [main.ay][37][8] expected a function name, found `(`
+=== 4 655
+E [main.ay][60][33] expected a value, found `,`
+E [main.ay][65][14] `self` can only be the first parameter of a function in `apply`
+=== 4 656
+E [main.ay][128][3] `Vec3` is a type, not a value
+=== 4 657
+E [main.ay][38][27] expected a field, a method, or `<` after `.`, found a number
+=== 4 658
+accepted
+=== 4 659
+E [main.ay][58][4] expected a value, found `*`
+=== 4 660
+accepted
+=== 4 661
+E [main.ay][45][6] expected a value, found `}`
+=== 4 662
+E [main.ay][132][9] expected a value, found `.`
+=== 4 663
+E [main.ay][93][17] expected `,` or `)`, found `Vec3`
+=== 4 664
+E [main.ay][31][7] expected a field name, found `.`
+=== 4 665
+E [main.ay][78][13] expected `(`, found `f64`
+=== 4 666
+E [main.ay][12][4] expected a field name, found `{`
+=== 4 667
+E [main.ay][40][14] expected a value, found `,`
+E [main.ay][116][34] expected `,` or `)`, found `{`
+=== 4 668
+E [main.ay][42][25] expected `,` or `}`, found `amount`
+=== 4 669
+accepted
+=== 4 670
+E [main.ay][19][11] expected a value, found `+`
+E [main.ay][128][18] expected a value, found `*`
+=== 4 671
+E [main.ay][4][8] expected a struct name, found `{`
+E [main.ay][27][13] there is no type `Vec3` here
+  help: import it with `use`, or declare it
+E [main.ay][109][21] there is no type `Vec3` here
+  help: import it with `use`, or declare it
+=== 4 672
+E [main.ay][17][1] expected `fn` or `}`, found `f64`
+=== 4 673
+E [main.ay][26][24] expected a field, a method, or `<` after `.`, found a number
+E [main.ay][51][18] expected a value, found `.`
+=== 4 674
+accepted
+=== 4 675
+E [main.ay][104][23] `normalize` cannot follow a number, only a number type such as `u8` can
+=== 4 676
+E [main.ay][60][15] expected a field name, found `=`
+=== 4 677
+accepted
+=== 4 678
+E [main.ay][38][20] `other` does not exist
+E [main.ay][118][4] `z` does not exist
+=== 4 679
+E [main.ay][94][30] expected `,` or `)`, found `Vec3`
+=== 4 680
+E [main.ay][44][9] expected a field, a method, or `<` after `.`, found `}`
+=== 4 681
+E [main.ay][17][17] expected a type, found `,`
+E [main.ay][70][2] expected a field name, found `=`
+=== 4 682
+E [main.ay][71][6] expected `fn` or `}`, found a number
+E [main.ay][107][1] expected a value, found `.`
+=== 4 683
+E [main.ay][51][33] expected a value, found `,`
+E [main.ay][57][17] `self` can only be the first parameter of a function in `apply`
+E [main.ay][65][14] `self` can only be the first parameter of a function in `apply`
+E [main.ay][107][9] declarations cannot be grouped, write one per name
+=== 4 684
+E [main.ay][105][5] expected `,` or `)`, found `let`
+=== 4 685
+E [main.ay][105][13] `view_dir` does not exist
+=== 4 686
+E [main.ay][43][36] expected a value, found `.`
+E [main.ay][128][15] expected a value, found `,`
+=== 4 687
+E [main.ay][52][22] `Color` has no field `exponent`
+=== 4 688
+E [main.ay][24][2] expected `fn` or `}`, found `normalize`
+=== 4 689
+E [main.ay][74][22] `normalf64` does not exist
+=== 4 690
+E [main.ay][2][1] expected a function, a type, `apply`, `let`, or `const`, found `usemath`
+=== 4 691
+E [main.ay][125][6] `f64` is a type, not a value
+=== 4 692
+E [main.ay][12][10] expected `,` or `}`, found `.`
+=== 4 693
+accepted
+=== 4 694
+E [main.ay][12][8] expected a type, found `,`
+E [main.ay][61][27] expected a value, found `.`
+=== 4 695
+E [main.ay][32][15] expected a field name, found `*`
+E [main.ay][67][27] expected a value, found `,`
+=== 4 696
+accepted
+=== 4 697
+E [main.ay][113][7] expected 1 argument, found 0
+=== 4 698
+accepted
+=== 4 699
+E [main.ay][107][39] expected `,` or `)`, found a number
+=== 4 700
+E [main.ay][27][44] expected a field, a method, or `<` after `.`, found `break`
+=== 4 701
+accepted
+=== 4 702
+accepted
+=== 4 703
+E [main.ay][41][43] expected a value, found `,`
+E [main.ay][115][26] expected a type or `=`, found `if`
+=== 4 704
+E [main.ay][10][1] expected `,` or `}`, found `struct`
+E [main.ay][115][5] expected `,` or `)`, found `let`
+=== 4 705
+E [main.ay][128][27] expected `,` or `)`, found `specular_factor`
+=== 4 706
+E [main.ay][103][6] `n` does not exist
+E [main.ay][107][30] `n` does not exist
+E [main.ay][113][15] `n` does not exist
+=== 4 707
+E [main.ay][41][43] expected a value, found `,`
+=== 4 708
+E [main.ay][54][26] expected a value, found `..`
+=== 4 709
+accepted
+=== 4 710
+E [main.ay][41][47] expected a value, found `,`
+=== 4 711
+E [main.ay][18][9] expected `{`, found `self`
+E [main.ay][23][18] `self` can only be the first parameter of a function in `apply`
+E [main.ay][37][16] `self` can only be the first parameter of a function in `apply`
+=== 4 712
+E [main.ay][53][17] expected `=`, found `self`
+E [main.ay][78][16] expected a type, found `,`
+E [main.ay][131][9] expected a value, found `.`
+=== 4 713
+accepted
+=== 4 714
+E [main.ay][90][5] this is never reached
+=== 4 715
+E [main.ay][32][21] expected a value, found `.`
+=== 4 716
+E [main.ay][74][20] expected a type, found `)`
+=== 4 717
+accepted
+=== 4 718
+E [main.ay][4][1] expected a function, a type, `apply`, `let`, or `const`, found `v`
+E [main.ay][27][13] there is no type `Vec3` here
+  help: import it with `use`, or declare it
+E [main.ay][109][21] there is no type `Vec3` here
+  help: import it with `use`, or declare it
+=== 4 719
+E [main.ay][19][21] expected a value, found `.`
+=== 4 720
+E [main.ay][41][35] expected a value, found `.`
+=== 4 721
+accepted
+=== 4 722
+E [main.ay][135][1] expected a value, found `fn`
+=== 4 723
+accepted
+=== 4 724
+accepted
+=== 4 725
+accepted
+=== 4 726
+E [main.ay][107][38] expected a value, found `,`
+=== 4 727
+E [main.ay][70][7] expected `,` or `}`, found `normal`
+=== 4 728
+accepted
+=== 4 729
+E [main.ay][41][26] expected `,` or `}`, found `amount`
+=== 4 730
+E [main.ay][38][27] expected a field, a method, or `<` after `.`, found a number
+=== 4 731
+accepted
+=== 4 732
+E [main.ay][24][9] expected `{`, found `let`
+=== 4 733
+accepted
+=== 4 734
+accepted
+=== 4 735
+accepted
+=== 4 736
+E [main.ay][10][9] expected a struct name, found `{`
+E [main.ay][50][9] there is no type `Color` here
+  help: import it with `use`, or declare it
+E [main.ay][128][28] expected a value, found `)`
+=== 4 737
+E [main.ay][7][6] expected a type, found `{`
+=== 4 738
+accepted
+=== 4 739
+E [main.ay][37][5] expected `fn` or `}`, found `=`
+E [main.ay][59][32] expected `,` or `}`, found `r`
+=== 4 740
+accepted
+=== 4 741
+accepted
+=== 4 742
+accepted
+=== 4 743
+E [main.ay][102][3] `amount` does not exist
+=== 4 744
+E [main.ay][59][33] expected a value, found `,`
+E [main.ay][128][28] expected a value, found `)`
+=== 4 745
+accepted
+=== 4 746
+E [main.ay][28][1] expected a field, a method, or `<` after `.`, found `,`
+=== 4 747
+E [main.ay][102][5] expected a parameter name, found `.`
+=== 4 748
+E [main.ay][136][1] expected `fn` or `}`, found the end of the file
+=== 4 749
+E [main.ay][13][5] expected `,` or `}`, found `b`
+E [main.ay][32][28] expected a field name, found `/`
+E [main.ay][94][13] expected a type, found `,`
+=== 4 750
+E [main.ay][42][36] expected a value, found `.`
+=== 4 751
+E [main.ay][37][2] expected `fn` or `}`, found `{`
+=== 4 752
+E [main.ay][119][5] expected a field, a method, or `<` after `.`, found `}`
+=== 4 753
+E [main.ay][6][10] expected `,` or `}`, found `=`
+=== 4 754
+accepted
+=== 4 755
+E [main.ay][52][13] expected `,` or `}`, found `g`
+=== 4 756
+E [main.ay][26][4] expected a value, found `,`
+E [main.ay][49][30] expected a type, found `)`
+=== 4 757
+E [main.ay][31][21] expected `=`, found `self`
+E [main.ay][67][16] expected a value, found `=`
+=== 4 758
+accepted
+=== 4 759
+accepted
+=== 4 760
+E [main.ay][96][17] expected `{`, found `Color`
+=== 4 761
+E [main.ay][27][42] expected `=`, found a number
+E [main.ay][100][2] expected a parameter name, found `=`
+=== 4 762
+accepted
+=== 4 763
+E [main.ay][1][1] expected a function, a type, `apply`, `let`, or `const`, found `elseuse`
+E [main.ay][85][12] expected a value, found `}`
+=== 4 764
+E [main.ay][116][38] expected a field, a method, or `<` after `.`, found `)`
+=== 4 765
+E [main.ay][17][5] expected `{`, found `fn`
+E [main.ay][17][12] `self` can only be the first parameter of a function in `apply`
+E [main.ay][23][18] `self` can only be the first parameter of a function in `apply`
+E [main.ay][37][16] `self` can only be the first parameter of a function in `apply`
+E [main.ay][94][15] expected a type, found a number
+=== 4 766
+E [main.ay][30][21] `selfdotx` does not exist
+=== 4 767
+E [main.ay][121][25] expected a value, found `.`
+=== 4 768
+E [main.ay][69][25] expected a value, found `*`
+=== 4 769
+E [main.ay][80][21] this value is not used, write `_ =` to ignore it
+=== 4 770
+accepted
+=== 4 771
+E [main.ay][32][19] expected `=`, found `z`
+E [main.ay][107][33] expected a field, a method, or `<` after `.`, found `(`
+=== 4 772
+E [main.ay][18][18] `other` does not exist
+E [main.ay][19][20] `other` does not exist
+E [main.ay][20][20] `other` does not exist
+=== 4 773
+accepted
+=== 4 774
+E [main.ay][103][5] expected a field, a method, or `<` after `.`, found `let`
+=== 4 775
+E [main.ay][13][5] expected `,` or `}`, found `b`
+E [main.ay][52][14] expected `=`, found `,`
+=== 4 776
+E [main.ay][30][33] expected a value, found `,`
+E [main.ay][131][9] expected a value, found `.`
+=== 4 777
+E [main.ay][30][19] expected a value, found `=`
+E [main.ay][51][33] expected a value, found `,`
+=== 4 778
+E [main.ay][6][5] expected `,` or `}`, found `y`
+=== 4 779
+E [main.ay][32][22] expected a value, found `.`
+=== 4 780
+E [main.ay][33][5] expected `,` or `}`, found `f64`
+=== 4 781
+accepted
+=== 4 782
+accepted
+=== 4 783
+E [main.ay][30][33] expected a value, found `,`
+E [main.ay][37][16] `self` can only be the first parameter of a function in `apply`
+E [main.ay][68][2] expected a field name, found `{`
+=== 4 784
+accepted
+=== 4 785
+E [main.ay][105][20] expected a value, found `.`
+=== 4 786
+accepted
+=== 4 787
+E [main.ay][37][5] expected `fn` or `}`, found `fnx`
+=== 4 788
+E [main.ay][132][1] expected a field, a method, or `<` after `.`, found `(`
+=== 4 789
+E [main.ay][65][25] expected a parameter name, found `=`
+=== 4 790
+E [main.ay][31][33] expected a value, found `,`
+=== 4 791
+E [main.ay][26][9] expected a field, a method, or `<` after `.`, found `if`
+E [main.ay][57][34] expected a type, found `)`
+E [main.ay][117][5] expected `,` or `)`, found `}`
+=== 4 792
+accepted
+=== 4 793
+accepted
+=== 4 794
+accepted
+=== 4 795
+E [main.ay][76][2] expected `,` or `)`, found `b`
+E [main.ay][100][17] expected a type, found `,`
+=== 4 796
+E [main.ay][38][22] `z` cannot follow a number, only a number type such as `u8` can
+=== 4 797
+E [main.ay][100][20] expected `,` or `)`, found `f64`
+=== 4 798
+E [main.ay][5][6] expected a type, found `.`
+=== 4 799
+accepted
+=== 4 800
+E [main.ay][13][5] expected `,` or `}`, found `b`
+E [main.ay][43][26] expected a value, found `,`
+=== 4 801
+E [main.ay][12][10] expected `,` or `}`, found `.`
+=== 4 802
+accepted
+=== 4 803
+E [main.ay][11][14] expected a type, found `,`
+=== 4 804
+E [main.ay][17][12] `self` can only be the first parameter of a function in `apply`
+E [main.ay][23][18] `self` can only be the first parameter of a function in `apply`
+E [main.ay][37][16] `self` can only be the first parameter of a function in `apply`
+E [main.ay][105][22] expected a field, a method, or `<` after `.`, found `*`
+E [main.ay][136][1] expected a value, found the end of the file
+=== 4 805
+E [main.ay][6][1] expected a field name, found `{`
+=== 4 806
+E [main.ay][42][34] expected a value, found `*`
+E [main.ay][125][40] expected a value, found `)`
+E [main.ay][135][9] expected a parameter name, found `*`
+=== 4 807
+E [main.ay][33][1] expected a value, found `.`
+=== 4 808
+E [main.ay][75][25] expected `f64`, but this gives no value
+=== 4 809
+E [main.ay][82][5] `len` does not exist
+E [main.ay][83][28] `break` must be inside a loop
+=== 4 810
+accepted
+=== 4 811
+accepted
+=== 4 812
+E [main.ay][38][21] expected a type or `=`, found a number
+=== 4 813
+E [main.ay][75][1] `f64` is a type, not a value
+E [main.ay][103][3] `Colorf64` does not exist
+=== 4 814
+E [main.ay][69][2] expected a field name, found `(`
+E [main.ay][124][24] expected a value, found `)`
+=== 4 815
+E [main.ay][41][26] expected `,` or `}`, found `amount`
+=== 4 816
+E [main.ay][57][27] expected `,` or `)`, found `(`
+E [main.ay][107][38] expected a value, found `,`
+=== 4 817
+E [main.ay][74][1] expected a function, a type, `apply`, `let`, or `const`, found `self`
+=== 4 818
+E [main.ay][83][6] `x` does not exist
+=== 4 819
+E [main.ay][111][16] expected `,` or `}`, found `y`
+=== 4 820
+E [main.ay][42][16] expected `=`, found `self`
+=== 4 821
+E [main.ay][24][16] expected a type or `=`, found `(`
+E [main.ay][107][11] expected a name, found `=`
+=== 4 822
+accepted
+=== 4 823
+E [main.ay][17][28] expected a type, found `)`
+=== 4 824
+accepted
+=== 4 825
+E [main.ay][16][8] expected a type name, found `{`
+=== 4 826
+accepted
+=== 4 827
+E [main.ay][31][7] expected a field name, found `else`
+=== 4 828
+E [main.ay][52][13] expected `,` or `}`, found `g`
+=== 4 829
+E [main.ay][98][18] expected `,` or `)`, found `f64`
+=== 4 830
+E [main.ay][20][18] `a` does not exist
+=== 4 831
+E [main.ay][97][4] expected a parameter name, found `=`
+=== 4 832
+E [main.ay][53][23] expected `,` or `}`, found `)`
+=== 4 833
+E [main.ay][42][43] expected a field, a method, or `<` after `.`, found `,`
+E [main.ay][96][17] expected `,` or `)`, found `Color`
+=== 4 834
+E [main.ay][83][15] expected a value, found `>=`
+=== 4 835
+E [main.ay][34][9] expected a value, found `}`
+E [main.ay][116][39] expected a field, a method, or `<` after `.`, found a number
+=== 4 836
+accepted
+=== 4 837
+accepted
+=== 4 838
+E [main.ay][68][13] expected `,` or `}`, found `g`
+=== 4 839
+accepted
+=== 4 840
+E [main.ay][52][34] expected a value, found `,`
+E [main.ay][57][17] `self` can only be the first parameter of a function in `apply`
+E [main.ay][65][14] `self` can only be the first parameter of a function in `apply`
+=== 4 841
+E [main.ay][19][9] expected a field, a method, or `<` after `.`, found `+`
+E [main.ay][115][49] expected `{`, found a number
+=== 4 842
+accepted
+=== 4 843
+E [main.ay][23][8] expected a function name, found `(`
+=== 4 844
+E [main.ay][49][31] expected a type, found `)`
+E [main.ay][125][16] expected a field, a method, or `<` after `.`, found `(`
+=== 4 845
+accepted
+=== 4 846
+accepted
+=== 4 847
+E [main.ay][44][5] expected `,` or `}`, found `add`
+E [main.ay][95][14] expected a type, found `,`
+=== 4 848
+E [main.ay][51][17] `self` needs a function in `apply` with a `self` parameter
+E [main.ay][52][17] `self` needs a function in `apply` with a `self` parameter
+E [main.ay][53][17] `self` needs a function in `apply` with a `self` parameter
+=== 4 849
+accepted
+=== 4 850
+accepted
+=== 4 851
+E [main.ay][37][16] `self` can only be the first parameter of a function in `apply`
+E [main.ay][78][1] expected a value, found `fn`
+=== 4 852
+accepted
+=== 4 853
+E [main.ay][38][43] expected a value, found `)`
+E [main.ay][79][5] expected a type, found `,`
+=== 4 854
+E [main.ay][43][15] expected a field name, found `=`
+E [main.ay][61][16] expected a value, found `)`
+E [main.ay][109][5] expected `,` or `)`, found `let`
+=== 4 855
+accepted
+=== 4 856
+E [main.ay][68][17] expected `=`, found `g`
+E [main.ay][103][10] expected a name, found `=`
+=== 4 857
+accepted
+=== 4 858
+E [main.ay][12][5] expected `,` or `}`, found `g`
+E [main.ay][49][29] expected a type, found `,`
+=== 4 859
+accepted
+=== 4 860
+E [main.ay][27][31] expected `=`, found `==`
+=== 4 861
+E [main.ay][10][2] expected a function, a type, `apply`, `let`, or `const`, found `Color`
+E [main.ay][20][20] expected a value, found `.`
+E [main.ay][50][9] there is no type `Color` here
+  help: import it with `use`, or declare it
+=== 4 862
+E [main.ay][27][6] `scale` does not exist
+=== 4 863
+E [main.ay][132][10] expected a value, found `.`
+=== 4 864
+E [main.ay][96][15] expected a type, found `(`
+=== 4 865
+accepted
+=== 4 866
+E [main.ay][69][25] expected `,` or `}`, found `amount`
+=== 4 867
+E [main.ay][85][18] expected a value, found `)`
+E [main.ay][109][5] expected `,` or `)`, found `let`
+=== 4 868
+E [main.ay][85][9] this is never reached, `break` ends the block
+=== 4 869
+E [main.ay][2][12] expected a function, a type, `apply`, `let`, or `const`, found `sqrt`
+E [main.ay][27][41] expected `=`, found a number
+E [main.ay][57][5] expected a value, found `fn`
+=== 4 870
+accepted
+=== 4 871
+E [main.ay][48][1] expected `fn` or `}`, found `apply`
+=== 4 872
+accepted
+=== 4 873
+accepted
+=== 4 874
+E [main.ay][134][11] expected `{`, found `.`
+=== 4 875
+E [main.ay][2][10] expected a function, a type, `apply`, `let`, or `const`, found `f64`
+E [main.ay][17][22] expected `,` or `)`, found `other`
+=== 4 876
+E [main.ay][68][13] `Color` has no field `gpowi`
+=== 4 877
+E [main.ay][79][11] `u32l` does not exist
+=== 4 878
+E [main.ay][116][37] expected a value, found `.`
+=== 4 879
+E [main.ay][121][25] `basez` does not exist
+  help: a similar name here is `base`
+=== 4 880
+E [main.ay][79][1] expected a value, found `,`
+=== 4 881
+accepted
+=== 4 882
+accepted
+=== 4 883
+accepted
+=== 4 884
+accepted
+=== 4 885
+E [main.ay][59][33] expected a value, found `,`
+=== 4 886
+accepted
+=== 4 887
+E [main.ay][33][13] expected a field, a method, or `<` after `.`, found `}`
+E [main.ay][83][6] expected a value, found `,`
+E [main.ay][107][32] expected `,` or `)`, found `dot`
+=== 4 888
+E [main.ay][16][6] expected a type name, found `(`
+E [main.ay][116][32] expected `,` or `)`, found `v`
+=== 4 889
+E [main.ay][120][1] expected a value, found `)`
+=== 4 890
+E [main.ay][24][9] expected `{`, found `let`
+E [main.ay][37][16] `self` can only be the first parameter of a function in `apply`
+E [main.ay][112][22] expected `=`, found `z`
+=== 4 891
+accepted
+=== 4 892
+accepted
+=== 4 893
+accepted
+=== 4 894
+E [main.ay][10][14] expected `{`, found `y`
+E [main.ay][78][15] expected a type, found `,`
+E [main.ay][103][10] expected a type or `=`, found `(`
+=== 4 895
+E [main.ay][2][18] expected a function, a type, `apply`, `let`, or `const`, found a number
+E [main.ay][23][37] expected a value, found `)`
+=== 4 896
+accepted
+=== 4 897
+accepted
+=== 4 898
+accepted
+=== 4 899
+E [main.ay][26][12] expected a value, found `*`
+=== 4 900
+accepted
+=== 4 901
+accepted
+=== 4 902
+E [main.ay][38][25] expected a field, a method, or `<` after `.`, found a number
+=== 4 903
+E [main.ay][115][5] expected `,` or `)`, found `let`
+=== 4 904
+accepted
+=== 4 905
+E [main.ay][115][49] expected `{`, found a number
+=== 4 906
+E [main.ay][74][16] expected a type, found `.`
+E [main.ay][116][28] expected `,` or `)`, found `dot`
+=== 4 907
+E [main.ay][43][42] expected `,` or `}`, found `z`
+=== 4 908
+accepted
+=== 4 909
+E [main.ay][37][5] expected a value, found `fn`
+=== 4 910
+E [main.ay][27][2] expected a value, found `.`
+=== 4 911
+E [main.ay][60][11] expected a field name, found `+`
+=== 4 912
+accepted
+=== 4 913
+E [main.ay][26][21] expected `{`, found a number
+E [main.ay][115][5] expected a field, a method, or `<` after `.`, found `let`
+=== 4 914
+E [main.ay][32][15] expected a field name, found `(`
+E [main.ay][53][27] expected `=`, found `b`
+=== 4 915
+accepted
+=== 4 916
+E [main.ay][53][22] expected `,` or `}`, found `b`
+=== 4 917
+E [main.ay][29][13] there is no type `Vec3x` here
+  help: import it with `use`, or declare it
+=== 4 918
+E [main.ay][42][9] expected a field name, found `+`
+=== 4 919
+accepted
+=== 4 920
+accepted
+=== 4 921
+accepted
+=== 4 922
+accepted
+=== 4 923
+E [main.ay][41][2] expected a value, found `)`
+=== 4 924
+E [main.ay][2][10] expected a function, a type, `apply`, `let`, or `const`, found a number
+=== 4 925
+E [main.ay][75][1] expected a function name, found `(`
+=== 4 926
+accepted
+=== 4 927
+E [main.ay][97][4] `self` can only be the first parameter of a function in `apply`
+=== 4 928
+E [main.ay][6][7] expected a type, found `,`
+E [main.ay][30][33] expected a value, found `,`
+E [main.ay][37][16] `self` can only be the first parameter of a function in `apply`
+E [main.ay][113][5] expected `,` or `}`, found `{`
+=== 4 929
+E [main.ay][51][26] expected `,` or `}`, found `other`
+E [main.ay][75][19] expected a value, found `else`
+=== 4 930
+E [main.ay][131][14] `diffuse_color` does not exist
+=== 4 931
+accepted
+=== 4 932
+E [main.ay][27][34] expected a value, found `.`
+E [main.ay][107][1] expected a field, a method, or `<` after `.`, found `(`
+=== 4 933
+E [main.ay][53][15] expected a field name, found `=`
+=== 4 934
+E [main.ay][30][33] expected a value, found `,`
+E [main.ay][37][16] `self` can only be the first parameter of a function in `apply`
+=== 4 935
+E [main.ay][106][5] expected a value, found `let`
+=== 4 936
+E [main.ay][26][2] expected a value, found `,`
+=== 4 937
+accepted
+=== 4 938
+accepted
+=== 4 939
+accepted
+=== 4 940
+E [main.ay][12][7] expected `,` or `}`, found `f64`
+E [main.ay][43][24] expected a field, a method, or `<` after `.`, found `-`
+=== 4 941
+E [main.ay][19][9] expected a field, a method, or `<` after `.`, found `+`
+=== 4 942
+E [main.ay][61][24] expected a field, a method, or `<` after `.`, found `*`
+=== 4 943
+accepted
+=== 4 944
+E [main.ay][80][22] this value is not used, write `_ =` to ignore it
+=== 4 945
+accepted
+=== 4 946
+E [main.ay][17][5] expected `{`, found `fn`
+E [main.ay][17][12] `self` can only be the first parameter of a function in `apply`
+E [main.ay][23][18] `self` can only be the first parameter of a function in `apply`
+E [main.ay][37][16] `self` can only be the first parameter of a function in `apply`
+=== 4 947
+E [main.ay][24][9] expected `{`, found `let`
+E [main.ay][37][16] `self` can only be the first parameter of a function in `apply`
+E [main.ay][105][21] expected a value, found `.`
+=== 4 948
+accepted
+=== 4 949
+accepted
+=== 4 950
+E [main.ay][41][16] expected `,` or `}`, found `self`
+=== 4 951
+E [main.ay][60][12] expected a field name, found `,`
+=== 4 952
+accepted
+=== 4 953
+E [main.ay][97][18] expected a type, found `,`
+=== 4 954
+accepted
+=== 4 955
+E [main.ay][72][1] expected a function, a type, `apply`, `let`, or `const`, found `}`
+=== 4 956
+E [main.ay][2][5] cannot read `mathf64` from mathf64.ay: the file does not exist or cannot be read
+=== 4 957
+E [main.ay][43][17] expected `=`, found `self`
+=== 4 958
+E [main.ay][27][33] expected a value, found `let`
+=== 4 959
+E [main.ay][35][1] expected a value, found `,`
+=== 4 960
+accepted
+=== 4 961
+E [main.ay][18][18] expected a value, found `.`
+=== 4 962
+E [main.ay][29][13] this value is not used, write `_ =` to ignore it
+=== 4 963
+accepted
+=== 4 964
+accepted
+=== 4 965
+E [main.ay][29][7] expected a value, found `.`
+=== 4 966
+E [main.ay][23][24] expected a type, found `)`
+=== 4 967
+accepted
+=== 4 968
+E [main.ay][43][42] `z` does not exist
+=== 4 969
+E [main.ay][27][44] expected a field, a method, or `<` after `.`, found `=`
+E [main.ay][61][15] expected a field name, found `=`
+=== 4 970
+E [main.ay][57][23] expected `(`, found `Color`
+=== 4 971
+E [main.ay][27][24] `b` cannot follow a number, only a number type such as `u8` can
+=== 4 972
+accepted
+=== 4 973
+E [main.ay][113][7] `Vec3` has no `reflect`
+  help: a similar name here is `greflect`
+=== 4 974
+E [main.ay][74][15] expected `,` or `)`, found `b`
+=== 4 975
+E [main.ay][18][9] this value is not used, write `_ =` to ignore it
+E [main.ay][20][3] a whole number does not become `f64` by itself, write `0.0`
+=== 4 976
+accepted
+=== 4 977
+E [main.ay][104][8] expected a value, found `.`
+=== 4 978
+E [main.ay][91][1] expected a function, a type, `apply`, `let`, or `const`, found `Color`
+=== 4 979
+E [main.ay][27][26] expected `,` or `}`, found a number
+E [main.ay][78][13] expected a type, found `.`
+=== 4 980
+E [main.ay][23][8] expected a function name, found `{`
+=== 4 981
+E [main.ay][65][5] expected `fn` or `}`, found `,`
+=== 4 982
+E [main.ay][58][6] `g` does not exist
+=== 4 983
+accepted
+=== 4 984
+accepted
+=== 4 985
+E [main.ay][51][13] expected `,` or `}`, found `r`
+=== 4 986
+E [main.ay][95][5] expected a parameter name, found `}`
+=== 4 987
+E [main.ay][113][6] expected a field, a method, or `<` after `.`, found `}`
+=== 4 988
+E [main.ay][104][7] `l` does not exist
+E [main.ay][107][36] `l` does not exist
+E [main.ay][110][14] `l` does not exist
+E [main.ay][111][14] `l` does not exist
+E [main.ay][112][14] `l` does not exist
+=== 4 989
+E [main.ay][125][16] `self` needs a function in `apply` with a `self` parameter
+=== 4 990
+E [main.ay][43][27] expected a value, found `*`
+=== 4 991
+E [main.ay][49][18] expected a type, found `,`
+=== 4 992
+E [main.ay][42][25] expected `,` or `}`, found `amount`
+=== 4 993
+E [main.ay][32][21] expected `=`, found `z`
+E [main.ay][59][33] expected a value, found `,`
+=== 4 994
+E [main.ay][23][23] expected a type, found `)`
+=== 4 995
+accepted
+=== 4 996
+E [main.ay][39][2] expected a name, found `=`
+=== 4 997
+accepted
+=== 4 998
+E [main.ay][101][2] expected `,` or `)`, found `Color`
+=== 4 999
+E [main.ay][78][32] expected `,` or `)`, found `f64`
+=== 4 1000
+accepted

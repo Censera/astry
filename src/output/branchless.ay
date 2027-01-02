@@ -1,0 +1,167 @@
+use check/typed { Constant, ExprKind, Overflow, StatementKind }
+use check/types { is_integer, is_signed }
+use common/map { Maybe }
+use output/arithmetic { can_shift_too_far, stops }
+use output/writer { Writer }
+use syntax/ast { BinaryOperator, Compound }
+
+const MOST_STEPS usize = 4
+
+pub struct Change {
+    at usize,
+    local usize
+}
+
+pub enum Side {
+    Value(usize),
+    Change(Change),
+    Kept(usize),
+    Other
+}
+
+struct Steps {
+    count usize,
+    can_stop bool
+}
+
+pub fn side_of(w ^const Writer, at usize) Side {
+    let expr = w^.program.exprs.<at>.copy()
+    match expr.kind {
+        ExprKind::Block { statements, value } -> match value {
+            Maybe::Some(value) -> if statements.len() == 0 {
+                side_of(w, value)
+            } else {
+                Side::Other
+            },
+            Maybe::Nothing -> {
+                if statements.len() != 1 { return Side::Other }
+                match statements.<0>.kind {
+                    StatementKind::Expr(value) -> side_of(w, value),
+                    _ -> Side::Other
+                }
+            }
+        },
+        ExprKind::Assign { _, _, place, _ } -> {
+            let target = w^.program.exprs.<place>.copy()
+            match target.kind {
+                ExprKind::Local(local) -> if is_integer(target.ty) {
+                    Side::Change(Change { at, local })
+                } else {
+                    Side::Other
+                },
+                _ -> Side::Other
+            }
+        },
+        _ -> if is_integer(expr.ty) { Side::Value(at) } else { Side::Other }
+    }
+}
+
+pub fn is_worth_both(w ^const Writer, first Side, second Side) bool {
+    if w^.profile.is_debug or not is_same_target(first, second) { return false }
+    let all = both(steps_of_side(w, first), steps_of_side(w, second))
+    all.can_stop and all.count <= MOST_STEPS
+}
+
+fn is_same_target(first Side, second Side) bool {
+    let target = match first {
+        Side::Value(_) -> { return is_value(second) },
+        Side::Change(change) -> change.local,
+        _ -> { return false }
+    }
+    match second {
+        Side::Change(change) -> change.local == target,
+        Side::Kept(local) -> local == target,
+        _ -> false
+    }
+}
+
+fn steps_of_side(w ^const Writer, side Side) Steps {
+    match side {
+        Side::Value(at) -> steps_of(w, at),
+        Side::Change(change) -> steps_of_change(w, change.at),
+        Side::Kept(_) -> Steps { 0, false },
+        Side::Other -> too_many()
+    }
+}
+
+fn steps_of_change(w ^const Writer, at usize) Steps {
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Assign { operator, overflow, place, value } -> match operator {
+            Compound::Plain -> steps_of(w, value),
+            Compound::With(operator) -> {
+                let ty = w^.program.exprs.<place>.ty
+                both(
+                    steps_of(w, value),
+                    proven_steps(w, at, operation(w, operator, overflow, ty, value))
+                )
+            }
+        },
+        _ -> too_many()
+    }
+}
+
+fn steps_of(w ^const Writer, at usize) Steps {
+    let expr = w^.program.exprs.<at>.copy()
+    if not is_integer(expr.ty) { return too_many() }
+    match expr.kind {
+        ExprKind::Constant(_) | ExprKind::Local(_) -> Steps { 0, false },
+        ExprKind::Block { statements, value } -> match value {
+            Maybe::Some(value) -> if statements.len() == 0 { steps_of(w, value) } else { too_many() },
+            Maybe::Nothing -> too_many()
+        },
+        ExprKind::Binary { operator, overflow, left, right } -> {
+            let sides = both(steps_of(w, left), steps_of(w, right))
+            both(sides, proven_steps(w, at, operation(w, operator, overflow, expr.ty, right)))
+        },
+        _ -> too_many()
+    }
+}
+
+fn operation(
+    w ^const Writer, operator BinaryOperator, overflow Overflow, ty usize, right usize
+) Steps {
+    match overflow {
+        Overflow::Saturating -> { return too_many() },
+        _ -> { }
+    }
+    match operator {
+        BinaryOperator::Add | BinaryOperator::Subtract | BinaryOperator::Multiply -> Steps { 1, stops(w, overflow) },
+        BinaryOperator::Divide | BinaryOperator::Remainder ->
+            if not is_signed(ty) and is_power_of_two(w, right) {
+                Steps { 1, false }
+            } else {
+                too_many()
+            },
+        BinaryOperator::BitAnd | BinaryOperator::BitOr | BinaryOperator::BitXor -> Steps { 1, false },
+        BinaryOperator::ShiftLeft | BinaryOperator::ShiftRight -> Steps { 1, can_shift_too_far(w, overflow, right) },
+        _ -> too_many()
+    }
+}
+
+fn is_power_of_two(w ^const Writer, at usize) bool {
+    match w^.program.exprs.<at>.kind.copy() {
+        ExprKind::Constant(constant) -> match constant {
+            Constant::Integer(number) -> {
+                let size = number.magnitude
+                size > 0 and not number.negative and (size AND (size - 1)) == 0
+            },
+            _ -> false
+        },
+        _ -> false
+    }
+}
+
+fn both(a Steps, b Steps) Steps { Steps { a.count + b.count, a.can_stop or b.can_stop } }
+
+fn too_many() Steps { Steps { MOST_STEPS + 1, false } }
+
+fn is_value(side Side) bool {
+    match side {
+        Side::Value(_) -> true,
+        _ -> false
+    }
+}
+
+fn proven_steps(w ^const Writer, at usize, steps Steps) Steps {
+    Steps { steps.count, steps.can_stop and not w.is_proven(at) }
+}

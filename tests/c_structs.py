@@ -144,7 +144,9 @@ class Writer:
             lines.append(f"let a{at} {ty} = {self.in_astry(ty, value)}")
             given.append(f"a{at}")
         given.insert(place, f"(&changed) as raw ^{changed}" if is_raw else "&changed")
-        lines.append(f"let back = {name}({', '.join(given)})")
+        call = f"{name}({', '.join(given)})"
+        needs_unsafe = is_raw or "raw ^u8" in parameters
+        lines.append(f"let back = unsafe {{ {call} }}" if needs_unsafe else f"let back = {call}")
         lines.append(f'if {name}_mistakes() != 0 {{ println("{name}: C got wrong values") }}')
         for path, ty, item in [*self.leaves("back", result, back),
                                *self.leaves("changed", changed, second)]:
@@ -166,7 +168,7 @@ class Writer:
                  for path, kind, item in self.leaves(f"a{at}", ty, value)]
         lines += [f"let back {result} = {self.in_astry(result, back)}", "back"]
         self.astry.append(
-            f"ext fn {name}({written}) {result} {{\n    " + "\n    ".join(lines) + "\n}"
+            f"out fn {name}({written}) {result} {{\n    " + "\n    ".join(lines) + "\n}"
         )
         in_c = NUMBERS.get(result, result)
         types_in_c = ", ".join(NUMBERS.get(ty, ty) for ty in parameters) or "void"

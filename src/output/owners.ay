@@ -1,0 +1,132 @@
+use check/typed { Builtin, ExprKind, StatementKind }
+use check/types { NOTHING, Type }
+use common/map { Maybe }
+use output/writer { Writer }
+
+pub fn find_steady(w ^Writer) {
+    let locals = w^.program.locals.len()
+    let steady bool<> = <>
+    for _ in 0..locals { steady.push(false) }
+    for function in w^.program.functions {
+        for local in function.parameters { steady.<local> = true }
+    }
+    let count = w^.program.exprs.len()
+    let parents usize<> = <>
+    let allowed bool<> = <>
+    for _ in 0..count {
+        parents.push(NOTHING)
+        allowed.push(false)
+    }
+    for at in 0..count {
+        match w^.program.exprs.<at>.kind.copy() {
+            ExprKind::Field { base, _ } -> parents.<base> = at,
+            ExprKind::ArrayIndex { base, _ } -> parents.<base> = at,
+            ExprKind::DynamicArrayIndex { base, _ } -> {
+                parents.<base> = at
+                allowed.<base> = true
+            },
+            ExprKind::RawIndex { base, _ } -> parents.<base> = at,
+            ExprKind::Viewed(base) -> parents.<base> = at,
+            ExprKind::Dereference(pointer) -> parents.<pointer> = at,
+            ExprKind::AddressOf(target) -> if is_reader(w, w^.program.exprs.<at>.ty) {
+                allowed.<target> = true
+            },
+            ExprKind::Builtin { function, arguments } -> match function {
+                Builtin::DynamicArrayLength | Builtin::Copy | Builtin::DynamicArrayPush |
+                Builtin::DynamicArrayPop | Builtin::DynamicArrayClear ->
+                    allowed.<arguments.<0>> = true,
+                _ -> { }
+            },
+            ExprKind::Block { statements, _ } -> {
+                for statement in statements {
+                    match statement.kind {
+                        StatementKind::Declare { local, value } -> match value {
+                            Maybe::Some(value) -> steady.<local> = is_new(w, value),
+                            Maybe::Nothing -> { }
+                        },
+                        StatementKind::Each { _, _, items, _ } -> allowed.<items> = true,
+                        _ -> { }
+                    }
+                }
+            },
+            _ -> { }
+        }
+    }
+    for at in 0..count {
+        match w^.program.exprs.<at>.kind {
+            ExprKind::Local(local) -> if not keeps_array(w, at, parents, allowed) {
+                steady.<local> = false
+            },
+            _ -> { }
+        }
+    }
+    w^.steady = steady
+}
+
+fn keeps_array(w ^const Writer, local usize, parents usize<>, allowed bool<>) bool {
+    let at = local
+    loop {
+        if allowed.<at> { return true }
+        if parents.<at> == NOTHING { break }
+        at = parents.<at>
+    }
+    let ty = w^.program.exprs.<at>.ty
+    match w^.program.types.kinds.<ty> {
+        Type::Pointer { _, _ } | Type::Untracked { _, _ } -> is_reader(w, ty),
+        _ -> not w.owns(ty)
+    }
+}
+
+fn is_reader(w ^const Writer, ty usize) bool {
+    match w^.program.types.kinds.<ty> {
+        Type::Pointer { read_only, _ } -> read_only,
+        _ -> false
+    }
+}
+
+fn is_new(w ^const Writer, at usize) bool {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::DynamicArray(_) | ExprKind::DynamicArrayFill { _, _ } |
+        ExprKind::DynamicArrayWithCapacity(_) | ExprKind::Structure(_) -> true,
+        ExprKind::Builtin { function, _ } -> match function {
+            Builtin::Copy -> true,
+            _ -> false
+        },
+        _ -> false
+    }
+}
+
+pub fn owner_of(w ^Writer, array usize) usize {
+    let name = owner_name(w, array)
+    if name == "" { return 0 }
+    w.owner(name)
+}
+
+fn owner_name(w ^const Writer, at usize) str {
+    match w^.program.exprs.<at>.kind {
+        ExprKind::Local(local) -> {
+            let is_steady = local < w^.steady.len() and w^.steady.<local>
+            if not is_steady or is_pointer(w, at) { "" } else { local.to_str() }
+        },
+        ExprKind::Dereference(pointer) -> match w^.program.exprs.<pointer>.kind {
+            ExprKind::Local(local) -> {
+                let is_steady = local < w^.steady.len() and w^.steady.<local>
+                if is_steady { local.to_str() } else { "" }
+            },
+            _ -> ""
+        },
+        ExprKind::Viewed(base) -> owner_name(w, base),
+        ExprKind::Field { base, field } -> {
+            let name = owner_name(w, base)
+            if name == "" { "" } else { name .. "." .. field.to_str() }
+        },
+        _ -> ""
+    }
+}
+
+fn is_pointer(w ^const Writer, at usize) bool {
+    match w^.program.types.kinds.<w^.program.exprs.<at>.ty> {
+        Type::Pointer { _, _ } | Type::Untracked { _, _ } -> true,
+        _ -> false
+    }
+}

@@ -13,21 +13,22 @@ pub struct Mark {
 }
 
 pub enum Role {
-    item,
-    attributed,
-    method,
-    statement,
-    contract,
-    body,
-    block,
-    arms,
-    group,
-    binary(i32),
-    unary,
-    postfix,
-    open_angle,
-    close_angle,
-    owned(usize)
+    Item,
+    Attributed,
+    Method,
+    Statement,
+    Contract,
+    Body,
+    Block,
+    Arms,
+    Group,
+    Wrapped(usize),
+    Binary(i32),
+    Unary,
+    Postfix,
+    OpenAngle,
+    CloseAngle,
+    Owned(usize)
 }
 
 pub struct Name {
@@ -36,8 +37,8 @@ pub struct Name {
 }
 
 pub enum MaybeName {
-    some(Name),
-    none
+    Some(Name),
+    Nothing
 }
 
 pub struct Path {
@@ -67,8 +68,8 @@ apply Path {
 }
 
 pub enum Module {
-    named(Path),
-    unnamed
+    Named(Path),
+    Unnamed
 }
 
 pub struct Header {
@@ -82,30 +83,31 @@ pub struct Use {
 }
 
 pub enum Import {
-    all,
-    renamed(Name),
-    selected(Name<>)
+    All,
+    Renamed(Name),
+    Selected(Name<>)
 }
 
 apply Use {
     fn qualifier(self ^const Use) Name {
         match self^.import {
-            Import::renamed(name) -> name.copy(),
+            Import::Renamed(name) -> name.copy(),
             _ -> self^.module.last()
         }
     }
 }
 
 pub enum Visibility {
-    public,
-    private,
-    unwritten
+    Public,
+    Private,
+    Unwritten
 }
 
 pub struct Item {
     position Position,
     is_test bool,
     is_foreign bool,
+    is_assembly bool,
     is_hidden bool,
     size StatedSize,
     c_name MaybeName,
@@ -114,18 +116,18 @@ pub struct Item {
 }
 
 pub enum StatedSize {
-    none,
-    stated { position Position, size u64 }
+    Nothing,
+    Stated { position Position, size u64 }
 }
 
 pub enum ItemKind {
-    function(Function),
-    external(Signature),
-    structure { name Name, fields Field<> },
-    enumeration { name Name, variants Variant<> },
-    second_name { name Name, ty usize },
-    methods { target Name, functions Method<> },
-    binding(Binding)
+    Function(Function),
+    External(Signature),
+    Structure { name Name, fields Field<> },
+    Enumeration { name Name, variants Variant<> },
+    SecondName { name Name, ty usize },
+    Methods { target Name, functions Method<> },
+    Binding(Binding)
 }
 
 pub struct Signature {
@@ -150,8 +152,8 @@ pub struct Condition {
 }
 
 pub enum ConditionKind {
-    requires,
-    ensures
+    Requires,
+    Ensures
 }
 
 pub struct Method {
@@ -178,9 +180,9 @@ pub struct Variant {
 }
 
 pub enum Payload {
-    none,
-    tuple(usize<>),
-    record(Field<>)
+    Nothing,
+    Tuple(usize<>),
+    Record(Field<>)
 }
 
 pub struct Binding {
@@ -202,12 +204,12 @@ pub struct LambdaParameter {
 }
 
 pub enum TypeKind {
-    named(Path),
-    pointer { read_only bool, is_raw bool, target usize },
-    optional(usize),
-    array { element usize, size Maybe, fill Maybe },
-    dynamic_array { element usize, size Maybe, fill Maybe },
-    function { is_raw bool, parameters Parameter<>, result Maybe, sources Name<> }
+    Named(Path),
+    Pointer { read_only bool, is_raw bool, target usize },
+    Optional(usize),
+    Array { element usize, size Maybe, fill Maybe },
+    DynamicArray { element usize, size Maybe, fill Maybe },
+    Function { is_raw bool, parameters Parameter<>, result Maybe, sources Name<> }
 }
 
 pub struct Block {
@@ -232,22 +234,22 @@ pub struct Doubt {
 }
 
 pub enum MaybeDoubt {
-    some(Doubt),
-    none
+    Some(Doubt),
+    Nothing
 }
 
 pub enum StatementKind {
-    binding(Binding),
-    discard(usize),
-    expr(usize),
-    put { place usize, value usize },
-    endless { label MaybeName, body Block },
-    repeat { condition usize, body Block },
-    range { variable Name, start usize, end usize, inclusive bool, body Block },
-    each { variable Name, items usize, body Block },
-    leave(Maybe),
-    stop(MaybeName),
-    next(MaybeName)
+    Binding(Binding),
+    Discard(usize),
+    Expr(usize),
+    Put { place usize, value usize },
+    Endless { label MaybeName, body Block },
+    Repeat { condition usize, body Block },
+    Range { variable Name, start usize, end usize, inclusive bool, body Block },
+    Each { variable Name, items usize, body Block },
+    Leave(Maybe),
+    Stop(MaybeName),
+    Next(MaybeName)
 }
 
 pub struct Expr {
@@ -256,47 +258,93 @@ pub struct Expr {
 }
 
 pub enum OverflowMode {
-    wrapping,
-    saturating,
-    trusting,
-    checking,
-    reordering
+    Wrapping,
+    Saturating,
+    Trusting,
+    Checking,
+    Reordering
 }
 
 pub enum ExprKind {
-    integer { negative bool, magnitude u64 },
-    float(f64),
-    character(char),
-    text(str),
-    embedded { path str, value str },
-    boolean(bool),
-    nowhere,
-    path(Path),
-    positional { path Path, values usize<> },
-    record { path Path, fields FieldValue<> },
-    array(usize<>),
-    dynamic_array(usize<>),
-    block(Block),
-    mode { mode OverflowMode, block Block },
-    unsafe_block(Block),
-    condition { condition usize, then Block, otherwise Maybe },
-    choice { value usize, arms Arm<> },
-    lambda { parameters LambdaParameter<>, body usize },
-    call { callee usize, arguments usize<> },
-    method_call { receiver usize, name Name, arguments usize<> },
-    member { base usize, name Name },
-    array_index { base usize, index usize },
-    dynamic_array_index { base usize, index usize },
-    range_index { base usize, start usize, end usize },
-    dereference(usize),
-    allocation { element usize, count usize },
-    resizing { place usize, count usize },
-    release(usize),
-    taking(usize),
-    cast { value usize, target usize },
-    unary { operator UnaryOperator, operand usize },
-    binary { operator BinaryOperator, left usize, right usize },
-    assign { operator Compound, place usize, value usize }
+    Integer { negative bool, magnitude u64 },
+    Float(f64),
+    Character(char),
+    Text(str),
+    Embedded { path str, value str },
+    Boolean(bool),
+    Nowhere,
+    Path(Path),
+    Positional { path Path, values usize<> },
+    Record { path Path, fields FieldValue<> },
+    Array(usize<>),
+    DynamicArray(usize<>),
+    Block(Block),
+    Mode { mode OverflowMode, block Block },
+    UnsafeBlock(Block),
+    Assembly(Assembly),
+    Condition { condition usize, then Block, otherwise Maybe },
+    Choice { value usize, arms Arm<> },
+    Lambda { parameters LambdaParameter<>, body usize },
+    Call { callee usize, arguments usize<> },
+    MethodCall { receiver usize, name Name, arguments usize<> },
+    Member { base usize, name Name },
+    ArrayIndex { base usize, index usize },
+    DynamicArrayIndex { base usize, index usize },
+    RangeIndex { base usize, start usize, end usize },
+    Dereference(usize),
+    Allocation { element usize, count usize },
+    Resizing { place usize, count usize },
+    Release(usize),
+    Taking(usize),
+    Cast { value usize, target usize },
+    Unary { operator UnaryOperator, operand usize },
+    Binary { operator BinaryOperator, left usize, right usize },
+    Assign { operator Compound, place usize, value usize }
+}
+
+pub struct Assembly {
+    is_function bool,
+    operands Operand<>,
+    result AssemblyResult,
+    changes Register<>,
+    lines AssemblyLine<>
+}
+
+pub struct Register {
+    name str,
+    position Position
+}
+
+pub enum AssemblyResult {
+    Nothing,
+    Chosen(Position),
+    In(Register)
+}
+
+pub enum OperandRole {
+    Given,
+    Changed,
+    Filled,
+    Part
+}
+
+pub struct Operand {
+    role OperandRole,
+    name Name,
+    register Register,
+    value Maybe
+}
+
+pub struct AssemblyLine {
+    position Position,
+    text str,
+    pieces AssemblyPiece<>
+}
+
+pub enum AssemblyPiece {
+    Text(str),
+    Operand(usize),
+    Result
 }
 
 pub struct FieldValue {
@@ -305,46 +353,46 @@ pub struct FieldValue {
 }
 
 pub enum UnaryOperator {
-    negate,
-    logic_not,
-    bit_not,
-    address_of
+    Negate,
+    LogicNot,
+    BitNot,
+    AddressOf
 }
 
 pub enum BinaryOperator {
-    add,
-    subtract,
-    multiply,
-    divide,
-    remainder,
-    join,
-    shift_left,
-    shift_right,
-    bit_and,
-    bit_xor,
-    bit_or,
-    equal,
-    not_equal,
-    less,
-    greater,
-    less_equal,
-    greater_equal,
-    logic_and,
-    logic_xor,
-    logic_or
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Remainder,
+    Join,
+    ShiftLeft,
+    ShiftRight,
+    BitAnd,
+    BitXor,
+    BitOr,
+    Equal,
+    NotEqual,
+    Less,
+    Greater,
+    LessEqual,
+    GreaterEqual,
+    LogicAnd,
+    LogicXor,
+    LogicOr
 }
 
 pub enum Compound {
-    plain,
-    with(BinaryOperator)
+    Plain,
+    With(BinaryOperator)
 }
 
 pub fn unary_symbol(operator UnaryOperator) str {
     match operator {
-        UnaryOperator::negate -> "-",
-        UnaryOperator::logic_not -> "not",
-        UnaryOperator::bit_not -> "NOT",
-        UnaryOperator::address_of -> "&"
+        UnaryOperator::Negate -> "-",
+        UnaryOperator::LogicNot -> "not",
+        UnaryOperator::BitNot -> "NOT",
+        UnaryOperator::AddressOf -> "&"
     }
 }
 
@@ -352,26 +400,26 @@ pub fn operator_name(symbol str) str { "operator " .. symbol }
 
 pub fn binary_symbol(operator BinaryOperator) str {
     match operator {
-        BinaryOperator::add -> "+",
-        BinaryOperator::subtract -> "-",
-        BinaryOperator::multiply -> "*",
-        BinaryOperator::divide -> "/",
-        BinaryOperator::remainder -> "%",
-        BinaryOperator::join -> "..",
-        BinaryOperator::shift_left -> "SHL",
-        BinaryOperator::shift_right -> "SHR",
-        BinaryOperator::bit_and -> "AND",
-        BinaryOperator::bit_xor -> "XOR",
-        BinaryOperator::bit_or -> "OR",
-        BinaryOperator::equal -> "==",
-        BinaryOperator::not_equal -> "!=",
-        BinaryOperator::less -> "<",
-        BinaryOperator::greater -> ">",
-        BinaryOperator::less_equal -> "<=",
-        BinaryOperator::greater_equal -> ">=",
-        BinaryOperator::logic_and -> "and",
-        BinaryOperator::logic_xor -> "xor",
-        BinaryOperator::logic_or -> "or"
+        BinaryOperator::Add -> "+",
+        BinaryOperator::Subtract -> "-",
+        BinaryOperator::Multiply -> "*",
+        BinaryOperator::Divide -> "/",
+        BinaryOperator::Remainder -> "%",
+        BinaryOperator::Join -> "..",
+        BinaryOperator::ShiftLeft -> "SHL",
+        BinaryOperator::ShiftRight -> "SHR",
+        BinaryOperator::BitAnd -> "AND",
+        BinaryOperator::BitXor -> "XOR",
+        BinaryOperator::BitOr -> "OR",
+        BinaryOperator::Equal -> "==",
+        BinaryOperator::NotEqual -> "!=",
+        BinaryOperator::Less -> "<",
+        BinaryOperator::Greater -> ">",
+        BinaryOperator::LessEqual -> "<=",
+        BinaryOperator::GreaterEqual -> ">=",
+        BinaryOperator::LogicAnd -> "and",
+        BinaryOperator::LogicXor -> "xor",
+        BinaryOperator::LogicOr -> "or"
     }
 }
 
@@ -386,24 +434,24 @@ pub struct Pattern {
 }
 
 pub enum PatternKind {
-    wildcard,
-    integer { negative bool, magnitude u64 },
-    character(char),
-    text(str),
-    boolean(bool),
-    variant { path Path, fields PatternFields }
+    Wildcard,
+    Integer { negative bool, magnitude u64 },
+    Character(char),
+    Text(str),
+    Boolean(bool),
+    Variant { path Path, fields PatternFields }
 }
 
 pub enum PatternFields {
-    none,
-    tuple(Name<>),
-    record(Name<>)
+    Nothing,
+    Tuple(Name<>),
+    Record(Name<>)
 }
 
 pub fn bound_names(fields PatternFields) Name<> {
     match fields {
-        PatternFields::tuple(names) -> names.copy(),
-        PatternFields::record(names) -> names.copy(),
-        PatternFields::none -> <>
+        PatternFields::Tuple(names) -> names.copy(),
+        PatternFields::Record(names) -> names.copy(),
+        PatternFields::Nothing -> <>
     }
 }

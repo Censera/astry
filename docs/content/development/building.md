@@ -1,7 +1,7 @@
 +++
 title = "Building from source"
 description = "Building the compiler with a released compiler."
-weight = 2
+weight = 6
 +++
 
 The compiler is written in Astry, so building it needs an [installed](@/compiler/install.md) `astry`. Version 0.1.4 and later build the source directly. Version 0.1.3 needs the [bootstrap script](#building-with-version-0-1-3).
@@ -16,7 +16,7 @@ The new compiler is `target/release/astry`.
 
 This compiler contains code that the older release generated. To get one that the current source generated, build again with the new compiler. [Bootstrap](@/compiler/bootstrap.md) explains the full process.
 
-Keep `src/` and `std/` together when building from source. After a change to a file in `std/`, rebuild the compiler to update its [copy of the library](@/development/compiler.md#standard-modules).
+Keep `src/` and `std/` together when building from source. After a change to a file in `std/`, rebuild the compiler to update its [copy of the library](@/development/modules.md).
 
 ## Building with version 0.1.3
 

@@ -40,6 +40,14 @@ Programs are linked with the C standard library and the C math library. A projec
 
 Pointers can point to the numbers, the `bool`, and the structs of this table. Text, arrays, other structs, and enums cannot be passed directly. A C function can only return a `raw` pointer, because the compiler does not know what it points to.
 
+The compiler cannot look into C. This is what it checks:
+
+| Passed to C | Check |
+| --- | --- |
+| Numbers, `bool`, and structs | The types of the declaration |
+| `^T` | The pointer points to a value that exists. How much memory C uses is not checked |
+| `raw ^T` | Nothing about the memory, so the call stands inside `unsafe` |
+
 The compiler trusts the declaration. When it does not match the C function, the behavior is undefined.
 
 ## Structs
@@ -92,9 +100,11 @@ ext fn fclose(file File) i32
 fn main() {
     let file = tmpfile()
     let text = "hello".to_c()
-    _ = fputs(&text.<0>, file)
-    println("{} bytes", ftell(file))
-    _ = fclose(file)
+    unsafe {
+        _ = fputs(&text.<0>, file)
+        println("{} bytes", ftell(file))
+        _ = fclose(file)
+    }
 }
 ```
 
@@ -107,18 +117,18 @@ Only `raw` pointers to a hidden struct are possible. Pointers to different hidde
 
 ## Callbacks
 
-Some C functions take another function and call it later. An `ext fn` with a body is written in Astry, and C can call it:
+Some C functions take another function and call it later. An `out fn` is written in Astry and offered to the outside, so C can call it:
 
 ```astry
 ext fn qsort(items raw ^i32, count usize, size usize, order raw fn(a raw ^const i32, b raw ^const i32) i32)
 
-ext fn compare(a raw ^const i32, b raw ^const i32) i32 {
+out fn compare(a raw ^const i32, b raw ^const i32) i32 {
     unsafe { a^ - b^ }
 }
 
 fn main() {
     let list = <5, 3, 9>
-    qsort((&list.<0>) as raw ^i32, list.len(), 4, compare)
+    unsafe { qsort((&list.<0>) as raw ^i32, list.len(), 4, compare) }
     println("{} {} {}", list.<0>, list.<1>, list.<2>)
 }
 ```
@@ -128,7 +138,8 @@ $ astry run main.ay
 3 5 9
 ```
 
-- The name of an `ext fn` without `( )` is its address. Other functions give a [function value](@/language/functions.md#functions-as-values), which C cannot call.
+- An `ext fn` comes from outside and never has a body. An `out fn` always has one.
+- The name of an `ext fn` or an `out fn` without `( )` is its address. Other functions give a [function value](@/language/functions.md#functions-as-values), which C cannot call.
 - The body follows all rules of Astry, and Astry code can call the function too.
 - C sees the function under its own name, so this name can exist only once in the program.
 - Its parameters and its result have the types of the [table above](#types), and its pointers are `raw`.
@@ -140,7 +151,7 @@ type OnKey = raw fn(key i32)
 
 ext struct Events { on_key OnKey, on_close raw fn() }
 
-ext fn show_key(key i32) { println("key {key}") }
+out fn show_key(key i32) { println("key {key}") }
 
 fn main() {
     let events = Events { show_key, None }
@@ -159,13 +170,13 @@ key 32
 - A function in a field is called like a method, as in `events.on_key(32)`.
 - `as` converts between `raw fn` types and `raw` pointers.
 
-During a call to a C function, C can call every `ext fn` that has a body. The compiler takes this into account: when one of them changes a value outside functions, no pointer to that value can be in use during the call.
+During a call to a C function, C can call every `out fn`. The compiler takes this into account: when one of them changes a value outside functions, no pointer to that value can be in use during the call.
 
 Some libraries call back from another thread, for example to fill a sound buffer. The compiler does not check that two threads use the same value at the same time. Such a function must not use values outside functions that the rest of the program changes.
 
 ## Other names
 
-`![name("..")]` above an `ext fn` states the name that the function has in C, so it can have another name in Astry:
+`![name("..")]` above an `ext fn` or an `out fn` states the name that the function has in C, so it can have another name in Astry. A C function whose name begins with `_`, such as `_exit`, needs it:
 
 ```astry
 ![name("abs")]
